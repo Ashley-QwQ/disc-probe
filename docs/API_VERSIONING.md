@@ -106,6 +106,12 @@ The snapshot without a cursor still returns the full history. Request
 `/api/events?summary=1` for service activity, state changes and job completion
 without the individual job events.
 
+API 1.8 adds optional `colour-flash-offset`. For a custom phone, a colour
+design document can carry `scene.rig.flash_offset_mm` as `[right, up]` in
+millimetres from the 1× lens to the flash, facing the back of the upright phone.
+The colour tables use its rounded length. Documents with only
+`scene.rig.flash_mm` still use that distance.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

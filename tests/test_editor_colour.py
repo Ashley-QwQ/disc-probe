@@ -59,6 +59,32 @@ def test_colour_rig_and_fill_order(table):
         E.compose(doc, g)
 
 
+def test_cli_flash_offset_and_legacy_distance(tmp_path, capsys):
+    from discprobe import __main__ as cli
+
+    picture = tmp_path / 'custom.png'
+    Image.new('RGB', (2, 2), '#c96044').save(picture)
+    out = tmp_path / 'work.json'
+    args = ['--lang', 'en', 'colour-design', str(picture), '--phone', 'custom', '--height', '30', '-o', str(out)]
+    cli.main([*args, '--flash-offset', '-14,2'])
+    new = json.loads(out.read_text(encoding='utf-8'))
+    assert new['scene']['rig'] == {'phone': 'custom', 'height': '30', 'flash_offset_mm': [-14, 2]}
+    assert 'direction is unknown' not in capsys.readouterr().err
+
+    cli.main([*args, '--flash-mm', '14'])
+    old = json.loads(out.read_text(encoding='utf-8'))
+    assert old['scene']['rig'] == {'phone': 'custom', 'height': '30', 'flash_mm': 14}
+    assert 'direction is unknown' in capsys.readouterr().err
+    assert C.work_rig(E.validate(new)) == C.work_rig(E.validate(old)) == {
+        'camera': (0, 28.45, 298.7), 'flash': (0, 42.45, 298.7),
+    }
+    np.testing.assert_array_equal(E.compose(new, E.grid(32)), E.compose(old, E.grid(32)))
+
+    for offset, error in [('nan,2', 'Enter two numbers'), ('3,4', '10–60 mm'), ('14', 'Enter two numbers')]:
+        with pytest.raises(SystemExit, match=error):
+            cli.main([*args, '--flash-offset', offset])
+
+
 def test_xyz_interpolates_before_lab_and_pose_changes_labels(table):
     # The lower and upper ends swap their lightness. This makes placement follow delta.
     table['xyz'][2, 1] = grey_xyz(65)

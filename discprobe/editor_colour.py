@@ -10,6 +10,8 @@ import numpy as np
 from PIL import Image
 
 from . import simulate, simulate_a3, texlib
+from .i18n import tr
+from .phone_placement import OFFSET_RANGE, flash_distance, rounded_flash_mm
 
 ASSETS = Path(__file__).with_name('colour_print')
 DEFAULT_TABLE = ASSETS / 'table.npz'
@@ -52,10 +54,10 @@ def rig_pose(rig):
         raise ValueError(error)
     phone = rig.get('phone')
     if phone == 'custom':
-        mm = rig.get('flash_mm')
-        distance = math.floor(mm + .5) if type(mm) in (int, float) and math.isfinite(mm) else None
+        mm = flash_distance(rig['flash_offset_mm']) if 'flash_offset_mm' in rig else rig.get('flash_mm')
+        distance = rounded_flash_mm(mm)
         if distance not in data['custom']['flash_mm']:
-            raise ValueError('custom phone needs a flash-to-lens distance of 10–60 mm')
+            raise ValueError(tr(OFFSET_RANGE))
     else:
         distance = next((p['flash_mm'] for p in data['phones'] if p['id'] == phone), None)
     height = next((h for h in data['heights'] if h['id'] == rig.get('height')), None)
@@ -335,7 +337,7 @@ def palette(source=None, table_path=None):
 
 
 def design(image, phone, height, materials=None, dither='ordered', fit='disc', flash_mm=None, table_path=None,
-           *, mapping='perceptual', report_icc=None):
+           *, flash_offset=None, mapping='perceptual', report_icc=None):
     """Create a portable editor document. Its source texture specs are pinned by ID."""
     from . import editor_ops
     from .colour_input import EmbeddedICC
@@ -344,6 +346,8 @@ def design(image, phone, height, materials=None, dither='ordered', fit='disc', f
     rig = dict(phone=phone, **(dict(height=h['id']) if h else dict(height_cm=height)))
     if flash_mm is not None:
         rig['flash_mm'] = flash_mm
+    if flash_offset is not None:
+        rig['flash_offset_mm'] = list(flash_offset)
     pose = rig_pose(rig)
     cam, flash = pose['camera'], pose['flash']
     choices = palette(materials, table_path)

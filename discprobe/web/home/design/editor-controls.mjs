@@ -3,7 +3,7 @@ import * as O from './editor-ops.mjs';
 import {colourWord} from './editor-materials.mjs';
 import {curated,held,warning,visible} from './editor-texlib.mjs';
 import {tone as toneOf} from './tone.mjs';
-import {colourIntro,colourPictureWords,colourRigSteps,shownDistance,rigReady,rigSteps,rigWords,rigLabel} from './editor-rig.mjs';
+import {colourIntro,colourPictureWords,colourRigSteps,offsetMM,rigReady,rigSteps,rigWords,rigLabel} from './editor-rig.mjs';
 import {colourShootGuide,mountColourShootStyles} from './colour-shoot-guide.mjs';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COLOUR_INTRO_SEEN='dp-colour-intro-seen';
@@ -115,20 +115,25 @@ export const controls={
       w.right.dataset.edBound='yes';
       w.right.addEventListener('click',e=>this.materialClick(e));
       w.right.addEventListener('input',e=>{
-        if(e.target.matches('[data-ed-distance]'))this.panelState().distanceDraft=e.target.value;
+        if(e.target.matches('[data-ed-offset]')){
+          const form=e.target.form;
+          this.panelState().offsetDraft=Array.from(form.querySelectorAll('[data-ed-offset]'),input=>input.value);
+          form.querySelector('[data-ed-offset-error]').textContent='';
+        }
         else this.input(e);
       });
-      w.right.addEventListener('change',e=>{if(e.target.tagName==='SELECT'||e.target.matches('[data-ed-rig-mm]'))this.input(e);});
+      w.right.addEventListener('change',e=>{if(e.target.tagName==='SELECT')this.input(e);});
       w.right.addEventListener('submit',e=>{
-        if(!e.target.matches('.ed-rig-distance'))return;
+        if(!e.target.matches('.ed-rig-offset'))return;
         e.preventDefault();
-        const input=e.target.querySelector('[data-ed-distance]');
-        if(!input.reportValidity())return;
-        delete this.panelState().distanceDraft;
-        if(input.valueAsNumber!==shownDistance(this.rig(),this.rigData))
-          this.setRig({phone:'custom',flash_mm:input.valueAsNumber});
-        else this.rigSync();
-        w.right.querySelector('.ed-colour-picture [data-ed-rig="height"]:not(:disabled)')?.focus();
+        const offset=Array.from(e.target.querySelectorAll('[data-ed-offset]'),input=>input.valueAsNumber);
+        if(offsetMM(offset,this.rigData)==null){
+          e.target.querySelector('[data-ed-offset-error]').textContent=rigWords(this.h.lang()).distanceBad;
+          return;
+        }
+        delete this.panelState().offsetDraft;
+        this.setRig({phone:'custom',flash_offset_mm:offset});
+        w.right.querySelector('[data-ed-rig="height"]:not(:disabled)')?.focus();
       });
       w.right.addEventListener('toggle',e=>{
         if(!e.target.isConnected)return;
@@ -152,7 +157,7 @@ export const controls={
       w.right.querySelector('.ed-colour-intro').open=false;
       state.colourIntroOpen=false;
       this.rememberColourIntro();
-      (w.right.querySelector('[data-ed-distance]')??w.right.querySelector('.ed-colour-intro summary'))?.focus();
+      (w.right.querySelector('[data-ed-offset]')??w.right.querySelector('.ed-colour-intro summary'))?.focus();
       return;
     }
     if(e.target.closest('.ed-material-advanced > summary')){
@@ -162,8 +167,8 @@ export const controls={
       return;
     }
     const rigButton=e.target.closest('.ed-colour-picture [data-ed-rig]');
+    if(e.target.closest('[data-ed-rig="phone"]'))delete state.offsetDraft;
     if(rigButton&&!rigButton.disabled){
-      if(rigButton.dataset.edRig==='phone')delete state.distanceDraft;
       this.click(e);
       const follow=rigButton.dataset.edRig==='phone'?'[data-ed-rig="height"]:not(:disabled)':
         '[data-ed-rig="height"][aria-checked="true"]';
@@ -200,7 +205,7 @@ export const controls={
     }
     const intro=colourIntro(lang,this.rigExample?.(),state.colourIntroOpen??!this.colourIntroSeen);
     const steps=colourRigSteps(rig,this.rigData,lang,{
-      distanceDraft:state.distanceDraft,state:this.rigState,error:this.rigError,
+      offsetDraft:state.offsetDraft,state:this.rigState,error:this.rigError,
     });
     return intro+steps+`<section class="ed-rig-step">
       <h3>${w.preview}</h3>
@@ -224,7 +229,8 @@ export const controls={
     const modes=segments('fillKind',t.pattern,['material','pattern','effect']);
     const canFill=open&&(this.options.target==='mask'?hasMask:!!s.layers.find(l=>l.id===s.selected&&!l.locked));
     const fill=`<button class="sbtn ed-apply" data-ed-action="fill" ${canFill?'':'disabled'} ${open?'':`title="${w.locked}"`}>${open?(zh?'填充':'Fill'):w.locked}</button>`;
-    let colour=rigSteps(this.rig?.()??{},this.rigData,lang,{ex:this.rigExample?.(),state:this.rigState??'ready',error:this.rigError,expanded:this.panelState().rigExpanded});
+    let colour=rigSteps(this.rig?.()??{},this.rigData,lang,{ex:this.rigExample?.(),state:this.rigState??'ready',error:this.rigError,
+      expanded:this.panelState().rigExpanded,offsetDraft:this.panelState().offsetDraft});
     if(open)colour+=`<div class="ed-colour-sticky"><div class="ed-current"><span class="ed-current-chip" aria-hidden="true"></span><output class="ed-colour-name" aria-live="polite"></output></div>${fill}</div>`+
       colourShootGuide(this.shootingSetup(),lang,this.panelState().shootGuide)+
       segments('target',zh?'填到':'Fill to',['layer','mask'],k=>k==='mask'&&!hasMask)+

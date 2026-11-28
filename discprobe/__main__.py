@@ -1212,14 +1212,21 @@ def cmd_colour_design(args):
     from . import editor_colour, editor_preview, texlib
     from .colour_input import CONVERTED, FALLBACK
     from .i18n import tr
+    from .phone_placement import parse_offset, UNKNOWN_DIRECTION
 
     def report_icc(notice):
         message = FALLBACK if notice.get('fallback') else CONVERTED.format(**notice)
         print(tr(message), file=sys.stderr)
 
     try:
+        if args.flash_offset is not None and args.phone != 'custom':
+            raise ValueError(tr('Use --flash-offset with --phone custom.'))
+        offset = parse_offset(args.flash_offset) if args.flash_offset is not None else None
         doc = editor_colour.design(args.image, args.phone, args.height, args.materials, args.dither, args.fit,
-                                   args.flash_mm, args.table, mapping=args.mapping, report_icc=report_icc)
+                                   args.flash_mm, args.table, flash_offset=offset, mapping=args.mapping,
+                                   report_icc=report_icc)
+        if args.phone == 'custom' and args.flash_mm is not None:
+            print(tr(UNKNOWN_DIRECTION), file=sys.stderr)
         if not args.no_arrow:
             skipped = editor_colour.add_direction_arrow(doc)
             if skipped:
@@ -1233,7 +1240,7 @@ def cmd_colour_design(args):
         output.parent.mkdir(parents=True, exist_ok=True)
         _write_json(str(output), doc)
     except (OSError, ValueError) as exc:
-        sys.exit(str(exc))
+        sys.exit(tr(str(exc)))
     print(f'{Path(args.out)}: DVD colour work; {len(doc["assignments"][0]["colour"]["materials"])} candidate textures')
 
 
@@ -2635,7 +2642,11 @@ def _build_parser():
     sp.add_argument('image')
     sp.add_argument('--phone', required=True, help='phone ID, e.g. iphone17pro or custom')
     sp.add_argument('--height', required=True, type=float, help='lens height above the table, cm')
-    sp.add_argument('--flash-mm', type=float, help='flash-to-lens distance for a custom phone')
+    flash = sp.add_mutually_exclusive_group()
+    flash.add_argument('--flash-offset', metavar='X,Y',
+                       help='flash from the 1× lens, in mm. Look at the back of the upright phone. Right and up are positive.')
+    flash.add_argument('--flash-mm', type=float,
+                       help='flash-to-lens distance in mm. Direction is unknown, so the sheet assumes the iPhone 17 Pro turn.')
     sp.add_argument('--materials', help='override the bundled material set with a JSON file containing texture specs')
     sp.add_argument('--dither', choices=('ordered', 'nearest'), default='ordered')
     sp.add_argument('--mapping', choices=('perceptual', 'vivid'), default='perceptual',
@@ -2957,7 +2968,11 @@ def _main(argv=None):
     if not raw_args and ui.term().interactive:
         args = argparse.Namespace(func=cmd_menu, menu_media=None, out="results")
         return args.func(args)
-    args = p.parse_args(argv)
+    parse_args = raw_args
+    if raw_args[:1] == ['colour-design']:
+        from .phone_placement import offset_argv
+        parse_args = offset_argv(raw_args)
+    args = p.parse_args(parse_args)
     if getattr(args, "cd_clv", False):
         args.cd_clv_pitch_explicit = any("--pitch-um".startswith(a.split("=")[0])
                                         for a in raw_args if a.startswith("--"))

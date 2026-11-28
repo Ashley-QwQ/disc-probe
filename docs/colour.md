@@ -50,24 +50,26 @@ The screenshots show the paper theme and a Disc Lab virtual drive. On real hardw
 
 ## Set up the phone and flash
 
-Put the disc flat on a dark surface with the data side up. Keep room lights and bright reflections out of the shot. Align the arrow on the disc with 12 o'clock on the [placement sheet](../tools/make_rulers.py). Set the main lens **28.45 mm toward 12 o'clock from the centre of the disc**, directly above the sheet's cross. Keep the camera parallel to the disc. Rotate the phone so the flash sits farther toward 12 o'clock along the same line. At the iPhone 17 Pro preset, the flash lands about 76.4 mm from the disc centre. For a different phone, mark the flash point using its own lens-to-flash distance.
+Put the disc flat on a dark surface with the data side up. Keep room lights and bright reflections out of the shot. Align the arrow on the disc with 12 o'clock on the [placement sheet](../tools/make_rulers.py). Set the main lens **28.45 mm toward 12 o'clock from the centre of the disc**, directly above the sheet's cross. Keep the camera parallel to the disc. Rotate the phone until the flash lines up with the dot farther toward 12 o'clock. For the iPhone 17 Pro the dot is about 76.4 mm from the disc centre. For another phone, use the design's placement figure or make a sheet with your measurements. If the disc covers the flash dot, use the marks at either side to line it up.
 
 Use the height you selected, measured from the **table to the lens**, and set the flash to **On**. The starting height in this guide is **22.3 cm**. For the iPhone 17 Pro, the printed 4:3 photo placement sheet has grid lines for the reference framing. Print at actual size (100%) and use the printed scale bar to check it. For other heights or phones, use the measured lens and flash positions and a ruler for height. With a stand, adjust one thing at a time, such as height or the disc's rotation, then return to your design position. If you must shoot by hand, use the same marks and take several frames close to that position.
 
 | Phone | 1× lens to flash | Setting |
 | --- | ---: | --- |
 | iPhone 17 Pro | **47.9 mm** | `iphone17pro` preset. [Apple drawing, Detail D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17-pro.pdf#page=2) |
-| iPhone 17 Pro Max | **53.6 mm** | Custom, 54 mm. [Apple drawing, Detail D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17-pro-max.pdf#page=2) |
-| iPhone 17 | **19.0 mm** | Custom, 19 mm. [Apple drawing, Detail D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17.pdf#page=2) |
+| iPhone 17 Pro Max | **53.6 mm** | Custom. Use the two offsets from the [Apple drawing, Detail D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17-pro-max.pdf#page=2). |
+| iPhone 17 | **19.0 mm** | Custom. Use the two offsets from the [Apple drawing, Detail D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17.pdf#page=2). |
 
-The distances are calculated from the horizontal and vertical offsets in the drawings. For the 17 Pro those offsets are 43.66 mm and 19.79 mm. The two custom entries give physical distances and have no colour test results in this guide.
+The distances come from the horizontal and vertical offsets in the drawings. For the 17 Pro the flash is 43.66 mm left and 19.79 mm up (`-43.66,19.79`), a distance of 47.94 mm. The two custom entries give physical distances and have no colour test results in this guide.
 
-To measure another phone, open its rear camera at 1× in good light and identify the active lens by briefly covering each candidate while watching the viewfinder. Measure from the centre of that lens to the centre of the flash in a straight line across the back. A clear ruler or a straight-on photo of the back with a scale in the same plane works. Round to the nearest millimetre and use **Custom** (10–60 mm). Keep the lens and flash lined up with 12 o'clock as above, even if that calls for rotating the body of the phone.
+To measure another phone, open its rear camera at 1× in good light and identify the active lens by briefly covering each candidate while watching the viewfinder. Hold the phone upright and face its back. Measure from the centre of the lens to the centre of the flash, first across and then up or down. Enter both numbers in millimetres. Right and up are positive. Left and down are negative. A clear ruler or a straight-on photo of the back with a scale in the same plane works. The design uses the straight-line distance rounded to the nearest millimetre (10–60 mm). The figure and sheet use the measured position to draw the turn and the dot.
 
 <details>
 <summary>Generate the printable placement sheet</summary>
 
-Run `python tools/make_rulers.py --out rulers` from the source checkout with Matplotlib installed. `--out` sets the destination (the script's default is `D:/dp-dev/tmp/focal`). In `rulers/dp_rulers_1x_new_letter.pdf`, page 1 is the height ruler and page 2 is the photo placement sheet. The placement page still carries the old 21 cm label. Use the 22.3 cm height on page 1 for this example. The cross and disc outline are useful regardless of phone. Use the grid lines and flash dot only for the reference framing and flash spacing.
+Run `python tools/make_rulers.py --out rulers` from the source checkout with Matplotlib installed. In `rulers/dp_rulers_1x_new_letter.pdf`, page 1 is the height ruler and page 2 is the iPhone 17 Pro photo placement sheet. The placement page still carries the old 21 cm label. Use the 22.3 cm height on page 1 for this example.
+
+For another phone, pass the same two numbers you used for the design, for example `python tools/make_rulers.py --flash-offset=-14,0 --out rulers`. The photo and video pages are in `rulers/dp_rulers_1x_custom_letter.pdf`. The blue arrow points toward the top of the phone. Use the blue grid lines for direction and match the flash dot, cross and chosen height. The grid spacing is for the iPhone reference framing. If you only have an old distance, pass `--flash-mm N`. The sheet then assumes the iPhone 17 Pro turn. Use the actual flash and lens to line up the phone.
 
 </details>
 
@@ -103,7 +105,8 @@ Open `preview.png` before making the ISO. Check the picture at the height you ca
 | --- | --- |
 | `example.png` | Required input image. Start with a high-contrast PNG or JPEG. PNG transparency can keep artwork out of the hub or unmeasured radii, as in the example. |
 | `--phone`, `--height` | Both required. `iphone17pro` uses its preset flash distance. `--height` is in centimetres above the table, with 22.3 cm as the example. More distance changes where the colours can appear and makes the disc smaller in the photo. |
-| `--flash-mm` | Unset for a named preset. Required with `--phone custom`. The CLI rounds the centre-to-centre distance to a whole millimetre and accepts 10–60 mm after rounding. |
+| `--flash-offset X,Y` | For `--phone custom`. Facing the back of the upright phone, give the flash position from the 1× lens in mm. Right and up are positive. The distance must round to 10–60 mm. |
+| `--flash-mm N` | Older distance-only option for `--phone custom`. The direction is unknown and the placement sheet assumes the iPhone 17 Pro turn. |
 | `--fit` | `disc` (default) fills the disc and can crop the image at the hub or rim. `ring` fits the whole image above the hub, giving it less space. Both fit to the nominal DVD layout. Check the measured range before generating. |
 | `-o` / `--out`, `--preview` | A work JSON destination is required. The optional PNG path writes a 600 × 600 prediction. Omitting it saves preview time. Keep it for the first pass or after changing the design. |
 | `--mapping` | `perceptual` (default) balances hue, saturation and local contrast using the fitted table. Try `vivid` for more visible colour and prefer the result only if the preview suits your picture. It favours brighter textures, which can shift pale or dark colours and soften tonal differences. It needs a fitted table. Its gains are model predictions. |
