@@ -1,6 +1,6 @@
 import { nextConfirm } from "./kit/nextconfirm.js";
 import { expandBurnStop, closeBurnStop, stopWords, interruptedBurn } from './burn-stop.js';
-import { checkingText, discText, failureText, gateText, keepDiscForReview, otherBatchConsent } from './burn-preflight.js';
+import { checkingText, discText, failureText, gateText, keepDiscForReview, otherBatchConsent, readBackText } from './burn-preflight.js';
 import { hasCapability } from './handshake.mjs';
 import { savedBurnWords } from './photowords.mjs';
 /**
@@ -60,7 +60,7 @@ const ring = cls => { const n=el('span', `burn-ring live ${cls||''}`); n.innerHT
 function build() {
   const css=el('link'); css.rel='stylesheet'; css.href=new URL('./burn.css',import.meta.url); document.head.append(css);
   const page=el('main','burn-page'); page.id='burn-page'; page.hidden=true;
-  page.innerHTML=`<h1></h1><div class="burn-layout"><section class="burn-scene" aria-label=""><div class="burn-art"></div><div class="warn-sign" aria-hidden="true" style="left:50%;top:55%"><div class="flat"><span>!</span></div></div><div class="burn-disc live"><div class="burn-face"></div></div><p class="burn-scene-caption" aria-live="polite"></p></section><section class="burn-panel"><p class="burn-intro"></p><dl class="burn-facts"></dl><div class="burn-speed"><label for="burn-speed"></label><select id="burn-speed"></select><p></p></div><p class="burn-warning"></p><label class="burn-consent"><input type="checkbox"><span></span></label><div class="burn-result" role="status"><h2></h2><p></p></div><div class="burn-timing"><span></span><span></span></div><div class="burn-actions"><button type="button" data-a="cancel"></button><button type="button" data-a="retry"></button><button type="button" data-a="recheck"></button><button type="button" data-a="photo"></button></div><details class="burn-other"><summary></summary><p class="burn-path" tabindex="0"></p><button type="button" data-a="copy"></button></details></section></div>`;
+  page.innerHTML=`<h1></h1><div class="burn-layout"><section class="burn-scene" aria-label=""><div class="burn-art"></div><div class="warn-sign" aria-hidden="true" style="left:50%;top:55%"><div class="flat"><span>!</span></div></div><div class="burn-disc live"><div class="burn-face"></div></div><p class="burn-scene-caption" aria-live="polite"></p></section><section class="burn-panel"><p class="burn-intro"></p><dl class="burn-facts"></dl><div class="burn-speed"><label for="burn-speed"></label><select id="burn-speed"></select><p></p></div><p class="burn-warning"></p><label class="burn-consent"><input type="checkbox"><span></span></label><div class="burn-result" role="status"><h2></h2><p></p><details class="burn-numbers" hidden><summary></summary><p></p></details></div><div class="burn-timing"><span></span><span></span></div><div class="burn-actions"><button type="button" data-a="cancel"></button><button type="button" data-a="retry"></button><button type="button" data-a="recheck"></button><button type="button" data-a="photo"></button></div><details class="burn-other"><summary></summary><p class="burn-path" tabindex="0"></p><button type="button" data-a="copy"></button></details></section></div>`;
   document.body.append(page);
   page.querySelector('.burn-panel').prepend(page.querySelector('h1'));   // the title heads the right column, as in calibration
   const q=s=>page.querySelector(s), mini=el('button','burn-mini live'); mini.type='button'; mini.hidden=true; const miniRing=ring(); mini.append(miniRing,el('span'));
@@ -167,26 +167,25 @@ function paint() {
   else if(status==='cancelled'&&task?.userStopped&&!task.verifying)
     q('.burn-result p').textContent=interruptedBurn({rewritable:ctx.drive?.rewritable,cancelledByUser:{phase:'burn',fraction:task.progress}},api.lang());
   const report=task?.burnResult||task?.speedReport;
+  const numbers=q('.burn-numbers');numbers.hidden=true;
   if(report){
     const en=api.lang()==='en', actual=report.actual_speed_x;
-    let note=en?`Requested: ${X(report.selected_speed_x)}; drive/utility reports: ${actual==null?'not reported':X(actual)}. `:`请求速度：${X(report.selected_speed_x)}；光驱/工具报告：${actual==null?'未报告':X(actual)}。`;
+    const speedNote=en?`Requested: ${X(report.selected_speed_x)}; drive/utility reports: ${actual==null?'not reported':X(actual)}. `:`请求速度：${X(report.selected_speed_x)}；光驱/工具报告：${actual==null?'未报告':X(actual)}。`;
     const v=report.verification;
     if((status==='success'||status==='failed')&&v){
-      if(status==='failed')note=(errorWords||report.reason||'')+' '+note;
-      if(v.status==='skipped')note+=en?'Read-back skipped.':'已跳过回读验证。';
+      if(v.status==='skipped')q('.burn-result p').textContent=(status==='failed'?(errorWords||report.reason||'')+' ':'')+speedNote+(en?'Read-back skipped.':'已跳过回读验证。');
       else {
-        note+=en?`Sample: ${v.ok} blocks ok / ${v.differing} differing / ${v.unreadable} unreadable; ${v.untested} untested. `:`抽样：${v.ok} 块一致 / ${v.differing} 块不同 / ${v.unreadable} 块无法读取；${v.untested} 块未检查。`;
-        if(v.status!=='completed'||v.differing||v.unreadable||v.untested){
-          note+=en?'This burn did not check out. Re-read this same disc and inspect the saved logs before another burn. ':'这次刻录没有通过检查。请重新读取这张盘，查看保存的日志，再决定是否重刻。';
-          q('.burn-result h2').textContent=en?'Burn check failed':'刻录检查未通过';
-        }
-        else note+=en?'Only a sample was checked, not the whole disc. ':'仅检查了样本，并非整盘验证。';
-        note+=(v.failures||[]).map(f=>`LBA ${f.lba} (~${f.radius_mm.toFixed(2)} mm, ${en?'nominal':'标称'})`).join('; ');
+        // what happened and what to do comes first, in plain words; speeds, block counts and places under Details
+        const plain=readBackText(v,api.lang());
+        if(plain)q('.burn-result h2').textContent=en?'Burn check failed':'刻录检查未通过';
+        q('.burn-result p').textContent=plain||(status==='failed'?errorWords||report.reason||'':'');
+        numbers.hidden=!plain;
+        q('.burn-numbers summary').textContent=en?'Details':'详情';
+        q('.burn-numbers p').textContent=speedNote+(en?`Sample: ${v.ok} blocks ok / ${v.differing} differing / ${v.unreadable} unreadable; ${v.untested} untested. `:`抽样：${v.ok} 块一致 / ${v.differing} 块不同 / ${v.unreadable} 块无法读取；${v.untested} 块未检查。`)+
+          (en?'Only a sample was checked, not the whole disc. ':'只抽查了一部分，不是整盘验证。')+
+          (v.failures||[]).map(f=>`LBA ${f.lba} (~${f.radius_mm.toFixed(2)} mm, ${en?'nominal':'标称'})`).join('; ');
       }
-      // a clean sample is said once, in the checks below; the paragraph stays for problems and their places
-      if(status==='success'&&v.status==='completed'&&!v.differing&&!v.unreadable)note='';
-      q('.burn-result p').textContent=note;
-    }else if(active)q('.burn-result p').textContent+=' '+note;
+    }else if(active)q('.burn-result p').textContent+=' '+speedNote;
   }
   // four separate answers once the write is done: written, closed, read back, looks right (never one "done")
   let checks=q('.burn-checks');if(!checks){checks=el('dl','burn-checks');q('.burn-result').after(checks);}

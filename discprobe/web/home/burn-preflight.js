@@ -13,6 +13,35 @@ export const otherBatchConsent = lang => pickLanguage(lang, '我知道图案可�
   'I understand the picture may be misaligned. Burn on this batch anyway.');
 export const keepDiscForReview = gate => ['close_failed', 'read_back_failed'].includes(gate?.code);
 
+// The sampled read-back after a burn, when it did not check out: what happened and what to do, in plain words.
+// Speeds, block counts and LBAs belong under Details; "" when the sample checked out or was skipped.
+export function readBackText(v, lang) {
+  if (!v || v.status === 'skipped' || (v.status === 'completed' && !v.differing && !v.unreadable && !v.untested)) return '';
+  const total = v.sampled_blocks ?? (v.ok + v.differing + v.unreadable + v.untested);
+  const radii = (v.failures || []).map(f => f.radius_mm).filter(Number.isFinite);
+  const near = Math.min(...radii), far = Math.max(...radii), mm = r => r.toFixed(1);
+  const where = !radii.length ? '' : mm(near) === mm(far) ? `${mm(near)} mm` : `${mm(near)}–${mm(far)} mm`;
+  if (v.differing)
+    return pickLanguage(lang,
+      `刻完抽查了 ${total} 处，有 ${v.differing} 处读回来和写进去的不一样${where ? `（离圆心约 ${where}）` : ''}。` +
+      '先重新读一次这张盘；还是不一样，就换一张盘重刻，能换个刻录速度更好。',
+      `After burning, ${total} spots were read back and ${v.differing} did not match what was written` +
+      `${where ? `, around ${where} from the centre` : ''}. Re-read this disc first. If they still differ, ` +
+      'burn another disc, at a different speed if you can.');
+  if (v.unreadable)
+    return pickLanguage(lang,
+      `刻完抽查了 ${total} 处，有 ${v.unreadable} 处读不出来${where ? `（离圆心约 ${where}）` : ''}。读出来的都对，数据已经写上去了，` +
+      '只是这一段难读。先重新读一次这张盘：这次读得出就继续；还读不出，就换一张盘、换个刻录速度重刻。',
+      `After burning, ${total} spots were read back and ${v.unreadable} could not be read` +
+      `${where ? `, around ${where} from the centre` : ''}. Everything that was read matched, so the data is on the disc; ` +
+      'that part is just hard to read. Re-read this disc first: if those spots read now, carry on. ' +
+      'If they still fail, burn another disc at a different speed.');
+  return pickLanguage(lang,
+    `刻完的抽查没有做完：${total} 处里有 ${v.untested || total} 处没读到。先重新读一次这张盘，再决定要不要重刻。`,
+    `The check after burning did not finish: ${v.untested || total} of ${total} spots were not read. ` +
+    'Re-read this disc before deciding whether to burn another.');
+}
+
 export function discText(disc, lang) {
   if (!disc) return '';
   if (disc.tray === 'open') return pickLanguage(lang, '托盘开着', 'Tray open');

@@ -37,17 +37,33 @@ vm.runInContext(String.raw`
   speed=undefined;ctx.media='dvd';ctx.drive.speeds=[4,6,10,16];fillSpeeds();assert.equal(speed,6);
   task={status:'success',burnResult:{selected_speed_x:8,actual_speed_x:8.01,verification:{status:'completed',ok:94,differing:1,unreadable:1,untested:0,failures:[{lba:772000,radius_mm:39.2}]}}};
   paint();
-  assert.match(q('.burn-result p').textContent,/94 blocks ok \/ 1 differing \/ 1 unreadable/);
-  assert.match(q('.burn-result p').textContent,/did not check out/);
+  // what happened and what to do, in plain words; the numbers wait under Details
+  assert.equal(q('.burn-result h2').textContent,'Burn check failed');
+  assert.match(q('.burn-result p').textContent,/96 spots were read back and 1 did not match what was written, around 39.2 mm from the centre/);
+  assert.doesNotMatch(q('.burn-result p').textContent,/LBA|blocks|reports/);
   assert.equal(task.status,'failed');
   assert.equal(q('[data-a="photo"]').hidden,true);
-  assert.match(q('.burn-result p').textContent,/LBA 772000/);
-  assert.match(q('.burn-result p').textContent,/39.20 mm/);
-  assert.match(q('.burn-result p').textContent,/reports: 8×/);
+  assert.equal(q('.burn-numbers').hidden,false);
+  assert.equal(q('.burn-numbers summary').textContent,'Details');
+  assert.match(q('.burn-numbers p').textContent,/94 blocks ok \/ 1 differing \/ 1 unreadable/);
+  assert.match(q('.burn-numbers p').textContent,/LBA 772000/);
+  assert.match(q('.burn-numbers p').textContent,/39.20 mm/);
+  assert.match(q('.burn-numbers p').textContent,/reports: 8×/);
+  // incription, 2026-11-28: two spots unreadable near 50 mm, nothing wrong
+  task={status:'success',burnResult:{selected_speed_x:6,actual_speed_x:6,verification:{status:'completed',sampled_blocks:96,ok:94,differing:0,unreadable:2,untested:0,
+    failures:[{lba:1611888,radius_mm:50.34},{lba:1635584,radius_mm:50.62}]}}};
+  paint();
+  assert.match(q('.burn-result p').textContent,/96 spots were read back and 2 could not be read, around 50.3–50.6 mm from the centre\. Everything that was read matched/);
+  assert.match(q('.burn-result p').textContent,/Re-read this disc first: if those spots read now, carry on/);
+  task.burnResult.verification={...task.burnResult.verification,ok:96,unreadable:0,failures:[]};task.status='success';
+  paint();
+  assert.equal(q('.burn-numbers').hidden,true);
+  task={status:'success',burnResult:{selected_speed_x:8,actual_speed_x:8.01,verification:{status:'completed',ok:94,differing:1,unreadable:1,untested:0,failures:[{lba:772000,radius_mm:39.2}]}}};
+  paint();
   // IMAPI's speeds on a real GH70N (2026-11-11) read as people say them
   assert.deepEqual([4.00740740740741,8.01481481481481,16.0296296296296].map(X),['4×','8×','16×']);
   api.lang=()=> 'zh'; paint();
-  assert.match(q('.burn-result p').textContent,/没有通过检查/);
+  assert.match(q('.burn-result p').textContent,/刻完抽查了 96 处，有 1 处读回来和写进去的不一样（离圆心约 39.2 mm）/);
   task.status='success';task.burnResult.verification={status:'skipped'}; paint();
   assert.match(q('.burn-result p').textContent,/已跳过回读/);
   // after a write: written, closed, read back and picture are four separate answers

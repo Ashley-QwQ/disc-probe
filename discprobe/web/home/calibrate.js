@@ -1,7 +1,7 @@
 import { isActionEnter } from "./kit/shared.js";
 import { expandBurnStop, closeBurnStop, paintStopButton, shortDiscWords, interruptedBurn } from './burn-stop.js';
 import { calibratedBatch, discDisplayKind, localDay, sameMaker } from "./batches.mjs";
-import { checkBurn, confirmBurn, checkingText, discText, failureText, keepDiscForReview, measurementGateText, recheckText } from './burn-preflight.js';
+import { checkBurn, confirmBurn, checkingText, discText, failureText, keepDiscForReview, measurementGateText, readBackText, recheckText } from './burn-preflight.js';
 import { nextConfirm } from "./kit/nextconfirm.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { flipNumber, flipValue } from "./kit/flipnum.js";
@@ -1560,7 +1560,7 @@ function realPaint() {
   const badBurn = burnCheckFailed(flow.burnCheck);
   if (badBurn && !flow.job && !['inspect', 'prepare', 'random', 'burn'].includes(phase)) {
     title = liveText('刻录检查未通过', 'Burn check failed');
-    text = flow.burnCheck.reason || liveText('请重新读取这张盘，查看保存的日志，再决定是否重刻。', 'Re-read this disc and inspect the saved logs before another burn.');
+    text = readBackText(flow.burnCheck.verification, api.lang()) || flow.burnCheck.reason || liveText('请重新读取这张盘，查看保存的日志，再决定是否重刻。', 'Re-read this disc and inspect the saved logs before another burn.');
     html = `<button id="real-retry">${liveText('重新检测', 'Check again')}</button>`;
     disabled = true;
   }
