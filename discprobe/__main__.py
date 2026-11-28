@@ -984,7 +984,7 @@ def cmd_geo(args, *, speed_check=None):
                     speed_kbs=None if args.sim else args.speed, host_delay_ms=args.host_delay_ms, media=args.media,
                     chi2_abort=args.chi2_abort, sectors=args.sectors,
                     read_offset_bytes=args.read_offset_bytes, auto_correct=not getattr(args, 'no_auto_correction', False),
-                    resume=resume)
+                    resume=resume, ref_fraction=getattr(args, 'ref_fraction', None))
     ladder.tp.summary["identity"] = _identity(args, dev)
     try:
         value, origin = read_completion.resolve(ladder.tp.summary['identity'],
@@ -1032,6 +1032,17 @@ def cmd_geo(args, *, speed_check=None):
             from .diagnostics import save_failure
             save_failure(out, stopped or (res or {}).get('completion_status', 'interrupted'), args)
         geo_speed.print_notice(speed_check)
+    # A whole-turn count that goes wrong from one reference point can come out right from another (Disc
+    # Studio, MyMedia DVD-R): measure again from there, unless the reference point was asked for.
+    from .geo import TURN_RETRY_FRACTIONS
+    attempt = getattr(args, 'turn_retry', 0)
+    if (res is None and stopped and getattr(ladder, 'completion_status', None) == 'unwrap_ambiguous' and args.ref_lba is None
+            and resume is None and attempt < len(TURN_RETRY_FRACTIONS)):
+        args.turn_retry, args.ref_fraction = attempt + 1, TURN_RETRY_FRACTIONS[attempt]
+        print(f"A whole-turn count went wrong from this reference point. Measuring again from another one, "
+              f"{args.ref_fraction:.0%} of the way across the readable area ({attempt + 1} of {len(TURN_RETRY_FRACTIONS)}).")
+        ui.event("step", name="geo", retry=attempt + 1)
+        return cmd_geo(args, speed_check=speed_check)
     at_terminal = ui.term().interactive
     detail = (lambda text: ui.say(text, "dim")) if at_terminal else print    # at a terminal the plain summary comes first
     if res:

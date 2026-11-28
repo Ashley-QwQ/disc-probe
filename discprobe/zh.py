@@ -731,6 +731,8 @@ TEXT = {
     "The drive would not hold one speed. Check it with timing, then try geo at {s}:": "光驱保持不住一个速度。先用 timing 检查，再{s}跑 geo：",
     "USB slim drives are often too noisy here; an internal drive may simply work.": "USB 超薄光驱在这里常常噪声太大，换内置光驱可能直接就行。",
     "A whole-turn count went wrong, or the pitch varies more than the model allows. Try {s}:": "整圈数算错了，或者轨距的变化超出了模型范围。先{s}试试：",
+    "A whole-turn count went wrong from this reference point. Measuring again from another one, {p} of the way across the readable area ({n} of {t}).":
+        "从这个参考点出发，整圈数算错了。换一个参考点重新测：可读范围的 {p} 处（第 {n} 次，共 {t} 次）。",
     "Checking which parts of the disc hold random data...": "正在检查盘上哪些部分是随机数据……",
     "Only part of this disc is random data; measuring just those {n} stretches":
         "这张盘只有一部分是随机数据（另有图案、纹理或追加的一段），只测其中的 {n} 段",

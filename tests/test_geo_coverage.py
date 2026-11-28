@@ -175,3 +175,59 @@ def test_repairs_absent_identity_slots_on_lab_cd(tmp_path):
     # the slots at a third and two thirds were measured through, not left as holes
     thirds = [c['lba'] for c in copies[1:3]]
     assert all(not any(a <= lba < z for a, z in ladder.tp.reserved_lba) for lba in thirds)
+
+
+def test_explicit_ranges_measure_through_absent_identity_slots(tmp_path):
+    # Disc Studio passes --ranges 0-(sectors-16), which skips the coverage repair: the empty slots stayed
+    # holes and image refused the run (2026-11-28). They are freed when the range is set up instead.
+    with lab_cd(tmp_path) as reader:
+        with reader() as drive:
+            ladder = Ladder(drive, speed_kbs=None, media='cd', log=lambda _: None, ranges=[(0, 352646 - 16)])
+            fit = ladder.run()
+    copies = ladder.tp.summary['disc_identity']['copies']
+    thirds = [c['lba'] for c in copies[1:3]]
+    assert fit['completion_status'] == 'target_reached'
+    assert all(not any(a <= lba < z for a, z in ladder.tp.reserved_lba) for lba in thirds)
+    assert all(any(a <= lba < z for a, z in ladder.ranges) for lba in thirds)
+
+
+def test_whole_turn_stop_measures_again_from_other_reference_points(tmp_path, monkeypatch, capsys):
+    from discprobe.__main__ import main
+    original, seen = Ladder.run, []
+
+    def run(self):
+        seen.append(self.ref_fraction)
+        if self.ref_fraction is None:      # the default reference point loses count, as on MyMedia DVD-R
+            self.completion_status = 'unwrap_ambiguous'
+            raise RuntimeError('after the rung at LBA 1: chi2/dof 360.0, worst residual 120.0 deg; '
+                               'a whole-turn count is probably wrong, so the fit was stopped')
+        return original(self)
+
+    monkeypatch.setattr(Ladder, 'run', run)
+    main(['geo', '--sim', 'cav', '--seed', '7', '--out', str(tmp_path), '--lang', 'en'])
+    out = capsys.readouterr().out
+    assert seen == [None, geo.TURN_RETRY_FRACTIONS[0]]
+    assert 'Measuring again from another one, 44% of the way across the readable area (1 of 3).' in out
+    stopped, finished = sorted(tmp_path.glob('geo-*/summary.json'))
+    assert 'whole-turn count' in json.loads(stopped.read_text(encoding='utf-8'))['stopped']
+    saved = json.loads(finished.read_text(encoding='utf-8'))
+    assert saved['fit']['completion_status'] == 'target_reached' and saved['args']['ref_fraction'] == 0.435
+
+
+def test_an_asked_for_reference_point_is_not_moved(tmp_path, monkeypatch):
+    from discprobe.__main__ import main
+    seen = []
+
+    def run(self):
+        seen.append(self.ref_fraction)
+        self.completion_status = 'unwrap_ambiguous'
+        raise RuntimeError('a whole-turn count is probably wrong, so the fit was stopped')
+
+    monkeypatch.setattr(Ladder, 'run', run)
+    with pytest.raises(SystemExit):
+        main(['geo', '--sim', 'cav', '--seed', '7', '--ref-lba', '1000000', '--out', str(tmp_path), '--lang', 'en'])
+    assert seen == [None]
+    seen.clear()
+    with pytest.raises(SystemExit):           # every retry used: it stops as before
+        main(['geo', '--sim', 'cav', '--seed', '7', '--out', str(tmp_path / 'all'), '--lang', 'en'])
+    assert seen == [None, *geo.TURN_RETRY_FRACTIONS]

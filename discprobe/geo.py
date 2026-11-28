@@ -53,6 +53,10 @@ from .timing import READ_AHEAD_OFFSETS, READ_AHEAD_STOP, TimingProbe, read_ahead
 SAFE_DEG = 25.0
 TURN_ABORT_DEG = 90.0       # any rung this far from the refit means a likely whole-turn error
 CHI2_ABORT = 25.0           # healthy runs: 0.3-2 simulated, 0.27-0.64 on real discs
+# Where to put the reference point when a whole-turn count went wrong from the default one, as fractions of
+# the readable span. On MyMedia DVD-R the default stopped at the third rung twice; ~0.435 of the disc
+# measured normally (Disc Studio, TS-L633B, 2026-11-28).
+TURN_RETRY_FRACTIONS = (0.435, 0.30, 0.60)
 MIN_SIGMA_DEG = 0.2         # floor on a target's phase uncertainty (systematics)
 # Reference period must match the settled one this closely. Each block's phases use
 # that block's own period fit, so this only rejects blocks where the speed jumped. The
@@ -101,7 +105,7 @@ class Ladder:
                  max_targets=None, sigma_u=None, sigma_v=None, speed_kbs="default", ref_lba=None,
                  host_delay_ms=25.0, log=print, seed=1, media="dvd", chi2_abort=CHI2_ABORT, sectors=1,
                  read_offset_bytes: float = 0.0, state_check: bool = True, completion_sectors: int = 0,
-                 auto_correct: bool = True, resume=None):
+                 auto_correct: bool = True, resume=None, ref_fraction=None):
         self.media = media
         from .read_completion import sectors as check_completion
         self.completion_sectors = check_completion(completion_sectors)
@@ -150,6 +154,7 @@ class Ladder:
         self.reps = reps
         self.max_targets = max_targets
         self.ref_arg = ref_lba
+        self.ref_fraction = ref_fraction   # reference point as a fraction of the readable span
         self.log = log
         self.tp = TimingProbe(dev, log=lambda *_: None, reps=reps, speed_kbs=speed_kbs,
                               host_delay_ms=host_delay_ms, seed=seed, media=media, sectors=sectors, cd_audio=is_cd)
@@ -440,26 +445,9 @@ class Ladder:
         """Extend the default random-data search only as far as the picture needs."""
         if self.ranges_arg or self.auto_ranges is not None:
             return
-        from .content import is_random
         tp = self.tp
         radius = lambda lba: float(self._fit_radius(self._n_end(lba)))
-        # A measurement disc made without an identity record leaves its slots as random data. On a CD
-        # the guard around each slot is about 0.3 mm wide, so without this the slots at a third and two
-        # thirds of the disc could never be covered (a user's DH16AFSH, 2026-11-24). Blu-ray is untried.
-        empty = {c['lba'] // self.block * self.block for c in
-                 (tp.summary.get('disc_identity') or {}).get('copies', [])
-                 if self.media in ('dvd', 'cd') and c['status'] == 'missing'}
-        for a, z in tp.reserved_lba[:]:
-            if a not in empty or not any(lo <= radius(a) <= hi for lo, hi in gaps):
-                continue
-            # A successful identity read without a header is only a candidate.
-            # Check the whole block is random before removing its metadata guard.
-            data = tp._read(a, z-a, label='disc-identity')
-            if data.ok and all(is_random(lba, data.data[(lba-a)*2048:(lba-a+1)*2048]) for lba in range(a, z)):
-                tp.reserved_lba.remove((a, z))
-                self.pending_identity_lbas.add(a)
-        if 'reserved_lba' in tp.summary:
-            tp.summary['reserved_lba'] = list(tp.reserved_lba)
+        self._free_empty_slots(lambda a: any(lo <= radius(a) <= hi for lo, hi in gaps))
         lo, hi = self.base_range
         for a, z in gaps:
             # Limit any expansion to the edge of the requested annulus, with a
@@ -469,6 +457,30 @@ class Ladder:
             if z > radius(hi - self.block):
                 hi = min(tp.last_lba + 1, max(hi, self._lba_at_radius(z + .03) + self.block))
         self.ranges = [(a, z) for a, z in tp.safe_ranges([(lo, hi)], self.completion_sectors) if z - a > 64]
+
+    def _free_empty_slots(self, wanted):
+        """Lift the guard from identity slots that hold no record and read as plain random data.
+
+        A measurement disc made without an identity record leaves its slots as random data. On a CD
+        the guard around each slot is about 0.3 mm wide, so without this the slots at a third and two
+        thirds of the disc could never be covered (a user's DH16AFSH, 2026-11-24). Blu-ray is untried.
+        `wanted(lba)` says which slots to look at."""
+        from .content import is_random
+        tp = self.tp
+        empty = {c['lba'] // self.block * self.block for c in
+                 (tp.summary.get('disc_identity') or {}).get('copies', [])
+                 if self.media in ('dvd', 'cd') and c['status'] == 'missing'}
+        for a, z in tp.reserved_lba[:]:
+            if a not in empty or not wanted(a):
+                continue
+            # A successful identity read without a header is only a candidate.
+            # Check the whole block is random before removing its metadata guard.
+            data = tp._read(a, z-a, label='disc-identity')
+            if data.ok and all(is_random(lba, data.data[(lba-a)*2048:(lba-a+1)*2048]) for lba in range(a, z)):
+                tp.reserved_lba.remove((a, z))
+                self.pending_identity_lbas.add(a)
+        if 'reserved_lba' in tp.summary:
+            tp.summary['reserved_lba'] = list(tp.reserved_lba)
 
     def _lba_at_radius(self, radius):
         bit = self.prior.bit_nm * 1e-6
@@ -694,6 +706,10 @@ class Ladder:
         else:
             self.ranges = [(int(last * 0.03), int(last * 0.85))]
         self.base_range = self.ranges[0]
+        if self.ranges_arg and self.media in ('dvd', 'cd') and not self.audio:
+            # An explicit range skips the coverage repair, so a measurement disc burned without an identity
+            # record kept two holes in it and image refused the run (Disc Studio, 2026-11-28).
+            self._free_empty_slots(lambda a: any(lo <= a < hi for lo, hi in self.ranges))
         if getattr(tp, 'reserved_lba', []) or tp.summary.get('random_label'):
             self.ranges = tp.safe_ranges(self.ranges, self.completion_sectors)
         if not self.ranges_arg and not self.audio and self.media == "dvd":
@@ -704,7 +720,8 @@ class Ladder:
         if self.ref_arg is not None:
             self.ref = self._allowed(self.ref_arg)
         else:
-            mid = (min(a for a, _ in self.ranges) + max(b for _, b in self.ranges)) // 2
+            first, end = min(a for a, _ in self.ranges), max(b for _, b in self.ranges)
+            mid = (first + end) // 2 if self.ref_fraction is None else first + int((end - first) * self.ref_fraction)
             if not any(a <= mid < b for a, b in self.ranges):
                 # The middle falls in a gap (e.g. between texture rings): take the centre of the
                 # nearest range, not its edge, so the first rungs have room on both sides.
