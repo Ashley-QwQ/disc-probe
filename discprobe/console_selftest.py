@@ -6,6 +6,7 @@ in, screens and actions come out. Only the escape-sequence wrapper needs a fake 
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -324,7 +325,15 @@ def _language(c):
 
 
 def _info(c, folder):
-    """The blank-disc step runs `info`, and its sector count is what the checklist shows."""
+    """The blank-disc step runs `info`, and its sector count is what the checklist shows.
+
+    The guide looks for the random-data image in the working folder, so these checks run in the
+    results folder: someone who already made one in their own folder must not see them fail."""
+    with contextlib.chdir(folder):
+        _info_steps(c, folder)
+
+
+def _info_steps(c, folder):
     plan = guide.workflow("dvd", folder, notes=True)
     task = plan.tasks[2]
     c.check(task.key == "info" and task.action == "run" and "info" in (task.argv or []),
