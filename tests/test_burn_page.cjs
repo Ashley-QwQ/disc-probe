@@ -18,6 +18,14 @@ const preflight=fs.readFileSync(path.join(home,'burn-preflight.js'),'utf8').repl
 vm.runInContext(preflight,sandbox);
 vm.runInContext(fs.readFileSync(path.join(home,'burn-stop.js'),'utf8').replace(/^import .*;$/mg,'').replace(/export /g,''),sandbox);
 vm.runInContext(source, sandbox);
+// a refusal the core could not explain carries what failed; the page shows it under the advice
+vm.runInContext(String.raw`
+  assert.equal(gateText({en:'Could not read the disc state.', zh:'读不到光盘状态。', detail:'running scripts is disabled'}, 'en'),
+    'Could not read the disc state.\nReason: running scripts is disabled');
+  assert.equal(gateText({en:'Could not read the disc state.', zh:'读不到光盘状态。', detail:'x'}, 'zh'), '读不到光盘状态。\n原因：x');
+  assert.equal(gateText({en:'No disc in the drive.', zh:'光驱里没有盘。'}, 'en'), 'No disc in the drive.');
+  assert.equal(gateText(null, 'en'), '');
+`, sandbox);
 vm.runInContext(String.raw`
   api={lang:()=> 'en'};
   ctx={media:'dvd', iso:{path:'p.iso',bytes:32768,sectors:16},drive:{id:'fake',speeds:[4,8,16]}};

@@ -252,6 +252,13 @@ class BurnerTests(unittest.TestCase):
             rec.write(self.iso, 4, threading.Event(), progress)
         self.assertEqual(rec.popen.call_count, 1)
 
+    def test_windows_scripts_run_under_any_execution_policy(self):
+        # Windows blocks .ps1 files by default, and RemoteSigned refuses one unpacked from a download.
+        rec, _ = self.windows([])
+        argv = rec.base
+        self.assertEqual(argv[argv.index("-ExecutionPolicy") + 1], "Bypass")
+        self.assertLess(argv.index("-ExecutionPolicy"), argv.index("-File"))
+
     def test_fake_windows_cancel_creates_marker(self):
         cancel = threading.Event()
         def spawn(argv, **kw):

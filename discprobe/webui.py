@@ -685,6 +685,16 @@ def photo_application(run_dir):
     return out
 
 
+def unreadable(exc):
+    """The disc-state refusal, carrying what actually failed: the general advice alone cannot be acted on."""
+    causes, seen = [], exc
+    while seen is not None and len(causes) < 3:
+        causes.append(" ".join(str(seen).split()))
+        seen = seen.__cause__
+    why = " / ".join(dict.fromkeys(c for c in causes if c))
+    return dict(burn_gate.tray_problem(None), detail=why[:600])
+
+
 class Backend:
     def __init__(self, root=None, *, media="dvd", out="results", runner=Child, drive_provider=None, disc_reader=None):
         self.root = Path(root or Path.cwd()).resolve()
@@ -826,7 +836,7 @@ class Backend:
             except DriveBusy as exc:
                 raise APIError(str(exc), 409, code=exc.code) from exc
             except (disc_identity.DiscChanged, OSError) as exc:
-                return dict(disc=None, gate=burn_gate.tray_problem(None), detail=str(exc))
+                return dict(disc=None, gate=unreadable(exc), detail=str(exc))
             if identity.get('not_ready'):
                 gate = burn_gate.medium_problem(identity, target.media)
                 disc = dict(present=False, tray={'tray_open': 'open', 'no_disc': 'empty',
@@ -844,7 +854,7 @@ class Backend:
                 disc_identity.require_identity(identity, erasing=target.erasing)
                 report = burner.inspect_drive(drive, target.media)
             except (burner.BurnError, disc_identity.DiscChanged, OSError) as exc:
-                return dict(disc=disc, gate=burn_gate.tray_problem(None), detail=str(exc))
+                return dict(disc=disc, gate=unreadable(exc), detail=str(exc))
             gate = burn_gate.medium_problem(report, target.media, erase=target.erasing)
             if not gate:
                 room = report.get('capacity_sectors') if target.erasing and report.get('blank') is False else report.get('free_sectors')

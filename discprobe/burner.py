@@ -124,7 +124,9 @@ class WindowsDVD:
         if not re.fullmatch(r"[A-Za-z]:", drive):
             raise BurnError("Windows drive must be a letter followed by a colon.")
         self.drive, self.popen, self.run = drive, popen, run
-        self.base = [tool("powershell.exe"), "-NoProfile", "-NonInteractive", "-File",
+        # Bypass for this process only: Windows blocks scripts by default, and a downloaded,
+        # unpacked script carries a "from the internet" mark that RemoteSigned refuses.
+        self.base = [tool("powershell.exe"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
                      str(Path(__file__).resolve().parent.parent / "tools" / "burn_imapi.ps1"),
                      "-Machine", "-Drive", drive]
 

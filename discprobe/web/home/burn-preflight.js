@@ -1,6 +1,8 @@
 const pickLanguage = (lang, zh, en) => lang === 'en' ? en : zh;
 
-export const gateText = (gate, lang) => gate?.[lang === 'en' ? 'en' : 'zh'] || '';
+// a refusal the core could not explain by itself carries what failed (`detail`): show it, or nobody can act on it
+export const gateText = (gate, lang) => [gate?.[lang === 'en' ? 'en' : 'zh'],
+  gate?.detail && pickLanguage(lang, `原因：${gate.detail}`, `Reason: ${gate.detail}`)].filter(Boolean).join('\n');
 export const measurementGateText = (gate, lang) => gate?.code === 'other_batch'
   ? pickLanguage(lang, `这张盘是 ${gate.actual_mid}，测量镜像是按 ${gate.expected_mid} 这批盘准备的。换回同批空白盘，或确认后用这张盘测另一批。`,
     `This disc is ${gate.actual_mid}. The measurement image was prepared for ${gate.expected_mid}. Insert a blank from that batch, or confirm to measure the new batch.`)

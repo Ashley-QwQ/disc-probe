@@ -40,7 +40,7 @@ class PlatformEraser:
             from .resources import tool as resource_tool
             if not re.fullmatch('[A-Za-z]:', self.drive):
                 raise BurnError('Windows drive must be a letter followed by a colon.')
-            argv = [tool('powershell.exe'), '-NoProfile', '-NonInteractive', '-File',
+            argv = [tool('powershell.exe'), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
                     str(resource_tool('erase_imapi.ps1')),
                     '-Drive', self.drive, *(['-Full'] if full else [])]
         elif sys.platform.startswith('linux'):

@@ -1,8 +1,9 @@
 import json
+from pathlib import Path
 
 import pytest
 
-from discprobe import burn_gate, burner, mmc, webui
+from discprobe import burn_gate, burner, disc_identity, eraser, mmc, webui
 from tests.iso_fixture import write_checked_iso
 
 
@@ -75,3 +76,29 @@ def test_media_refusals_include_recovery_in_both_languages(preflight, changes, c
 @pytest.mark.parametrize('reason,code', [(mmc.TRAY_OPEN, 'tray_open'), (mmc.NO_DISC, 'no_disc')])
 def test_distinct_tray_refusals(reason, code):
     assert burn_gate.medium_problem({'not_ready': reason}, 'dvd')['code'] == code
+
+
+def test_unreadable_disc_says_what_failed(preflight, monkeypatch):
+    backend, _ = preflight
+    request = dict(action='burn', drive='X:', media='dvd', args={'iso': 'iso/work.iso'})
+    def blocked(*_):
+        raise burner.BurnError('Could not inspect inserted disc.\nDetails: running scripts is disabled on this system.')
+    monkeypatch.setattr(burner, 'inspect_drive', blocked)
+    gate = backend.burn_check(request)['gate']
+    assert gate['code'] == 'disc_unreadable'
+    assert 'running scripts is disabled' in gate['detail']
+    # the identity read hides its cause behind a general refusal: the cause still reaches the page
+    def unopened(*_):
+        try:
+            raise OSError(5, 'Access is denied')
+        except OSError as exc:
+            raise disc_identity.DiscChanged('Not enough disc identity information.') from exc
+    monkeypatch.setattr(backend, '_read_burn_identity', unopened)
+    gate = backend.burn_check(request)['gate']
+    assert gate['code'] == 'disc_unreadable' and 'Access is denied' in gate['detail']
+
+
+def test_erase_script_runs_under_any_execution_policy():
+    source = Path(eraser.__file__).read_text(encoding='utf-8')
+    call = source[source.index("tool('powershell.exe')"):source.index("erase_imapi.ps1")]
+    assert "'-ExecutionPolicy', 'Bypass', '-File'" in call
