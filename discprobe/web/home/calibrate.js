@@ -286,7 +286,8 @@ export function photograph(homeApi, { item = null, media = "dvd", geo, burnCheck
   flow.geo = { path: geo?.replace(/[\\/](?:summary|starter)\.json$/i, "") }; flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
   flow.starterCheck = starterCheck;
   if (saved) {
-    flow.savedBurn = {id:saved.id || null, confirmed:!!saved.confirmed, burnAgain};
+    flow.savedBurn = {id:saved.id || null, confirmed:!!saved.confirmed, burnAgain,
+      ...(saved.manualForm ? {manualForm:true, manual:saved.manual ?? null} : {})};
     if (typeof saved.discId === "string") flow.photoDiscId = saved.discId;
   }
   // Photographed straight after its burn here: the disc is known, so it gets a number at once (editable) rather
@@ -549,7 +550,8 @@ export function navigationState() {
   if (!flow?.photoOnly || flow.realPhase !== 'photo' || !flow.geo?.path) return null;
   const saved = flow.savedBurn;
   return {media: flow.detected?.media || 'dvd', geo: flow.geo.path, batch: flow.item?.id ?? null,
-    ...(saved ? {saved:{id:saved.id, confirmed:saved.confirmed, discId:flow.photoDiscId}} : {})};
+    ...(saved ? {saved:{id:saved.id, confirmed:saved.confirmed, discId:flow.photoDiscId,
+      ...(saved.manualForm ? {manualForm:true, manual:saved.manual ?? null} : {})}} : {})};
 }
 export function suspendNavigation() {
   if (!flow) return;
@@ -1335,7 +1337,7 @@ function realPaint() {
   const esc = api.backend.escapeHTML, phase = flow.realPhase;
   if (phase === "photo") {
     paintRuler();
-    if (flow.savedBurn && (!flow.savedBurn.confirmed || !flow.savedBurn.record)) paintSavedBurn();
+    if (flow.savedBurn && (!flow.savedBurn.confirmed || !(flow.savedBurn.record || manualBurnReady(flow.savedBurn)))) paintSavedBurn();
     else paintPhoto();
     return;
   }
@@ -1714,7 +1716,7 @@ function paintSavedBurn() {
   api.nextWhy?.('');
   const f = flow, saved = f.savedBurn, esc = api.backend.escapeHTML;
   const paper = $('cal');
-  paper.innerHTML = `<h2>${burnWords('title')}</h2>`;
+  paper.innerHTML = `<h2>${burnWords(saved.manualForm ? 'manualTitle' : 'title')}</h2>`;
   const status = text => { const node = document.createElement('p'); node.setAttribute('role','status'); node.textContent = text; paper.append(node); };
   const action = (key, fn) => {
     const button = document.createElement('button');
@@ -1747,6 +1749,14 @@ function paintSavedBurn() {
     return;
   }
   const burns = saved.listing.burns;
+  if (saved.manualForm) { manualBurnForm(paper, saved, f); return; }
+  const manualLink = () => {
+    const link = document.createElement('button');
+    link.type = 'button'; link.className = 'pc-text-button'; link.id = 'photo-burn-manual';
+    link.textContent = burnWords('manual');
+    link.onclick = () => { saved.manualForm = true; saved.record = null; saved.id = null; f.photoDiscId = ''; paint(); };
+    paper.append(link);
+  };
   if (!burns.length) {
     const unavailable = saved.listing.unavailable;
     status(burnWords(unavailable.includes('legacy_burn') ? 'legacy' : unavailable.includes('unknown_burn') ? 'unknown' : 'empty'));
@@ -1756,6 +1766,7 @@ function paintSavedBurn() {
       returnTo = returnAnim = returnLabel = null;
       flow = null; release(); saved.burnAgain();
     }).disabled = !!f.checkMaking;
+    manualLink();
     return;
   }
   status(burnWords('choose'));
@@ -1772,6 +1783,7 @@ function paintSavedBurn() {
     f.photoDiscId = saved.record?.disc_id ?? '';
     paint(); $('photo-burns')?.querySelector?.(`input[value="${CSS.escape(e.target.value)}"]`)?.focus();
   };
+  manualLink();
   if (!saved.record) return;
   paper.insertAdjacentHTML('beforeend', `<label class="pc-disc-id"><span>${burnWords('number')}</span>
     <input id="photo-burn-number" maxlength="40" autocomplete="off" spellcheck="false">
@@ -1781,6 +1793,35 @@ function paintSavedBurn() {
   const numberInput = () => { f.photoDiscId = input.value; $('next').disabled = !input.value.trim(); };
   input.oninput = numberInput;
   numberInput();
+}
+// How a check disc burned with another program was burned, as the person says (photo --burner/--burn-path/
+// --burn-mode): saved with the photos as their provenance. A check disc is a DVD of plain data sectors.
+const MANUAL_BURN_MODE = '2048-byte data sectors; physical interleave unknown';   // burner.DVD_BURN_MODE
+const manualBurnReady = saved => !!(saved?.manual?.burner && saved.manual.burn_path);
+function manualBurnForm(paper, saved, f) {
+  const esc = api.backend.escapeHTML;
+  const manual = saved.manual ??= {burner:api.selectedDrive() || '', burn_path:'', burn_mode:MANUAL_BURN_MODE};
+  const field = (id, label, max, hint = '') => `<label class="pc-disc-id"><span>${esc(label)}</span>
+    <input id="${id}" maxlength="${max}" autocomplete="off" spellcheck="false">${hint ? `<small>${esc(hint)}</small>` : ''}</label>`;
+  paper.insertAdjacentHTML('beforeend', `<p>${esc(burnWords('manualNote'))}</p>` +
+    field('photo-manual-drive', burnWords('manualDrive'), 80) +
+    field('photo-manual-program', burnWords('manualProgram'), 80, burnWords('manualProgramHint')) +
+    field('photo-burn-number', burnWords('number'), 40, burnWords('numberHint')));
+  const drive = $('photo-manual-drive'), program = $('photo-manual-program'), number = $('photo-burn-number');
+  drive.value = manual.burner; program.value = manual.burn_path; number.value = f.photoDiscId || '';
+  // the core takes these as command-line values: no leading dash, no control characters
+  const clean = value => value.replace(/[\u0000-\u001f]/g, '').trim().replace(/^-+/, '');
+  const update = () => {
+    manual.burner = clean(drive.value); manual.burn_path = clean(program.value); f.photoDiscId = number.value;
+    $('next').disabled = !(manualBurnReady(saved) && number.value.trim());
+  };
+  for (const input of [drive, program, number]) input.oninput = update;
+  update();
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'pc-text-button'; back.id = 'photo-manual-back';
+  back.textContent = burnWords('manualBack');
+  back.onclick = () => { saved.manualForm = false; saved.manual = null; f.photoDiscId = ''; paint(); };
+  paper.append(back);
 }
 function enterPhoto() {
   if (flow.job) return;
@@ -2042,6 +2083,8 @@ function queuePhotoRead(u) {
 }
 function photoBurnArgs(f) {
   if (f.starterCheck) return {};  // The core retrieves the path from the verified burn receipt.
+  const typed = f.savedBurn?.confirmed && !f.savedBurn.record && manualBurnReady(f.savedBurn) ? f.savedBurn.manual : null;
+  if (typed) return {burner:typed.burner, burn_path:typed.burn_path, burn_mode:typed.burn_mode};
   const burn = f.burnCheck;
   const saved = f.savedBurn?.record?.id;
   const edited = burn?.burn_record && f.photoDiscId && f.photoDiscId !== burn.disc_id;
@@ -2267,7 +2310,9 @@ function paintPhoto() {
       if (u.flow.savedBurn) {
         const selected = el('section',''), details = el('p',''), change = el('button','pc-text-button');
         details.id = 'photo-burn-confirmed';
-        details.textContent = burnLabel(u.flow.savedBurn.record, true);
+        const typed = u.flow.savedBurn.manual;
+        details.textContent = u.flow.savedBurn.record ? burnLabel(u.flow.savedBurn.record, true)
+          : [photoDiscId(u.flow, u.run), typed?.burner, typed?.burn_path, burnWords('manualLabel')].filter(Boolean).join(' · ');
         change.type = 'button';
         change.textContent = burnWords('change');
         change.onclick = () => {
@@ -2727,7 +2772,7 @@ async function realNext() {
       else await realSave();
     } else if (phase === "photo") {
       if (flow.savedBurn && !flow.savedBurn.confirmed) {
-        if (flow.savedBurn.record && flow.photoDiscId?.trim()) {
+        if ((flow.savedBurn.record || flow.savedBurn.manualForm && manualBurnReady(flow.savedBurn)) && flow.photoDiscId?.trim()) {
           flow.photoDiscId = flow.photoDiscId.trim();
           flow.savedBurn.confirmed = true;
           paint();

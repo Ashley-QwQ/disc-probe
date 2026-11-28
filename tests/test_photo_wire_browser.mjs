@@ -52,11 +52,12 @@ async function alignmentRequest(path,payload) {
   return result;
 }
 const fakeApi={lang:()=>window.lang||'zh',selectedDrive:()=>null,burnerLayer:document.body,nextWhy(){},jobProgress(){},backend:{mock:false,escapeHTML:esc,errorText:e=>e.message,
-request:async(path,payload)=>{window.requests.push({path,payload}); if(window.missing&&path.includes(window.missing))throw Object.assign(new Error('Not found'),{status:404}); if(path.startsWith('/api/phone-link')){const address=new URL(path,location.href).searchParams.get('address')||'10.0.0.2';return {url:window.phone||null,qr_svg:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',addresses:['10.0.0.2','192.168.1.2'],address};}if(path==='/api/photo-alignment')return alignmentRequest(path,payload);if(path.startsWith('/api/photos'))return {photos:window.photos};if(path.endsWith('/disconnect')){window.devices=[];window.phone='http://lan/phone/new-token';return {disconnected:true};}if(path.startsWith('/api/phone-devices'))return {devices:window.devices||[]};return {};},
+request:async(path,payload)=>{window.requests.push({path,payload}); if(window.missing&&path.includes(window.missing))throw Object.assign(new Error('Not found'),{status:404}); if(path.startsWith('/api/phone-link')){const address=new URL(path,location.href).searchParams.get('address')||'10.0.0.2';return {url:window.phone||null,qr_svg:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',addresses:['10.0.0.2','192.168.1.2'],address};}if(path==='/api/photo-alignment')return alignmentRequest(path,payload);if(path.startsWith('/api/photos'))return {photos:window.photos};if(path.endsWith('/disconnect')){window.devices=[];window.phone='http://lan/phone/new-token';return {disconnected:true};}if(path.startsWith('/api/phone-devices'))return {devices:window.devices||[]};if(path.startsWith('/api/photo-burns'))return window.burnListing;return {};},
 job:async(payload)=>{window.jobs.push(payload);if(payload.action!=='disexport')return window.photoResult;return window.alignmentEnabled?alignmentRequest('/align-preset',payload):{path:'presets/photo.json',photo_shift:{written:true,frames:2.5}};},state:async()=>({catalogue:{[flow.detected.media]:[{id:'saved',geo:flow.geo.path,name:'MID'}]}})}};
 export const wire={
 init({media='dvd',verdict='narrow_span',missing='',lang='zh',phone=null}={}){closePhoto();window.requests=[];window.jobs=[];window.photos=[];window.devices=[];window.photoResult={verdict:'unsure',per_photo:[]};window.missing=missing;window.lang=lang;window.phone=phone;api=fakeApi;$=id=>document.getElementById(id);flow={realPhase:'review',geo:{path:'results/run-one',verdict,measurement:{span_mm:[28,48]}},timing:{verdict:'good'},detected:{media,kind:media,mid:'MID',capacity_sectors:300000},item:{row:media},preset:'presets/existing.json',warnEl:document.createElement('div')};discWentIn=true;st={show(on){document.body.dataset.stage=on;},destroy(){delete document.body.dataset.stage;},set(){},time(){}};document.getElementById('back').onclick=back;document.getElementById('next').onclick=()=>realNext();paint();},
-phase(name,fraction=null){closePhoto();flow.realPhase=name;flow.iso='iso/test.iso';flow.burnInspection={disc:{present:true,blank:true,kind:'DVD-R'}};flow.job=name==='random'?{kind:'random',fraction}:null;paint();},enter:enterPhoto,next:realNext,back,state:()=>flow,page:()=>photoUI?.page,ui:()=>photoUI,
+phase(name,fraction=null){closePhoto();flow.realPhase=name;flow.iso='iso/test.iso';flow.burnInspection={disc:{present:true,blank:true,kind:'DVD-R'}};flow.job=name==='random'?{kind:'random',fraction}:null;paint();},enter:enterPhoto,next:realNext,back,state:()=>flow,burnArgs:()=>photoBurnArgs(flow),
+savedBurn(listing){window.burnListing=listing;closePhoto();flow.savedBurn={id:null,confirmed:false};flow.photoOnly=true;flow.realPhase='photo';paint();},page:()=>photoUI?.page,ui:()=>photoUI,
 photo:(id='p1')=>({id,name:id+'.svg',url:'/disc.svg'}),
 helpAfter(ms){clockNow=window.helpBorn+ms;window.helpTimer();},
 };`;
@@ -367,6 +368,32 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
       assert.equal(await run(`return document.querySelector('.pc-phone-block')===null && document.querySelector('[data-pc="auto"]')===null && !document.querySelector('#next').disabled && document.querySelector('#cal').textContent.includes('DIS');`),true);
       await run(`wire.back();`);assert.equal(await run(`return wire.state().realPhase;`),'review');
     }
+    await run(`wire.ui()&&wire.back();`);
+    // A check disc burned with another program has no saved burn: the person says how it was burned (KAT, 2026-11-28)
+    await run(reopen+`wire.init({lang:'en'});wire.savedBurn({burns:[],unavailable:[]});`);
+    await waitFor("document.querySelector('#photo-burn-manual')");
+    assert.equal(await run(`return document.querySelector('#cal').textContent.includes('No completed check-disc burn');`),true);
+    await run(`document.querySelector('#photo-burn-manual').click();`);
+    await waitFor("document.querySelector('#photo-manual-program')");
+    const typeIn=(id,value)=>run(`const i=document.getElementById(${JSON.stringify(id)});i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input'));`);
+    assert.equal(await run(`return document.querySelector('#next').disabled;`),true);
+    await typeIn('photo-manual-drive','E:');await typeIn('photo-manual-program','-ImgBurn');
+    assert.equal(await run(`return document.querySelector('#next').disabled;`),true,'the disc number is still missing');
+    await typeIn('photo-burn-number','K1');
+    assert.equal(await run(`return document.querySelector('#next').disabled;`),false);
+    if(process.env.PHOTO_TEST_SHOTS){const shot=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(resolve(process.env.PHOTO_TEST_SHOTS),'manual-burn.png'),Buffer.from(shot.data,'base64'));}
+    await run(`document.querySelector('#next').click();`);
+    await waitFor("document.querySelector('#photo-burn-confirmed')");
+    assert.equal(await run(`return document.querySelector('#photo-burn-confirmed').textContent;`),'K1 · E: · ImgBurn · entered by hand');
+    // a leading dash is dropped: the core takes these as command-line values
+    assert.deepEqual(await run(`return wire.burnArgs();`),{burner:'E:',burn_path:'ImgBurn',burn_mode:'2048-byte data sectors; physical interleave unknown'});
+    // "Choose another burn" goes back to the typed entry; "Back to the saved burns" drops it
+    await run(`document.querySelector('#photo-burn-confirmed').nextElementSibling.click();`);
+    await waitFor("document.querySelector('#photo-manual-back')");
+    assert.equal(await run(`return document.querySelector('#photo-manual-program').value;`),'ImgBurn');
+    await run(`document.querySelector('#photo-manual-back').click();`);
+    await waitFor("document.querySelector('#photo-burn-manual')");
+    assert.deepEqual(await run(`return [wire.state().savedBurn.manual, wire.burnArgs().burner ?? null];`),[null,null]);
     await run(`wire.ui()&&wire.back();`);
     // The real phone HTML, with token-scoped listing fixtures and no backend/server.
     await run(`sessionStorage.setItem('discprobe-phone-run-one','["mine"]');`);

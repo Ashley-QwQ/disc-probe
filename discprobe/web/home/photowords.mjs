@@ -21,6 +21,16 @@ export const savedBurnWords = {
   again: pair('去刻检查盘', 'Burn the check disc'),
   change: pair('换一条刻录记录', 'Choose another burn'),
   retry: pair('重新查找', 'Look again'),
+  // a check disc burned with another program has no saved burn: the person says how it was burned
+  manual: pair('用别的程序刻的？手动填写', 'Burned it with another program? Enter it by hand'),
+  manualTitle: pair('这张检查盘是怎么刻的', 'How this check disc was burned'),
+  manualNote: pair('这几项会和照片一起保存，记下这张盘是怎么刻的。按实际情况填。',
+    'These are saved with the photos as how this disc was burned. Fill them in as it really happened.'),
+  manualDrive: pair('刻录用的光驱', 'Drive it was burned in'),
+  manualProgram: pair('刻录程序', 'Burn program'),
+  manualProgramHint: pair('例如 ImgBurn，或 Windows 自带的刻录', 'For example ImgBurn, or Windows’ own burner'),
+  manualBack: pair('回到刻录记录', 'Back to the saved burns'),
+  manualLabel: pair('手动填写', 'entered by hand'),
 };
 
 // What to do next, short, then why. Keys are the reader's statuses.
