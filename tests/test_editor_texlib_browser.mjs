@@ -103,10 +103,19 @@ try{
   })()`);
   await until(()=>run('A.state().layers.some(l=>l.name==="Illustration.png"||l.name==="Illustration")'));
   await run(`document.querySelector('[data-ed-tab=colour-picture]').click();
-    document.querySelector('[data-ed-dismiss-colour-intro]').click();
-    document.querySelector('.ed-colour-picture .ed-rig-step details summary').click();`);
+    document.querySelector('[data-ed-dismiss-colour-intro]').click();`);
   assert(await run(`document.querySelector('[data-ed-colour-preview]').disabled&&
-    document.querySelector('#ed-colour-action-help').textContent.includes('先确认手机距离，再选拍摄高度')`));
+    document.querySelector('#ed-colour-action-help').textContent.includes('先选手机型号或确认闪光灯位置，再选拍摄高度')`));
+  await run(`(()=>{
+    document.querySelector('[data-ed-offset="0"]').value=-14;
+    document.querySelector('[data-ed-offset="1"]').value=0;
+    document.querySelector('.ed-rig-offset').requestSubmit();
+    document.querySelector('[data-ed-rig=height][data-value="30"]').click();
+  })()`);
+  await until(()=>run(`JSON.stringify(A.state().scene.rig.flash_offset_mm)==='[-14,0]' &&
+    document.querySelector('.colour-shoot-guide svg circle[cy="-42.45"]')!==null &&
+    document.querySelector('.colour-shoot-guide').textContent.includes('手机顶端')`));
+  await run(`document.querySelector('.ed-colour-picture .ed-rig-step details summary').click();`);
   const height=process.env.EDITOR_COLOUR_HEIGHT??'21';
   await run(`document.querySelector('[data-ed-rig=phone][data-value=iphone17pro]').click();document.querySelector('[data-ed-rig=height][data-value="'+${JSON.stringify(height)}+'"]').click();`);
   await until(()=>run('A.editor.colourPalette&&document.querySelector("[data-ed-action=fill]:not(:disabled)")'));

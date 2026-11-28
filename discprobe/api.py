@@ -7,7 +7,7 @@ import re
 
 from .version import __version__
 
-API_VERSION = "1.7"
+API_VERSION = "1.8"
 SUPPORTED_OLDER_API_MAJORS = ()  # No earlier public API major exists yet.
 CAPABILITIES = (
     "state", "drives-info", "jobs-events", "timing", "geo", "image-design",
@@ -26,6 +26,7 @@ CAPABILITIES = (
     "starter-preset",
     "running-measurement",
     "job-event-cursor",
+    "colour-flash-offset",
 )
 BUNDLED_GUI = Path(__file__).with_name("web")
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)", re.ASCII)

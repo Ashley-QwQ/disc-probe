@@ -50,24 +50,26 @@ disc-probe 可以把照片或插画刻在 DVD 的数据面上。第一次可以�
 
 ## 摆手机和闪光灯
 
-把盘平放在暗色表面上，数据面朝上，尽量避开室内灯光和亮反光。盘上箭头对准[放盘指示器](../tools/make_rulers.py)的 12 点。主摄镜头在十字正上方，即盘心向 12 点偏 **28.45 mm**。手机保持与盘面平行。转动手机，让闪光灯沿同一条线比镜头更靠近 12 点方向。iPhone 17 Pro 的闪光灯在离盘心约 76.4 mm 的位置，其他手机用自己的镜头到闪光灯距离在纸上标点。
+把盘平放在暗色表面上，数据面朝上，尽量避开室内灯光和亮反光。盘上箭头对准[放盘指示器](../tools/make_rulers.py)的 12 点。主摄镜头在十字正上方，即盘心向 12 点偏 **28.45 mm**。手机保持与盘面平行。转动手机，让闪光灯对准同一条线上更靠近 12 点方向的标点。iPhone 17 Pro 的标点离盘心约 76.4 mm。其他手机可看设计页的摆放图，或用测量值生成对准纸。标点被盘遮住时，用两侧的小线对齐。
 
 用设计时选的高度，量的是**桌面到镜头**，并把闪光灯设为**开**。本指南从 **22.3 cm** 开始。iPhone 17 Pro 可以用放盘指示器上给参考取景用的 4:3 照片九宫格。按原尺寸（100%）打印，用纸上的比例尺核对尺寸。换高度或换手机时，用实测的镜头与闪光灯位置和尺子定高。有支架就每次只调一点，比如升高手机或转盘，再回到设计机位。只能手持时，也对着同样的标记，在设计机位附近多拍几张。
 
 | 手机 | 1× 镜头到闪光灯 | 设置 |
 | --- | ---: | --- |
 | iPhone 17 Pro | **47.9 mm** | `iphone17pro` 预设。[苹果尺寸图，详图 D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17-pro.pdf#page=2) |
-| iPhone 17 Pro Max | **53.6 mm** | 自定义，54 mm。[苹果尺寸图，详图 D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17-pro-max.pdf#page=2) |
-| iPhone 17 | **19.0 mm** | 自定义，19 mm。[苹果尺寸图，详图 D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17.pdf#page=2) |
+| iPhone 17 Pro Max | **53.6 mm** | 自定义，填[苹果尺寸图详图 D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17-pro-max.pdf#page=2)的两项偏移。 |
+| iPhone 17 | **19.0 mm** | 自定义，填[苹果尺寸图详图 D](https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-17.pdf#page=2)的两项偏移。 |
 
-距离用图纸上的横、纵偏移算出。17 Pro 的两项是 43.66 mm 和 19.79 mm。后两款给的是图纸尺寸，彩色拍摄效果未测。
+距离用图纸上的横、纵偏移算出。17 Pro 的闪光灯在镜头左边 43.66 mm、上方 19.79 mm（`-43.66,19.79`），距离约 47.94 mm。后两款给的是图纸尺寸，彩色拍摄效果未测。
 
-量别的手机时，先在光线好的地方打开后置相机的 1×，用手短暂遮住各个候选镜头，看取景画面来辨认主摄。用透明尺直接量机背上从镜头中心到闪光灯中心的直线距离，也可以放一把同平面的尺子，从正上方拍照量。四舍五入到毫米，选 **自定义**（10–60 mm）。摆手机时仍让镜头和闪光灯中心沿着 12 点方向排成一线，必要时转动手机。
+量别的手机时，先在光线好的地方打开后置相机的 1×，用手短暂遮住各个候选镜头，看取景画面来辨认主摄。手机竖直，面向机背。从镜头中心量到闪光灯中心，分别量横向和纵向，单位是毫米。向右、向上为正，向左、向下为负。可以用透明尺直接量，也可以把尺和机背放在同一平面，从正上方拍照量。设计把两点间的直线距离取整到毫米（10–60 mm）。摆放图和对准纸用实测位置来画转角和闪光灯标点。
 
 <details>
 <summary>生成可打印的放盘指示器</summary>
 
-安装 Matplotlib 后，在源码目录运行 `python tools/make_rulers.py --out rulers`。`--out` 指定输出目录，脚本默认是 `D:/dp-dev/tmp/focal`。生成的 `rulers/dp_rulers_1x_new_letter.pdf` 第 1 页是高度尺，第 2 页是照片放盘页。放盘页还印着旧的 21 cm，本例按第 1 页的 22.3 cm。盘的轮廓和瞄准十字通用，九宫格和闪光灯点按参考取景和距离画的。
+安装 Matplotlib 后，在源码目录运行 `python tools/make_rulers.py --out rulers`。生成的 `rulers/dp_rulers_1x_new_letter.pdf` 第 1 页是高度尺，第 2 页是 iPhone 17 Pro 的照片放盘页。放盘页还印着旧的 21 cm，本例按第 1 页的 22.3 cm。
+
+其他手机填与设计相同的两个数，例如 `python tools/make_rulers.py --flash-offset=-14,0 --out rulers`。照片和录像用的对准纸都在 `rulers/dp_rulers_1x_custom_letter.pdf`。蓝箭头指向手机顶端。九宫格蓝线只用来对方向，线距用的是 iPhone 的参考取景。以十字、闪光灯点和选定的高度为准。手头只有旧的距离时，可以用 `--flash-mm N`，对准纸会按 iPhone 17 Pro 的角度画。摆放时以实际的镜头和闪光灯对齐为准。
 
 </details>
 
@@ -103,7 +105,8 @@ python -m discprobe colour-design example.png --phone iphone17pro --height 22.3 
 | --- | --- |
 | `example.png` | 必填的输入图片。第一次可用反差清楚的 PNG 或 JPEG。PNG 的透明区域可以避开盘心或没测到的半径，示例就是这样做的。 |
 | `--phone`、`--height` | 两项必填。`iphone17pro` 用预设的闪光灯距离。`--height` 是桌面到镜头的厘米数，示例选 22.3 cm。拉远会改变盘面哪些地方能显色，也会让盘在照片里变小。 |
-| `--flash-mm` | 用手机预设时可省略。用 `--phone custom` 时必填，按中心到中心的距离输入，程序取整后接受 10–60 mm。 |
+| `--flash-offset X,Y` | 配合 `--phone custom`。手机竖直，面向机背，填闪光灯相对 1× 镜头的位置，单位毫米。向右、向上为正。距离取整后须为 10–60 mm。 |
+| `--flash-mm N` | `--phone custom` 的旧选项，只填距离。方向未知，对准纸按 iPhone 17 Pro 的角度画。 |
 | `--fit` | `disc`（默认）铺满盘面，会在盘心或外沿裁掉一部分。`ring` 把整张图放到盘心上方，占用的面积较小。两种摆法都按 DVD 的标称范围，生成前要看实测覆盖。 |
 | `-o` / `--out`、`--preview` | 作品 JSON 路径必填。可选的 PNG 路径写出 600 × 600 预测图。省略可少等一会儿。第一次做或改完设计后最好保留。 |
 | `--mapping` | `perceptual`（默认）用拟合色表在色相、饱和度和局部反差间取舍。想让颜色更醒目可试 `vivid`，以预测图为准挑选。它偏向更亮的纹理，浅色或暗色可能偏一些，明暗层次也可能变弱。它需要拟合色表，增益仍是模型预测。 |

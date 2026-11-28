@@ -1,9 +1,15 @@
+import {flashDistance, IPHONE_OFFSET, phoneAxes, PHOTO_GRID_HALF_MM} from './phone-placement.mjs';
+
 const DOCS = 'https://github.com/Ashley-QwQ/disc-probe/blob/main/docs/';
 const WORDS = {
   zh: {
     title:'怎么看、怎么拍', figure:'对准纸俯视示意', twelve:'12 点箭头', lens:'1× 镜头', flash:'闪光灯',
     light:'关掉室内灯，只用手机闪光灯。观看时可把手机手电放在眼睛旁边。',
     place:h=>`数据面朝上放进对准纸的圆里，12 点箭头对齐，让 1× 镜头在十字上方、闪光灯在标点上方，${h ? `镜头离桌面 ${h} cm` : '高度按设计时的设置'}。`,
+    turn:'按图中的箭头转动手机。闪光灯点如果被盘挡住，先用两侧的小线对齐。',
+    phoneTop:'手机顶端',
+    unknown:'旧作品只存了距离。图中按 iPhone 17 Pro 的角度画，请以实际的镜头和闪光灯对齐为准。',
+    print:'在源码目录运行下面的命令，生成适合这个闪光灯位置的对准纸。',
     tilt:'拍照时保持手机和盘面平行。手持观察时，慢慢倾斜盘，避开倒影来找颜色。',
     pose:'颜色只在设计机位附近接近预览，挪动手机或转盘时颜色会变。',
     mono:'黑白图用暗处的小光源观察即可。',
@@ -13,6 +19,10 @@ const WORDS = {
     title:'Viewing and photographing colour', figure:'Placement sheet viewed from above', twelve:'12 o’clock arrow', lens:'1× main lens', flash:'Flash',
     light:'Switch off the room lights and use only the phone flash. For viewing by eye, hold the phone torch beside your eyes.',
     place:h=>`Set the disc data-side up in the placement sheet circle, line up its 12 o’clock arrow, and place the 1× lens above the cross and the flash above the dot. ${h ? `Keep the lens ${h} cm above the table.` : 'Use the shooting height chosen in the design.'}`,
+    turn:'Turn the phone as shown by the arrow. If the disc covers the flash dot, use the marks at either side to line it up.',
+    phoneTop:'Phone top',
+    unknown:'This older work only saved the distance. The figure assumes the iPhone 17 Pro turn. Line up the actual lens and flash with the marks.',
+    print:'Run this command from the source folder to make the matching placement sheet.',
     tilt:'Keep the phone parallel to the disc for the photo. To view it by hand, slowly tilt the disc away from reflections until the colours show.',
     pose:'Colours match the preview most closely near the design position. They shift if you move the phone or turn the disc.',
     mono:'For black-and-white pictures, a small light in a dark room is enough.',
@@ -20,11 +30,13 @@ const WORDS = {
   },
 };
 
-// The geometry of tools/make_rulers.py's photo placement sheet, without its printable grid.
-// For a custom phone, move the flash dot along the same 12 o'clock line.
 function placementFigure(w, setup) {
   const lens = Number.isFinite(setup.lensOffset) ? setup.lensOffset : 28.45;
-  const flash = Number.isFinite(setup.flashOffset) ? setup.flashOffset : 76.39;
+  const distance = flashDistance(setup.phoneFlash);
+  const flash = distance ? lens + distance : Number.isFinite(setup.flashOffset) ? setup.flashOffset : 76.39;
+  const custom = distance || setup.directionUnknown;
+  if (custom) return customFigure(w, lens, flash, distance ? setup.phoneFlash : IPHONE_OFFSET);
+
   return `<svg viewBox="-78 -103 252 169" role="img" aria-label="${w.figure}">
     <g fill="none" stroke="currentColor" stroke-width="1.4">
       <circle r="60"/><circle r="7.5"/>
@@ -42,16 +54,55 @@ function placementFigure(w, setup) {
   </svg>`;
 }
 
+function customFigure(w, lens, flash, offset) {
+  const {right,top} = phoneAxes(offset);
+  const [gx,gy] = PHOTO_GRID_HALF_MM;
+  const point = (x,y) => `${Number(x.toFixed(2))} ${Number(y.toFixed(2))}`;
+  const grid = (spacing, across, along) => [-spacing,spacing].map(d => {
+    const x = d*across[0], y = lens+d*across[1];
+    // Draw only the section that crosses the disc. The printable lines continue past its rim.
+    const middle = -(x*along[0]+y*along[1]);
+    const half = Math.sqrt(60**2-(x**2+y**2-middle**2));
+    if (!Number.isFinite(half)) return '';
+    const at = t => point(x+t*along[0], -(y+t*along[1]));
+    return `M${at(middle-half)}L${at(middle+half)}`;
+  }).join('');
+  const arrow = (across,up) => point(115+across*right[0]+up*top[0], 25-across*right[1]-up*top[1]);
+  const witness = flash < 63 ? `M-69 ${-flash}h8 M61 ${-flash}h8` : '';
+  return `<svg viewBox="-78 -103 252 169" role="img" aria-label="${w.figure}, ${w.phoneTop}">
+    <g fill="none" stroke="currentColor" stroke-width="1.4">
+      <path d="${grid(gx,top,right)}${grid(gy,right,top)}" stroke-dasharray="5 3" opacity=".6"/>
+      <circle r="60"/><circle r="7.5"/>
+      <path d="M0 -82v15m-4 -4 4 4 4 -4 M0 -60V-${lens}" stroke-dasharray="3 3"/>
+      <path d="M-6 ${-lens}H6 M0 ${-lens-6}v12 M2 ${-flash}H12L38 -90H72 M7 -53H72 M7 ${-lens}H72 ${witness}"/>
+      <circle cy="${-flash}" r="2.6" fill="currentColor"/>
+      <path d="M${arrow(0,-15)}L${arrow(0,15)} M${arrow(-4,8)}L${arrow(0,15)}L${arrow(4,8)}"/>
+    </g>
+    <g fill="currentColor">
+      <text x="76" y="-86">${w.flash}</text>
+      <text x="76" y="-49">${w.twelve}</text>
+      <text x="76" y="${-lens+4}">${w.lens}</text>
+      <text x="115" y="53" text-anchor="middle">${w.phoneTop}</text>
+    </g>
+  </svg>`;
+}
+
 export function colourShootGuide(setup, lang, open = false) {
   if (!setup) return '';
   const w = WORDS[lang] ?? WORDS.zh;
   const height = Number.isFinite(setup.height) ? setup.height.toLocaleString(lang) : null;
   const suffix = lang === 'en' ? '.md' : '.zh.md';
   const lesson = new URL(`../learn/how-disc-images-work${lang === 'en' ? '' : '.zh'}.html`,import.meta.url).href;
+  const offset = flashDistance(setup.phoneFlash) ? setup.phoneFlash.join(',') : null;
+  const steps = [w.light,w.place(height)];
+  if (offset) steps.push(w.turn);
+  if (setup.directionUnknown) steps.push(w.unknown);
+  steps.push(w.tilt,w.pose,w.mono);
+  const print = offset ? `<p>${w.print} <code>python tools/make_rulers.py --flash-offset=${offset} --out rulers</code></p>` : '';
   return `<details class="colour-shoot-guide" ${open ? 'open' : ''}>
     <summary>${w.title}</summary>
     ${placementFigure(w, setup)}
-    <ol>${[w.light,w.place(height),w.tilt,w.pose,w.mono].map(text=>`<li>${text}</li>`).join('')}</ol>
+    <ol>${steps.map(text=>`<li>${text}</li>`).join('')}</ol>${print}
     <p><a href="${DOCS}colour${suffix}" target="_blank" rel="noopener">${w.colourDoc}</a>
     <a href="${lesson}" target="_blank" rel="noopener">${w.learn}</a></p>
   </details>`;

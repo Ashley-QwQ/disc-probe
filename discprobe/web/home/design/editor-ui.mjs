@@ -8,7 +8,7 @@ import {ColourPreview} from './colour-preview.mjs';
 import {lampPose} from './lamp-pose.mjs';
 import {LampControls} from './lamp-controls.mjs';
 import {ExactView} from './exact-view.mjs';
-import {decodeSet,setKey,rigScene,rigLabel,rigWords,needsCustom,customMM,flashMM,example} from './editor-rig.mjs';
+import {decodeSet,setKey,rigScene,rigLabel,rigWords,needsCustom,legacyDistance,flashMM,example} from './editor-rig.mjs';
 import directionArrow from './direction-arrow.json' with {type:'json'};
 
 const WORDS={
@@ -70,14 +70,18 @@ export class Editor {
     const set=this.rigSet();
     if(!set||this.s.media!=='dvd')return null;
     const rig=this.rig(), height=this.rigData.heights.find(h=>h.id===rig.height)?.ruler_cm??rig.height_cm;
-    return {height,lensOffset:set.camera[1],flashOffset:set.flash[1]};
+    return {height,lensOffset:set.camera[1],flashOffset:set.flash[1],...(needsCustom(rig)?
+      {phoneFlash:rig.flash_offset_mm,directionUnknown:legacyDistance(rig)}:{})};
   }
   rigLights(){const k=setKey(this.rig(),this.rigData);if(!k||!this.rigSets[k])return null;if(this.rigDecoded?.key!==k)this.rigDecoded={key:k,lights:decodeSet(this.rigData.order,this.rigSets[k])};return this.rigDecoded.lights;}
   // the scene follows the rig: the lamp view and the swatches then speak of the same pose
-  rigSync(){const s=this.s,rig=this.rig();if(!s?.scene||!this.rigData)return;if(needsCustom(rig)&&customMM(rig.flash_mm,this.rigData)!=null&&!this.rigSet())this.loadCustom();
+  rigSync(){const s=this.s,rig=this.rig();if(!s?.scene||!this.rigData)return;if(needsCustom(rig)&&flashMM(rig,this.rigData)!=null&&!this.rigSet())this.loadCustom();
     const set=this.rigSet();if(!set)return;const next=rigScene(s.scene,rig,this.rigData,set);
     if(JSON.stringify(next)!==JSON.stringify(s.scene)){s.scene=next;s.lookY=set.camera[1];}}
-  setRig(patch){const s=this.s;if(!s)return;this.h.checkpoint();s.scene={...(s.scene??{}),rig:{...this.rig(),...patch}};delete s.scene.deltaScale;this.panelState().rigExpanded=false;this.rigSync();this.invalidate();this.h.changed();this.right();this.h.status?.();this.h.draw();}
+  setRig(patch){const s=this.s;if(!s)return;this.h.checkpoint();const rig={...this.rig(),...patch};
+    if(patch.flash_offset_mm||rig.phone!=='custom')delete rig.flash_mm;
+    if(rig.phone!=='custom')delete rig.flash_offset_mm;
+    s.scene={...(s.scene??{}),rig};delete s.scene.deltaScale;this.panelState().rigExpanded=false;this.rigSync();this.invalidate();this.h.changed();this.right();this.h.status?.();this.h.draw();}
   rigExample(){if(!this.rigData)return null;if(this.rigExampleCache===undefined){const sets={};for(const k of ['iphone17pro@21','iphone17pro@40'])if(this.rigSets[k])sets[k]=decodeSet(this.rigData.order,this.rigSets[k]);this.rigExampleCache=example(this.rigData,sets);}return this.rigExampleCache;}
   // the lamp view's note
   poseNote(){const w=rigWords(this.h.lang());return this.rigOpen()?w.lampNote(rigLabel(this.rig(),this.rigData,this.h.lang())):w.lampNone;}
@@ -123,7 +127,6 @@ export class Editor {
     if(el.matches('[data-tone]')){this.toneInput(el);return;}
     if(el.matches('[data-ed-shape]')){this.options.shape=el.value;this.h.tool(el.value);return;}
     if(el.matches('[data-ed-search]')){this.search=el.value;this.swatches();return;}
-    if(el.matches('[data-ed-rig-mm]')){if(e.type==='change')this.setRig({flash_mm:el.value===''?null:+el.value});return;}
     if(el.matches('[data-ed-name]')){this.maskName=el.value;return;}
     if(el.matches('[data-ed-layer-name]')){const l=this.s.layers.find(l=>l.id===this.s.selected);if(l&&!l.locked)this.mutate(()=>{l.name=el.value.trim()||l.name;this.h.rebuild();});return;}
     if(!el.dataset.ed)return;

@@ -50,7 +50,7 @@ If the guide calls for checking the read speed or burning a grid to validate the
 Ask only for details you cannot get from the request or local context.
 
 - The image path.
-- The phone model. Look up the CLI ID under `phones` in [pose-swatches.json](../../discprobe/web/home/design/pose-swatches.json). For an unlisted model, use `--phone custom` and `--flash-mm` with the measured distance from the main lens centre to the flash centre (10–60 mm).
+- The phone model. Look up the CLI ID under `phones` in [pose-swatches.json](../../discprobe/web/home/design/pose-swatches.json). For an unlisted model, hold the phone upright and face its back. Measure how far right and up the flash centre sits from the 1× lens centre, in millimetres. Left and down are negative. Use `--phone custom --flash-offset=X,Y`. The CLI uses the straight-line distance rounded to a whole millimetre (10–60 mm). The older `--flash-mm` option gives only distance. The placement sheet assumes the iPhone 17 Pro turn when the direction is unknown.
 - The height from the table to the lens in centimetres. The alignment sheet places the main camera at about 22 cm (the preset is 22.3 cm).
 - Use `--fit disc` to fill the available annulus, which can crop the source, or `--fit ring` to place the whole picture above the hub.
 
@@ -58,10 +58,10 @@ Ask only for details you cannot get from the request or local context.
 python -m discprobe colour-design "artwork.png" --phone iphone17pro --height 22.3 --fit disc -o work.json --preview preview.png
 ```
 
-This example places the artwork above the hub for an unlisted phone with a measured 48 mm flash-to-lens distance.
+This example places the artwork above the hub for an unlisted phone whose flash is 14 mm left of the lens and level with it.
 
 ```sh
-python -m discprobe colour-design "artwork.png" --phone custom --flash-mm 48 --height 22.3 --fit ring -o ring-work.json --preview ring-preview.png
+python -m discprobe colour-design "artwork.png" --phone custom --flash-offset=-14,0 --height 30 --fit ring -o ring-work.json --preview ring-preview.png
 ```
 
 The command picks textures for the chosen camera position using the bundled colour data. Show the generated PNG to the user and say, "This is a model prediction. The physical disc will be darker." Wait for the user's approval of that preview before composing or generating the colour ISO. If the design or camera position changes, show a fresh prediction and get approval again.
@@ -99,7 +99,7 @@ Report the automatic sampled read-back counts for matching, differing, unreadabl
 
 ## View the result
 
-Place the disc data-side up on the printed alignment sheet and line up the disc's 12 o'clock arrow with the sheet. The repository's [alignment-sheet generator](../../tools/make_rulers.py) includes a placement page. Use the phone's main camera at 1× with the flash on and follow the sheet's phone orientation. Turn on the camera grid and line up both horizontal and both vertical lines with the sheet's guides at the chosen height. Keep your back to room lights to reduce reflections. For viewing by eye, find a darker spot and look at the disc with your back to the light.
+Place the disc data-side up on the printed alignment sheet and line up the disc's 12 o'clock arrow with the sheet. For another phone, run the [alignment sheet generator](../../tools/make_rulers.py) with the same two numbers, for example `python tools/make_rulers.py --flash-offset=-14,0 --out rulers`. Print at 100%. Set the height from the table to the 1× lens as chosen in the design. Keep the phone level with the flash on. Line up the lens and flash over the cross and dot and use the blue arrow for the phone's top. On a custom sheet, the camera grid lines show direction at iPhone reference spacing. Keep your back to room lights to reduce reflections. For viewing by eye, find a darker spot and look at the disc with your back to the light.
 
 ## Troubleshoot
 

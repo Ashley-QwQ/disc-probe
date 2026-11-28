@@ -1,10 +1,11 @@
-"""Three US Letter pages (print at 100 %, "actual size") for the showcase 1x pose.
+"""US Letter pages (print at 100 %, "actual size") for the 1x pose.
 
 Sheet 1, height ruler: a strip folded into a triangular prism that stands on the table; the mark is the
 main lens height above the TABLE: calibrated disc height + 1.2 mm disc + 0.1 mm sheet.
 Sheet 2, placement: lies under the disc. Disc outline with a 12 o'clock arrow, the aim cross where the
 main lens must be straight above (28.45 mm toward 12 o'clock), and the dot under the flash (76.39 mm).
 Original lines are frozen from data/focal/legacy.json; updated heights come from discprobe.focal.
+With --flash-offset, only the placement pages are generated, for the measured phone.
 """
 import json
 import math
@@ -25,6 +26,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from discprobe import focal as F
+from discprobe.phone_placement import (
+    IPHONE_OFFSET, PLACEMENT, UNKNOWN_DIRECTION, flash_distance, offset_argv, parse_offset, phone_axes, rounded_flash_mm
+)
 
 LEGACY = json.loads((ROOT / "data/focal/legacy.json").read_text(encoding="utf-8"))
 pose, FR = LEGACY["chosen"], LEGACY["framing"]
@@ -32,29 +36,27 @@ LENS_Y, HEIGHT, FLASH_Y = F.LENS_Y_MM, F.DESIGN_Z_MM, F.FLASH_Y_MM
 DISC_T, SHEET_T = F.DISC_MM, F.SHEET_MM
 MARK = F.TABLE_HEIGHT_MM
 W, H = 215.9, 279.4
-_OFF = (-43.66, 19.79)
-_rot = math.atan2(FLASH_Y-LENS_Y,0.0)-math.atan2(_OFF[1],_OFF[0])
+_rot = math.atan2(*reversed(phone_axes(IPHONE_OFFSET)['right']))
+# Keep the exact original coordinates for the preset pages.
 UP = (-math.sin(_rot),math.cos(_rot))
 RIGHT = (math.cos(_rot),math.sin(_rot))
-EX, EY = UP, RIGHT
+IPHONE_AXES = dict(top=UP, right=RIGHT)
 # Frozen placement lines: neither the photo page nor the video page changes.
 F_PX = F.LEGACY_PHOTO_FOCAL_PX
-GX = FR["frame_native_px"][0]/6/F_PX*F.LEGACY_DISC_HEIGHT_MM
-GY = FR["frame_native_px"][1]/6/F_PX*F.LEGACY_DISC_HEIGHT_MM
+GX, GY = PLACEMENT['photo_grid_half_mm']
 VIDEO_SHARE = F.VIDEO_SHARE
 F_VIDEO = FR["frame_native_px"][0]/F_PX*VIDEO_SHARE
 GXV = F_VIDEO/6*F.LEGACY_TABLE_HEIGHT_MM
 GYV = F_VIDEO*9/16/6*F.LEGACY_TABLE_HEIGHT_MM
 
 
-def grid_lines(gx=None, gy=None):
+def grid_lines(gx=GX, gy=GY, *, axes=IPHONE_AXES):
     """The four phone-grid lines on the table, as (point, direction, kind) in disc mm."""
-    gx = GX if gx is None else gx
-    gy = GY if gy is None else gy
+    up, right = axes['top'], axes['right']
     out = []
     for s_ in (-1, 1):
-        out.append(((s_ * gx * EX[0], LENS_Y + s_ * gx * EX[1]), EY, "横线"))
-        out.append(((s_ * gy * EY[0], LENS_Y + s_ * gy * EY[1]), EX, "竖线"))
+        out.append(((s_ * gx * up[0], LENS_Y + s_ * gx * up[1]), right, "横线"))
+        out.append(((s_ * gy * right[0], LENS_Y + s_ * gy * right[1]), up, "竖线"))
     return out
                                         # US Letter, mm
 
@@ -144,7 +146,7 @@ def ruler():
     return fig
 
 
-def placement(video=False):
+def placement(video=False, *, axes=IPHONE_AXES, flash_y=FLASH_Y, custom=False, direction_unknown=False):
     fig, ax = page()
     cx, cy = W / 2, 120.0                                   # disc centre on the page (y up)
     ax.add_patch(Circle((cx, cy), 60, fill=False, lw=1.0))
@@ -163,14 +165,16 @@ def placement(video=False):
     ax.text(cx + 97, ay, "瞄准线", va="center", fontsize=7.5, color=col)
     ax.text(cx - 97, ay, "瞄准线", va="center", ha="right", fontsize=7.5, color=col)
     ax.text(cx + 3, cy + 96, "瞄准线", va="top", fontsize=7.5, color=col)
-    # flash dot (outside the disc)
-    fy = cy + FLASH_Y
+    fy = cy + flash_y
     ax.add_patch(Circle((cx, fy), 2.0, fc="#ff9a00", ec="black", lw=0.4))
     ax.text(cx + 4, fy + 0.5, "闪光灯正下方", va="center", ha="left", fontsize=7.5, bbox=dict(fc="white", ec="none", pad=0.6))
+    if custom and flash_y < 63:
+        for sgn in (-1, 1):
+            ax.plot([cx + sgn * 62, cx + sgn * 76], [fy, fy], color="#ff9a00", lw=0.9)
     # phone-grid lines (portrait 3x3 grid): where each of the four lines must lie on the table
     gcol = "#0088cc"
     gx, gy = (GXV, GYV) if video else (GX, GY)
-    for (px, py), (dx, dy), kind in grid_lines(gx, gy):
+    for (px, py), (dx, dy), kind in grid_lines(gx, gy, axes=axes):
         ax.plot([cx + px - 400 * dx, cx + px + 400 * dx], [cy + py - 400 * dy, cy + py + 400 * dy],
                 color=gcol, lw=0.7, ls=(0, (6, 3)))
         ang = math.degrees(math.atan2(dy, dx)) % 180
@@ -178,17 +182,19 @@ def placement(video=False):
         for sgn in (-1, 1):                                   # a label just outside the disc on each side
             for t in range(0, 300, 2):
                 x_, y_ = px + sgn * t * dx, py + sgn * t * dy
-                busy = (-2 < x_ < 52 and 60 < y_ < 74) or (-4 < x_ < 30 and FLASH_Y - 5 < y_ < FLASH_Y + 5)   # 12 o'clock / flash text
+                busy = (-2 < x_ < 52 and 60 < y_ < 74) or (-4 < x_ < 30 and flash_y - 5 < y_ < flash_y + 5)   # 12 o'clock / flash text
                 if x_ * x_ + y_ * y_ > 68 ** 2 and not busy:
                     if 10 < cx + x_ < W - 10 and 60 < cy + y_ < H - 40:
                         ax.text(cx + x_, cy + y_, "九宫格" + kind, fontsize=6.5, color=gcol, ha="center", va="center",
                                 rotation=ang, bbox=dict(fc="white", ec="none", pad=0.6))
                     break
     # which way the phone's top points (portrait, screen up)
-    bx, by = cx + 74 * UP[0], cy + LENS_Y + 74 * UP[1]
-    ax.add_patch(FancyArrow(bx, by, 16 * UP[0], 16 * UP[1], width=1.6, head_width=5, head_length=4,
+    ux, uy = axes['top']
+    bx, by = (170 - 8 * ux, 229 - 8 * uy) if custom else (cx + 74 * ux, cy + LENS_Y + 74 * uy)
+    ax.add_patch(FancyArrow(bx, by, 16 * ux, 16 * uy, width=1.6, head_width=5, head_length=4,
                             fc="#0088cc", ec="#0088cc"))
-    ax.text(bx + 23 * UP[0], by + 23 * UP[1] + 4, "手机顶端朝这边", fontsize=7.5, color="#0088cc", ha="center",
+    ax.text(170 if custom else bx + 23 * ux, 212 if custom else by + 23 * uy + 4,
+            "手机顶端 / Phone top" if custom else "手机顶端朝这边", fontsize=7.5, color="#0088cc", ha="center",
             bbox=dict(fc="white", ec="none", pad=0.6))
     ax.set_xlim(0, W); ax.set_ylim(0, H)
     tx, ty = 14, 50
@@ -197,10 +203,24 @@ def placement(video=False):
              "2. 盘上画好的 12 点箭头对准上方的黑箭头。",
              f"3. 主摄镜头在十字正上方：盘心向 12 点偏 {LENS_Y:.2f} mm；十字被盘盖住，",
              "   对准露在盘外的三段粉色瞄准线（左、右、上）。九宫格中心点就落在十字上。",
-             f"4. 闪光灯在橙点正上方（盘心向 12 点偏 {FLASH_Y:.1f} mm）。开闪光。手机竖拿、屏幕朝上，顶端朝右上（见蓝箭头）。",
+             f"4. 闪光灯在橙点正上方（盘心向 12 点偏 {flash_y:.1f} mm）。开闪光。手机竖拿、屏幕朝上，顶端朝右上（见蓝箭头）。",
              ("5. 打开相机「网格」，录像模式（标准防抖）：九宫格两条横线、两条竖线压在蓝色虚线上，" if video else
               "5. 打开相机「网格」，拍 4:3 照片：九宫格两条横线、两条竖线分别压在蓝色虚线上，"),
              f"   高度、偏移、转角、倾斜就都对了（横线间距 {2*gx:.1f} mm、竖线间距 {2*gy:.1f} mm）。"]
+    if custom:
+        fmt = '录像 / Video' if video else '照片 / Photo'
+        lines = [
+            f"放盘指示器 / Placement sheet · {fmt} · 1×",
+            "数据面朝上，盘的箭头对准 12 点。镜头在粉色十字上方，沿设计高度从桌面量。",
+            "Disc data-side up, arrow at 12 o’clock. Set the lens over the pink cross at the chosen height.",
+            f"开闪光，手机保持水平。闪光灯对准橙点（距盘心 {flash_y:.1f} mm），被挡住时用两侧橙线。",
+            f"Flash on, phone level. Line up the flash with the orange dot ({flash_y:.1f} mm from centre) or side marks.",
+            "蓝箭头指手机顶端。九宫格只对方向，线距用的是参考手机。",
+            "Blue arrow shows phone top. Match the grid direction. Spacing is for the reference phone.",
+        ]
+        if direction_unknown:
+            lines.extend(["闪光灯方向未知。蓝线和箭头按 iPhone 17 Pro 的角度画。",
+                          "Flash direction unknown. The blue lines and arrow assume the iPhone 17 Pro turn."])
     for i, t in enumerate(lines):
         ax.text(tx, ty - i * 4.8, t, fontsize=8 if i else 10, weight="bold" if i == 0 else None, va="top")
     check_bar(ax, (W - 100) / 2, H - 30)
@@ -212,21 +232,53 @@ def main():
     ap = argparse.ArgumentParser(description="Frozen placement pages and updated focal height ruler")
     ap.add_argument('--out', type=Path, default=Path('D:/dp-dev/tmp/focal'))
     ap.add_argument('--legacy', action='store_true', help='old height, same placement pages')
-    args=ap.parse_args()
+    flash = ap.add_mutually_exclusive_group()
+    flash.add_argument('--flash-offset', metavar='X,Y',
+                       help='Offset in mm, looking at the back of the upright phone. Right and up are positive.'
+                            ' / 手机竖直，面向机背。单位毫米，向右、向上为正。')
+    flash.add_argument('--flash-mm', type=float,
+                       help=UNKNOWN_DIRECTION + ' / 闪光灯方向未知，对准纸按 iPhone 17 Pro 的角度画。')
+    args=ap.parse_args(offset_argv(sys.argv[1:]))
+    custom = args.flash_offset is not None or args.flash_mm is not None
+    if custom and args.legacy:
+        ap.error('--legacy selects the old iPhone height ruler. / --legacy 用于旧版 iPhone 高度尺。')
     args.out.mkdir(parents=True,exist_ok=True)
     if args.legacy:
         MARK, HEIGHT=F.LEGACY_TABLE_HEIGHT_MM,F.LEGACY_DISC_HEIGHT_MM
-    suffix='old' if args.legacy else 'new'
+    page_options = {}
+    if custom:
+        distance = args.flash_mm
+        axes = IPHONE_AXES
+        if args.flash_offset is not None:
+            try:
+                offset = parse_offset(args.flash_offset)
+            except ValueError as exc:
+                from discprobe import zh
+                ap.error(f'{exc} / {zh.TEXT[str(exc)]}')
+            distance = flash_distance(offset)
+            axes = phone_axes(offset)
+        elif rounded_flash_mm(distance) is None:
+            ap.error('Distance must round to 10–60 mm. / 距离取整后须为 10–60 mm。')
+        page_options = dict(axes=axes, flash_y=LENS_Y + distance, custom=True,
+                            direction_unknown=args.flash_mm is not None)
+    suffix = 'custom' if custom else 'old' if args.legacy else 'new'
     out=args.out/f'dp_rulers_1x_{suffix}_letter.pdf'
+    figures = [] if custom else [(ruler(), 'height')]
+    figures.extend([(placement(**page_options), 'placement'), (placement(video=True, **page_options), 'placement_video')])
     with PdfPages(out) as pdf:
-        for figure,name in ((ruler(),'height'),(placement(),'placement'),(placement(video=True),'placement_video')):
+        for figure,name in figures:
             if args.legacy and name=='height':
                 for text in figure.axes[0].texts:
                     text.set_text(text.get_text().replace('约 22 cm','约 21 cm'))
             pdf.savefig(figure)
             figure.savefig(args.out/f'ruler_{name}_{suffix}.png',dpi=110)
             plt.close(figure)
-    print(out,f'mark {MARK:.4f} mm, lens y {LENS_Y:.2f}, flash y {FLASH_Y:.8f}')
+    if custom:
+        if args.flash_mm is not None:
+            print(UNKNOWN_DIRECTION + ' / 闪光灯方向未知，对准纸按 iPhone 17 Pro 的角度画。', file=sys.stderr)
+        print(out, f'lens y {LENS_Y:.2f}, flash y {page_options["flash_y"]:.8f}')
+    else:
+        print(out,f'mark {MARK:.4f} mm, lens y {LENS_Y:.2f}, flash y {FLASH_Y:.8f}')
 
 
 if __name__ == '__main__':

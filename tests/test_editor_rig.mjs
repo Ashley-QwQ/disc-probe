@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import {Editor} from '../discprobe/web/home/design/editor-ui.mjs';
 import {materialPose} from '../discprobe/web/home/design/editor-materials.mjs';
 import {decodeSet,setKey,rigReady,rigScene,customMM,rigSteps,hueOf,example} from '../discprobe/web/home/design/editor-rig.mjs';
+import {flashDistance, IPHONE_OFFSET, phoneAxes} from '../discprobe/web/home/design/phone-placement.mjs';
+import {colourShootGuide} from '../discprobe/web/home/design/colour-shoot-guide.mjs';
 
 const read=f=>JSON.parse(fs.readFileSync(new URL('../discprobe/web/home/design/'+f,import.meta.url),'utf8'));
 const data=read('pose-swatches.json'),custom=read('pose-swatches-custom.json'),palette=read('swatches.json');
@@ -38,6 +40,12 @@ assert.deepEqual(data.sets['iphone17pro@21'].flash,[0,76.3857872575386,DESIGN_Z_
 // hue as colorsys; custom distances round to the whole-mm grid; partial poses are not ready
 assert.equal(Math.round(hueOf([255,0,0])),0);assert.equal(Math.round(hueOf([0,0,255])),240);assert.equal(Math.round(hueOf([255,0,255])),300);
 assert.equal(customMM(31.6,data),32);assert.equal(customMM(9.4,data),null);assert.equal(customMM('',data),null);
+assert.equal(flashDistance(IPHONE_OFFSET).toFixed(2),'47.94');
+const [rx,ry]=phoneAxes(IPHONE_OFFSET).right;
+assert(Math.abs(Math.atan2(ry,rx)-(Math.PI/2-Math.atan2(19.79,-43.66)))<1e-14);
+assert.deepEqual(phoneAxes([-14,0]),{right:[0,-1],top:[1,0]});
+assert.equal(setKey({phone:'custom',height:'30',flash_offset_mm:[-14,2]},data),'14@30');
+assert.equal(setKey({phone:'custom',height:'30',flash_offset_mm:[-14,null]},data),null);
 for(const rig of [{},{phone:'iphone17pro'},{height:'21'},{phone:'custom',height:'21'},{phone:'custom',flash_mm:80,height:'21'},{phone:'nokia',height:'21'},{phone:'iphone17pro',height:'25'}])
   assert.equal(rigReady(rig,data),false,JSON.stringify(rig));
 
@@ -78,6 +86,19 @@ locked(editor({phone:'iphone17pro',height:'21'},{loaded:false}).materialsHTML())
 }
 {const ed=editor({phone:'custom',flash_mm:31.6,height:'30'});assert.equal(ed.rigOpen(),false,'custom grid not fetched yet');locked(ed.materialsHTML());
   ed.addSets(custom);assert.equal(ed.rigOpen(),true);assert.equal(ed.light({id:ids[0]}).rgb.join(),decodeSet(data.order,custom.sets['32@30'])[ids[0]].rgb.join());}
+{
+  const ed=editor({phone:'custom',height:'30',flash_mm:14});
+  ed.s.media='dvd';ed.addSets(custom);
+  assert.match(colourShootGuide(ed.shootingSetup(),'en'),/assumes the iPhone 17 Pro turn/);
+  ed.setRig({flash_offset_mm:[-14,2]});
+  assert.deepEqual(ed.s.scene.rig,{phone:'custom',height:'30',flash_offset_mm:[-14,2]});
+  assert.equal(ed.s.scene.flashOffset[1]+28.45,42.45);
+  const figure=colourShootGuide(ed.shootingSetup(),'en');
+  assert(figure.includes(`cy="${-(28.45+Math.hypot(-14,2))}"`),'the dot uses the measured distance');
+  assert.match(figure,/Phone top/);
+  assert.match(figure,/--flash-offset=-14,2/);
+  assert.notEqual(figure,colourShootGuide({...ed.shootingSetup(),phoneFlash:[14,2]},'en'));
+}
 {const ed=editor({phone:'iphone17pro',height:'21'});assert.equal(ed.rigOpen(),true);const html=ed.materialsHTML();
   assert(html.includes('ed-shown')&&html.includes('全部材质')&&html.includes(`iPhone 17 Pro · ${DESIGN_RULER_CM} cm`));assert.doesNotMatch(html,/data-ed-action="fill" disabled/);
   assert(html.includes('<details class="ed-rig-why">'),'the explanation folds away once chosen');
