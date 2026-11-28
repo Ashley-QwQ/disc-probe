@@ -24,17 +24,17 @@ export function readBackText(v, lang) {
   if (v.differing)
     return pickLanguage(lang,
       `刻完抽查了 ${total} 处，有 ${v.differing} 处读回来和写进去的不一样${where ? `（离圆心约 ${where}）` : ''}。` +
-      '先重新读一次这张盘；还是不一样，就换一张盘重刻，能换个刻录速度更好。',
+      '先再读一次这张盘；还是不一样，就换一张盘重刻，能换个刻录速度更好。',
       `After burning, ${total} spots were read back and ${v.differing} did not match what was written` +
-      `${where ? `, around ${where} from the centre` : ''}. Re-read this disc first. If they still differ, ` +
+      `${where ? `, around ${where} from the centre` : ''}. Read this disc again first. If they still differ, ` +
       'burn another disc, at a different speed if you can.');
   if (v.unreadable)
     return pickLanguage(lang,
       `刻完抽查了 ${total} 处，有 ${v.unreadable} 处读不出来${where ? `（离圆心约 ${where}）` : ''}。读出来的都对，数据已经写上去了，` +
-      '只是这一段难读。先重新读一次这张盘：这次读得出就继续；还读不出，就换一张盘、换个刻录速度重刻。',
+      '只是这一段难读。先再读一次这张盘：这次读得出就继续；还读不出，就换一张盘、换个刻录速度重刻。',
       `After burning, ${total} spots were read back and ${v.unreadable} could not be read` +
       `${where ? `, around ${where} from the centre` : ''}. Everything that was read matched, so the data is on the disc; ` +
-      'that part is just hard to read. Re-read this disc first: if those spots read now, carry on. ' +
+      'that part is just hard to read. Read this disc again first: if those spots read now, carry on. ' +
       'If they still fail, burn another disc at a different speed.');
   return pickLanguage(lang,
     `刻完的抽查没有做完：${total} 处里有 ${v.untested || total} 处没读到。先重新读一次这张盘，再决定要不要重刻。`,

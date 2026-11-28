@@ -628,7 +628,8 @@ page leaves the measurement-disc option selected by default.
 
 1. Use `checkdisc --geo <starter.json> --output iso/check.iso` to make the check disc.
 2. Burn it with `burn --drive H: --media dvd --iso iso/check.iso --yes-write`.
-   After verified read-back, write the printed check-disc number on the disc.
+   After verified read-back, write the printed check-disc number on the disc. If the read-back failed but the
+   write went through, `reread --drive H: --iso iso/check.iso` reads the same sample again; when it passes, the burn counts.
 3. Take photos from at least two distinct poses. Run `photo --media dvd --run <starter folder>
    --disc-id <check-disc number> --photos one.jpg two.jpg three.jpg`.
 4. When the photos pass, use `image --geo <starter.json>` with artwork within

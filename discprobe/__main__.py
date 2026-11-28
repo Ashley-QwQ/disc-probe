@@ -611,6 +611,14 @@ def cmd_whois(args):
 
 
 @_locked_read("disc")
+def _reread(args):
+    from . import burner
+    if args.media == "cd":
+        from . import cd
+        cd.set_sector_layout(args.cd_sector)
+    burner.run_reread(args)
+
+
 def cmd_disc(args):
     """Which disc is in the drive, for the web page: a handful of read-only commands, nothing written to
     disk, one JSON line on stdout ({"tray", "drive", "disc"}). `info` is the full dump."""
@@ -2331,6 +2339,16 @@ def _build_parser():
                     help="CD 扇区布局，必须与 ISO 生成时相同" if burn_zh else
                     "CD sector layout; must match the ISO generator (default: mode2form1)")
     sp.set_defaults(func=burner.run)
+
+    sp = sub.add_parser("reread", help="再读一次刚刻的盘：刻录后的抽查没通过时，确认这张盘能不能用（只读）" if burn_zh else
+                        "read a just-burned disc again when its check after burning failed (read-only)")
+    sp.add_argument("--drive", required=True)
+    sp.add_argument("--iso", required=True, help="刻这张盘用的 ISO" if burn_zh else "the ISO this disc was burned from")
+    sp.add_argument("--media", choices=("dvd", "cd"), default="dvd")
+    sp.add_argument("--cd-sector", choices=("mode2form1", "mode1"), default="mode2form1",
+                    help="CD 扇区布局，必须与 ISO 生成时相同" if burn_zh else
+                    "CD sector layout; must match the ISO generator (default: mode2form1)")
+    sp.set_defaults(func=_reread)
 
     from . import calibrate
     calibrate.add_parser(sub)

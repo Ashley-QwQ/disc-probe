@@ -54,8 +54,8 @@ vm.runInContext(String.raw`
     failures:[{lba:1611888,radius_mm:50.34},{lba:1635584,radius_mm:50.62}]}}};
   paint();
   assert.match(q('.burn-result p').textContent,/96 spots were read back and 2 could not be read, around 50.3–50.6 mm from the centre\. Everything that was read matched/);
-  assert.match(q('.burn-result p').textContent,/Re-read this disc first: if those spots read now, carry on/);
-  task.burnResult.verification={...task.burnResult.verification,ok:96,unreadable:0,failures:[]};task.status='success';
+  assert.match(q('.burn-result p').textContent,/Read this disc again first: if those spots read now, carry on/);
+  task.burnResult={selected_speed_x:6,actual_speed_x:6,verification:{status:'completed',sampled_blocks:96,ok:96,differing:0,unreadable:0,untested:0,failures:[]}};task.status='success';
   paint();
   assert.equal(q('.burn-numbers').hidden,true);
   task={status:'success',burnResult:{selected_speed_x:8,actual_speed_x:8.01,verification:{status:'completed',ok:94,differing:1,unreadable:1,untested:0,failures:[{lba:772000,radius_mm:39.2}]}}};
@@ -113,6 +113,34 @@ const context = vm.createContext({api:{lang:()=>'en',backend:{request:async url=
   fetch:async url=>({ok:true,json:async()=>url.includes('token')?{token:'fake'}:url.includes('burn-speeds')?{blank:true,speeds_x:[8]}:{job:'job1'}}),
   EventSource:class {addEventListener(name,callback){listeners[name]=callback;}close(){}}, updates});
 vm.runInContext(preflight + realBurn + '\nrealBurn({media:"dvd"},{path:"p.iso"},{id:"fake"},p=>updates.push(p),{speed:8});',context);
+// reading the same disc again after its check failed (burner.reread)
+const rereadChecks=vm.runInContext(String.raw`(async()=>{
+  // a burn the core cannot read again (write did not go through) offers no second read
+  api.lang=()=> 'en';Object.assign(ctx,{media:'dvd',iso:{path:'p.iso',bytes:32768,sectors:16},drive:{id:'fake',speeds:[4,8,16]},otherOnly:false});
+  task={status:'failed',burnResult:{result:'failed',verification:{status:'completed',sampled_blocks:96,ok:94,differing:0,unreadable:2,untested:0,failures:[]}}};paint();
+  assert.equal(q('[data-a="reread"]').hidden,true);
+  task={status:'failed',burnResult:{result:'failed',selected_speed_x:6,actual_speed_x:6,rereadable:true,verification:{status:'completed',sampled_blocks:96,ok:94,differing:0,unreadable:2,untested:0,failures:[{lba:1611888,radius_mm:50.34}]}}};paint();
+  assert.equal(q('[data-a="reread"]').hidden,false);
+  assert.equal(q('[data-a="reread"]').textContent,'Read this disc again');
+  // the second read runs the core's reread on this drive and image; a clean one makes the burn count
+  const asked=[];
+  api.backend={job:async(payload,on)=>{asked.push(payload);on({type:'started',job:'j1'});
+    on({type:'burn_result',result:'completed',verified:true,verification:{status:'completed',sampled_blocks:96,ok:96,differing:0,unreadable:0,untested:0,failures:[]}});},cancel(){}};
+  await action('reread');
+  assert.deepEqual(asked,[{action:'reread',drive:'fake',media:'dvd',args:{iso:'p.iso'}}]);
+  assert.equal(task.status,'success');
+  assert.equal(ctx.iso.burnResult.result,'completed');
+  assert.equal(q('[data-a="reread"]').hidden,true);
+  assert.equal(q('.burn-numbers').hidden,true);
+  // read again and still unreadable: failed, with this read's places, and it can be read once more
+  task={status:'failed',burnResult:{result:'failed',rereadable:true,verification:{status:'completed',sampled_blocks:96,ok:94,differing:0,unreadable:2,untested:0,failures:[{lba:1,radius_mm:50.3}]}}};
+  api.backend={job:async(payload,on)=>{on({type:'burn_result',result:'failed',rereadable:true,verification:{status:'completed',sampled_blocks:96,ok:95,differing:0,unreadable:1,untested:0,failures:[{lba:2,radius_mm:51.1}]}});
+    throw Object.assign(new Error('exit 1'),{status:422});},cancel(){}};
+  await action('reread');
+  assert.equal(task.status,'failed');
+  assert.match(q('.burn-result p').textContent,/96 spots were read back and 1 could not be read, around 51.1 mm/);
+  assert.equal(q('[data-a="reread"]').hidden,false);
+})()`, sandbox);
 setImmediate(()=>{
   const send=(name,data)=>listeners[name]({data:JSON.stringify({job:'job1',...data})});
   send('burn_speed',{selected_speed_x:8,actual_speed_x:8.01});
@@ -123,5 +151,5 @@ setImmediate(()=>{
   assert.equal(updates[1].verifying,true);
   assert.equal(updates.at(-1).status,'failed');
   assert.equal(updates.at(-1).burnResult.verification.unreadable,1);
-  console.log('Burn page recorded-event checks passed');
+  rereadChecks.then(()=>console.log('Burn page recorded-event checks passed'),e=>{console.error(e);process.exit(1);});
 });

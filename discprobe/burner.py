@@ -565,6 +565,84 @@ def burn(drive, iso, *, media="dvd", speed=None, yes_write=False, recorder=None,
         raise BurnError(str(exc)) from exc
 
 
+def _verification_lines(verification):
+    print(f"Read-back sample: {verification['ok']} blocks ok / {verification['differing']} differing / "
+          f"{verification['unreadable']} unreadable; {verification['untested']} untested "
+          f"({verification['status']}). This is a sample, not a full-disc check.", flush=True)
+    if verification.get("error"):
+        print(f"Read-back could not finish: {verification['error']}", flush=True)
+    for failure in verification["failures"]:
+        print(f"  LBA {failure['lba']} (~{failure['radius_mm']:.2f} mm, nominal): "
+              f"{failure['kind']}: {failure['error']}", flush=True)
+
+
+def reread(drive, iso, media="dvd", *, cancel=None, verifier=None):
+    """Read the same sample again from a disc whose write went through but whose read-back did not check out.
+
+    Read-only. When every block reads back now, the burn is recorded as completed, with the provenance the
+    write saved, so the measurement and the photo step can use it. Otherwise the burn stays failed."""
+    image = Path(iso).resolve()
+    log = Path(str(image) + ".burn.jsonl")
+    rows = []
+    try:
+        for line in log.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+    except OSError:
+        pass
+    results = [i for i, row in enumerate(rows) if row.get("type") == "burn_result"]
+    last = rows[results[-1]] if results else None
+    if (last is None or last.get("result") != "failed" or last.get("rereadable") is not True
+            or not isinstance(last.get("pending_provenance"), dict)):
+        raise BurnError("Nothing to read again: the last burn of this image either finished its check already, "
+                        "or its write did not go through (then burn another disc).")
+    since = results[-2] + 1 if len(results) > 1 else 0
+    identity = next((row.get("identity") for row in reversed(rows[since:results[-1]])
+                     if row.get("type") == "disc_identity" and isinstance(row.get("identity"), dict)), None)
+    source = discid.PatchedImage(image, identity) if identity else image
+    print("Reading the same sample from this disc again; drive retries may take time...", flush=True)
+    ui.event("verify_progress", fraction=0, lba=None)
+    start = dict(start_lba=last.get("first_lba") or 0) if last.get("append") else {}
+    try:
+        verification = (verifier or verify_image)(drive, source, media, cancel or threading.Event(), **start)
+    except OSError as exc:
+        raise BurnError(f"Could not read the disc: {exc}") from exc
+    _verification_lines(verification)
+    _, record = _burn_log(drive, image, media)
+    kept = {key: last[key] for key in ("requested_speed_x", "selected_speed_x", "actual_speed_x", "elapsed_s",
+                                       "keep_open", "append", "first_lba", "disc_state") if key in last}
+    if (verification["status"] == "completed" and not verification["differing"]
+            and not verification["unreadable"] and not verification.get("untested")):
+        record("burn_result", provenance=last["pending_provenance"], result="completed", reread_of=last.get("time"),
+               verification=verification, verified=True, log_path=str(log), **kept)
+        print("Read again: every sampled block reads back now, so this burn checks out.", flush=True)
+        return verification
+    reason = ("Read-back failed again: "
+              f"{verification.get('differing', 0)} differing / {verification.get('unreadable', 0)} unreadable / "
+              f"{verification.get('untested', 0)} untested blocks ({verification['status']}). "
+              "Burn another disc, at a different speed if you can.")
+    record("burn_result", result="failed", reason=reason, reread_of=last.get("time"), verification=verification,
+           verified=False, rereadable=True, pending_provenance=last["pending_provenance"], log_path=str(log), **kept)
+    raise BurnError(reason, gate=burn_gate.write_problem(reason, read_back=True))
+
+
+def run_reread(args):
+    cancel = threading.Event()
+    previous = signal.signal(signal.SIGINT, lambda *_: cancel.set())
+    try:
+        reread(args.drive, args.iso, args.media, cancel=cancel)
+    except BurnError as exc:
+        gate = getattr(exc, "gate", None)
+        ui.event("error", message=str(exc), **({"burn_gate": gate} if gate else {}))
+        raise SystemExit(str(exc)) from None
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
 DVD_BURN_MODE = "2048-byte data sectors; physical interleave unknown"
 
 
@@ -739,6 +817,10 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
                        'Re-read this same disc and inspect the saved logs before another burn.')
     if reasons:
         result.update(result='failed', reason=' '.join(reasons), disc_state=state)
+        if state['status'] != 'failed' and not no_verify:
+            # The write went through and the disc state is fine; only the sample did not read back. `reread`
+            # can confirm this same disc later and then record the burn as completed, with this provenance.
+            result.update(rereadable=True, pending_provenance=provenance)
     elif no_verify:
         print("Burn finished: data written; read-back skipped, so neither the data nor the look of the disc "
               "has been checked.", flush=True)

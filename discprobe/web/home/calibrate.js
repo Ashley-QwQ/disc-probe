@@ -1566,13 +1566,16 @@ function realPaint() {
   }
   const burnStop=!flow.job && interruptedBurn(flow,api.lang());
   if(burnStop){
-    title=liveText(flow.cancelledByUser?.phase==='burn'?'刻录已停止':'刻录没有完成',flow.cancelledByUser?.phase==='burn'?'Burn stopped':'Burn did not finish');
-    text=measurementGateText(flow.burnFailureGate,api.lang())||burnStop;
-    html=keepDiscForReview(flow.burnFailureGate) ? checkMeasurementDisc() : `<p>${liveText(
+    // written, but the sample after it did not read back: say so plainly, and offer to read the same disc again
+    const rereadable=!flow.cancelledByUser&&flow.burnCheck?.rereadable===true&&!!flow.iso;
+    title=rereadable?liveText('刻录检查未通过','Burn check failed')
+      :liveText(flow.cancelledByUser?.phase==='burn'?'刻录已停止':'刻录没有完成',flow.cancelledByUser?.phase==='burn'?'Burn stopped':'Burn did not finish');
+    text=(rereadable&&readBackText(flow.burnCheck.verification,api.lang()))||measurementGateText(flow.burnFailureGate,api.lang())||burnStop;
+    html=(keepDiscForReview(flow.burnFailureGate) ? checkMeasurementDisc() : `<p>${liveText(
       '换盘或擦除后，可以从新盘支持的档位里选一个较低的刻录速度。测量盘可以用低速刻。',
-      'After replacing or erasing the disc, choose a lower write speed from the speeds the drive reports. A measurement disc can be burned at low speed.')}</p>`;
+      'After replacing or erasing the disc, choose a lower write speed from the speeds the drive reports. A measurement disc can be burned at low speed.')}</p>`);
     html += diagnosticOptions();
-    button=keepDiscForReview(flow.burnFailureGate)?recheckText(api.lang())
+    button=rereadable?liveText('再读一次这张盘','Read this disc again'):keepDiscForReview(flow.burnFailureGate)?recheckText(api.lang())
       :flow.detected?.rewritable?liveText('擦除后重新刻','Erase and burn again'):liveText('换一张空白盘重新刻','Replace with a blank and burn again');
     disabled=false;
   } else if(phase==='discRejected'){
@@ -1678,7 +1681,9 @@ function realPaint() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $("real-photo")?.addEventListener("click", enterPhoto);
-  $("real-have")?.addEventListener("click", () => { flow.realPhase = "inspect"; realNext(); });
+  // burned with another program: an erase asked for before is done or moot, and must not send Measure back to
+  // burning (Calm Soul, 2026-11-28: a DVD+RW burned elsewhere looped back to "erase and burn again")
+  $("real-have")?.addEventListener("click", () => { flow.eraseRequested = false; flow.realPhase = "inspect"; realNext(); });
   $("real-copy")?.addEventListener("click", async (e) => {
     try { await navigator.clipboard.writeText(flow.cdCommand); e.target.textContent = liveText('已复制', 'Copied'); }
     catch { e.target.textContent = liveText('复制不了，请选中命令复制', 'Select the command to copy it'); }
@@ -2430,7 +2435,7 @@ const STEP_WORDS = {
   info: ["检测光盘", "Checking the disc"], random: ["生成测量图", "Making the image"], burn: ["刻测量盘", "Burning"],
   check: ["检查刻好的盘", "Checking the burn"], timing: ["测转速", "Rotation"], geo: ["测几何", "Geometry"],
   preset: ["保存预设", "Saving the preset"], calibrate: ["标定", "Calibrating"], photo: ["读照片", "Reading photo"],
-  checkdisc: ["生成检查盘", "Making the check disc"],
+  checkdisc: ["生成检查盘", "Making the check disc"], reread: ["再读一次", "Reading again"],
   starter: ["检查起步预设", "Checking starter presets"],
 };
 const stepWords = (name) => STEP_WORDS[name] ? liveText(...STEP_WORDS[name]) : name;
@@ -2445,7 +2450,7 @@ async function realJob(action, args = {}, extra = {}, following = null) {
   current.clock.estimate(stepEta(action, f));
   if (action === "geo") { f.points = []; f.tape = []; f.head = null; }
   flow.jobWord = action; $("job-name").textContent = stepWords(action); paint(); paintJob();
-  const drive = ["info","timing","geo","burn","calibrate","starter"].includes(action) ? api.selectedDrive() : undefined;
+  const drive = ["info","timing","geo","burn","calibrate","starter","reread"].includes(action) ? api.selectedDrive() : undefined;
   placeLog(); flog.start(commandLine(action, drive));
   let why = "", burnGate;                           // the core's own reason survives later summary events
   const lines = [];                                 // the last log lines: a stop's reason comes before its advice
@@ -2589,11 +2594,25 @@ async function retryMeasurement(speed = null) {
   paint();
 }
 
+// A measurement disc that was written but whose sample did not read back: read the same sample again
+// (burner.reread). When it reads now the burn counts and measuring goes on; otherwise the card shows this read.
+const rereadableBurn = () => !flow.cancelledByUser && flow.burnCheck?.rereadable === true && !!flow.iso;
+async function rereadDisc() {
+  const f = flow, before = f.burnCheck;
+  try { await realJob("reread", { iso: f.iso }); }
+  catch (error) { if (flow === f && f.burnCheck === before) throw error; }
+  if (flow !== f) return;
+  if (f.burnCheck?.result !== "completed") { paint(); return; }
+  f.burnFailureGate = null; f.burnInterrupted = false; f.burnStarted = false; f.cancelledByUser = null;
+  f.eraseRequested = false; f.detected = { ...f.detected, blank: false }; f.measureConfirmed = true; f.realPhase = "prepare";
+  await realNext();
+}
 async function realNext() {
   if (flow.job || flow.curvePending) return;
   flow.error = null;
   try {
     const phase = flow.realPhase;
+    if (rereadableBurn()) { await rereadDisc(); return; }
     if(phase==='burnStopped'&&keepDiscForReview(flow.burnFailureGate)){
       flow.burnFailureGate=null;flow.burnCheck=null;flow.burnInterrupted=false;flow.burnStarted=false;
       flow.burnInspection=null;flow.burnRetry=true;flow.burnSpeed=undefined;

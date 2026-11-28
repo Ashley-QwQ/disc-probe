@@ -37,8 +37,8 @@ def version():
     """The installed release identity, also available outside a checkout."""
     return "v" + api.version_payload()["core_version"]
 
-ACTIONS = {"info", "timing", "geo", "random", "image", "checkdisc", "disexport", "cdprobe", "burn", "erase", "swap", "calibrate", "photo", "curve-edit", "starter"}
-DRIVE_ACTIONS = {"info", "timing", "geo", "burn", "erase", "swap", "calibrate", "starter"}
+ACTIONS = {"info", "timing", "geo", "random", "image", "checkdisc", "disexport", "cdprobe", "burn", "erase", "swap", "calibrate", "photo", "curve-edit", "starter", "reread"}
+DRIVE_ACTIONS = {"info", "timing", "geo", "burn", "erase", "swap", "calibrate", "starter", "reread"}
 # Deliberately exclude force/install/replace, raw transport commands and arbitrary flags.
 OPTIONS = {
     "curve-edit": {"run": "path", "edit_json": "curve_document", "save": "flag"},
@@ -61,6 +61,8 @@ OPTIONS = {
     "cdprobe": {"sectors": "sectors", "output": "path", "size": "size"},
     "erase": {"full": "flag"},
     "burn": {"iso": "path", "speed": "burn_speed", "cd_sector": "cd_layout", "no_verify": "flag", "erase": "flag"},
+    # read-only: the same sample again, after a burn whose check did not pass (burner.reread)
+    "reread": {"iso": "path", "cd_sector": "cd_layout"},
     # the whole calibration in one job (calibrate.py); with `iso` it burns first, under the burn's rules
     "calibrate": {"iso": "path", "burn_speed": "burn_speed", "speed": "speed", "mid": "mid", "preset": "path",
                   "sectors": "sectors", "avoid_mm": "radius_bands", "completion_sectors": "completion_sectors",
@@ -224,7 +226,7 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         raise APIError("curve-edit needs a run, no drive, and an edit when saving")
     if action in DRIVE_ACTIONS:
         argv += ["--drive", drive]
-    if action in {"timing", "geo", "random", "image", "disexport", "calibrate"}:
+    if action in {"timing", "geo", "random", "image", "disexport", "calibrate", "reread"}:
         argv += ["--media", media]
     for name, value in args.items():
         if value is None:

@@ -60,7 +60,7 @@ const ring = cls => { const n=el('span', `burn-ring live ${cls||''}`); n.innerHT
 function build() {
   const css=el('link'); css.rel='stylesheet'; css.href=new URL('./burn.css',import.meta.url); document.head.append(css);
   const page=el('main','burn-page'); page.id='burn-page'; page.hidden=true;
-  page.innerHTML=`<h1></h1><div class="burn-layout"><section class="burn-scene" aria-label=""><div class="burn-art"></div><div class="warn-sign" aria-hidden="true" style="left:50%;top:55%"><div class="flat"><span>!</span></div></div><div class="burn-disc live"><div class="burn-face"></div></div><p class="burn-scene-caption" aria-live="polite"></p></section><section class="burn-panel"><p class="burn-intro"></p><dl class="burn-facts"></dl><div class="burn-speed"><label for="burn-speed"></label><select id="burn-speed"></select><p></p></div><p class="burn-warning"></p><label class="burn-consent"><input type="checkbox"><span></span></label><div class="burn-result" role="status"><h2></h2><p></p><details class="burn-numbers" hidden><summary></summary><p></p></details></div><div class="burn-timing"><span></span><span></span></div><div class="burn-actions"><button type="button" data-a="cancel"></button><button type="button" data-a="retry"></button><button type="button" data-a="recheck"></button><button type="button" data-a="photo"></button></div><details class="burn-other"><summary></summary><p class="burn-path" tabindex="0"></p><button type="button" data-a="copy"></button></details></section></div>`;
+  page.innerHTML=`<h1></h1><div class="burn-layout"><section class="burn-scene" aria-label=""><div class="burn-art"></div><div class="warn-sign" aria-hidden="true" style="left:50%;top:55%"><div class="flat"><span>!</span></div></div><div class="burn-disc live"><div class="burn-face"></div></div><p class="burn-scene-caption" aria-live="polite"></p></section><section class="burn-panel"><p class="burn-intro"></p><dl class="burn-facts"></dl><div class="burn-speed"><label for="burn-speed"></label><select id="burn-speed"></select><p></p></div><p class="burn-warning"></p><label class="burn-consent"><input type="checkbox"><span></span></label><div class="burn-result" role="status"><h2></h2><p></p><details class="burn-numbers" hidden><summary></summary><p></p></details></div><div class="burn-timing"><span></span><span></span></div><div class="burn-actions"><button type="button" data-a="cancel"></button><button type="button" data-a="reread"></button><button type="button" data-a="retry"></button><button type="button" data-a="recheck"></button><button type="button" data-a="photo"></button></div><details class="burn-other"><summary></summary><p class="burn-path" tabindex="0"></p><button type="button" data-a="copy"></button></details></section></div>`;
   document.body.append(page);
   page.querySelector('.burn-panel').prepend(page.querySelector('h1'));   // the title heads the right column, as in calibration
   const q=s=>page.querySelector(s), mini=el('button','burn-mini live'); mini.type='button'; mini.hidden=true; const miniRing=ring(); mini.append(miniRing,el('span'));
@@ -152,6 +152,9 @@ function paint() {
   q('[data-a="cancel"]').textContent=task?.erasing?(api.lang()==='en'?'Stop erasing':'停止擦除'):stopWords(api.lang()).stop;
   if(ctx.preflight&&ready)q('[data-a="recheck"]').hidden=!!ctx.checking;
   if(reviewDisc&&ctx.recheck){q('[data-a="retry"]').hidden=true;q('[data-a="recheck"]').hidden=false;}
+  // written, but the sample after it did not read back: the same disc can be read again (burner.reread)
+  q('[data-a="reread"]').hidden=!(status==='failed'&&task?.burnResult?.rereadable===true&&ctx.drive?.id&&ctx.iso?.path);
+  q('[data-a="reread"]').textContent=lang==='en'?'Read this disc again':'再读一次这张盘';
   q('.burn-timing').hidden=!active;const times=q('.burn-timing').children;times[0].textContent=`${t.elapsed} ${time(task?.elapsed)}`;times[1].textContent=`${t.remaining} ${time(task?.remaining)}`;
   const key=ctx.otherOnly?'otherOnly':!hasInput?((swapping||ctx.needSwap)?'swapping':'missing'):status==='success'?'done':status==='ready'?'ready':status==='burning'?'writing':status;
   if(ctx.otherOnly)q('.burn-other').open=true;
@@ -159,7 +162,8 @@ function paint() {
   q('.burn-result h2').textContent=status==='failed'?(task?.notStarted?t.notStarted:t.failed):t[key];
   q('.burn-result p').textContent=status==='failed'?(errorWords||t.failedNote):!hasInput?(ctx.driveProblem||t.missingNote):active?(task.stopping?t.stopping:t.running):t[`${key}Note`]||'';
   if(active&&task?.erasing){q('.burn-result h2').textContent=api.lang()==='en'?'Erasing the disc':'正在擦除光盘';q('.burn-result p').textContent=api.lang()==='en'?'The disc contents are being cleared. Keep the drive connected. Stopping waits for the drive to finish; inspect and erase again before burning.':'正在清掉盘上的内容，请保持光驱连接。停止后需等待光驱收尾，重新检测并擦除后才能刻录。';}
-  if(active&&task?.verifying)q('.burn-result p').textContent=api.lang()==='en'?'Write complete. Reading back a sample; drive retries may take time…':'写入完成，正在抽样回读；光驱重试可能需要一些时间…';
+  if(active&&task?.verifying)q('.burn-result p').textContent=task.rereading?(api.lang()==='en'?'Reading the same sample from this disc again; drive retries may take time…':'正在把同样的抽样再读一次；光驱重试可能需要一些时间…')
+    :api.lang()==='en'?'Write complete. Reading back a sample; drive retries may take time…':'写入完成，正在抽样回读；光驱重试可能需要一些时间…';
   if(active&&task?.verifying){
     q('[data-a="cancel"]').textContent=api.lang()==='en'?'Stop read-back':'停止回读';
   }
@@ -346,6 +350,24 @@ async function action(a) {
   if(a==='recheck'){task=null;W.consent.checked=false;ctx.driveProblem='';words();
     if(ctx.recheck){try{swapping={};ctx.driveProblem=ctx.swapWords?.checking||'';paint();await ctx.recheck();}catch(e){ctx.driveProblem=e?.message||'';}finally{swapping=null;}
       if(!visible)return;fillSpeeds();words();if(ctx.needSwap)swapFlow();}else waitForDisc();}
+  if(a==='reread'&&task?.status==='failed'&&task.burnResult?.rereadable){
+    const current={...task,status:'burning',verifying:true,rereading:true,stopping:false,userStopped:false,progress:0,error:null,errorInfo:null};
+    task=current;closeBurnStop();paint();
+    let result,reason;
+    current.handle={cancel(){return current.jobId?api.backend.cancel(current.jobId):undefined;}};
+    try{
+      await api.backend.job({action:'reread',drive:ctx.drive.id,media:ctx.media||'dvd',args:{iso:ctx.iso.path}},e=>{
+        if(e.type==='started')current.jobId=e.job;
+        if(e.type==='burn_result')result=e;
+        if(e.type==='error')reason=e.message;
+      });
+    }catch(error){current.errorInfo=reason?Object.assign(error,{message:reason}):error;}
+    if(task!==current)return;
+    if(result){current.burnResult=result;if(ctx.iso)ctx.iso.burnResult=result;}
+    current.verifying=false;current.status=result?.result==='completed'?'success':'failed';
+    if(current.status==='success'){current.progress=1;current.errorInfo=null;}
+    paint();return;
+  }
   if(a==='photo') {
     if (!task && ctx.photographSaved && hasCapability('photo-burn-recovery')) ctx.photographSaved();
     else ctx.photograph?.();
