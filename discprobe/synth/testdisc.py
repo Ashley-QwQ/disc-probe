@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 from pathlib import Path
@@ -58,10 +59,33 @@ def _pick_baselines(path):
     choices = []
     for _, _, period, _ in CONTROLS:
         nearby = [row for row in rows if abs(row[0] - period) <= 0.16]
+        nearby = [row for row in nearby if texture_drift(row[4]) <= MAX_TEXTURE_DRIFT]
         if not nearby:
-            raise ValueError(f"no single-period baseline within 0.16 cb of {period:g} cb")
+            raise ValueError(f"no single-period baseline within 0.16 cb of {period:g} cb whose frame-end "
+                             f"|DSV| stays within {MAX_TEXTURE_DRIFT}")
         choices.append(max(nearby, key=lambda row: (row[2], -abs(row[0] - period), row[1])))
     return choices
+
+
+# A texture repeated over a ring is only as good as the drive's DSV control lets it be: B0D880 (P 12)
+# has no byte below 0x58, drifts to a frame-end |DSV| of 128 and failed gate_iso's 100 on 36 of 600
+# blocks of the first T1. Keep the control textures well inside that limit.
+MAX_TEXTURE_DRIFT = 80
+
+
+@functools.lru_cache(maxsize=None)
+def texture_drift(spec: str, frames: int = 104) -> int:
+    """Worst frame-end |DSV| of a repeated texture under the baseline drive, over three start boundaries."""
+    from .drives import Boundary
+    from .verify import load_encoder
+    seq = np.frombuffer(bytes.fromhex(spec), np.uint8)
+    rows = seq[np.arange(frames // 2 * 182) % len(seq)].reshape(-1, 182)
+    encoder = load_encoder()
+    worst = 0
+    for start in (Boundary(1, 0, 1), Boundary(3, 60, -1), Boundary(2, -60, 1)):
+        _, ends, _ = encoder.encode_rows(rows, boundary=start)
+        worst = max(worst, int(np.abs(ends).max()))
+    return worst
 
 
 class T1:

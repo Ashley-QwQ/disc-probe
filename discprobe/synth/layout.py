@@ -141,6 +141,19 @@ class _Segments:
     flips: np.ndarray | None
     filler: np.ndarray
     filler_flip: bool
+    # Fillers drawn per slot so the background is not one segment repeated every 208 cb, whose
+    # harmonics fall in the design band (amplitude ~0.18 against ~0.05 for random bytes).
+    filler_set: np.ndarray | None = None
+    filler_set_flips: np.ndarray | None = None
+
+    def fillers(self, lbas, salt):
+        """(codes, flips) of one filler per sector for this slot; the single filler when there is no set."""
+        if self.filler_set is None:
+            n = len(lbas)
+            return np.broadcast_to(self.filler, (n, self.filler.size)), np.full(n, self.filler_flip)
+        pick = (_mix(lbas.astype(np.uint64) * np.uint64(256) + np.uint64(salt)) % np.uint64(len(self.filler_set)))
+        pick = pick.astype(np.int64)
+        return self.filler_set[pick], self.filler_set_flips[pick]
 
     def select(self, freq, phase, negative):
         high = np.minimum(np.searchsorted(self.freq, freq), len(self.freq) - 1)
@@ -154,6 +167,15 @@ class _Segments:
         p = np.floor(np.remainder(phase_at_bin, 1) * phases + 0.5).astype(np.int64) % phases
         f = self.order[closest]
         return self.codes[f, p], False if self.flips is None else self.flips[f, p]
+
+
+def _mix(x):
+    """splitmix64 finaliser, vectorised."""
+    with np.errstate(over="ignore"):
+        x = (x + np.uint64(0x9E3779B97F4A7C15)) * np.uint64(1)
+        x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    return x ^ (x >> np.uint64(31))
 
 
 def _modulation_tables():
@@ -209,8 +231,21 @@ def _load_segments(archive, kind, length, start_state, modulation):
         filler_flip = bool(raw.item())
     else:
         filler_flip = modulation is not None and bool(_channel_flips(filler, start_state, modulation))
+    filler_set = filler_set_flips = None
+    set_key = "filler_set" + str(length)
+    if set_key in archive and kind != "seg13r":
+        filler_set = archive[set_key]
+        if filler_set.dtype != np.uint8 or filler_set.ndim != 2 or filler_set.shape[1] != length or not len(filler_set):
+            raise ValueError(f"dictionary NPZ: {set_key} must be uint8 of shape (N, {length})")
+        if set_key + "_flip" in archive:
+            filler_set_flips = archive[set_key + "_flip"].astype(bool).reshape(len(filler_set))
+        elif modulation is not None:
+            filler_set_flips = _channel_flips(filler_set, start_state, modulation)
+        else:
+            filler_set = None       # without flips the phase plan after a filler would be wrong
     order = np.argsort(freq)
-    return _Segments(freq[order], order, codes[:, :, zero].copy(), flips, filler, filler_flip)
+    return _Segments(freq[order], order, codes[:, :, zero].copy(), flips, filler, filler_flip,
+                     filler_set, filler_set_flips)
 
 
 @dataclass(frozen=True)
@@ -254,6 +289,12 @@ def _load_dictionary(path):
 def _sector_q(dictionary, textures, lba, count, values):
     """Return Q and one sample LBA for each target class present in the chunk."""
     q = np.broadcast_to(dictionary.filler, (count, dvd.SECTOR_BYTES)).copy()
+    lbas = np.arange(lba, lba + count)
+    filler_flips = {}
+    for number, slot in enumerate(SLOTS):
+        codes, flips = dictionary.segments_for(slot).fillers(lbas, number)
+        q[:, slot.user_byte:slot.user_byte + slot.length] = codes
+        filler_flips[number] = flips
     if values is None:
         return q, {}
     freq, phase, weight = (values[key] for key in ("freq", "phase", "weight"))
@@ -286,14 +327,14 @@ def _sector_q(dictionary, textures, lba, count, values):
         return q, examples
 
     negative = np.zeros(count, dtype=bool)
-    for slot in SLOTS:
+    for number, slot in enumerate(SLOTS):
         if slot.index == 0:
             negative.fill(False)
         address = (slice(None), slot.row, slot.frame, slot.index)
         used = designed[address]
         segment = dictionary.segments_for(slot)
         dest = q[:, slot.user_byte:slot.user_byte + slot.length]
-        outgoing = negative ^ segment.filler_flip
+        outgoing = negative ^ filler_flips[number]
         if used.any():
             dest[used], flip = segment.select(freq[address][used], phase[address][used], negative[used])
             outgoing[used] = negative[used] ^ flip
