@@ -597,6 +597,15 @@ insert a blank from the calibrated batch or calibrate the new batch first.
 picture will be misaligned. For an older ISO without its calibration record,
 you can supply `--expected-mid` explicitly.
 
+**DVD disc number.** Run `python -m discprobe stamp-preview --iso pic.iso --number 5-16`
+to check placement and save `pic.stamp-preview.png` without opening a drive. The
+default centre is at 6 o'clock on the data side, at a radius of 52.25 mm. The
+letters are 2.8 mm high with 0.5 mm of padding around them. Use `--stamp-clock`,
+`--stamp-radius-mm` and `--stamp-height-mm` to move or resize the number. If the
+preview shows room, add `--stamp-number --disc-number 5-16` and the same placement
+options to your confirmed `burn` command. The recorder applies the patch as it
+reads the ISO. The source file stays reusable for the next disc number.
+
 Once the geometry has been measured from timing, it can be used directly to generate a burnable ISO (Windows Disc Image Burner can burn it), without taking photos or tracing points. Photos of the finished discs are in [`showcase/`](showcase/README.md).
 
 **Burning pictures (`image`):**

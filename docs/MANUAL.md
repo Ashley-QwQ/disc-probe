@@ -538,6 +538,12 @@ python -m discprobe template --geo <summary.json> --grid 10 --batch <MID> --out 
 
 计时测得几何以后，可以直接按这套几何生成可刻录的 ISO（Windows 光盘映像刻录机就能刻），不需要拍照描点。作品照片见 [`showcase/`](showcase/README.md)。
 
+**在 DVD 上印盘号。** 先运行 `python -m discprobe stamp-preview --iso pic.iso --number 5-16`。
+命令会检查位置并保存 `pic.stamp-preview.png`，无需打开光驱。默认盘号中心在数据面 6 点、半径 52.25 mm 处，
+字高 2.8 mm，四周留边各 0.5 mm。可用 `--stamp-clock`、`--stamp-radius-mm` 和 `--stamp-height-mm`
+移动位置或调整字高。确认预览中有空位后，在已确认的 `burn` 命令里加 `--stamp-number --disc-number 5-16`
+及相同的位置参数。刻录时按盘号覆盖对应字节，原 ISO 可以继续用来刻其他盘号。
+
 **刻图（`image`）：**
 - 默认生成网格测试图；`--picture` 用一张灰度图（阈值化），长边对应 `--diameter-mm`（默认 116 mm）并保持比例，不足的地方留白；大图也能用，但比这个尺寸多出的细节会被缩掉；`--design-npy` 用 6000 × 6000、每格 0.02 mm 的设计数组（数据面视角，y 朝上）。
 - 布尔设计用 `--dark`、`--light` 两种纹理（建议 `A5` 和 `92`）。uint8 标签设计配合 `--textures`，按标签顺序给出每种纹理：单字节（`A5`）、按数据帧列定相位的重复序列（`8B00`）、随机数据（`RND`）或随机混合（`MIX:92,4F`）。

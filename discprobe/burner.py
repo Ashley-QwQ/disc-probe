@@ -22,7 +22,7 @@ import tempfile
 import threading
 import time
 
-from . import burn_gate, disc_identity, discid, image_output, mmc, ui
+from . import burn_gate, disc_identity, discid, discstamp, i18n, image_output, mmc, ui
 
 
 class BurnError(ValueError):
@@ -158,7 +158,7 @@ class WindowsDVD:
             session = (['-KeepOpen'] if keep_open else []) + (['-Append', '-ExpectStart', str(expect_start)] if append else [])
             patch_args = []
             source = image
-            if isinstance(image, discid.PatchedImage):
+            if isinstance(image, discid.PatchImage):
                 source = image.path
                 patch_file = Path(folder) / "identity.bin"
                 patch_file.write_bytes(image.patch_bundle())
@@ -261,9 +261,12 @@ class LinuxBurner:
         return report
 
     def write(self, image, speed, cancel, progress, *, before_write=None):
+        patched = isinstance(image, discid.PatchImage)
         # cdrdao requires a seekable on-disk data file. Use a private spool of
         # the patched stream; never rewrite the user's ISO or its sidecars.
-        if isinstance(image, discid.PatchedImage) and self.media == "cd":
+        if patched and self.media == 'cd':
+            if not isinstance(image, discid.PatchedImage):
+                raise BurnError(str(discstamp.refusal(discstamp.DVD_ONLY)))
             with tempfile.TemporaryDirectory(prefix="discprobe-stream-") as folder:
                 spool = Path(folder) / "disc.iso"
                 with image.open("rb") as source, spool.open("xb") as target:
@@ -282,17 +285,17 @@ class LinuxBurner:
             argv = [self.writer, "write", "--device", self.drive, "--speed", str(int(speed)), toc]
         else:
             argv = [self.writer, "-dvd-compat", "-speed=" + str(speed), "-Z",
-                    self.drive + "=" + ("/dev/fd/0" if isinstance(image, discid.PatchedImage) else str(image))]
-            if isinstance(image, discid.PatchedImage):
+                    self.drive + "=" + ("/dev/fd/0" if patched else str(image))]
+            if patched:
                 argv.insert(1, "-use-the-force-luke=tracksize:" + str(image.stat().st_size // 2048))
         if before_write is not None:
             before_write()
         process = self.popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                             **({"stdin": subprocess.PIPE} if isinstance(image, discid.PatchedImage) else {}),
+                             **({"stdin": subprocess.PIPE} if patched else {}),
                              env={**os.environ, "LC_ALL": "C"}, start_new_session=True)
         feed_errors = []
         feeder = None
-        if isinstance(image, discid.PatchedImage):
+        if patched:
             def feed():
                 try:
                     with image.open("rb") as source:
@@ -385,8 +388,7 @@ def verify_image(drive, image, media, cancel, *, device_factory=None, start_lba=
         device_factory = Device
     sectors = image.stat().st_size // 2048
     lbas = sample_lbas(sectors)
-    if isinstance(image, discid.PatchedImage):
-        # Always include the whole identity, even when regular samples miss it.
+    if isinstance(image, discid.PatchImage):
         lbas = sorted(set(lbas) | image.verification_lbas())
     summary = dict(status="completed", sampled_blocks=len(lbas), ok=0, differing=0,
                    unreadable=0, failures=[], radius_model="nominal", untested=0)
@@ -425,7 +427,7 @@ def verify_image(drive, image, media, cancel, *, device_factory=None, start_lba=
 
 def _write_preflight(drive, image, *, media, speed, recorder, cancel, keep_open,
                      append, expect_start, disc_id, disc_id_code, erase, expected_identity,
-                     expected_mid, allow_other_batch):
+                     expected_mid, allow_other_batch, stamp_placement):
     """Plan the write and any erase using read-only evidence."""
     if media not in ("dvd", "cd"):
         raise BurnError("Only DVD and CD burning are supported.")
@@ -455,6 +457,9 @@ def _write_preflight(drive, image, *, media, speed, recorder, cancel, keep_open,
         raise BurnError('Label pending: burn --keep-open, then geo and label.')
     if spec and spec.get('first_lba', 0) != (expect_start or 0):
         raise BurnError('Image first_lba does not match --expect-start.')
+    stamp = None
+    if stamp_placement is not None:
+        stamp = discstamp.build(image, stamp_placement, media=media)
     enabled = discid.requested(disc_id, disc_id_code)
     identity = None
     if append and enabled:
@@ -540,25 +545,42 @@ def _write_preflight(drive, image, *, media, speed, recorder, cancel, keep_open,
     if isinstance(evidence, dict) and evidence.get('origin') == 'starter-preset':
         from .starter import check_picture_burn
         check_picture_burn(evidence, drive, expected_identity, recorder, media=media, append=append, keep_open=keep_open)
-    return size, recorder, erase_recorder, info, selected, source, identity, log_path, record, expected_identity, spec.get('starter_check')
+    stamp_meta = None
+    if stamp is not None:
+        source = stamp.image(image, source)
+        stamp_meta = stamp.metadata()
+        output = discstamp.preview(image, stamp_placement)
+        discstamp.announce(stamp, output, stamp_meta)
+    return (size, recorder, erase_recorder, info, selected, source, identity, log_path, record,
+            expected_identity, spec.get('starter_check'), stamp_meta)
 
 
 @locked_drive("burn")
 def burn(drive, iso, *, media="dvd", speed=None, yes_write=False, recorder=None, cancel=None,
          no_verify=False, verifier=None, keep_open=False, append=False, expect_start=None,
          disc_id=False, disc_id_code=None, state_checker=None, erase=False, expected_identity=None,
-         expected_mid=None, allow_other_batch=False, disc_number=None):
+         expected_mid=None, allow_other_batch=False, disc_number=None, stamp_number=False,
+         stamp_clock=discstamp.CLOCK, stamp_radius_mm=discstamp.RADIUS_MM, stamp_height_mm=discstamp.HEIGHT_MM):
     if yes_write is not True:
         raise BurnError("Writing requires explicit --yes-write confirmation.")
     from .photo_burns import disc_number_arg
     try:
-        disc_number = disc_number_arg(disc_number)
+        stamp_placement = None
+        if stamp_number:
+            if media != 'dvd':
+                raise discstamp.refusal(discstamp.DVD_ONLY)
+            if disc_number is None:
+                raise discstamp.refusal(discstamp.NEED_NUMBER)
+            stamp_placement = discstamp.Placement(disc_number, stamp_clock, stamp_radius_mm, stamp_height_mm)
+        else:
+            disc_number = disc_number_arg(disc_number)
         with image_output.exclusive(iso) as image:
             return _burn_locked(drive, image, media=media, speed=speed, recorder=recorder,
                 cancel=cancel or threading.Event(), no_verify=no_verify, verifier=verifier, keep_open=keep_open,
                 append=append, expect_start=expect_start, disc_id=disc_id, disc_id_code=disc_id_code,
                 state_checker=state_checker, erase=erase, expected_identity=expected_identity,
-                expected_mid=expected_mid, allow_other_batch=allow_other_batch, disc_number=disc_number)
+                expected_mid=expected_mid, allow_other_batch=allow_other_batch, disc_number=disc_number,
+                stamp_placement=stamp_placement)
     except ValueError as exc:
         if isinstance(exc, (BurnError, disc_identity.DiscChanged)):
             raise
@@ -601,9 +623,21 @@ def reread(drive, iso, media="dvd", *, cancel=None, verifier=None):
         raise BurnError("Nothing to read again: the last burn of this image either finished its check already, "
                         "or its write did not go through (then burn another disc).")
     since = results[-2] + 1 if len(results) > 1 else 0
-    identity = next((row.get("identity") for row in reversed(rows[since:results[-1]])
-                     if row.get("type") == "disc_identity" and isinstance(row.get("identity"), dict)), None)
+    identity = last.get('identity')
+    if not isinstance(identity, dict):
+        identity = next((row['identity'] for row in reversed(rows[since:results[-1]])
+                         if row.get('type') == 'disc_identity' and isinstance(row.get('identity'), dict)), None)
     source = discid.PatchedImage(image, identity) if identity else image
+    if 'stamp' in last:
+        saved = last['stamp']
+        try:
+            placement = discstamp.Placement(saved['number'], saved['clock'], saved['radius_mm'], saved['height_mm'])
+            stamp = discstamp.build(image, placement, media=media)
+            if stamp.metadata()['sha256'] != saved['sha256']:
+                raise discstamp.refusal('The disc-number patch differs from the one saved at burn time.')
+            source = stamp.image(image, source)
+        except (OSError, ValueError) as exc:
+            raise BurnError(str(exc)) from exc
     print("Reading the same sample from this disc again; drive retries may take time...", flush=True)
     ui.event("verify_progress", fraction=0, lba=None)
     start = dict(start_lba=last.get("first_lba") or 0) if last.get("append") else {}
@@ -614,7 +648,9 @@ def reread(drive, iso, media="dvd", *, cancel=None, verifier=None):
     _verification_lines(verification)
     _, record = _burn_log(drive, image, media)
     kept = {key: last[key] for key in ("requested_speed_x", "selected_speed_x", "actual_speed_x", "elapsed_s",
-                                       "keep_open", "append", "first_lba", "disc_state") if key in last}
+                                       "keep_open", "append", "first_lba", "disc_state", "stamp") if key in last}
+    if identity:
+        kept['identity'] = identity
     if (verification["status"] == "completed" and not verification["differing"]
             and not verification["unreadable"] and not verification.get("untested")):
         record("burn_result", provenance=last["pending_provenance"], result="completed", reread_of=last.get("time"),
@@ -691,12 +727,13 @@ def _burn_log(drive, image, media):
 
 def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, verifier, keep_open,
                  append, expect_start, disc_id, disc_id_code, state_checker, erase, expected_identity,
-                 expected_mid, allow_other_batch, disc_number):
-    size, recorder, erase_recorder, info, selected, source, identity, log_path, record, expected_identity, starter_target = _write_preflight(
+                 expected_mid, allow_other_batch, disc_number, stamp_placement):
+    (size, recorder, erase_recorder, info, selected, source, identity, log_path, record,
+     expected_identity, starter_target, stamp_meta) = _write_preflight(
         drive, image, media=media, speed=speed, recorder=recorder, cancel=cancel,
         keep_open=keep_open, append=append, expect_start=expect_start, disc_id=disc_id,
         disc_id_code=disc_id_code, erase=erase, expected_identity=expected_identity,
-        expected_mid=expected_mid, allow_other_batch=allow_other_batch)
+        expected_mid=expected_mid, allow_other_batch=allow_other_batch, stamp_placement=stamp_placement)
     starter_burn = None
     if starter_target is not None:
         from . import starter
@@ -714,6 +751,9 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
     record("burn_speed", requested_speed_x=speed, selected_speed_x=selected, actual_speed_x=None)
     if identity:
         record("disc_identity", id=identity["body"]["id"], identity=identity)
+    stamp_record = {'stamp': stamp_meta} if stamp_meta else {}
+    if stamp_meta:
+        record('disc_stamp', **stamp_record)
     print(f"Requested write speed: {selected:g}x ({'default' if speed is None else f'--speed {speed:g}x'}). "
           f"Burn log: {log_path}", flush=True)
     print("The tray closes for writing. Burning cannot be undone.", flush=True)
@@ -754,7 +794,7 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
                        message.replace('The cancelled disc is unusable; do not retry it.', ''))
         record("burn_result", result="cancelled" if cancel.is_set() else "failed", reason=message,
                requested_speed_x=speed, selected_speed_x=selected, actual_speed_x=reported,
-               elapsed_s=elapsed, verified=False)
+               elapsed_s=elapsed, verified=False, **stamp_record)
         raise BurnError(f"{message}\nElapsed: {elapsed:.1f}s.", gate=burn_gate.write_problem(message)) from exc
     elapsed = time.monotonic() - started
     record("burn_speed", requested_speed_x=speed, selected_speed_x=selected, actual_speed_x=actual)
@@ -771,16 +811,20 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
         print('Warning: after the write, ' + '; '.join(state['unconfirmed']) + '. The read-back below is the check that remains.',
               flush=True)
     if not no_verify:
-        print("Reading back up to 96 evenly spaced 16-sector blocks plus the identity block; drive retries may take time..."
-              if isinstance(source, discid.PatchedImage) else
-              "Reading back up to 96 evenly spaced 16-sector blocks; drive retries may take time...", flush=True)
+        if stamp_meta:
+            print(i18n.tr('Reading back the ISO sample and extra blocks in the disc-number area; drive retries may take time...'),
+                  flush=True)
+        else:
+            print("Reading back up to 96 evenly spaced 16-sector blocks plus the identity block; drive retries may take time..."
+                  if isinstance(source, discid.PatchedImage) else
+                  "Reading back up to 96 evenly spaced 16-sector blocks; drive retries may take time...", flush=True)
         ui.event("verify_progress", fraction=0, lba=None)
         try:
             verification = (verifier or verify_image)(drive, source, media, cancel,
                 **(dict(start_lba=expect_start) if append else {}))
         except OSError as exc:
             expected_lbas = set(sample_lbas(size // 2048))
-            if isinstance(source, discid.PatchedImage):
+            if isinstance(source, discid.PatchImage):
                 expected_lbas.update(source.verification_lbas())
             verification = dict(status="unavailable", sampled_blocks=len(expected_lbas),
                                 ok=0, differing=0, unreadable=0, failures=[],
@@ -804,7 +848,7 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
                   selected_speed_x=selected, elapsed_s=elapsed, verification=verification,
                   keep_open=keep_open, append=append, first_lba=expect_start or 0,
                   disc_state=state, verified=verification["status"] == "completed" and not
-                  (verification["differing"] or verification["unreadable"]), log_path=str(log_path))
+                  (verification["differing"] or verification["unreadable"]), log_path=str(log_path), **stamp_record)
     if identity:
         result["identity"] = identity
     reasons = []
@@ -858,7 +902,8 @@ def run(args):
     log_offset = log_file.stat().st_size if log_file.is_file() else 0
     try:
         erase = getattr(args, 'erase', False)
-        expected = disc_identity.expected_for_write(args.drive, erasing=erase) if args.yes_write else None
+        stamp_number = getattr(args, 'stamp_number', False)
+        expected = disc_identity.expected_for_write(args.drive, erasing=erase) if args.yes_write and not stamp_number else None
         work_root = Store().root.parent if work else None
         expected_mid = burn_gate.expected_batch(Path(args.iso).resolve(), work=work, work_root=work_root,
                                                 explicit=os.environ.get(burn_gate.EXPECTED_MID_ENV),
@@ -868,7 +913,9 @@ def run(args):
              append=args.append, expect_start=args.expect_start, erase=erase,
              expected_identity=expected, expected_mid=expected_mid,
              allow_other_batch=getattr(args, 'allow_other_batch', False),
-             disc_number=getattr(args, 'disc_number', None), **discid.options(args))
+             disc_number=getattr(args, 'disc_number', None), **discid.options(args),
+             **({key: getattr(args, key) for key in ('stamp_number', 'stamp_clock', 'stamp_radius_mm', 'stamp_height_mm')}
+                if stamp_number else {}))
         burn_completed(args, result)
     except (BurnError, disc_identity.DiscChanged) as exc:
         gate = getattr(exc, 'gate', None)
