@@ -1,0 +1,93 @@
+"""Reads the OS gives up on (no SCSI sense): logged with their LBA, and one at warm-up is skipped."""
+import errno
+import sys
+
+import pytest
+
+from discprobe import timing
+from discprobe.sim import SimDrive
+
+WIN = sys.platform == "win32"
+SLOW = 1117 if WIN else errno.EIO               # the drive was still retrying when the OS gave up
+GONE = 1167 if WIN else errno.ENODEV            # the drive went away
+
+
+class FlakyDrive(SimDrive):
+    """A simulated CD drive that cannot finish reads of some sectors in time."""
+
+    def __init__(self, bad, code=SLOW, **kw):
+        super().__init__(mode="clv", media="cd", jitter_us=2, outlier_rate=0, **kw)
+        self.bad, self.code = set(bad), code
+
+    def execute(self, cdb, data_len=0, direction=1, timeout_s=30):
+        if cdb[0] == 0xA8 and int.from_bytes(cdb[2:6], "big") in self.bad and data_len:
+            raise OSError(self.code, "READ(12): DeviceIoControl failed (limit 5s): I/O device error.")
+        return super().execute(cdb, data_len, direction, timeout_s)
+
+
+def probe(dev, logs=None):
+    return timing.TimingProbe(dev, media="cd", speed_kbs=1411, reps=8, period_reads=40,
+                              log=(logs.append if logs is not None else lambda *a: None))
+
+
+def warm_lbas(dev):
+    """The LBAs warm-up reads on this drive, from a run that goes through."""
+    p = probe(SimDrive(mode="clv", media="cd", jitter_us=2, outlier_rate=0))
+    p.setup()
+    other = {e.lba for e in p.events if e.experiment != "warmup"}
+    return [e.lba for e in p.events if e.experiment == "warmup"], other
+
+
+def test_one_slow_warmup_sector_is_skipped_and_logged():
+    lbas, other = warm_lbas(None)
+    end = lbas[4]                                   # the read at the end of the recorded area
+    assert end not in other
+    logs = []
+    p = probe(FlakyDrive({end}), logs)
+    p.setup()
+    failed = [e for e in p.events if e.status == -1]
+    assert [(e.experiment, e.lba, e.sense) for e in failed] == [("warmup", end, f"host error {SLOW}")]
+    assert p.summary["warmup_failed_lba"] == [end]
+    assert any(f"LBA {end}" in line and "skipping" in line for line in logs)
+    assert len([e for e in p.events if e.experiment == "warmup" and e.status == 0]) == 5
+
+
+def test_three_failed_warmup_reads_stop_with_their_lbas():
+    lbas, other = warm_lbas(None)
+    bad = [lba for lba in lbas if lba not in other][:3]
+    assert len(bad) == 3
+    p = probe(FlakyDrive(set(bad)))
+    with pytest.raises(timing.NoReadableDisc) as stop:
+        p.setup()
+    text = str(stop.value)
+    assert "3 of 6 warm-up reads failed" in text and all(str(lba) in text for lba in bad)
+    assert sorted(e.lba for e in p.events if e.status == -1) == sorted(bad)
+
+
+def test_other_os_errors_still_stop_at_once_and_name_the_lba():
+    lbas, other = warm_lbas(None)
+    assert lbas[0] not in other
+    p = probe(FlakyDrive({lbas[0]}, code=GONE))
+    with pytest.raises(timing.HostReadError) as stop:
+        p.setup()
+    assert stop.value.lba == lbas[0] and f"warmup at LBA {lbas[0]}:" in str(stop.value)
+    assert [e.lba for e in p.events if e.status == -1] == [lbas[0]]
+
+
+def test_a_failed_read_after_warmup_is_logged_before_stopping():
+    p = probe(FlakyDrive(set()))
+    p.setup()
+    target = p._align(0.5)
+    p.dev.bad = {target}
+    p._experiment = "phase"
+    with pytest.raises(timing.HostReadError) as stop:
+        p._read(target, label="target")
+    assert f"phase at LBA {target}:" in str(stop.value)
+    assert p.events[-1].lba == target and p.events[-1].status == -1
+
+
+def test_whole_run_finishes_after_a_skipped_warmup_read():
+    lbas, other = warm_lbas(None)
+    summary = probe(FlakyDrive({lbas[4]})).run()
+    assert summary["warmup_failed_lba"] == [lbas[4]]
+    assert summary["period"]["rotation"]["mode"] == "CLV"

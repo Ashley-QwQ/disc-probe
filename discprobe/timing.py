@@ -15,9 +15,11 @@ Experiments, in order:
 
 from __future__ import annotations
 
+import errno
 import gc
 import math
 import random
+import sys
 import statistics
 import time
 from dataclasses import asdict, dataclass
@@ -69,6 +71,29 @@ UNREADABLE_DISC = ("reads keep failing with medium errors ({sense}): the drive c
 
 class NoReadableDisc(RuntimeError):
     pass
+
+
+# The OS gave up on a read without SCSI sense: on Windows 1117 (I/O device error) and 121/1460 (time-outs),
+# EIO/ETIMEDOUT elsewhere. A drive that is still retrying one hard sector when the time limit runs out ends
+# like this. Other OS errors (drive unplugged, handle gone) still stop the run at once. The two sets are kept
+# apart because Windows error numbers overlap POSIX ones (5 is "access denied" there, EIO here).
+HOST_READ_ERRNOS = frozenset({121, 1117, 1460} if sys.platform == "win32" else {errno.EIO, errno.ETIMEDOUT})
+
+
+class HostReadError(NoReadableDisc):
+    """A read the OS gave up on, with the LBA it was for."""
+
+    def __init__(self, message: str, lba: int, os_errno: int | None):
+        super().__init__(message)
+        self.lba, self.os_errno = lba, os_errno
+
+
+def _os_errno(exc):
+    while exc is not None:
+        if isinstance(exc, OSError) and exc.errno is not None:
+            return exc.errno
+        exc = exc.__cause__
+    return None
 
 
 def duration_stats(results) -> dict:
@@ -159,7 +184,18 @@ class TimingProbe:
                 # Never move a timed target secretly: its LBA determines phase.
                 raise NoReadableDisc('read intersects reserved LBA ranges or guard')
         cdb, size = self._read_cdb(lba, count, fua)
-        res = self._cmd(cdb, size)
+        t0 = time.perf_counter_ns()
+        try:
+            res = self._cmd(cdb, size)
+        except NoReadableDisc as exc:
+            if not isinstance(exc.__cause__, OSError):
+                raise
+            # Keep the failed read in the log, so diagnostics say which sector it was.
+            t1, code = time.perf_counter_ns(), _os_errno(exc)
+            self.events.append(Event(self._experiment, label, lba, self.method, fua, t0, t1,
+                                     round((t1 - t0) / 1e3, 2), -1, f"host error {code}"))
+            raise HostReadError(f'{self._experiment or "drive probe"} at LBA {lba}: {exc.__cause__}',
+                                lba, code) from exc.__cause__
         self._record(label, lba, self.method, fua, res)
         self._watch(res)
         return res
@@ -416,10 +452,27 @@ class TimingProbe:
                  f"reading with {self.method}")
 
         self._experiment = "warmup"
-        warm = [self._read(self._align(f), label="warmup") for f in (0.0, 0.25, 0.5, 0.75, 1.0, 0.05)]
+        warm, lost = [], []
+        for fraction in (0.0, 0.25, 0.5, 0.75, 1.0, 0.05):
+            lba = self._align(fraction)
+            try:
+                warm.append(self._read(lba, label="warmup"))
+            except HostReadError as exc:
+                if exc.os_errno not in HOST_READ_ERRNOS:
+                    raise
+                # One sector the drive could not finish in time does not make the disc unreadable.
+                lost.append(exc)
+                self.log(f"热身读 LBA {lba} 没读出来（错误 {exc.os_errno}），跳过这一处。 / "
+                         f"Warm-up read at LBA {lba} failed (error {exc.os_errno}); skipping it.")
+        if lost:
+            self.summary["warmup_failed_lba"] = [exc.lba for exc in lost]
         bad = [r for r in warm if not r.ok and r.sense is not None and r.sense.key == 3]
         if len(bad) >= 3:
             raise NoReadableDisc(UNREADABLE_DISC.format(sense=bad[0].sense))
+        if len(bad) + len(lost) >= 3:
+            where = ", ".join(str(exc.lba) for exc in lost)
+            raise NoReadableDisc(f"{len(bad) + len(lost)} of 6 warm-up reads failed (I/O errors at LBA {where}): "
+                                 f"{lost[0]}")
 
     def load_layout(self):
         """Read the optional in-band marker when a caller can reach the outer band."""
