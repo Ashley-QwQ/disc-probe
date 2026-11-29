@@ -156,7 +156,31 @@ class _Segments:
         return self.codes[f, p], False if self.flips is None else self.flips[f, p]
 
 
-def _load_segments(archive, kind, length):
+def _modulation_tables():
+    try:
+        from .ecma267 import load_tables
+    except ModuleNotFoundError as exc:
+        if exc.name != f"{__package__}.ecma267":
+            raise
+        return None
+    tables = load_tables()
+    flips = np.fromiter((int(word).bit_count() % 2 for word in tables.main_words.flat),
+                        dtype=bool, count=tables.main_words.size).reshape(tables.main_words.shape)
+    return flips, tables.main_next - 1
+
+
+def _channel_flips(codes, start_state, modulation):
+    """The sign toggles once for each transition in a decision-free word."""
+    word_flips, next_state = modulation
+    state = np.full(codes.shape[:-1], start_state - 1, dtype=np.uint8)
+    flips = np.zeros(codes.shape[:-1], dtype=bool)
+    for byte in np.moveaxis(codes, -1, 0):
+        flips ^= word_flips[state, byte]
+        state = next_state[state, byte]
+    return flips
+
+
+def _load_segments(archive, kind, length, start_state, modulation):
     freq = archive[kind + "_freq"].astype(np.float64)
     phases = int(archive[kind + "_nphase"].item())
     dsv = archive[kind + "_dsv"]
@@ -175,7 +199,16 @@ def _load_segments(archive, kind, length):
         if raw.shape != codes.shape[:-1] or not np.all((raw == 0) | (raw == 1)):
             raise ValueError(f"dictionary NPZ: {kind}_flip must have shape {codes.shape[:-1]} and values 0 or 1")
         flips = raw[:, :, zero].astype(bool)
-    filler_flip = bool(archive["filler_" + kind + "_flip"].item()) if "filler_" + kind + "_flip" in archive else False
+    elif modulation is not None:
+        flips = _channel_flips(codes[:, :, zero], start_state, modulation)
+    filler_key = "filler_" + kind + "_flip"
+    if filler_key in archive:
+        raw = archive[filler_key]
+        if raw.shape != () or raw.item() not in (0, 1):
+            raise ValueError(f"dictionary NPZ: {filler_key} must be 0 or 1")
+        filler_flip = bool(raw.item())
+    else:
+        filler_flip = modulation is not None and bool(_channel_flips(filler, start_state, modulation))
     order = np.argsort(freq)
     return _Segments(freq[order], order, codes[:, :, zero].copy(), flips, filler, filler_flip)
 
@@ -206,7 +239,10 @@ def _load_dictionary(path):
         if state != (1, 0):
             kinds["seg13r"] = 13
         meta = _json_meta(archive["meta"], "dictionary NPZ")
-        segments = {kind: _load_segments(archive, kind, length) for kind, length in kinds.items()}
+        flags = [key for kind in kinds for key in (kind + "_flip", "filler_" + kind + "_flip")]
+        modulation = _modulation_tables() if any(key not in archive for key in flags) else None
+        segments = {kind: _load_segments(archive, kind, length, state[0] if kind == "seg13r" else 1, modulation)
+                    for kind, length in kinds.items()}
         filler = np.empty(dvd.SECTOR_BYTES, dtype=np.uint8)
         filler[0] = resync.item()
         dictionary = _Dictionary(segments, state, meta, filler)

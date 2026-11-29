@@ -25,6 +25,8 @@ def stub_dictionary(path, *, resync_state=(1, 1)):
         data.update({kind + "_freq": np.array([0.12, 0.10], dtype=np.float32),
                      kind + "_nphase": 8, kind + "_dsv": np.array([2, 0], dtype=np.int8),
                      kind + "_codes": codes, kind + "_amp": np.ones((2, 8, 2), dtype=np.float32),
+                     kind + "_flip": np.zeros((2, 8, 2), dtype=bool),
+                     "filler_" + kind + "_flip": np.bool_(False),
                      "filler_" + kind: np.full(length, base + 0x40, dtype=np.uint8)})
     data["seg13r_flip"] = np.ones((2, 8, 2), dtype=bool)
     data["filler_seg13_flip"] = np.bool_(True)
@@ -182,3 +184,14 @@ def test_target_can_omit_tex_and_be_shorter_than_the_iso(tmp_path):
         assert target.total == 32
         assert "tex" not in target.read(0, 1)
         assert list(layout._spans(target)) == [(0, 16, True), (21, 11, False)]
+
+
+def test_track_polarity_from_main_table_when_dictionary_has_no_flags():
+    word_flips = np.zeros((4, 256), dtype=bool)
+    next_state = np.broadcast_to(np.arange(4, dtype=np.uint8)[:, None], (4, 256)).copy()
+    word_flips[0, 0x80] = True
+    word_flips[1, 0x81] = True
+    next_state[0, 0x80] = 1
+    segments = np.array([[0x80, 0x81], [0x80, 0x82], [0x82, 0x81]], dtype=np.uint8)
+    np.testing.assert_array_equal(layout._channel_flips(segments, 1, (word_flips, next_state)),
+                                  [False, True, False])
