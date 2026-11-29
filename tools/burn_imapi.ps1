@@ -17,6 +17,9 @@ already on the disc. -Verify keeps Windows' default check.
 session to such a disc; it needs -ExpectStart with the LBA the image was made for (`image --start-lba`,
 from the next writable address `info` prints), and refuses if the drive would write anywhere else.
 
+-Overwrite (machine mode only) rewrites a formatted DVD+RW in place from LBA 0. Such a disc never
+reports blank again, even after an erase, so the caller must already have confirmed losing its data.
+
 -Reload closes the tray again after the eject (tray-loading drives such as the GH70N), so the
 burned disc can be read straight away. Without it, push the tray back in before measuring.
 
@@ -39,6 +42,7 @@ param(
     [switch]$Reload,
     [switch]$KeepOpen,
     [switch]$Append,
+    [switch]$Overwrite,
     [long]$ExpectStart = -1,
     [switch]$Machine,
     [string]$CancelFile,
@@ -47,6 +51,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 if ($IdentityPatch -and -not $Machine) { throw "Identity patches require Machine mode" }
+if ($Overwrite -and -not $Machine) { throw "Overwrite requires Machine mode" }
 
 . (Join-Path $PSScriptRoot 'drive_lock.ps1')
 $driveLease = Open-DiscProbeDriveLock $Drive $(if ($Burn) {'burn'} else {'info'})
@@ -170,18 +175,18 @@ public static class MachineBurn {
     static void Emit(string value) { Console.WriteLine(value); Console.Out.Flush(); }
     static string Number(double value) { return value.ToString(System.Globalization.CultureInfo.InvariantCulture); }
     static string Quote(string value) { return value == null ? "null" : "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "") + "\""; }
-    public static void Run(string drive, string image, double speed, bool burn, string cancel, bool keepOpen = false, bool append = false, long expectStart = -1) {
+    public static void Run(string drive, string image, double speed, bool burn, string cancel, bool keepOpen = false, bool append = false, long expectStart = -1, bool overwrite = false) {
         RunWithFactory(drive, image, speed, burn, cancel,
             name => Activator.CreateInstance(Type.GetTypeFromProgID(name)),
             (format, handler) => ComEventsHelper.Combine(format, Events, 0x200, handler),
-            (format, handler) => ComEventsHelper.Remove(format, Events, 0x200, handler), keepOpen, append, expectStart);
+            (format, handler) => ComEventsHelper.Remove(format, Events, 0x200, handler), keepOpen, append, expectStart, "", 43008, overwrite);
     }
     public static void RunPatched(string drive, string image, double speed, bool burn, string cancel, string patch, long offset,
-        bool keepOpen = false, bool append = false, long expectStart = -1) {
+        bool keepOpen = false, bool append = false, long expectStart = -1, bool overwrite = false) {
         RunWithFactory(drive, image, speed, burn, cancel,
             name => Activator.CreateInstance(Type.GetTypeFromProgID(name)),
             (format, handler) => ComEventsHelper.Combine(format, Events, 0x200, handler),
-            (format, handler) => ComEventsHelper.Remove(format, Events, 0x200, handler), keepOpen, append, expectStart, patch, offset);
+            (format, handler) => ComEventsHelper.Remove(format, Events, 0x200, handler), keepOpen, append, expectStart, patch, offset, overwrite);
     }
     public static void RunWithFactory(string drive, string image, double speed, bool burn, string cancel,
         Func<string, object> create, Action<object, UpdateHandler> subscribe, Action<object, UpdateHandler> unsubscribe,
@@ -191,7 +196,8 @@ public static class MachineBurn {
     // Injectable COM creation/event boundary for offline tests. Production uses only Run above.
     public static void RunWithFactory(string drive, string image, double speed, bool burn, string cancel,
         Func<string, object> create, Action<object, UpdateHandler> subscribe, Action<object, UpdateHandler> unsubscribe,
-        bool keepOpen = false, bool append = false, long expectStart = -1, string patch = "", long offset = 43008) {
+        bool keepOpen = false, bool append = false, long expectStart = -1, string patch = "", long offset = 43008,
+        bool overwrite = false) {
         object masterObject = null, recorderObject = null, formatObject = null;
         IStream stream = null;
         UpdateHandler handler = null;
@@ -252,7 +258,17 @@ public static class MachineBurn {
                      ",\"next_writable\":" + nwa + ",\"speeds_x\":[" + String.Join(",", values) + "]}");
                 return;
             }
-            if (append) {
+            if (overwrite) {
+                // A formatted DVD+RW never reports BLANK again, even after an erase: it is rewritten
+                // in place from LBA 0 with ForceOverwrite, after the caller confirmed losing its data.
+                // Only OVERWRITE_ONLY (0x1) media qualify; damaged, protected or finalised states do not.
+                int status = (int)fmt.CurrentMediaStatus;
+                if (append || keepOpen) throw new InvalidOperationException("Overwrite writes one closed image.");
+                if ((profile != 0x1A && profile != 0x2A) || (status & 1) == 0 || (status & 0xFC00) != 0)
+                    throw new InvalidOperationException("Overwrite needs a formatted, writable DVD+RW.");
+                // The old track's free extent is not the payload: the whole formatted area is rewritten.
+                free = (long)fmt.TotalSectorsOnMedia;
+            } else if (append) {
                 if (blank || closed || expectStart <= 0 || nwa != expectStart)
                     throw new InvalidOperationException("Append requires an open recorded DVD and matching NWA.");
             } else if (!blank) throw new InvalidOperationException("Disc is not physically blank; refusing write.");
@@ -268,7 +284,7 @@ public static class MachineBurn {
             }
             fmt.BufferUnderrunFreeDisabled = false;
             fmt.ForceMediaToBeClosed = !keepOpen;
-            fmt.ForceOverwrite = false;
+            fmt.ForceOverwrite = overwrite;
             if (BurnCheck.Set(formatObject, 0) != 0) throw new InvalidOperationException("Cannot disable verification.");
             fmt.SetWriteSpeed(chosen, false);
             int actualSpeed = (int)fmt.CurrentWriteSpeed;
@@ -315,7 +331,7 @@ public static class MachineBurn {
 
 if ($Machine) {
     if ($Verify -or $Reload) { throw "Machine mode does not accept legacy session options" }
-    try { [MachineBurn]::RunPatched($Drive, $Iso, $Speed, [bool]$Burn, $CancelFile, $IdentityPatch, $IdentityOffset, [bool]$KeepOpen, [bool]$Append, $ExpectStart) }
+    try { [MachineBurn]::RunPatched($Drive, $Iso, $Speed, [bool]$Burn, $CancelFile, $IdentityPatch, $IdentityOffset, [bool]$KeepOpen, [bool]$Append, $ExpectStart, [bool]$Overwrite) }
     catch { exit 1 }
     exit 0
 }

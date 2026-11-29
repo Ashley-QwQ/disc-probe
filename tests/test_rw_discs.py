@@ -215,3 +215,59 @@ def test_linux_erase_tool_dispatch(monkeypatch,profile,expected,full):
     args=launch.call_args.args[0]
     assert any(a.startswith(expected) for a in args)
     if full:assert any('full' in a or a=='blank=all' for a in args)
+
+
+class _ImapiDvd(burner.WindowsDVD):
+    """A Windows IMAPI recorder seen through its reports only: no PowerShell, no drive."""
+    def __init__(self, profile):
+        self.drive, self.media, self.profile, self.erased, self.options = 'X:', 'dvd', profile, False, None
+
+    def burn_provenance(self):
+        return dict(burner='fake', burn_path='imapi', burn_mode='2048-byte data sectors')
+
+    def inspect(self):
+        # IMAPI never reports a formatted DVD+RW blank again; a quick-erased DVD-RW is blank.
+        blank = self.erased and self.profile == 0x13
+        return dict(media='dvd', blank=blank, rewritable=True, current_profile=self.profile,
+                    free_sectors=1000 if blank else 0, capacity_sectors=1000, speeds_x=[4], mid='RITEK-004-48')
+
+    def erase(self, full, cancel, progress):
+        self.erased = True
+        return dict(overwrite_ready=self.profile in (0x1A, 0x2A))
+
+    def write(self, image, speed, cancel, progress, *, before_write=None, **options):
+        before_write()
+        self.options = options
+        return speed
+
+
+@pytest.mark.parametrize('profile,overwrite', [(0x1A, True), (0x2A, True), (0x13, False)])
+def test_erased_dvd_plus_rw_is_rewritten_in_place(tmp_path, monkeypatch, profile, overwrite):
+    monkeypatch.setenv('DISCPROBE_HOME', str(tmp_path))
+    monkeypatch.setattr(burner.disc_identity, 'expected_for_write', lambda *a, **k: None)
+    image = write_checked_iso(tmp_path/'data.iso', bytes(2048*32))
+    rec = _ImapiDvd(profile)
+    result = burner.burn('X:', image, recorder=rec, yes_write=True, erase=True, no_verify=True,
+                         allow_other_batch=True, state_checker=lambda *a, **k: dict(status='completed'))
+    assert result['result'] == 'completed' and rec.erased
+    assert rec.options == (dict(overwrite=True) if overwrite else {})
+
+
+def test_windows_dvd_passes_overwrite_to_imapi(tmp_path):
+    seen = []
+    class Done:
+        stdout = iter(['{"type":"progress","fraction":1,"elapsed_s":1,"eta_s":0,"stage":"completed"}\n'])
+        def wait(self, timeout=None): return 0
+        def poll(self): return 0
+        returncode = 0
+    def popen(argv, **kwargs):
+        seen.append(argv)
+        return Done()
+    rec = burner.WindowsDVD('X:', 'dvd', popen=popen)
+    image = write_checked_iso(tmp_path/'data.iso', bytes(2048*32))
+    for overwrite in (False, True):
+        try:
+            rec.write(image, 4, threading.Event(), lambda **_: None, overwrite=overwrite)
+        except burner.BurnError:
+            pass  # only the argument list matters here
+    assert '-Overwrite' not in seen[0] and seen[1][-1] == '-Overwrite'

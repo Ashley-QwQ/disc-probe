@@ -152,10 +152,12 @@ class WindowsDVD:
             raise BurnError("IMAPI returned an invalid media report.") from exc
 
     def write(self, image, speed, cancel, progress, *, keep_open=False, append=False, expect_start=None,
-              before_write=None):
+              before_write=None, overwrite=False):
         with tempfile.TemporaryDirectory(prefix="discprobe-burn-") as folder:
             marker = Path(folder) / "cancel"
             session = (['-KeepOpen'] if keep_open else []) + (['-Append', '-ExpectStart', str(expect_start)] if append else [])
+            # A formatted DVD+RW stays non-blank after an erase; it is rewritten in place.
+            session += ['-Overwrite'] if overwrite else []
             patch_args = []
             source = image
             if isinstance(image, discid.PatchedImage):
@@ -702,11 +704,13 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
         from . import starter
         starter_burn = starter.burn_binding(starter_target, drive, expected_identity, recorder, media=media,
                                            append=append, keep_open=keep_open, no_verify=no_verify)
+    overwrite = False
     if erase_recorder is not None:
         from . import eraser
         erased = eraser.erase(drive, cancel=cancel, recorder=erase_recorder, expected_identity=expected_identity)
         # This is a postcondition of erasing, not a prerequisite for starting it.
         info = recorder.inspect()
+        overwrite = bool(erased.get('overwrite_ready') and info.get('rewritable') and info.get('blank') is not True)
         if erased.get('overwrite_ready') and info.get('rewritable'):
             info['blank'] = True
             info['free_sectors'] = erased['disc'].get('capacity_sectors') or info.get('free_sectors', 0)
@@ -741,6 +745,8 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
 
     try:
         options = dict(keep_open=keep_open, append=append, expect_start=expect_start) if keep_open or append else {}
+        if overwrite and isinstance(recorder, WindowsDVD):
+            options["overwrite"] = True
         if isinstance(recorder, (WindowsDVD, LinuxBurner)):
             options["before_write"] = before_write
         else:

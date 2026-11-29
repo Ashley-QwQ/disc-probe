@@ -467,7 +467,8 @@ class BurnerTests(unittest.TestCase):
 public class FakeMaster { public int Count { get { return 1; } } public string this[int i] { get { return "fake"; } } }
 public class FakeRecorder {
     public string[] VolumePathNames { get { return new [] { "H:\\" }; } }
-    public int[] CurrentProfiles { get { return new [] { 0x1B }; } }
+    public static int Profile = 0x1B;
+    public int[] CurrentProfiles { get { return new [] { Profile }; } }
     public void InitializeDiscRecorder(string id) { }
 }
 public class FakeProgress {
@@ -478,12 +479,12 @@ public class FakeFormat : IBurnVerification {
     public object Recorder { get; set; }
     public string ClientName { get; set; }
     public int CurrentPhysicalMediaType = 6, CurrentMediaStatus = 2;
-    public bool MediaPhysicallyBlank = true;
-    public long FreeSectorsOnMedia = 100, NextWritableAddress = 0;
+    public bool MediaPhysicallyBlank = true, MediaHeuristicallyBlank = false;
+    public long FreeSectorsOnMedia = 100, NextWritableAddress = 0, TotalSectorsOnMedia = 100;
     public int[] SupportedWriteSpeeds = new [] { 5400, 2700 };
     public bool BufferUnderrunFreeDisabled = true, ForceMediaToBeClosed = false, ForceOverwrite = true;
     public int CurrentWriteSpeed = 0, Level = -1, Writes = 0, Cancels = 0;
-    public bool Fail, ExpectKeepOpen;
+    public bool Fail, ExpectKeepOpen, ExpectOverwrite;
     public string CancelMarker;
     public MachineBurn.UpdateHandler Handler;
     public bool IsCurrentMediaSupported(object recorder) { return true; }
@@ -493,7 +494,7 @@ public class FakeFormat : IBurnVerification {
     public void CancelWrite() { Cancels++; }
     public void Write(object stream) {
         Writes++;
-        if (BufferUnderrunFreeDisabled || ForceMediaToBeClosed == ExpectKeepOpen || ForceOverwrite || Level != 0)
+        if (BufferUnderrunFreeDisabled || ForceMediaToBeClosed == ExpectKeepOpen || ForceOverwrite != ExpectOverwrite || Level != 0)
             throw new Exception("Unsafe settings");
         if (CancelMarker != null) System.IO.File.WriteAllText(CancelMarker, "");
         Handler(this, new FakeProgress());
@@ -502,15 +503,27 @@ public class FakeFormat : IBurnVerification {
 }
 public static class FakeHarness {
     public static void Run(string image) {
-        for (int mode = 0; mode < 15; mode++) {
+        for (int mode = 0; mode < 21; mode++) {
             FakeFormat format = new FakeFormat();
+            bool appendMode = mode >= 9 && mode < 15, overwrite = mode >= 15 && mode != 18;
+            FakeRecorder.Profile = 0x1B;
+            if (mode >= 15) {
+                // A formatted DVD+RW after an erase: OVERWRITE_ONLY, never BLANK, old track full.
+                FakeRecorder.Profile = 0x1A; format.CurrentPhysicalMediaType = 7;
+                format.MediaPhysicallyBlank = false; format.CurrentMediaStatus = 1; format.FreeSectorsOnMedia = 0;
+                format.ExpectOverwrite = true;
+            }
+            if (mode == 16) { FakeRecorder.Profile = 0x1B; format.CurrentPhysicalMediaType = 6; }
+            if (mode == 17) format.CurrentMediaStatus = 0;
+            if (mode == 19) format.CurrentMediaStatus = 1 | 0x2000;
+            if (mode == 20) format.ExpectKeepOpen = true;
             if (mode == 1) format.MediaPhysicallyBlank = false;
             if (mode == 2) format.CurrentPhysicalMediaType = 2;
             if (mode == 3) format.FreeSectorsOnMedia = 1;
             if (mode == 5) format.Fail = true;
             if (mode == 6) format.CancelMarker = image + ".cancel";
             if (mode == 7) format.CurrentMediaStatus = 0;
-            if (mode >= 9) { format.MediaPhysicallyBlank = false; format.CurrentMediaStatus = 4; format.NextWritableAddress = 1640000; }
+            if (appendMode) { format.MediaPhysicallyBlank = false; format.CurrentMediaStatus = 4; format.NextWritableAddress = 1640000; }
             if (mode == 8) format.ExpectKeepOpen = true;
             if (mode == 10) format.NextWritableAddress++;
             if (mode == 11) { format.MediaPhysicallyBlank = true; format.CurrentMediaStatus = 2; }
@@ -521,9 +534,10 @@ public static class FakeHarness {
                     name => name.EndsWith("Master2") ? (object)new FakeMaster() :
                             name.EndsWith("Recorder2") ? (object)new FakeRecorder() : format,
                     (obj, handler) => format.Handler = handler,
-                    (obj, handler) => format.Handler = null, mode == 8 || mode == 14, mode >= 9, mode >= 9 && mode != 13 ? 1640000 : -1);
+                    (obj, handler) => format.Handler = null, mode == 8 || mode == 14 || mode == 20, appendMode,
+                    appendMode && mode != 13 ? 1640000 : -1, "", 43008, overwrite);
             } catch { failed = true; }
-            if (mode == 0 || mode == 8 || mode == 9) {
+            if (mode == 0 || mode == 8 || mode == 9 || mode == 15) {
                 if (failed || format.Writes != 1 || format.CurrentWriteSpeed != 2700) throw new Exception("success path failed");
             } else if (mode == 5 || mode == 6) {
                 if (!failed || format.Writes != 1) throw new Exception("failed write retried or hidden");
