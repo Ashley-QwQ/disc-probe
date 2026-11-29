@@ -195,3 +195,22 @@ def test_track_polarity_from_main_table_when_dictionary_has_no_flags():
     segments = np.array([[0x80, 0x81], [0x80, 0x82], [0x82, 0x81]], dtype=np.uint8)
     np.testing.assert_array_equal(layout._channel_flips(segments, 1, (word_flips, next_state)),
                                   [False, True, False])
+
+
+def test_filler_set_varies_by_slot_and_sector(tmp_path):
+    """A single filler repeated every 13 bytes is a 208 cb grating whose harmonics land in the design
+    band; with a filler set each slot draws its own, reproducibly for the same (LBA, slot)."""
+    path = stub_dictionary(tmp_path / "dict.npz", resync_state=(1, 0))
+    with np.load(path) as archive:
+        data = dict(archive)
+    bank = (0xC0 + np.arange(64, dtype=np.uint8))[:, None]
+    data["filler_set13"] = np.repeat(bank, 13, axis=1)
+    data["filler_set13_flip"] = (np.arange(64) % 2).astype(bool)
+    np.savez_compressed(path, **data)
+    dictionary = layout._load_dictionary(path)
+    q, _ = layout._sector_q(dictionary, [], 100, 4, None)
+    assert len(np.unique(q[0, [s.user_byte for s in layout.SLOTS if s.kind == "seg13"]])) > 20
+    assert not np.array_equal(q[0], q[1]), "two sectors must not share one filler sequence"
+    # the same (LBA, slot) always draws the same filler: an image is reproducible
+    again, _ = layout._sector_q(dictionary, [], 100, 4, None)
+    np.testing.assert_array_equal(q, again)
