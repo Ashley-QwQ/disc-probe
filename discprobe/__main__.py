@@ -1260,6 +1260,16 @@ def cmd_checkdisc(args):
     command(args)
 
 
+def cmd_synth_image(args):
+    from .synth.layout import write_iso
+
+    try:
+        spec = write_iso(args.output, args.target, args.dictionary, args.geo, args.correction)
+    except (OSError, RuntimeError) as exc:
+        sys.exit(str(exc))
+    print(f"已核对抽样扇区 / Sampled sectors verified.\nSpec: {spec}")
+
+
 def cmd_image(args, *, show_next=True):
     # Resolve the library link before doing image work; completion is recorded only after verification.
     from .works_link import check_work, image_completed
@@ -2710,6 +2720,14 @@ def _build_parser():
     sp.add_argument("--textures", nargs="+", help="for a label design (uint8): one texture per label, "
                     "e.g. A5 92 8B00 RND MIX:92,4F")
     sp.set_defaults(func=cmd_image)
+
+    sp = sub.add_parser("synth-image", help="从光栅目标和段字典生成 DVD ISO / synthesize a DVD ISO")
+    sp.add_argument("--target", required=True, help="光栅目标 / target NPZ")
+    sp.add_argument("--dict", required=True, dest="dictionary", help="段字典 / segment dictionary NPZ")
+    sp.add_argument("--geo", required=True, help="测量结果目录或 summary.json / geometry run or summary.json")
+    sp.add_argument("--correction", required=True, help="角度修正 / angle-correction JSON")
+    sp.add_argument("--output", required=True, help="输出 / output ISO")
+    sp.set_defaults(func=cmd_synth_image)
 
     sp = sub.add_parser("tiles", help="write a self-locating texture palette target (IDs + swatches in every tile)")
     sp.add_argument("--geo", required=True, help="summary.json of a geo run, its folder, latest, or pick to choose")
