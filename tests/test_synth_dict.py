@@ -14,6 +14,7 @@ from discprobe.synth import dictgen, ecma267
 # Physical Sector row order in ECMA-267 Figure 23.
 ROW_SYNC = ((0, 5), (1, 5), (2, 5), (3, 5), (4, 5), (1, 6), (2, 6),
             (3, 6), (4, 6), (1, 7), (2, 7), (3, 7), (4, 7))
+FILLER_KEYS = {"seg13": "filler_set13", "tail3": "filler_set3", "tail12": "filler_set12"}
 
 
 def test_ecma267_tables():
@@ -158,9 +159,43 @@ def test_dictionary_structure_and_segments(dictionary):
     np.testing.assert_array_equal(dictionary["filler_codes"], dictionary["filler_seg13"])
 
 
-def _draw(rng, dictionary, slot):
+@pytest.fixture(scope="module")
+def filled_dictionary(dictionary):
+    if int(dictionary["seg13_nphase"]) >= 64:
+        assert all(key in dictionary for key in FILLER_KEYS.values())
+        return dictionary
+    payload = dictionary.copy()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(dictgen, "FILLER_CANDIDATES", 256)
+        dictgen.add_filler_sets(payload)
+    return payload
+
+
+def test_filler_set_structure_and_segments(filled_dictionary):
+    for slot, key in FILLER_KEYS.items():
+        length, start, required_end = _slots(filled_dictionary)[slot]
+        fillers = filled_dictionary[key]
+        assert fillers.dtype == np.uint8 and fillers.ndim == 2
+        assert fillers.shape[0] >= 64 and fillers.shape[1] == length
+        assert np.unique(fillers, axis=0).shape == fillers.shape
+        waves = set()
+        preserved = 0
+        for filler in fillers:
+            wave, end = dictgen.segment_levels(filler, start=start)
+            assert wave.sum() == 0 and np.abs(wave.cumsum()).max() <= 24
+            assert required_end is None or end == required_end
+            waves.add(wave.tobytes())
+            preserved += wave[-1] == 1
+        assert len(waves) == len(fillers)
+        assert 2 * preserved == len(fillers)
+
+
+def _draw(rng, dictionary, slot, mix_fillers):
+    if mix_fillers and slot in FILLER_KEYS and rng.integers(2):
+        bank = dictionary[FILLER_KEYS[slot]]
+        return bank[rng.integers(len(bank))], True
     codes = dictionary[f"{slot}_codes"]
-    return codes[tuple(rng.integers(size) for size in codes.shape[:-1])]
+    return codes[tuple(rng.integers(size) for size in codes.shape[:-1])], False
 
 
 def _free_bytes(rng, tables, length, boundary, *, resync=None):
@@ -185,19 +220,22 @@ def _assert_uncontrolled(tables, codes, observed, boundaries):
     return boundaries
 
 
-def compare_frames(dictionary, *, arbitrary):
+def compare_frames(dictionary, *, arbitrary, mix_fillers=False):
     """Compare every frame shape, including sync and actual garbage lengths.
 
     With arbitrary bytes, the encoder's choices in the uncontrolled positions
     are checked against their allowed words. The planned data must match across
     the entire contiguous controlled span with one polarity.
     """
-    rng = np.random.default_rng(634267 + arbitrary)
+    rng = np.random.default_rng(634267 + arbitrary + 2 * mix_fillers)
     tables = ecma267.load_tables()
     resync_byte = int(dictionary["resync_byte"])
     resync_state = tuple(dictionary["resync_state"])
     boundary = efmplus.Boundary()
     counts = {"frames": 0, "segments": 0, "failures": 0}
+    if mix_fillers:
+        filler_counts = dict.fromkeys(FILLER_KEYS, 0)
+        counts["fillers"] = filler_counts
     for _ in range(16):
         for row, categories in enumerate(ROW_SYNC):
             for frame, category in enumerate(categories):
@@ -210,9 +248,15 @@ def compare_frames(dictionary, *, arbitrary):
                 tail = "tail12" if junk == 14 else "tail3"
                 length = (91 - head - junk) // 13
                 head_slot = "seg13r" if head and "seg13r_codes" in dictionary else "seg13"
-                segments = [_draw(rng, dictionary, head_slot if i == 0 else "seg13") for i in range(length)]
+                slots = [head_slot] + ["seg13"] * (length - 1)
                 if junk:
-                    segments.append(_draw(rng, dictionary, tail))
+                    slots.append(tail)
+                segments = []
+                for slot in slots:
+                    codes, is_filler = _draw(rng, dictionary, slot, mix_fillers)
+                    segments.append(codes)
+                    if is_filler:
+                        filler_counts[slot] += 1
                 controlled = np.concatenate(segments)
                 start = resync_state if head else ecma267.START
                 wave, end = dictgen.segment_levels(controlled, start=start)
@@ -249,9 +293,16 @@ def compare_frames(dictionary, *, arbitrary):
                 counts["frames"] += 1
                 counts["segments"] += len(segments)
     assert counts["segments"] >= 2000
+    if mix_fillers:
+        assert all(filler_counts.values())
     return counts
 
 
 @pytest.mark.parametrize("arbitrary", (False, True), ids=("all-planned", "uncontrolled-bytes"))
 def test_dictionary_random_frames(dictionary, arbitrary):
     compare_frames(dictionary, arbitrary=arbitrary)
+
+
+@pytest.mark.parametrize("arbitrary", (False, True), ids=("all-planned", "uncontrolled-bytes"))
+def test_dictionary_random_frames_with_fillers(filled_dictionary, arbitrary):
+    compare_frames(filled_dictionary, arbitrary=arbitrary, mix_fillers=True)

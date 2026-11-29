@@ -18,6 +18,8 @@ from .ecma267 import (
 RDS_LIMIT = 24
 FULL_DSV = (0, -2, 2, -4, 4, -8, 8)
 MAX_DRIFT = 1 / 64
+FILLER_COUNT = 64
+FILLER_CANDIDATES = 4096
 
 
 class Segment(NamedTuple):
@@ -198,6 +200,50 @@ def _filler(solver, length, start, end):
     return best
 
 
+def _filler_set(solver, length, end):
+    """Screen distinct balanced waveforms for low spectral peaks in 6–22 cb."""
+    rng = np.random.default_rng(26700 + length)
+    candidates = {}
+    for _ in range(FILLER_CANDIDATES):
+        segment, = solver.solve(rng.normal(size=length * WORD_BITS), end=end)
+        levels, _ = segment_levels(segment.codes)
+        candidates.setdefault(levels.tobytes(), (segment.codes, levels))
+
+    codes, levels = (np.asarray(items) for items in zip(*candidates.values()))
+    freq = np.linspace(1 / 22, 1 / 6, 2049)
+    waves = np.exp(-2j * np.pi * np.arange(length * WORD_BITS)[:, None] * freq)
+    peaks = np.empty(len(levels))
+    for first in range(0, len(levels), 256):
+        batch = slice(first, first + 256)
+        peaks[batch] = np.abs(levels[batch] @ waves).max(axis=1)
+
+    # With a uniform choice of filler, each incoming polarity has equal odds
+    # of being preserved or flipped at the next slot.
+    order = np.argsort(peaks, kind="stable")
+    keep = order[levels[order, -1] == 1][:FILLER_COUNT // 2]
+    flip = order[levels[order, -1] == -1][:FILLER_COUNT // 2]
+    if keep.size + flip.size != FILLER_COUNT:
+        raise ValueError(f"too few distinct {length}-byte filler waveforms")
+    return codes[np.r_[keep, flip]]
+
+
+def add_filler_sets(payload):
+    """Add the three filler banks to a dictionary without recomputing its segments."""
+    started = perf_counter()
+    meta = json.loads(payload["meta"].item())
+    solver = SegmentSolver()
+    sets = {f"filler_set{length}": _filler_set(solver, length, end)
+            for length, end in ((13, START), (3, None), (12, None))}
+    meta["filler_sets"] = {
+        "count_per_length": FILLER_COUNT,
+        "candidates_per_length": FILLER_CANDIDATES,
+        "screen_period_cb": [6, 22],
+        "screen_frequency_count": 2049,
+        "generation_seconds": perf_counter() - started,
+    }
+    payload.update(sets, meta=np.array(json.dumps(meta)))
+
+
 def generate_dictionary(freq, nphase, dsv, *, progress=None):
     """Build the NPZ payload for the supplied grid of frequencies and phases."""
     started = perf_counter()
@@ -274,12 +320,22 @@ def save_dictionary(output, payload):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="destination .npz")
-    parser.add_argument("--preview", action="store_true", help="coarse 16-phase dictionary for integration")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preview", action="store_true", help="coarse 16-phase dictionary for integration")
+    mode.add_argument("--add-fillers", action="store_true", help="add filler banks to an existing dictionary")
     parser.add_argument("--frequencies", type=int, help="override frequency count for experiments")
     args = parser.parse_args()
-    count = args.frequencies if args.frequencies is not None else (8 if args.preview else None)
-    payload = generate_dictionary(frequency_grid(count), 16 if args.preview else 64, FULL_DSV,
-                                  progress=lambda slot, done, total: print(f"{slot} {done}/{total}", flush=True))
+    if args.add_fillers:
+        if args.frequencies is not None:
+            parser.error("--frequencies requires generating a new dictionary")
+        with np.load(args.output, allow_pickle=False) as archive:
+            payload = dict(archive)
+    else:
+        count = args.frequencies if args.frequencies is not None else (8 if args.preview else None)
+        payload = generate_dictionary(frequency_grid(count), 16 if args.preview else 64, FULL_DSV,
+                                      progress=lambda slot, done, total: print(f"{slot} {done}/{total}", flush=True))
+    if not args.preview:
+        add_filler_sets(payload)
     save_dictionary(args.output, payload)
     print(f"{args.output} ({args.output.stat().st_size:,} bytes)")
 
