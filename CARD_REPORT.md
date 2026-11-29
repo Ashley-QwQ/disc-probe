@@ -1,95 +1,46 @@
-# 社区提示卡交付报告
+# disc-stamp 任务报告
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+分支 `feat/disc-stamp`，基点 `6c73b8c`。验收使用只读 ISO、合成夹具、模拟设备和流类。真实刻录、擦除、光驱接触、灯下可读性均未测。
 
-## 按提交交付
+## 提交
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `468c983` 支持通用只读 ISO 补丁流。Python `Overlay` 和 Windows `IdentityStream` 都按段末偏移二分查找。`DPPATCH3` 校验段顺序、重叠、长度及镜像尾部。Windows 保留 8192 字节单份和 `DPIDPAT2` 四份身份包的读取行为。Python 遇到旧单份身份时发送原始 8192 字节包。
+- `b20dff9` 接入 DVD 盘号。`burn --stamp-number --disc-number 5-16` 生成盘号补丁，随刻录流应用。支持 `--stamp-clock`、`--stamp-radius-mm` 和 `--stamp-height-mm`。`stamp-preview` 在数据面预览上叠印盘号并输出 PNG。默认关闭，CD 拒绝通用补丁，已有身份记录路径按原约定工作。
+- 盘号使用 PCAL-C 第二轮 `A37062` 底板及八种亮纹理，亮纹理按 20 µm 格确定性选取。复用 `imagedisc` 的坐标变换、记录域纹理相位和扰码。`.image.json` 里的 `u` 已经包含生成时应用的照片 L，盘号直接使用它。补丁段只包含底板内的字节。
+- 刻录前输出实际半径、钟点、覆盖扇区数及预览位置。刻录日志记录盘号、位置、段数、字节数和盘号 `DPPATCH3` 包的 SHA-256。回读用写入时的视图，并从盘号区补抽最多 8 个块。`reread` 用日志重建视图并核对盘号补丁哈希。
 
-## 数据及出处
+## 只读演示
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+分别对卡中的两个真实 ISO 执行 `python -X utf8 -m discprobe stamp-preview --iso <ISO> --number 5-16 --output <PNG>`。只保存 PNG。两张 ISO 的 `u`、`v`、`bit_nm` 及角度修正相同，因此盘号补丁也相同。
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+| ISO | 扇区 | 段 | 补丁字节 | 预览 |
+| --- | ---: | ---: | ---: | --- |
+| `SYNTH-T1-RITEK.iso` | 15,289 | 5,734 | 20,649,264 | [SYNTH-T1 预览](D:/dp-dev/tmp/disc-stamp/SYNTH-T1-RITEK-stamp.png) |
+| `TRACKMIX-F4.iso` | 15,289 | 5,734 | 20,649,264 | [F4 预览](D:/dp-dev/tmp/disc-stamp/TRACKMIX-F4-stamp.png) |
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+两者补丁包 SHA-256 均为 `c0fc52bd7cb815656f2d9c2b7ec0733cf4bca42fdf8e1f64508ce47b55ea1744`。SYNTH-T1 没有随附 `.preview.png`，预览以空盘为底，作品和对准箭头未显示。F4 的底板压到 6 点图案的外端。按 F4 的 5 µm 标签阵列，底板覆盖的 1,550,400 格中有 194,818 格是图案标签，约 12.6%。其中有 175,416 格已经落在卡写的 `r 50.5–54.0 mm` 带内。重叠最外到 `r 51.37 mm`，12 点箭头在原位可见。
 
-新增 id：
+## 通道检查
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
+用 [gate_stamp.py](D:/dp-dev/tmp/disc-stamp/gate_stamp.py) 从补丁视图读出与盘号相交的全部 ECC 块。执行 `python -X utf8 -u D:/dp-dev/tmp/disc-stamp/gate_stamp.py <SYNTH-T1 ISO> <F4 ISO>`。沿用 `gate_iso.py` 的四种编码初始状态和三个判据，F512 < 1.5%、八扇区 lean ≤ 0.15、帧末 |DSV| ≤ 100。原脚本保持原样。[通道检查日志](D:/dp-dev/tmp/disc-stamp/gate-stamp.log)
 
-修改 id（含仅补充来源/复用报告的记录）：
+| ISO | ECC 块 | 最差 F512 | 最差八扇区 lean | 最大帧末 \|DSV\| | 不通过 | \|DSV\| > 80 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SYNTH-T1 | 6,037 | 0.01748% | 0.002972 | 54 | 0 | 0 |
+| F4 | 6,037 | 0.10809% | 0.004676 | 148 | 1 | 2 |
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+F4 的两处超 80 块是 LBA `1910640` 和 `1913536`，原 ISO 的帧末 |DSV| 分别为 `12` 和 `14`，叠印后升至 `94` 和 `148`。`A37062` 没有低于 `0x58` 的控制字节。
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+从 `F:/dp-archive/texlib/latest/textures.jsonl` 筛到候选 `A2260AA35152FD8D`，库 ID 为 `DVD-2-R7_6-S20_80-B0000-K96-A11c3f3`。LED 模型的峰值相对亮度 `burn_y=0.165`，最小字节为 `0x0A`。同一通道工具测得纯纹理最大帧末 |DSV| 为 `10`，纯纹理和八扇区混合两种布局合计最大值为 `20`。仅在临时视图替换底板后，对 F4 的 202 个块抽样，最大值为 `36`，上述两块降至 `8` 和 `10`。候选全覆盖通道检查和实盘亮度未测。实现仍采用卡指定的 `A37062`，由审查者决定是否替换。[候选验证脚本](D:/dp-dev/tmp/disc-stamp/candidate.py) · [数据](D:/dp-dev/tmp/disc-stamp/candidate.log)
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+## 自动化验证
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+- `python -X utf8 -m pytest -n 2 --basetemp D:/dp-dev/tmp/disc-stamp/pytest-final -o cache_dir=D:/dp-dev/tmp/disc-stamp/pytest-cache` 跑 `tests/test_discstamp.py`、`tests/test_discid.py`、`tests/test_discid_copies.py`、`tests/test_burner.py`、`tests/test_burn_progress.py`、`tests/test_burn_preflight.py`、`tests/test_burn_cancel.py`、`tests/test_afterburn.py`、`tests/test_checkdisc.py`、`tests/test_reshoot_burn.py`、`tests/test_reread.py`、`tests/test_discfiles.py`、`tests/test_photo_l_image.py`、`tests/test_starter.py`。结果 231 通过，1 跳过。工作树缺少 PCAL-C 参考阵列，打包靶图哈希校验已通过。第一次运行的回读后 HTTP 测试出现一次 Windows `10053`，后续通过。[Python 日志](D:/dp-dev/tmp/disc-stamp/pytest-final.log)
+- 旧包和新包长度同为 8192 字节时，原始身份偏移和通用偏移仍可区分。此边界调整后，`python -X utf8 -m pytest -n 2 -rs` 复跑 `test_discstamp.py`、`test_discid.py`、`test_discid_copies.py`，46 通过。PowerShell 只编译提取的 C# 源码，对通用包、两种旧身份包、同长通用包各做 406 次读对拍，含克隆、EOF、跨段和空读。6 个畸形包被拒绝。Linux `growisofs` 的注入进程逐字节核对了 stdin，涉及身份和盘号时也验证了刻后抽样与再次回读。[流测试日志](D:/dp-dev/tmp/disc-stamp/pytest-stream.log)
+- 用 `DP_TEST_BROWSER` 指定卡中的 `chrome-headless-shell.exe`，逐文件执行 `node tests/<test_*.mjs>`。64 个文件中 63 个退出码为 0。`test_reshoot_browser.mjs` 的默认夹具生成了 4.70 GB 整盘 ISO，已中止该测试及其写入进程并删除 ISO。这项未完成。在现有补拍目录里只找到小 ISO，缺少可复用的整盘夹具。Security 4625、4740 事件在这轮测试中新增 0 条。[MJS 状态](D:/dp-dev/tmp/disc-stamp/mjs/status.txt) · [Security 检查](D:/dp-dev/tmp/disc-stamp/mjs/security.txt)
+- D 盘启动前空余 10.91 GB，最终相关 Python 测试前大于 10 GB。补拍测试中止时测得 5.74 GB，清理该夹具及其他验收镜像后空余 10.82 GB。
 
-## 下发与程序行为
+## 待审查
 
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
-
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
-| --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
-
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
-
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
-
-## 未测及边界
-
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+- 默认中心取 `r 52.25 mm`。`2.8 mm` 字高加上下各 `0.5 mm` 留边，底板径向中线已需 `3.8 mm`。卡给出的 `50.5–54.0 mm` 宽 `3.5 mm`，无法同时容纳这些尺寸。实现保留字高和留边，`5-16` 的实际底板范围为 `50.35–54.39 mm`，其中外缘为矩形外角。需确定后续是调整半径带、字高还是留边。
+- F4 同时存在底板压图和通道峰值超限。刻这张设计前，需要选空白位置，并由审查者确定底板纹理。生成器预留盘号区和设计规范约定 6 点留空，可另开任务处理。
