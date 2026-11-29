@@ -346,7 +346,8 @@ def load_encoder():
     from .ecma267 import load_tables
 
     tables = load_tables()
-    return Encoder(tables.main_words, tables.main_next, tables.sub_words, tables.sub_next, tables.sync_pairs)
+    return Encoder(tables.main_words, tables.main_next, tables.substitute_words, tables.substitute_next,
+                   tables.sync_words.swapaxes(0, 1))
 
 
 def _block(file, lba):

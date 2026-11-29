@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -12,7 +14,7 @@ from tools.dsv_block import recording_rows as reference_rows
 
 
 @pytest.fixture(scope="module")
-def encoder():
+def reference_tables():
     """Use the reference as a temporary table oracle in this unmerged branch."""
     main = [[efmplus.main(value, state) for value in range(256)] for state in range(1, 5)]
     sub = [[efmplus.sub(value, state) for value in range(88)] for state in range(1, 5)]
@@ -20,7 +22,14 @@ def encoder():
              for category in range(8)] for state in range(1, 5)]
     main_words, main_next = map(np.asarray, zip(*(zip(*row) for row in main)))
     sub_words, sub_next = map(np.asarray, zip(*(zip(*row) for row in sub)))
-    return drives.Encoder(main_words, main_next, sub_words, sub_next, sync)
+    return SimpleNamespace(main_words=main_words, main_next=main_next, substitute_words=sub_words,
+                           substitute_next=sub_next, sync_words=np.asarray(sync).swapaxes(0, 1))
+
+
+@pytest.fixture
+def encoder(reference_tables, monkeypatch):
+    monkeypatch.setitem(sys.modules, "discprobe.synth.ecma267", SimpleNamespace(load_tables=lambda: reference_tables))
+    return verify.load_encoder()
 
 
 @pytest.mark.parametrize("lba", [0, 16, 240, 256, 64000, 1784064, 2297872])
