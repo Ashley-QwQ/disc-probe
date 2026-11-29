@@ -221,8 +221,10 @@ def _design_markdown(field, geometry, count):
         "10 和 20 µm 的区间边界可能落在槽内，文件只能把分集落实到槽首。"
         "在长槽上这两档均近似逐槽独立，短尾槽仍按实际区间取样。",
         "",
-        f"几何取 {geometry.geo_path.as_posix()}，修正取 {geometry.correction_path.as_posix()}，"
-        f"照片 L 为 {geometry.photo_l['L_mm']:.9f} mm。",
+        f"几何取 {geometry.geo_path.as_posix()}，"
+        + (f"修正取 {geometry.correction_path.as_posix()}，" if geometry.correction_path else "不用修正，")
+        + (f"照片 L 为 {geometry.photo_l['L_mm']:.9f} mm。" if geometry.photo_l["written"]
+           else f"不用照片 L（{geometry.photo_l['reason']}）。"),
         "",
     ])
     return "\n".join(lines)
@@ -232,13 +234,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--geo", type=Path, default=F4_GEO)
     parser.add_argument("--correction", type=Path)
+    parser.add_argument("--no-correction", action="store_true",
+                        help="use the geometry fit alone, as the RITEKF1 F4 discs were built")
+    parser.add_argument("--allow-no-photo-l", action="store_true",
+                        help="accept a geometry run without a photo L decision")
     parser.add_argument("--baseline", type=Path, default=BASELINE_FILE)
     parser.add_argument("--out", type=Path, default=OUTPUT)
     parser.add_argument("--v0", action="store_true", help="write the layout smoke-test target")
     args = parser.parse_args(argv)
-    correction = args.correction or (args.geo if args.geo.is_dir() else args.geo.parent) / "correction.json"
+    correction = None if args.no_correction else (
+        args.correction or (args.geo if args.geo.is_dir() else args.geo.parent) / "correction.json")
     geometry = Geometry.load(args.geo, correction)
-    if not geometry.photo_l["written"]:
+    if not geometry.photo_l["written"] and not args.allow_no_photo_l:
         parser.error(f"photo L was not applied: {geometry.photo_l['reason']}")
     field = T1(args.baseline, v0=args.v0)
     count = _sector_count(geometry)

@@ -61,3 +61,9 @@
   - 窄带或 RGB 光源，相机分通道拍，每个视角的角度范围从约 18% 收窄到约 4%；
   - 一排 LED 依次点亮来切换视角；
   - 按双眼视差设计视角配对（两眼 δ 差约 0.2）。
+
+## 11-29 白天：已刻成 5-15
+- 原 ISO 用的是 MCC 几何，放进去的是 RITEK 盘，刻录前的批次检查拦下了，未写入。改用 F4 那两张（5-13/5-14）的 RITEK 几何 geo-H-20261112-002303 重建（不用修正和照片 L），验收结果同上，ISO 门 0/600、最差 DSV 72。
+- 为此 `synth-image` 的 `--correction` 改为可选，testdisc 加了 `--no-correction`、`--allow-no-photo-l`。
+- 刻录 13:51 完成，写入 455.6 s，抽样回读 96/96 一致。ISO `D:/dp-overflow/synth/ritek/iso/SYNTH-T1-RITEK.iso`。
+- 给圈外人的说明：`docs/research/dvd-synth/WHY.md`。

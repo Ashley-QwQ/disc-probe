@@ -2725,7 +2725,7 @@ def _build_parser():
     sp.add_argument("--target", required=True, help="光栅目标 / target NPZ")
     sp.add_argument("--dict", required=True, dest="dictionary", help="段字典 / segment dictionary NPZ")
     sp.add_argument("--geo", required=True, help="测量结果目录或 summary.json / geometry run or summary.json")
-    sp.add_argument("--correction", required=True, help="角度修正 / angle-correction JSON")
+    sp.add_argument("--correction", help="角度修正；省略则不修正 / angle-correction JSON (omit for none)")
     sp.add_argument("--output", required=True, help="输出 / output ISO")
     sp.set_defaults(func=cmd_synth_image)
 

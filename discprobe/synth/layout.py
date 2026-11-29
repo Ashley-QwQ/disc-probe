@@ -454,21 +454,22 @@ def _geometry(geo, correction, output, target):
             recorded = target.meta[key]
             if not isinstance(recorded, (int, float)) or not math.isclose(recorded, supplied, rel_tol=1e-9):
                 raise ValueError(f"target NPZ: stored {key} differs from the supplied DVD geometry")
-    corr = imagedisc.load_correction(correction)
+    corr = imagedisc.load_correction(correction) if correction else (lambda radius: 0.0)
     # The target already assigns positions to slots. Use the same geometry to
     # describe the physical interval, without applying the correction twice.
     n = np.array([0, target.total * SECTOR_BITS], dtype=np.float64)
     radius = bit * 1e-6 * np.sqrt(u * u + v * n / math.pi)
     angle = np.degrees(-theta(n, u, v)) + corr(radius)
-    return {"geometry_from": str(geo), "correction": str(correction), "photo_l": decision,
+    return {"geometry_from": str(geo), "correction": str(correction) if correction else None, "photo_l": decision,
             "u": u, "v": v, "bit_nm": bit, "radius_mm": radius.tolist(),
             "data_side_angle_deg": np.mod(angle, 360).tolist()}
 
 
 def write_iso(output, target_path, dict_path, geo, correction):
     """Build and verify the whole image before publishing it and its sidecars."""
-    output, target_path, dict_path, geo, correction = (
-        Path(value).resolve() for value in (output, target_path, dict_path, geo, correction))
+    output, target_path, dict_path, geo = (
+        Path(value).resolve() for value in (output, target_path, dict_path, geo))
+    correction = Path(correction).resolve() if correction else None
     if geo.is_dir():
         geo /= "summary.json"
     if output.suffix.lower() != ".iso":

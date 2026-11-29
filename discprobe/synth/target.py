@@ -65,16 +65,19 @@ class Geometry:
         path = Path(geo).resolve()
         if path.is_dir():
             path /= "summary.json"
-        correction = Path(correction).resolve()
         fit = json.loads(path.read_text(encoding="utf-8"))["fit"]
         if fit.get("media", "dvd") != "dvd":
             raise ValueError("synth targets require DVD geometry")
-        other = imagedisc.correction_other_run(str(correction), fit["u"], fit["v"], str(path))
-        if other:
-            raise ValueError(f"correction belongs to {other}, not {path.parent.name}")
+        loaded = None
+        if correction is not None:
+            correction = Path(correction).resolve()
+            other = imagedisc.correction_other_run(str(correction), fit["u"], fit["v"], str(path))
+            if other:
+                raise ValueError(f"correction belongs to {other}, not {path.parent.name}")
+            loaded = imagedisc.load_correction(correction)
         decision = photo.photo_l(path, media="dvd")
         return cls(photo.shifted_u(fit, decision), fit["v"], fit["bit_nm_assumed"],
-                   imagedisc.load_correction(correction), path, correction, decision)
+                   loaded, path, correction, decision)
 
     def polar(self, n):
         """Radius in mm and angle in radians, with zero to the right and y up."""
