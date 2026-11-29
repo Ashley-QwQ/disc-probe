@@ -61,49 +61,68 @@ using STATSTG = System.Runtime.InteropServices.ComTypes.STATSTG;
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
 public sealed class IdentityStream : IStream, IDisposable {
     readonly System.IO.FileStream source;
-    readonly byte[] patch;
-    readonly long offset;
     readonly byte[][] parts;
     readonly long[] offsets;
-    readonly string imagePath;
+    readonly long[] ends;
     public IdentityStream(string image, string patchFile, long patchOffset)
         : this(image, System.IO.File.ReadAllBytes(patchFile), patchOffset) { }
-    IdentityStream(string image, byte[] patchBytes, long patchOffset) {
-        patch = patchBytes;
-        if (patchOffset != 43008) throw new ArgumentException("Invalid identity patch extent.");
-        if (patch.Length == 8192) {
-            parts = new byte[][] { patch }; offsets = new long[] { patchOffset };
+    IdentityStream(string image, byte[] patch, long patchOffset) {
+        long size = new System.IO.FileInfo(image).Length;
+        string magic = System.Text.Encoding.ASCII.GetString(patch, 0, Math.Min(patch.Length, 8));
+        // A raw identity slot at the original offset keeps its length-based dispatch.
+        // Generic callers pass offset zero, including when the package is 8192 bytes.
+        bool rawIdentity = patch.Length == 8192 && patchOffset == 43008;
+        bool general = !rawIdentity && magic == "DPPATCH3";
+        if (!general && patchOffset != 43008) throw new ArgumentException("Invalid identity patch extent.");
+        if (rawIdentity) {
+            parts = new byte[][] { patch }; offsets = new long[] { patchOffset }; ends = new long[] { patchOffset + 8192 };
         } else {
+            if ((!general && magic != "DPIDPAT2") || patch.Length < 12)
+                throw new ArgumentException("Invalid patch bundle.");
             using (var input = new System.IO.BinaryReader(new System.IO.MemoryStream(patch))) {
-                if (System.Text.Encoding.ASCII.GetString(input.ReadBytes(8)) != "DPIDPAT2")
-                    throw new ArgumentException("Invalid identity patch bundle.");
+                input.BaseStream.Position = 8;
                 int count = input.ReadInt32();
-                if (count != 4) throw new ArgumentException("Invalid identity copy count.");
-                parts = new byte[count][]; offsets = new long[count];
+                if (count < 0 || count > (patch.Length - 12) / 13 || (!general && count != 4))
+                    throw new ArgumentException("Invalid patch segment count.");
+                parts = new byte[count][]; offsets = new long[count]; ends = new long[count];
+                long end = general ? 0 : 43008;
                 for (int i = 0; i < count; i++) {
-                    offsets[i] = input.ReadInt64(); int length = input.ReadInt32();
-                    if (length != 8192 || offsets[i] < 43008 ||
-                        (i > 0 && offsets[i] < offsets[i-1] + 8192))
-                        throw new ArgumentException("Invalid identity copy extent.");
+                    if (patch.Length - input.BaseStream.Position < 12) throw new ArgumentException("Short patch header.");
+                    offsets[i] = input.ReadInt64();
+                    int length = input.ReadInt32();
+                    if (length <= 0 || (!general && length != 8192) || offsets[i] < end ||
+                        length > patch.Length - input.BaseStream.Position || offsets[i] > size - length)
+                        throw new ArgumentException("Invalid patch segment extent.");
+                    end = ends[i] = offsets[i] + length;
                     parts[i] = input.ReadBytes(length);
-                    if (parts[i].Length != length) throw new ArgumentException("Short identity bundle.");
                 }
-                if (input.BaseStream.Position != patch.Length) throw new ArgumentException("Trailing identity bundle.");
+                if (input.BaseStream.Position != patch.Length) throw new ArgumentException("Trailing patch data.");
             }
         }
-        source = new System.IO.FileStream(image, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
-        offset = patchOffset;
-        imagePath = image;
-        if (offsets[offsets.Length-1] + parts[parts.Length-1].Length > source.Length) {
+        source = Open(image);
+        if (ends.Length > 0 && ends[ends.Length-1] > source.Length) {
             source.Dispose(); throw new ArgumentException("Short ISO.");
         }
+    }
+    IdentityStream(IdentityStream original) {
+        source = Open(original.source.Name);
+        parts = original.parts; offsets = original.offsets; ends = original.ends;
+        source.Position = original.source.Position;
+    }
+    static System.IO.FileStream Open(string image) {
+        return new System.IO.FileStream(image, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
     }
     public void Read(byte[] buffer, int count, IntPtr read) {
         long start = source.Position;
         int n = source.Read(buffer, 0, count);
-        for (int i = 0; i < parts.Length; i++) {
-            long lo = Math.Max(start, offsets[i]), hi = Math.Min(start + n, offsets[i] + parts[i].Length);
-            if (lo < hi) Array.Copy(parts[i], lo - offsets[i], buffer, lo - start, hi - lo);
+        long end = start + n;
+        if (n > 0) {
+            int first = Array.BinarySearch(ends, start);
+            first = first < 0 ? ~first : first + 1;
+            for (int i = first; i < parts.Length && offsets[i] < end; i++) {
+                long lo = Math.Max(start, offsets[i]), hi = Math.Min(end, ends[i]);
+                Array.Copy(parts[i], lo - offsets[i], buffer, lo - start, hi - lo);
+            }
         }
         if (read != IntPtr.Zero) Marshal.WriteInt32(read, n);
     }
@@ -134,8 +153,7 @@ public sealed class IdentityStream : IStream, IDisposable {
     public void LockRegion(long o, long n, int t) { throw new NotSupportedException(); }
     public void UnlockRegion(long o, long n, int t) { throw new NotSupportedException(); }
     public void Clone(out IStream stream) {
-        IdentityStream clone = new IdentityStream(imagePath, patch, offset);
-        clone.Seek(source.Position, 0, IntPtr.Zero); stream = clone;
+        stream = new IdentityStream(this);
     }
     public void Dispose() { source.Dispose(); }
 }
