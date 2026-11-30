@@ -1283,8 +1283,9 @@ class Ladder:
 
     def _readable_end_mm(self):
         """Radius of the outermost sector this disc lets the ladder read: the recorded end, less guards."""
-        ends = [z for a, z in self.tp.safe_ranges([(0, self.tp.last_lba + 1)], self.completion_sectors)
-                if z - a > 64]
+        whole = [(0, self.tp.last_lba + 1)]
+        safe = getattr(self.tp, 'safe_ranges', None)       # stand-in probes without reserved areas lack it
+        ends = [z for a, z in (safe(whole, self.completion_sectors) if safe else whole) if z - a > 64]
         return float(self._fit_radius(self._n_end(max(ends) - self.block))) if ends else None
 
     def output_summary(self, fit, stopped):
