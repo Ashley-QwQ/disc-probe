@@ -43,7 +43,7 @@ import numpy as np
 
 from . import analysis, geo_checkpoint, geo_speed, ui
 from .calib import SECTOR_BITS, CalLayout, theta
-from .coverage import RADIUS_TOL_MM, assess_range, default_range
+from .coverage import RADIUS_TOL_MM, assess_range, default_range, wanted_range
 
 BD_SECTOR_PER_UNIT = 32           # a Blu-ray recording unit is 32 sectors, the way a DVD block is 16
 BD_SECTOR_BITS = 962136 / 32.0    # channel bits per Blu-ray sector
@@ -435,11 +435,11 @@ class Ladder:
                  residual_deg=target.get('residual_deg', target['unwrapped_deg'] - target['predicted_deg']),
                  sigma_deg=target['sigma_deg'])
 
-    def _coverage_assessment(self):
+    def _coverage_assessment(self, wanted=False):
         coverage = self.coverage()
         intervals = coverage['measured_intervals_mm']
         span = (intervals[0][0], intervals[-1][1]) if intervals else None
-        return assess_range({'coverage': coverage}, default_range(self.media, span))
+        return assess_range({'coverage': coverage}, (wanted_range if wanted else default_range)(self.media, span))
 
     def _repair_ranges(self, gaps):
         """Extend the default random-data search only as far as the picture needs."""
@@ -513,7 +513,7 @@ class Ladder:
 
     def _fill_coverage(self, retry_lbas=()):
         """Repair only missing intervals. Keep an honest partial result at either limit."""
-        missing = self._coverage_assessment()['extrapolated_mm']
+        missing = self._coverage_assessment(wanted=True)['extrapolated_mm']
         if not missing and not retry_lbas:
             return
         self.progress_stage = 'reading missing radii'
@@ -533,6 +533,8 @@ class Ladder:
         if missing:
             self.completion_status = 'coverage_incomplete'
             self.log('Missing radii (mm): ' + ', '.join(f'{a:.3f}-{z:.3f}' for a, z in missing))
+        elif short := self._coverage_assessment(wanted=True)['extrapolated_mm']:
+            self.log('Not reached for the check disc (mm): ' + ', '.join(f'{a:.3f}-{z:.3f}' for a, z in short))
 
     def _repair_rungs(self, retry_lbas=()):
         from .content import is_random
@@ -540,7 +542,7 @@ class Ladder:
         pending = iter(lba for lba in retry_lbas if lba not in tried and self._allowed(lba) == lba
                        and self._sigma_pred_deg(self._n_end(lba)) < SAFE_DEG)
         for _ in range(MAX_COVERAGE_READS):
-            assessment = self._coverage_assessment()
+            assessment = self._coverage_assessment(wanted=True)
             lba = next(pending, None)
             if (lba is None and assessment['covered']) or time.monotonic() >= self.tp.coverage_deadline:
                 break

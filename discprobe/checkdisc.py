@@ -85,7 +85,7 @@ def run(args):
         raise ValueError('Use the geo run folder or its summary.json with a DVD geometry fit.') from None
     if not all(np.isfinite(x) and x > 0 for x in (u, v, bit)):
         raise ValueError('The DVD geometry fit must have positive finite u, v and bit length.')
-    warning = None if trial else coverage.range_warning(fit, [26.2, 57.0])
+    warning = None if trial else coverage.range_warning(fit, list(coverage.DVD_CHECK_MM))
     if warning:
         raise ValueError('The measured geometry does not cover the photo target reliably from 26.2 to 57.0 mm; '
                          're-measure this batch with the new geo; no new burn is needed. ' + warning)

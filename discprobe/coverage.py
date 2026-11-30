@@ -6,6 +6,7 @@ DVD_PRESET_MM = (25.8, 54.4)
 IMAGE_OUTER_MM = 56.0
 IMAGE_INNER_MM = {'dvd': 24.5, 'cd': 26.0}
 IMAGE_HALF_CELL_MM = .01  # drawing_span includes the edges of the default 20 um cells
+DVD_CHECK_MM = (26.2, 57.0)  # the photo target of the DVD check disc (checkdisc.py, starter.py)
 
 
 def default_range(media, measured_span=None):
@@ -15,6 +16,19 @@ def default_range(media, measured_span=None):
     preset = measured_span if media == 'cd' and measured_span else DVD_PRESET_MM if media == 'dvd' else None
     inner, outer = IMAGE_INNER_MM[media] - IMAGE_HALF_CELL_MM, IMAGE_OUTER_MM + IMAGE_HALF_CELL_MM
     return (min(inner, preset[0]), max(outer, preset[1])) if preset else (inner, outer)
+
+
+def wanted_range(media, measured_span=None):
+    """What a measurement reaches for: the default range and, on DVD, the check disc's outer edge too.
+
+    The ladder's outermost rung sits at a fixed share of the sectors, which lands from about 56.99 to 57.3 mm
+    on full discs; one 5 um short of 57.0 could not make a check disc. Only reached for: a drive that cannot
+    read that far still completes against default_range.
+    """
+    required = default_range(media, measured_span)
+    if required and media == 'dvd':
+        required = (required[0], max(required[1], DVD_CHECK_MM[1]))
+    return required
 
 
 def calibration_gaps(fit, media):

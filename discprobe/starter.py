@@ -8,9 +8,10 @@ from pathlib import Path
 import re
 import secrets
 
+from .coverage import DVD_CHECK_MM as CHECK_RANGE
+
 FORMAT = 'dp-starter-preset-v1'
 FILE = 'starter.json'
-CHECK_RANGE = (26.2, 57.0)
 REFUSAL = '起步预设未通过检查，请回到测量盘流程。 / The starter preset did not pass its check. Return to the measurement disc.'
 UNVERIFIED = '未验证：跨机器/跨批次没有实测数据。 / Unverified: no measurements across machines or batches.'
 RUN_NAME = re.compile(r'starter-[0-9a-f]{24}')

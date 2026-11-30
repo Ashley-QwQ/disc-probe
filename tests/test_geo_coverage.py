@@ -11,13 +11,14 @@ import pytest
 from disclab.box import make_box
 from disclab.drive import LabDrive
 from disclab.lab import Lab, atomic_json
-from discprobe.coverage import assess_range, default_range
+from discprobe import coverage
+from discprobe.coverage import DVD_CHECK_MM, assess_range, default_range, range_warning
 from discprobe import geo
 from discprobe.geo import Ladder, resume_source, write_outputs
 
 
 @contextlib.contextmanager
-def lab_disc(tmp_path, *, with_gaps):
+def lab_disc(tmp_path, *, with_gaps, sectors=2251920):
     with tempfile.TemporaryDirectory(dir=tmp_path, prefix='geo-lab-') as folder:
         lab = Lab(folder)
         make_box(lab, 'dvd-r', 1, seed=178)
@@ -33,7 +34,7 @@ def lab_disc(tmp_path, *, with_gaps):
         with lab.locked_state() as state:
             state['drives']['X:']['tray'] = disc
             state['burns'][disc] = dict(closed=True, sessions=[
-                dict(start_lba=0, sectors=2251920, mode='imapi', iso='unused.iso')])
+                dict(start_lba=0, sectors=sectors, mode='imapi', iso='unused.iso')])
 
         class Reader(LabDrive):
             def __init__(self):
@@ -123,6 +124,28 @@ def test_lab_disc_with_coverage_does_not_add_rungs(tmp_path):
         assert fit['completion_status'] == 'target_reached'
         assert assess_range(fit, default_range('dvd'))['covered']
         assert len(ladder.targets) == 22
+
+
+def test_reaches_the_check_disc_edge_when_the_last_rung_falls_short(tmp_path, monkeypatch):
+    # A user's DVD measured to 56.995 mm and could not make a check disc (26.2-57.0 mm); this smaller disc's
+    # outermost rung lands at 56.95 mm.
+    with lab_disc(tmp_path, with_gaps=False, sectors=2230000) as (_, reader):
+        monkeypatch.setattr(geo, 'wanted_range', default_range)
+        before, old = read_ladder(reader)
+        monkeypatch.undo()
+        ladder, fit = read_ladder(reader)
+    assert assess_range(old, DVD_CHECK_MM)['extrapolated_mm']
+    assert fit['completion_status'] == 'target_reached' and len(ladder.targets) > len(before.targets)
+    assert assess_range(fit, DVD_CHECK_MM)['covered']
+    assert range_warning(fit, DVD_CHECK_MM) is None
+
+
+def test_a_check_disc_edge_out_of_reach_still_completes(tmp_path, monkeypatch):
+    monkeypatch.setattr(coverage, 'DVD_CHECK_MM', (26.2, 59.5))     # beyond the recorded area
+    with lab_disc(tmp_path, with_gaps=False, sectors=2230000) as (_, reader):
+        ladder, fit = read_ladder(reader)
+    assert fit['completion_status'] == 'target_reached'
+    assert assess_range(fit, default_range('dvd'))['covered']
 
 
 @pytest.mark.parametrize(('limit', 'value', 'rungs'), [('MAX_COVERAGE_READS', 1, 23), ('MAX_COVERAGE_SECONDS', 0, 22)])
