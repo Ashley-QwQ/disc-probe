@@ -198,6 +198,19 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.equal(await run(`return window.jobs.filter(j=>j.action==='photo').length;`),1);
     assert.equal(await run(`return document.querySelector('#cal').textContent.includes('L = 2.5 frames');`),true);
     assert.equal(await run(`return document.querySelector('#cal').textContent.includes('沿轨常数已写入') && !document.querySelector('#cal').textContent.includes('尚未写入预设');`),true);
+    // No blank capacity anywhere (a finalized check disc can hide its maker code): "Use the result" asks for it on the page.
+    await run(`wire.init({phone:'http://lan/phone/token'});Object.assign(wire.state().detected,{capacity_sectors:null,mid:null});document.querySelector('#real-photo').click();`);
+    await waitFor("wire.ui()?.status==='ready'");
+    await run(`window.photoResult={verdict:'ok',per_photo:[{id:'p1',verdict:'ok',status:'ok'},{id:'p2',verdict:'ok',status:'ok'}],rings_mm:[30,38,47,55],offset_mm:-0.12,L_frames:2.5};window.photos=[wire.photo(),wire.photo('p2')];`);
+    await waitFor("wire.page()?.state().offsetMm===-0.12",300);
+    await run(`await wire.next();`);
+    assert.equal(await run(`return wire.state().realPhase;`),'photo');
+    assert.equal(await run(`return window.jobs.some(j=>j.action==='disexport');`),false);
+    assert.match(await run(`return wire.ui().notice.textContent;`),/空白盘扇区数/);
+    assert.equal(await run(`const i=document.querySelector('.pc-disc-id input[type=number]');return !!i && i.getBoundingClientRect().height>0 && i.compareDocumentPosition(wire.ui().notice)===Node.DOCUMENT_POSITION_FOLLOWING;`),true);
+    await run(`const i=document.querySelector('.pc-disc-id input[type=number]');i.value='2295104';i.dispatchEvent(new Event('input'));await wire.next();`);
+    assert.equal(await run(`return wire.state().realPhase;`),'saved');
+    assert.equal(await run(`return window.jobs.find(j=>j.action==='disexport').args.sectors;`),2295104);
     // Local file uploads carry the session token and become the job's photo id.
     await run(`wire.init();wire.enter();`);await waitFor("wire.ui()?.status==='ready'");
     await run(`const canvas=document.createElement('canvas');canvas.width=canvas.height=600;const img=await new Promise(r=>canvas.toBlob(r,'image/png'));await wire.page().addPhotos([new File([img],'上传.png',{type:'image/png'})]);window.photoResult={verdict:'rejected',per_photo:[{id:'uploaded',verdict:'rejected',reason:'不是照片'}]};await wire.next();`);

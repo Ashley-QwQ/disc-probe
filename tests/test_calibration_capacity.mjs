@@ -72,4 +72,28 @@ finalized.flow.blankSectors = 2297888;
 await finalized.check();
 assert.equal(finalized.flow.realPhase, 'prepare', 'a finalized disc can hide its maker code');
 assert.equal(finalized.flow.detected.kind, 'DVD-ROM');
+
+// Saving after photos (realSave): the same capacity sources as above, else a count typed on the photo page.
+async function save(state) {
+  const flow = {realPhase: 'photo', detected: {...written, kind: 'DVD-ROM', mid: null}, geo: {path: 'results/geo-1'},
+    photoResult: {verdict: 'ok', path: 'results/geo-1'}, ...state};
+  const exported = [];
+  const realSave = runInNewContext(
+    'const MAX_SECTORS = 25_000_000;\n' + section('function manualCapacity(', 'function realError(') +
+    source.slice(source.indexOf('async function realSave(')) + '\nrealSave;',
+    {flow, liveText: (_, en) => en, api: {selectedDrive: () => 'X:'}, Number, Error, Object,
+     realJob: async (action, args) => { exported.push(args.sectors); throw new Error('stop after export'); }});
+  const error = await realSave().then(() => null, e => e);
+  return {flow, exported, error};
+}
+const lost = await save({});
+assert.deepEqual(lost.exported, []);
+assert.match(lost.error.message, /Enter the blank disc sector count below/);
+assert.equal(lost.flow.capacityNeeded, true, 'the photo page shows the field');
+assert.deepEqual((await save({catalogueSectors: 2297888})).exported, [2297888]);
+assert.deepEqual((await save({blankSectors: null, manualSectors: '2295104'})).exported, [2295104]);
+assert.deepEqual((await save({manualSectors: '12.5'})).exported, []);
+const review = await save({realPhase: 'review'});
+assert.match(review.error.message, /Check a blank disc/);
+assert.equal(review.flow.capacityNeeded, false);
 console.log('calibration capacity paths passed');

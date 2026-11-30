@@ -2112,6 +2112,7 @@ async function usePhotoResult(u, photo = null) {
 async function savePhotoPreset(u) {
   try { await realSave(); if (isCal()) paint(); }
   catch (error) { if (isCal() && flow === u.flow) { u.flow.photoNotice = api.backend.errorText(error,api.lang()); u.flow.realPhase = 'photo'; paint(); if (photoUI?.notice) photoUI.notice.textContent = u.flow.photoNotice; } }
+  if (u.flow.capacityNeeded && photoLive(u) && !u.capacity && u.notice?.isConnected) u.notice.before(capacityField(u));
 }
 async function readPhoto(u, photo = null, rings = null) {
   const f = u.flow;
@@ -2194,6 +2195,24 @@ function readFromListing(list, ids) {
 function photoDiscId(f, run) {
   if (f && typeof f.photoDiscId === 'string') return f.photoDiscId.trim();
   try { return (sessionStorage.getItem('discprobe-disc-id-' + run) || '').trim(); } catch { return ''; }
+}
+// Saving found no blank capacity for this batch (realSave): ask for it here, where the photo result waits.
+function capacityField(u) {
+  const label = document.createElement('label'); label.className = 'pc-disc-id';
+  const title = document.createElement('span'); title.textContent = liveText('空白盘扇区数','Blank disc sector count');
+  const input = document.createElement('input'); input.type = 'number'; input.inputMode = 'numeric';
+  input.min = '1'; input.max = String(MAX_SECTORS); input.step = '1'; input.autocomplete = 'off';
+  input.value = u.flow.manualSectors ?? '';
+  input.addEventListener('input', () => { u.flow.manualSectors = input.value; });
+  const hint = document.createElement('small');
+  hint.textContent = u.flow.detected?.media === 'dvd'
+    ? liveText('一张同批空白盘能写的总扇区数，不是刻了多少。常见值：DVD-R 2,297,888，DVD+R 2,295,104。',
+      'How many sectors a blank disc of this batch holds, not how much was burned. Common values: DVD-R 2,297,888, DVD+R 2,295,104.')
+    : liveText('一张同批空白盘能写的总扇区数，不是刻了多少。在大厅检测一张同批空白盘就能看到。',
+      'How many sectors a blank disc of this batch holds, not how much was burned. Checking a blank disc of this batch in the lobby shows it.');
+  label.append(title, input, hint);
+  u.capacity = label;
+  return label;
 }
 function discField(u) {
   const label = document.createElement('label'); label.className = 'pc-disc-id';
@@ -2329,6 +2348,7 @@ function paintPhoto() {
       if (phoneSection?.after) phoneSection.after(field); else paper.append(field);
       if (more?.append) more.append(u.readState, u.result); else paper.append(u.readState, u.result);
       paper.append(u.notice);
+      if (u.flow.capacityNeeded) u.notice.before(capacityField(u));
       // No "take another" button: a connected phone's next photo arrives by itself. Kept detached for the old wiring.
       u.retry = document.createElement('button'); u.retry.hidden = true;
       u.skip = action(u.flow.starterCheck ? liveText('改用测量盘', 'Use a measurement disc') : liveText('跳过，就用现在的结果','Skip and keep the current result'),photoSkip);
@@ -2895,13 +2915,22 @@ async function realBurn() {
 async function realSave() {
   if (flow.calibratedOk === false) throw new Error(liveText(
     '标定未通过。请完成测量后再保存预设。', 'Calibration did not pass. Complete the measurement before saving a preset.'));
+  const fromPhotos = flow.realPhase === 'photo';
   flow.realPhase = "saving";
   const output = `presets/calibration-${Date.now()}.json`;
-  const sectors = flow.blankSectors ?? flow.detected.capacity_sectors;
+  // the same sources needsBlankCapacity() accepts, then a count typed on the photo page
+  const sectors = flow.blankSectors || flow.detected.capacity_sectors || flow.catalogueSectors || manualCapacity(flow.manualSectors);
   // Recheck a CD even when a preset already exists: its registered drive may
   // differ from the one now selected, including when the photo step was skipped.
   const needsExport = !flow.preset || !!flow.photoResult || !!flow.photoManual || flow.detected.media === 'cd';
-  if (needsExport && (!Number.isInteger(sectors) || sectors <= 0)) throw new Error(liveText('空白盘容量未知。请用 calibrate --sectors 指定容量。', 'Blank capacity is unknown. Run calibrate with --sectors.'));
+  if (needsExport && (!Number.isInteger(sectors) || sectors <= 0)) {
+    flow.capacityNeeded = fromPhotos;     // the photo page then shows a field for it
+    throw new Error(flow.capacityNeeded
+      ? liveText('保存预设要知道这批空白盘的容量，但页面没找到。请在下面填空白盘扇区数，再点“采用结果”。',
+        'Saving the preset needs the blank disc capacity for this batch, and the page could not find it. Enter the blank disc sector count below, then press Use the result again.')
+      : liveText('保存预设要知道这批空白盘的容量，但页面没找到。请从头检测一张同批空白盘。',
+        'Saving the preset needs the blank disc capacity for this batch, and the page could not find it. Check a blank disc from this batch from the start.'));
+  }
   // Only send a path to the stored reader record. Browser-supplied L/verdicts
   // cannot bypass the exporter's provenance gate, including a stale photo run.
   const manual = flow.photoManual;
