@@ -90,6 +90,14 @@ class BurnerTests(unittest.TestCase):
         self.assertFalse(result["verified"])
         self.assertEqual(result["actual_speed_x"], 4.01)
         self.assertEqual(event.call_args_list[1].args, ("progress",))
+        # the recorder's own figure is kept apart; too little is written yet for an estimate of ours
+        self.assertEqual({k: event.call_args_list[1].kwargs[k] for k in ("eta_s", "tool_eta_s")},
+                         {"eta_s": None, "tool_eta_s": 2})
+        self.assertEqual(event.call_args_list[2].args, ("burn_progress",))
+        rows = [json.loads(line) for line in Path(result["log_path"]).read_text(encoding="utf-8").splitlines()]
+        logged = [r for r in rows if r["type"] == "burn_progress"]
+        self.assertEqual([(r["fraction"], r["elapsed_s"], r["tool_eta_s"], r["eta_s"]) for r in logged],
+                         [(.5, 2, 2, None)])
         self.assertEqual(event.call_args_list[-1].args, ("burn_result",))
 
     def test_durable_speed_log_and_events(self):

@@ -104,6 +104,44 @@ def parse_progress(line):
     return dict(zip(("fraction", "elapsed_s", "eta_s"), values), stage=event.get("stage", "writing"))
 
 
+class WriteEta:
+    """Remaining burn time from the write rate once data is moving, over the last minute.
+
+    The recorder's own figure counts the set-up before the first sector (power calibration, lead-in), and the
+    drive often writes faster further out, so early on it read 95 minutes for a burn that ended within 19.
+    None until a little has been written: 2 % of the disc and 20 seconds after the first sector.
+    """
+    WINDOW_S = 60.
+    MIN_FRACTION = .02
+    MIN_SECONDS = 20.
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.start = None
+        self.samples = []
+
+    def __call__(self, fraction):
+        now = self.clock()
+        if fraction >= 1:
+            return 0.
+        if fraction <= 0:
+            return None
+        if self.samples and fraction < self.samples[-1][1]:
+            self.start, self.samples = None, []          # went back: a new pass, start again
+        if self.start is None:
+            self.start = (now, fraction)
+        self.samples.append((now, fraction))
+        while len(self.samples) > 2 and self.samples[1][0] <= now - self.WINDOW_S:
+            self.samples.pop(0)
+        t0, f0 = self.start
+        if fraction >= .999 or fraction - f0 < self.MIN_FRACTION or now - t0 < self.MIN_SECONDS:
+            return None                                      # closing the disc, or too little written yet
+        ta, fa = self.samples[0]
+        if now <= ta or fraction <= fa:
+            return None                                      # stalled over the whole window
+        return (1 - fraction) * (now - ta) / (fraction - fa)
+
+
 def tool(name):
     path = shutil.which(name)
     if not path:
@@ -726,6 +764,8 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
                       or datetime.now().strftime("C%m%d-%H%M"))
     started = time.monotonic()
     reported = None
+    eta = WriteEta()
+    logged = [-1]
     def progress(**fields):
         nonlocal reported
         if fields.get("stage") == "speed":
@@ -735,7 +775,19 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
                 record("burn_speed", requested_speed_x=speed, selected_speed_x=selected, actual_speed_x=actual)
                 print(f"Drive/utility reports write speed: {actual:g}x.", flush=True)
         else:
+            if "fraction" in fields:
+                # one estimate on every platform; the recorder's own figure stays in the log for comparison
+                fields = dict(fields, tool_eta_s=fields.get("eta_s"), eta_s=eta(fields["fraction"]))
             ui.event("progress", **fields)
+            if "fraction" in fields:
+                step = int(fields["fraction"] * 10 + 1e-9) if fields["fraction"] > 0 else -1
+                if step > logged[0]:                         # the first sector and every tenth after, for reports
+                    logged[0] = step
+                    record("burn_progress", fraction=round(fields["fraction"], 4),
+                           since_start_s=round(time.monotonic() - started, 1),
+                           **{k: None if fields.get(k) is None else round(fields[k], 1)
+                              for k in ("elapsed_s", "tool_eta_s", "eta_s")})
+
 
     def before_write():
         if expected_identity is not None:
