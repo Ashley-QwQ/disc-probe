@@ -59,6 +59,7 @@ def test_dense_geo_progress_is_monotonic_through_retry(monkeypatch):
     ladder = Ladder(dev, ranges=[(20000, 2294000)], speed_kbs=None, log=lambda *_: None)
     status = ui.geo_status(ladder, dev)
     fractions = []
+    left = []
     retried = []
 
     class Observer:
@@ -66,6 +67,7 @@ def test_dense_geo_progress_is_monotonic_through_retry(monkeypatch):
             fraction, stage, _ = status()
             if stage == 'measuring angle correction':
                 fractions.append(fraction)
+                left.append(ladder.progress_total - ladder.progress_probe_done)
 
         def play(self):
             pass
@@ -88,6 +90,9 @@ def test_dense_geo_progress_is_monotonic_through_retry(monkeypatch):
     # reservation went 0.09 -> 0.68 here, then jumped to 1).
     assert fractions[-1] > .95
     assert fractions == sorted(fractions)
+    # The refinement rounds fit in the reservation, so the time left does not grow while the probes run
+    # (reserving the first round alone went from 20 to 50 minutes on a real drive's pace).
+    assert max(left) == left[0]
     assert status() == (1., 'geometry complete', 0.)
 
 

@@ -85,6 +85,7 @@ MAX_COVERAGE_READS = 12     # rung attempts, including unsuccessful reads and re
 MAX_COVERAGE_SECONDS = 120
 MAX_DENSE_POINTS = 384      # distinct attempted LBAs, including independent checks
 MAX_DENSE_SECONDS = 4500    # stop starting drive reads after 75 minutes
+DENSE_POINTS_PER_FIRST = 2.4  # progress only: expected repeated points per first-round point, from simulation
 READ_NOISE_WARN_DEG = 1.0
 CLV_RATIO_SLACK = 0.03      # one report's CLV was 0.3 % off the nominal radii, and a period read as twice the turn must not pass
 CAV_RATIO_SLACK = 0.05      # outer/inner periods must agree within 5 % for constant rotation
@@ -125,6 +126,7 @@ class Ladder:
         self.prediction_checks = []
         self.progress_probe_done = 0
         self.progress_dense_budget = 0
+        self._dense_points_reserved = self._dense_points_planned = 0
         self._dense_deadline = None
         self.chi2_abort = chi2_abort
         self.read_offset_bytes = float(read_offset_bytes)
@@ -910,17 +912,29 @@ class Ladder:
         return result
 
     def _reserve_dense_progress(self):
-        """Reserve the reads the first round of dense probes will take: every point is read twice, and about
-        one in five gets an independent check. Later rounds add their own points (_extend_dense_progress).
+        """Reserve the reads the dense probes are expected to take: every point is read twice, and about
+        one in five gets an independent check. Rounds that plan more points add them (_extend_dense_progress).
         Reserving the worst case (MAX_DENSE_POINTS) made the page say two hours left and then jump from
         about half way to 99 % when the probes ended (three users, alpha.1129-1130)."""
         if not self.progress_dense_budget:
-            points = self._dense_first_points()
-            self.progress_dense_budget = (2 * points + points // 5) * self.reps
+            first = self._dense_first_points()
+            # Refinement rounds usually add more points than the first round has: simulated bent discs went
+            # from 97 to about 230, and users saw about an hour. Reserving the first round alone made the
+            # time left grow from 20 minutes to 50 while the probes ran.
+            points = min(MAX_DENSE_POINTS - MAX_DENSE_POINTS // 6, round(first * DENSE_POINTS_PER_FIRST))
+            self._dense_points_reserved, self._dense_points_planned = points, first
+            self.progress_dense_budget = self._dense_reads(points)
             self.progress_total += self.progress_dense_budget
 
+    def _dense_reads(self, points):
+        # Two reads per point, and an independent check between every fifth pair of neighbours.
+        return (2 * points + points // 5) * self.reps
+
     def _extend_dense_progress(self, points):
-        extra = 2 * points * self.reps
+        """Add reads only once the planned points pass what was reserved."""
+        before = max(self._dense_points_reserved, self._dense_points_planned)
+        self._dense_points_planned += points
+        extra = self._dense_reads(max(before, self._dense_points_planned)) - self._dense_reads(before)
         self.progress_dense_budget += extra
         self.progress_total += extra
 
@@ -1085,6 +1099,7 @@ class Ladder:
     def _finish_dense_progress(self, starting_work, limit, points, start):
         self.progress_total -= self.progress_dense_budget - (self.progress_probe_done - starting_work)
         self.progress_dense_budget = 0
+        self._dense_points_reserved = self._dense_points_planned = 0
         if limit:
             elapsed = time.monotonic() - start
             if limit == 'time':
