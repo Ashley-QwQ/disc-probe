@@ -2259,7 +2259,7 @@ READ CD and DiscImageStudio's own origin, so the result is the ri/ro to use for 
 reading drive's offset if it is not 0 (HP BU20N 0, PLDS DU-8A5LH -603; check it once with a straight line):
   python -m discprobe geo --drive E: --media cd --read-offset-bytes -603
 
-choosing --ranges: the default (3-85 % of the recorded area; 1.25-99 % on a CD audio track) suits most discs. Leave out an area that
+choosing --ranges: the default (1-98 % of the recorded area; 1.25-99 % on a CD audio track) suits most discs. Leave out an area that
 keeps failing or sits past a speed change: the run prints the LBA it stopped at, and `info` shows
 the last LBA. Widening it covers more radius, if the drive reads that far cleanly.
   python -m discprobe geo --drive E: --ranges 70000-1900000""",
@@ -2567,7 +2567,7 @@ def _build_parser():
     sp.add_argument("--speed", type=_speed, default=5540,
                     help="read speed to fix, in kB/s or as a multiple like 4x (default 4x = 5540; CD 8x = 1411), "
                          "or keep to send no speed command and leave the drive as it is")
-    sp.add_argument("--ranges", help="readable LBA ranges a-b,c-d (default 3-85 %% of the recorded area); see below")
+    sp.add_argument("--ranges", help="readable LBA ranges a-b,c-d (default 1-98 %% of the recorded area); see below")
     sp.add_argument("--rings-layout", help="texture-ring layout file: use only the rings of --texture")
     sp.add_argument("--texture", default="RND")
     sp.add_argument("--margin-sectors", type=int, default=3000, help="kept away from ring edges")

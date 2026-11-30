@@ -1395,7 +1395,7 @@ TEXT = {
     "the drive is not turning at a constant speed here ({a} ms a turn at {b} mm, {c} ms at {d} mm), and geo needs it to": "光驱现在不是恒定转速（{b} mm 处一圈 {a} ms，{d} mm 处一圈 {c} ms），而 geo 需要恒定转速",
     "read speed to fix, in kB/s or as a multiple like 4x (default 4x = 5540; CD 8x = 1411), or keep to send no speed command and leave the drive as it is": "固定的读取速度，单位 kB/s，也可以写倍速如 4x（默认 4x = 5540；CD 8x = 1411）；写 keep 则不发设速命令，保持光驱现状",
     "read speed to fix, in kB/s or as a multiple like 4x (default 4x = 5540; CD 8x = 1411)": "固定的读取速度，写 kB/s 或倍速如 4x（默认 4x = 5540；CD 8x = 1411）",
-    "readable LBA ranges a-b,c-d (default 3-85 %% of the recorded area); see below": "可读的扇区范围 a-b,c-d（默认已刻录区域的 3-85 %%）；见下文",
+    "readable LBA ranges a-b,c-d (default 1-98 %% of the recorded area); see below": "可读的扇区范围 a-b,c-d（默认已刻录区域的 1-98 %%）；见下文",
     "texture-ring layout file: use only the rings of --texture": "纹理环布局文件：只用 --texture 指定的环",
     "kept away from ring edges": "离环边缘留多少扇区",
     "reference/target read pairs per rung": "每个测量点读多少对（基准 / 目标）",
@@ -1659,7 +1659,7 @@ DiscImageStudio 刻的 CD 图（一条音轨）：同一条命令直接测这张
 用一张实刻的直线核对一次）：
   python -m discprobe geo --drive E: --media cd --read-offset-bytes -603
 
---ranges 怎么选：默认（已刻录区域的 3-85 %；CD 音轨为 1.25-99 %）适合大多数盘。总出错或在换速点之后的区域可以排除：
+--ranges 怎么选：默认（已刻录区域的 1-98 %；CD 音轨为 1.25-99 %）适合大多数盘。总出错或在换速点之后的区域可以排除：
 运行时会打印停下的扇区号（LBA），`info` 显示最后扇区号。范围加宽能覆盖更大半径，前提是光驱读得干净。
   python -m discprobe geo --drive E: --ranges 70000-1900000""",
     "info": """\
