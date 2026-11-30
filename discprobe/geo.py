@@ -822,7 +822,9 @@ class Ladder:
                         self.completion_status = 'unwrap_ambiguous'
                         raise RuntimeError('no safe bridge for ambiguous whole-turn prediction')
                     lba = closer
-                if lba in tried or abs(lba - nearest) < self.block:
+                # A bridge one block from the nearest rung halves back onto itself: it was just refused,
+                # and measuring it again would loop for ever (found by a whole-turn Monte Carlo).
+                if lba in tried or lba == bridge_to or abs(lba - nearest) < self.block:
                     self.completion_status = 'unwrap_ambiguous'
                     raise RuntimeError('no closer bridge for ambiguous whole-turn prediction')
                 sig[lba] = self._sigma_pred_deg(self._n_end(lba))

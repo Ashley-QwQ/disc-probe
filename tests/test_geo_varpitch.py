@@ -310,3 +310,32 @@ def test_image_reports_actual_drawing_extrapolation():
                 else:
                     cli.cmd_image(args)
             assert ('EXTRAPOLATION' in output.getvalue()) == expect_warning
+
+
+class NoisyOracle(PhaseOracle):
+    """Read noise above what each rung reports, over a smoothly varying pitch."""
+
+    def __init__(self, phi, noise, reported, seed):
+        super().__init__()
+        self.tp.reserved_lba = []
+        self.rng = np.random.default_rng(seed)
+        self.phi, self.noise, self.reported, self.reads = phi, noise, reported, 0
+
+    def _measure_retry(self, lba, reps=None):
+        self.reads += 1
+        assert self.reads < 5000, f'geo keeps measuring (last LBA {lba})'
+        n = self._n_end(lba)
+        r = .0001336 * math.sqrt(self.truth_u ** 2 + self.truth_v * n / math.pi)
+        phase = math.degrees(theta(n, self.truth_u, self.truth_v) - theta(self.n_ref, self.truth_u, self.truth_v))
+        phase += -self.phi(r) + self.rng.normal(0, self.noise)
+        return dict(lba=lba, n=n, phase_deg=phase % 360, sigma_deg=self.reported,
+                    std_deg=self.reported * math.sqrt(24), used=24, period_ms=20.)
+
+
+def test_a_bridge_next_to_a_rung_stops_instead_of_measuring_for_ever():
+    # A whole-turn Monte Carlo (2026-11-30) found the bridge one block from its nearest rung halving back onto
+    # itself: the same LBA was measured again without end. It must stop as ambiguous.
+    ladder = NoisyOracle(lambda r: 30.0 * math.sin((r - 24.5) * 2 * math.pi / 33.4), 1.5, .3, 21)
+    with pytest.raises(RuntimeError, match='no closer bridge'):
+        ladder.run()
+    assert ladder.completion_status == 'unwrap_ambiguous' and ladder.reads < 5000
