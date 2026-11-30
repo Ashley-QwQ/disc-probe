@@ -91,3 +91,69 @@ def test_whole_run_finishes_after_a_skipped_warmup_read():
     summary = probe(FlakyDrive({lbas[4]})).run()
     assert summary["warmup_failed_lba"] == [lbas[4]]
     assert summary["period"]["rotation"]["mode"] == "CLV"
+
+
+TIMEOUT = 121 if WIN else errno.ETIMEDOUT       # Windows: "the semaphore timeout period has expired"
+
+
+class HardwareDrive(FlakyDrive):
+    """Like a real drive, it has no diagnostic snapshot, so setup's metadata reads go through _cmd."""
+
+    def __init__(self, end_code, **kw):
+        super().__init__(set(), **kw)
+        self.end_code, self.end_reads = end_code, []
+
+    def __getattribute__(self, name):
+        if name == "diagnostic_snapshot":
+            raise AttributeError(name)
+        return super().__getattribute__(name)
+
+    def execute(self, cdb, data_len=0, direction=1, timeout_s=30):
+        if cdb[0] == 0x28 and data_len:              # READ(10): only the capacity check's end read on a CD
+            self.end_reads.append(int.from_bytes(cdb[2:6], "big"))
+            raise OSError(self.end_code, "READ(10): DeviceIoControl failed (limit 5s): The semaphore timeout period has expired.")
+        return super().execute(cdb, data_len, direction, timeout_s)
+
+
+@pytest.fixture
+def closed_disc(monkeypatch):
+    """The simulator leaves DISC INFORMATION empty; a closed disc is what makes setup read its last sector."""
+    from discprobe import recorded
+    real = recorded.metadata
+
+    def metadata(read, **kw):
+        report = real(read, **kw)
+        report["disc_information"] = dict(status=0, parsed={"disc_status": "complete"})
+        return report
+    monkeypatch.setattr(recorded, "metadata", metadata)
+
+
+def test_a_timed_out_end_of_disc_read_at_setup_does_not_stop_the_run(closed_disc):
+    logs = []
+    p = probe(HardwareDrive(TIMEOUT), logs)
+    p.setup()
+    assert p.dev.end_reads == [p.last_lba]
+    assert p.summary["capacity_end_read"]["lba"] == p.last_lba
+    assert "semaphore" in p.summary["capacity_end_read"]["error"]
+    assert any("end of the disc" in line and f"error {TIMEOUT}" in line for line in logs)
+    assert p.summary["setup"]["last_lba"] == p.last_lba
+
+
+def test_a_drive_gone_at_the_end_of_disc_read_still_stops(closed_disc):
+    p = probe(HardwareDrive(GONE))
+    with pytest.raises(timing.NoReadableDisc) as stop:
+        p.setup()
+    assert str(stop.value).startswith("setup: READ(10) failed")
+
+
+def test_a_probe_failure_gives_its_advice_once():
+    from discprobe.scsi import execute_probe
+
+    class Dev:
+        def execute(self, *a, **k):
+            raise OSError(121, "READ(10): DeviceIoControl failed (limit 5s): Timeout. "
+                               "Reload this same disc and retry; save diagnostics if it repeats.")
+    with pytest.raises(TimeoutError) as stop:
+        execute_probe(Dev(), bytes([0x28] + [0] * 9), 2048)
+    text = str(stop.value)
+    assert ".." not in text and text.count("Reload this same disc") == 1 and "Close other drive software" in text

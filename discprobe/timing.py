@@ -368,7 +368,24 @@ class TimingProbe:
             snapshot = self.dev.diagnostic_snapshot()
             metadata_read = lambda cdb, size: execute_probe(snapshot, cdb, size)
         capacity_report = metadata(metadata_read, capacity=cap, toc=toc)
-        capacity_check = check(capacity_report, metadata_read, audio=audio)
+
+        def end_read(cdb, size):
+            # The capacity check reads the last sector to confirm the length. A closed CD's last sectors are
+            # run-out, which some slim drives retry for longer than the time limit (seen at alpha.1129 with
+            # Windows error 121). check() takes an OSError as "end not confirmed" and goes on, so hand it
+            # the OS error instead of the stop _cmd turns it into. A drive that went away still stops.
+            try:
+                return metadata_read(cdb, size)
+            except NoReadableDisc as exc:
+                if not isinstance(exc.__cause__, OSError) or _os_errno(exc) not in HOST_READ_ERRNOS:
+                    raise
+                self.log(f"读盘末尾确认长度时光驱超时（错误 {_os_errno(exc)}），跳过这一步。 / "
+                         f"The drive timed out reading the end of the disc to confirm its length "
+                         f"(error {_os_errno(exc)}); skipping that check.")
+                raise exc.__cause__ from exc.__cause__.__cause__
+        capacity_check = check(capacity_report, end_read, audio=audio)
+        if 'error' in (capacity_check.get('end_read') or {}):
+            self.summary['capacity_end_read'] = capacity_check['end_read']
         if capacity_check['warnings']:
             self.summary['capacity_check'] = capacity_check
             raise NoReadableDisc(' '.join(capacity_check['warnings']))
