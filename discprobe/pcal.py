@@ -2,7 +2,8 @@
 
 Frozen reader from docs/goals/photo-calibration/pcal_frozen_d6375fae.py.
 Original SHA256: d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f.
-Only packaging changed: relative import, no sys.path mutation. All reader rules are unchanged.
+Only packaging changed: relative import, no sys.path mutation. All reader rules are unchanged, except
+an opt-in candidate sign for the votes' sub-sample compensation (SUBSAMPLE_SIGN; off by default).
 
 Model. A feature designed at (r, theta) lands on the disc at theta + tau(r), tau(r) = c + L / r + phi(r).
 c is the arbitrary rotation, L (mm) the along-track shift (L / frame_mm is the --along-track-frames
@@ -20,12 +21,20 @@ Reader:
 from __future__ import annotations
 
 import math
+import os
 
 import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter, uniform_filter1d
 
 from . import tilephoto as tp
+
+# Votes undo the integer roll and add back the sub-sample part of the predicted angle. The frozen reader
+# adds it (+1), which counts it twice: the recovered angle is p + lag + (p - q) where it should be
+# q + lag = p + lag - (p - q), off by up to two-tenths of a sample per zone, and L drifts between rounds.
+# -1 is the candidate (2026-11-30); it stays opt-in, with DISCPROBE_PCAL_CANDIDATE=1, until the
+# v1-against-candidate comparison on the same photos decides it. +1 keeps v1's results bit for bit.
+SUBSAMPLE_SIGN = -1 if os.environ.get('DISCPROBE_PCAL_CANDIDATE') == '1' else 1
 
 CD_FRAME_MM = 588 * 277.66e-6          # one CD channel frame along the track at b = 277.66 nm
 R_MIN, R_MAX = 25.5, 58.0
@@ -671,7 +680,7 @@ def votes(G, T_hp, radii, zones, c0, L0, nsec=12, half_win_deg=3.0):
                 sub = 0.5 * (a - c_) / (a - 2 * b + c_) if (a - 2 * b + c_) != 0 else 0.0
             else:
                 sub = 0.0
-            tau = (lags[j] + sub) * 2 * np.pi / nt + float(frac_shift[idx].mean()) + c0 + L0 / rm - (c0 + L0 / rm)
+            tau = (lags[j] + sub) * 2 * np.pi / nt + SUBSAMPLE_SIGN * float(frac_shift[idx].mean()) + c0 + L0 / rm - (c0 + L0 / rm)
             out.append((a0, rm, tau + c0 + L0 / rm, snr, j in (0, len(seg) - 1)))
     return out
 
