@@ -458,9 +458,9 @@ def measurement(run):
     advice = guide.speed_advice(args, run.media, run.summary) if run.kind == 'timing' else None
     coverage_result = {}
     if run.kind == 'geo' and 'u' in run.fit:
-        from .coverage import assess_range, default_range
+        from .coverage import assess_range, default_range, readable_end
         from .geo import resume_supported
-        required = default_range(run.media, run.fit.get('measured_span_mm'))
+        required = default_range(run.media, run.fit.get('measured_span_mm'), readable_end(run.fit))
         if required:
             coverage_result = dict(missing_mm=assess_range(run.fit, required)['extrapolated_mm'],
                                    can_resume=(checkpoint is not None or len(points) >= 6)

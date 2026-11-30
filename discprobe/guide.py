@@ -823,8 +823,8 @@ def after_geo(args, res: dict, out: str) -> list[str]:
     correction = ""
     lines = []
     if res.get('completion_status') == 'coverage_incomplete':
-        from .coverage import assess_range, default_range
-        required = default_range(args.media, span)
+        from .coverage import assess_range, default_range, readable_end
+        required = default_range(args.media, span, readable_end(res))
         missing = assess_range(res, required)['extrapolated_mm']
         bands = ', '.join(f'{a:.3f}-{b:.3f}' for a, b in missing)
         lines = [f'Partial measurement: missing radii {bands} mm.']

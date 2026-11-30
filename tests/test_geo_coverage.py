@@ -159,7 +159,7 @@ def test_lab_disc_at_coverage_budget_keeps_unmeasured_bands(tmp_path, monkeypatc
 
 
 @contextlib.contextmanager
-def lab_cd(tmp_path):
+def lab_cd(tmp_path, sectors=352646):
     """A random-data CD-R burned without an identity record (a user's DH16AFSH, 2026-11-24)."""
     with tempfile.TemporaryDirectory(dir=tmp_path, prefix='geo-lab-cd-') as folder:
         lab = Lab(folder)
@@ -173,7 +173,7 @@ def lab_cd(tmp_path):
         with lab.locked_state() as state:
             state['drives']['X:']['tray'] = disc
             state['burns'][disc] = dict(closed=True, sessions=[
-                dict(start_lba=0, sectors=352646, mode='imapi', iso='unused.iso')])
+                dict(start_lba=0, sectors=sectors, mode='imapi', iso='unused.iso')])
 
         class Reader(LabDrive):
             def __init__(self):
@@ -198,6 +198,30 @@ def test_repairs_absent_identity_slots_on_lab_cd(tmp_path):
     # the slots at a third and two thirds were measured through, not left as holes
     thirds = [c['lba'] for c in copies[1:3]]
     assert all(not any(a <= lba < z for a, z in ladder.tp.reserved_lba) for lba in thirds)
+
+
+def test_mini_cd_is_complete_at_its_own_edge(tmp_path, monkeypatch):
+    # A 22-minute Mini CD-RW (98,850 sectors, issue #50) ends near 37-40 mm; the 56 mm of a full disc is not there.
+    with lab_cd(tmp_path, sectors=98850) as reader:
+        monkeypatch.setattr(geo, 'default_range', lambda media, span=None, end=None: default_range(media, span))
+        monkeypatch.setattr(geo, 'wanted_range', lambda media, span=None, end=None: default_range(media, span))
+        _, old = read_ladder(reader, media='cd')
+        monkeypatch.undo()
+        ladder, fit = read_ladder(reader, media='cd')
+    assert old['completion_status'] == 'coverage_incomplete'
+    end = fit['coverage']['readable_end_mm']
+    assert 36 < end < 41 and fit['coverage']['measured_intervals_mm'][-1][1] >= end - .002
+    assert fit['completion_status'] == 'target_reached'
+    assert not coverage.calibration_gaps(fit, 'cd')
+    # a picture asked for out to 56 mm is still refused at the radii it uses
+    assert coverage.range_warning(fit, [26.0, 56.0]).startswith('EXTRAPOLATION')
+
+
+def test_full_disc_requirement_is_unchanged_by_its_readable_end(tmp_path):
+    with lab_disc(tmp_path, with_gaps=False) as (_, reader):
+        ladder, fit = read_ladder(reader)
+    assert fit['coverage']['readable_end_mm'] > default_range('dvd')[1]
+    assert coverage.default_range('dvd', None, coverage.readable_end(fit)) == default_range('dvd')
 
 
 def test_explicit_ranges_measure_through_absent_identity_slots(tmp_path):

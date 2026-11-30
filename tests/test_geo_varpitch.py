@@ -23,7 +23,8 @@ class PhaseOracle(Ladder):
     def __init__(self, readable=None, perturb=None, **kwargs):
         super().__init__(None, state_check=False, log=lambda *_: None, **kwargs)
         self.tp = SimpleNamespace(setup=lambda: None, cache_test=lambda: None, strategy='fua',
-                                  last_lba=2295103, summary={}, audio=False, events_as_rows=lambda: [])
+                                  last_lba=2295103, summary={}, audio=False, events_as_rows=lambda: [],
+                                  safe_ranges=lambda ranges, extra_guard=0: list(ranges))
         self.rng = np.random.default_rng(0)
         self.readable, self.perturb = readable, perturb
         self.truth_u, self.truth_v = 23.93 / .0001336, .000735 / .0001336

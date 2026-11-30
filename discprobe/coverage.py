@@ -9,16 +9,21 @@ IMAGE_HALF_CELL_MM = .01  # drawing_span includes the edges of the default 20 um
 DVD_CHECK_MM = (26.2, 57.0)  # the photo target of the DVD check disc (checkdisc.py, starter.py)
 
 
-def default_range(media, measured_span=None):
-    """Envelope used by the default picture and preset (the CD preset fits its measured span)."""
+def default_range(media, measured_span=None, readable_end_mm=None):
+    """Envelope used by the default picture and preset (the CD preset fits its measured span).
+
+    It stops at readable_end_mm, the outermost radius the measurement could read on its disc, when that is
+    nearer: a Mini CD ends at about 39 mm and has nothing to measure out at 56 mm (issue #50). A picture
+    asked for beyond it is still caught by range_warning against the radii the picture uses.
+    """
     if media not in IMAGE_INNER_MM:
         return None
     preset = measured_span if media == 'cd' and measured_span else DVD_PRESET_MM if media == 'dvd' else None
     inner, outer = IMAGE_INNER_MM[media] - IMAGE_HALF_CELL_MM, IMAGE_OUTER_MM + IMAGE_HALF_CELL_MM
-    return (min(inner, preset[0]), max(outer, preset[1])) if preset else (inner, outer)
+    return _within(((min(inner, preset[0]), max(outer, preset[1])) if preset else (inner, outer)), readable_end_mm)
 
 
-def wanted_range(media, measured_span=None):
+def wanted_range(media, measured_span=None, readable_end_mm=None):
     """What a measurement reaches for: the default range and, on DVD, the check disc's outer edge too.
 
     The ladder's outermost rung sits at a fixed share of the sectors, which lands from about 56.99 to 57.3 mm
@@ -28,11 +33,23 @@ def wanted_range(media, measured_span=None):
     required = default_range(media, measured_span)
     if required and media == 'dvd':
         required = (required[0], max(required[1], DVD_CHECK_MM[1]))
+    return _within(required, readable_end_mm)
+
+
+def _within(required, readable_end_mm):
+    if (required and isinstance(readable_end_mm, (int, float)) and math.isfinite(readable_end_mm)
+            and required[0] < readable_end_mm < required[1]):
+        return (required[0], float(readable_end_mm))
     return required
 
 
+def readable_end(fit):
+    """The outermost radius a measurement could read on its disc, when it recorded one."""
+    return (fit.get('coverage') or {}).get('readable_end_mm')
+
+
 def calibration_gaps(fit, media):
-    required = default_range(media, fit.get('measured_span_mm'))
+    required = default_range(media, fit.get('measured_span_mm'), readable_end(fit))
     return assess_range(fit, required)['extrapolated_mm'] if required else []
 
 

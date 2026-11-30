@@ -439,7 +439,8 @@ class Ladder:
         coverage = self.coverage()
         intervals = coverage['measured_intervals_mm']
         span = (intervals[0][0], intervals[-1][1]) if intervals else None
-        return assess_range({'coverage': coverage}, (wanted_range if wanted else default_range)(self.media, span))
+        return assess_range({'coverage': coverage}, (wanted_range if wanted else default_range)(
+            self.media, span, coverage['readable_end_mm']))
 
     def _repair_ranges(self, gaps):
         """Extend the default random-data search only as far as the picture needs."""
@@ -1277,7 +1278,14 @@ class Ladder:
                     gaps_mm=gaps, model_bias='not bounded between samples; smoothness assumed',
                     covariance='conditional on constant pitch; excludes model bias',
                     prediction_checks=self.prediction_checks,
-                    independent_check_lbas=[p['lba'] for p in self.correction_checks])
+                    independent_check_lbas=[p['lba'] for p in self.correction_checks],
+                    readable_end_mm=self._readable_end_mm())
+
+    def _readable_end_mm(self):
+        """Radius of the outermost sector this disc lets the ladder read: the recorded end, less guards."""
+        ends = [z for a, z in self.tp.safe_ranges([(0, self.tp.last_lba + 1)], self.completion_sectors)
+                if z - a > 64]
+        return float(self._fit_radius(self._n_end(max(ends) - self.block))) if ends else None
 
     def output_summary(self, fit, stopped):
         source = self.tp.summary
