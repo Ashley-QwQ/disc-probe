@@ -910,9 +910,28 @@ class Ladder:
         return result
 
     def _reserve_dense_progress(self):
+        """Reserve the reads the first round of dense probes will take: every point is read twice, and about
+        one in five gets an independent check. Later rounds add their own points (_extend_dense_progress).
+        Reserving the worst case (MAX_DENSE_POINTS) made the page say two hours left and then jump from
+        about half way to 99 % when the probes ended (three users, alpha.1129-1130)."""
         if not self.progress_dense_budget:
-            self.progress_dense_budget = 2 * MAX_DENSE_POINTS * self.reps
+            points = self._dense_first_points()
+            self.progress_dense_budget = (2 * points + points // 5) * self.reps
             self.progress_total += self.progress_dense_budget
+
+    def _extend_dense_progress(self, points):
+        extra = 2 * points * self.reps
+        self.progress_dense_budget += extra
+        self.progress_total += extra
+
+    def _dense_first_points(self):
+        """How many radii the first round of dense probes plans, as dense_correction spaces them."""
+        from .varpitch import PROBE_GAP_MM
+        n = 0
+        for a, z in self.ranges:
+            lo, hi = (float(self._fit_radius(self._n_end(l))) for l in (a, z - self.block))
+            n += max(2, math.ceil((hi - lo) / PROBE_GAP_MM) + 1)
+        return min(n, MAX_DENSE_POINTS - MAX_DENSE_POINTS // 6)
 
     def _dense_read(self, lba, label):
         # A command already in flight still returns normally. Check before
@@ -1005,6 +1024,7 @@ class Ladder:
                     pending.add(at_radius((left['radius_mm'] + right['radius_mm']) / 2))
             if not pending:
                 break
+            self._extend_dense_progress(min(len(pending - done), max(0, max_repeated - len(done))))
         if len(pts) < 8:
             self.completion_status = 'correction_incomplete'
             self._finish_dense_progress(starting_work, limit, len(done), start)

@@ -84,6 +84,9 @@ def test_dense_geo_progress_is_monotonic_through_retry(monkeypatch):
     assert ladder.run()['completion_status'] == 'target_reached'
     assert retried and ladder.correction and len(ladder.probes) > 100
     assert fractions[0] < fractions[-1] < 1
+    # The reads reserved for the probes are the ones taken: no jump from half way to the end (worst-case
+    # reservation went 0.09 -> 0.68 here, then jumped to 1).
+    assert fractions[-1] > .95
     assert fractions == sorted(fractions)
     assert status() == (1., 'geometry complete', 0.)
 

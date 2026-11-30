@@ -880,6 +880,7 @@ def geo_status(ladder, dev: ProgressDevice):
     Retry/settle reads consume time but do not advance completed work.
     """
     rate = _Rate()
+    shown = [0.0]
 
     def status():
         rungs = len(ladder.targets)
@@ -898,8 +899,10 @@ def geo_status(ladder, dev: ProgressDevice):
             stage = f"rung {min(rungs + 1, ladder.max_targets)}/{ladder.max_targets}"
         if ladder.progress_finished:
             return 1.0, "geometry complete", 0.0
-        # A final measurement still has to be accepted, fitted and checked.
-        return min(done / total, 0.999), stage, rate.left(done, total)
+        # A final measurement still has to be accepted, fitted and checked. A later round of dense probes adds
+        # its reads to the total when it is planned; the bar then waits rather than moving back.
+        shown[0] = max(shown[0], min(done / total, 0.999))
+        return shown[0], stage, rate.left(done, total)
     def location():
         lba = getattr(dev, "event_lba", None)
         if lba is None:
