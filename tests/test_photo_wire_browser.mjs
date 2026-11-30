@@ -198,6 +198,9 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.equal(await run(`return window.jobs.filter(j=>j.action==='photo').length;`),1);
     assert.equal(await run(`return document.querySelector('#cal').textContent.includes('L = 2.5 frames');`),true);
     assert.equal(await run(`return document.querySelector('#cal').textContent.includes('沿轨常数已写入') && !document.querySelector('#cal').textContent.includes('尚未写入预设');`),true);
+    // A stopped measurement wrote no correction.json: the review offers no curve to edit (it failed with Errno 2).
+    assert.equal(await run(`wire.init();wire.phase('review');return !!document.querySelector('#cal .curve-edit');`),false);
+    assert.equal(await run(`wire.state().geo.measurement.correction='correction.json';wire.phase('review');return !!document.querySelector('#cal .curve-edit');`),true);
     // No blank capacity anywhere (a finalized check disc can hide its maker code): "Use the result" asks for it on the page.
     await run(`wire.init({phone:'http://lan/phone/token'});Object.assign(wire.state().detected,{capacity_sectors:null,mid:null});document.querySelector('#real-photo').click();`);
     await waitFor("wire.ui()?.status==='ready'");

@@ -73,7 +73,7 @@ const flush=async()=>{for(let i=0;i<20;i++) await Promise.resolve();};
 
 // Saving an assisted curve invalidates the cached preset; concurrent Next waits.
 {
-  const x=fixture({verdict:'good'});x.wire.paint();
+  const x=fixture({verdict:'good'});x.geo.measurement.correction='correction.json';x.wire.paint();
   assert.equal(x.f.curveOptions.run,x.geo.path);
   x.f.preset='presets/old.json';x.f.curveOptions.onSaved();assert.equal(x.f.preset,null);
   x.f.curveOptions.onBusy(true);assert.equal(x.nodes.get('next').disabled,true);

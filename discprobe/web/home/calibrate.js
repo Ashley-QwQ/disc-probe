@@ -1601,7 +1601,8 @@ function realPaint() {
   const advice = flow.error || badBurn || burnNotice ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: !!flow.photoOnly, cd: flow.detected?.media === "cd",
     external: phase === "burn" && cdHere() });
   $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;
-  if (phase === 'review' && flow.geo?.path && !badBurn) {
+  // Only a measurement that wrote correction.json has a curve to edit; a stopped one has none.
+  if (phase === 'review' && flow.geo?.path && flow.geo.measurement?.correction && !badBurn) {
     const f = flow;
     curveEditor($("cal").querySelector(".cal-body"), {run:f.geo.path, lang:api.lang(), state:f.curveState ||= {},
       job:payload => api.backend.job(payload), onSaved:() => { f.preset = null; },
