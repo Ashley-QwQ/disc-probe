@@ -359,9 +359,15 @@ def _spans(target):
             yield lba, min(imagedisc.CHUNK, high - lba), target.lba0 <= lba < target.end
 
 
-def _write_chunk(path, dictionary, textures, lba, count, values):
+def _chunk_bytes(dictionary, textures, lba, count, values):
+    """User bytes of `count` sectors from `lba` as the ISO holds them (Q under the drive's scrambling mask)."""
     q, examples = _sector_q(dictionary, textures, lba, count, values)
     q ^= imagedisc._scramble_masks("dvd", np.arange(lba, lba + count))
+    return q, examples
+
+
+def _write_chunk(path, dictionary, textures, lba, count, values):
+    q, examples = _chunk_bytes(dictionary, textures, lba, count, values)
     with open(path, "r+b") as stream:
         stream.seek(lba * dvd.SECTOR_BYTES)
         stream.write(q)
@@ -486,6 +492,7 @@ def write_iso(output, target_path, dict_path, geo, correction):
             directory = stack.enter_context(tempfile.TemporaryDirectory(prefix=".synth-", dir=output.parent))
             staged = Path(directory) / output.name
             examples = {}
+            when = iso9660.now()      # recorded, so a stream plan of the same inputs and time is byte-identical
             finished = len(iso9660.SECTORS)
             with ui.writing(str(staged), target.total, writer_owns_output=True) as log:
                 next_report = 0
@@ -497,7 +504,7 @@ def write_iso(output, target_path, dict_path, geo, correction):
                     if fraction == 1 or fraction >= next_report - 1e-9:
                         log(f"  {100 * fraction:5.1f} %")
                         next_report = fraction + getattr(log, "every", 0.2)
-                iso9660.add(staged, target.total, "DISCPROBE_SYNTH")
+                iso9660.add(staged, target.total, "DISCPROBE_SYNTH", when=when)
 
             samples = _sample_lbas(target, examples)
             with ExitStack() as readback:
@@ -508,6 +515,7 @@ def write_iso(output, target_path, dict_path, geo, correction):
             image_output.mark_checked(staged, problems)
             spec = {"kind": "dvd-synth", "media": "dvd", **geometry,
                     "total_sectors": target.total, "first_lba": 0, "channel_bits_per_sector": SECTOR_BITS,
+                    "iso_time": when.isoformat(),
                     "target_path": str(target_path), "target_lba0": target.lba0, "target_count": target.count,
                     "target_meta": target.meta, "textures": target.textures,
                     "dictionary_path": str(dict_path), "dictionary_meta": dictionary.meta,

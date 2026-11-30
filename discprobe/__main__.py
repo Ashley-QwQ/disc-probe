@@ -1264,6 +1264,14 @@ def cmd_synth_image(args):
     from .synth.layout import write_iso
 
     try:
+        if args.stream:
+            from .synth.stream import write_plan
+            plan = write_plan(args.output, args.target, args.dictionary, args.geo, args.correction,
+                              progress=lambda f: print(f"  {100 * f:5.1f} %", flush=True))
+            print("已核对抽样扇区；没有写 ISO / Sampled sectors verified; no ISO written.")
+            print(f"串流计划 / Stream plan: {plan}")
+            print(f"刻录时照常给 ISO 路径 / To burn, give the ISO path as usual: --iso {Path(args.output).resolve()}")
+            return
         spec = write_iso(args.output, args.target, args.dictionary, args.geo, args.correction)
     except (OSError, RuntimeError) as exc:
         sys.exit(str(exc))
@@ -2727,6 +2735,9 @@ def _build_parser():
     sp.add_argument("--geo", required=True, help="测量结果目录或 summary.json / geometry run or summary.json")
     sp.add_argument("--correction", help="角度修正；省略则不修正 / angle-correction JSON (omit for none)")
     sp.add_argument("--output", required=True, help="输出 / output ISO")
+    sp.add_argument("--stream", action="store_true",
+                    help="不写 ISO，只做串流计划，刻录时边生成边写 / write a stream plan instead of the ISO; "
+                         "burn generates the sectors while writing")
     sp.set_defaults(func=cmd_synth_image)
 
     sp = sub.add_parser("tiles", help="write a self-locating texture palette target (IDs + swatches in every tile)")
