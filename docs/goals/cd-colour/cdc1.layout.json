@@ -1,0 +1,196 @@
+{
+ "name": "CDC1",
+ "sectors": 330187,
+ "bytes": 776599824,
+ "sha256": "8d6d19d345226b2159b1319fe0e04b01fbfdb2d396da7fe35c5c7a7d99a4d2f2",
+ "geometry": {
+  "r0_mm": 25.279,
+  "pitch_um": 1.5049,
+  "b_um": 0.27766,
+  "source": "CMC CD-R timing 2026-11-04 (KNOWLEDGE.md \u00a712)"
+ },
+ "mapping": "DIS delayed interleave: design for physical frame k+111 -> F1 frames k+111-DELAY[j]; little-endian samples",
+ "rings": [
+  {
+   "id": "A1",
+   "kind": "tex",
+   "spec": "AA",
+   "r_in": 26.0,
+   "r_out": 27.13,
+   "why": "reference, inner; DIS white; forced merging"
+  },
+  {
+   "id": "A2",
+   "kind": "tex",
+   "spec": "0D",
+   "r_in": 27.38,
+   "r_out": 28.51,
+   "why": "DIS black; long period, colour at small delta"
+  },
+  {
+   "id": "A3",
+   "kind": "tex",
+   "spec": "10",
+   "r_in": 28.76,
+   "r_out": 29.89,
+   "why": "merging-model discriminator (min-DSV vs no-DSV vs random)"
+  },
+  {
+   "id": "A4",
+   "kind": "tex",
+   "spec": "63",
+   "r_in": 30.14,
+   "r_out": 31.27,
+   "why": "DIS 4-level grey; merge-robust"
+  },
+  {
+   "id": "A5",
+   "kind": "tex",
+   "spec": "RND",
+   "r_in": 31.52,
+   "r_out": 32.65,
+   "why": "random data: background and route-C reference"
+  },
+  {
+   "id": "A6",
+   "kind": "tex",
+   "spec": "84C1E4C1",
+   "r_in": 32.9,
+   "r_out": 34.03,
+   "why": "atlas CD3 short-period champion"
+  },
+  {
+   "id": "A7",
+   "kind": "tex",
+   "spec": "8994",
+   "r_in": 34.28,
+   "r_out": 35.41,
+   "why": "atlas CD3 mid-period; parity control partner of A8"
+  },
+  {
+   "id": "A8",
+   "kind": "hop",
+   "spec": "8994",
+   "r_in": 35.66,
+   "r_out": 36.79,
+   "why": "same texture, phase hop every 4 frames: CIRC parity scrambled (pictures)"
+  },
+  {
+   "id": "A9",
+   "kind": "tex",
+   "spec": "A6",
+   "r_in": 37.04,
+   "r_out": 38.17,
+   "why": "merge-robust single byte, strong at delta 0.14-0.18"
+  },
+  {
+   "id": "A10",
+   "kind": "tex",
+   "spec": "8183",
+   "r_in": 38.42,
+   "r_out": 39.55,
+   "why": "forced-merge pair (burner cannot choose merging bits)"
+  },
+  {
+   "id": "A11",
+   "kind": "tex",
+   "spec": "AA",
+   "r_in": 39.8,
+   "r_out": 40.93,
+   "why": "reference, middle"
+  },
+  {
+   "id": "D2",
+   "kind": "rad",
+   "spec": {
+    "N": 2,
+    "a": "AA",
+    "b": "0D"
+   },
+   "r_in": 41.18,
+   "r_out": 42.31,
+   "why": "radial supergrating, period 2 tracks"
+  },
+  {
+   "id": "D3",
+   "kind": "rad",
+   "spec": {
+    "N": 3,
+    "a": "AA",
+    "b": "0D"
+   },
+   "r_in": 42.56,
+   "r_out": 43.69,
+   "why": "radial supergrating, period 3 tracks"
+  },
+  {
+   "id": "D4",
+   "kind": "rad",
+   "spec": {
+    "N": 4,
+    "a": "AA",
+    "b": "0D"
+   },
+   "r_in": 43.94,
+   "r_out": 45.07,
+   "why": "radial supergrating, period 4 tracks"
+  },
+  {
+   "id": "D5",
+   "kind": "rad",
+   "spec": {
+    "N": 5,
+    "a": "AA",
+    "b": "0D"
+   },
+   "r_in": 45.32,
+   "r_out": 46.45,
+   "why": "radial supergrating, period 5 tracks"
+  },
+  {
+   "id": "D7",
+   "kind": "rad",
+   "spec": {
+    "N": 7,
+    "a": "AA",
+    "b": "0D"
+   },
+   "r_in": 46.7,
+   "r_out": 47.83,
+   "why": "radial supergrating, period 7 tracks"
+  },
+  {
+   "id": "A12",
+   "kind": "tex",
+   "spec": "CD",
+   "r_in": 48.08,
+   "r_out": 49.21,
+   "why": "merging-model discriminator (random merging kills it)"
+  },
+  {
+   "id": "A13",
+   "kind": "tex",
+   "spec": "0C5DCD",
+   "r_in": 49.46,
+   "r_out": 50.59,
+   "why": "merging-model discriminator (atlas)"
+  },
+  {
+   "id": "A14",
+   "kind": "tex",
+   "spec": "AA",
+   "r_in": 50.84,
+   "r_out": 51.97,
+   "why": "reference, outer"
+  }
+ ],
+ "arrow": {
+  "r_in": 52.5,
+  "r_out": 56.3,
+  "half_width_mm": 5.0,
+  "ring_spec": "AA"
+ },
+ "ring_pitch_mm": 1.38,
+ "gap_mm": 0.25,
+ "note": "12 o'clock = angle 0 of the burn = the RND arrow; textures use the physical slot phase (frame*32+slot)."
+}
