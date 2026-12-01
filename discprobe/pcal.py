@@ -3,7 +3,7 @@
 Frozen reader from docs/goals/photo-calibration/pcal_frozen_d6375fae.py.
 Original SHA256: d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f.
 Only packaging changed: relative import, no sys.path mutation. All reader rules are unchanged, except
-an opt-in candidate sign for the votes' sub-sample compensation (SUBSAMPLE_SIGN; off by default).
+three opt-in candidate rules, all off by default (CANDIDATE, below).
 
 Model. A feature designed at (r, theta) lands on the disc at theta + tau(r), tau(r) = c + L / r + phi(r).
 c is the arbitrary rotation, L (mm) the along-track shift (L / frame_mm is the --along-track-frames
@@ -29,12 +29,24 @@ from scipy.ndimage import gaussian_filter, uniform_filter1d
 
 from . import tilephoto as tp
 
+# Candidate rules (2026-11-30). They stay opt-in, with DISCPROBE_PCAL_CANDIDATE=1, until the v1-against-
+# candidate comparison on the same photos decides them. Off, v1's results stay bit for bit.
+CANDIDATE = os.environ.get('DISCPROBE_PCAL_CANDIDATE') == '1'
+
 # Votes undo the integer roll and add back the sub-sample part of the predicted angle. The frozen reader
 # adds it (+1), which counts it twice: the recovered angle is p + lag + (p - q) where it should be
 # q + lag = p + lag - (p - q), off by up to two-tenths of a sample per zone, and L drifts between rounds.
-# -1 is the candidate (2026-11-30); it stays opt-in, with DISCPROBE_PCAL_CANDIDATE=1, until the
-# v1-against-candidate comparison on the same photos decides it. +1 keeps v1's results bit for bit.
-SUBSAMPLE_SIGN = -1 if os.environ.get('DISCPROBE_PCAL_CANDIDATE') == '1' else 1
+SUBSAMPLE_SIGN = -1 if CANDIDATE else 1
+
+# The rim search takes the square root of a running mean of squares. Rounding leaves tiny negatives
+# (about -1e-15) where the profile is exactly zero, as it is past the photo's edge; their NaN spoils the
+# sector's 90th percentile, and a disc wholly in frame can come back as no_rim. The candidate clips at 0.
+RIM_POWER_FLOOR = CANDIDATE
+
+# Votes skip a cell whose pixels are mostly unusable. v1 counts the red channel's non-zero pixels, so a
+# cell whose stripes are green or blue on a flat (or clipped) red gets no vote. The candidate counts the
+# usable-pixel mask that prepare_polar already made, when the caller passes it.
+VOTE_COVERAGE_MASK = CANDIDATE
 
 CD_FRAME_MM = 588 * 277.66e-6          # one CD channel frame along the track at b = 277.66 nm
 R_MIN, R_MAX = 25.5, 58.0
@@ -371,6 +383,12 @@ def outer_ellipses(luma, hg, max_out=4):
     return out
 
 
+def _local_rms(prof):
+    """Running RMS along radius, 41 px. RIM_POWER_FLOOR clips the rounding negatives before the root."""
+    power = uniform_filter1d(prof * prof, 41, axis=1, mode="nearest")
+    return np.sqrt(np.maximum(power, 0.0) if RIM_POWER_FLOOR else power)
+
+
 def initial_h(rgb_small, lg_small, design, focal_small, log=lambda *_: None):
     """First homography from concentric circles. The burned rings' unequal spacing fixes the scale."""
     luma = cv2.resize(lg_small.mean(-1), None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
@@ -397,7 +415,7 @@ def initial_h(rgb_small, lg_small, design, focal_small, log=lambda *_: None):
     prof = np.stack([hp[:, k * 30:(k + 1) * 30].sum(1) / np.maximum(m[:, k * 30:(k + 1) * 30].sum(1), 1) for k in range(nsec)])
     weight = np.stack([m[:, k * 30:(k + 1) * 30].mean(1) for k in range(nsec)])
     # Radii where many sectors show an edge at once. Noise and spoke remains do not line up between sectors.
-    loc = np.sqrt(uniform_filter1d(prof * prof, 41, axis=1, mode="nearest"))
+    loc = _local_rms(prof)
     floor = 0.3 * np.percentile(loc, 90, axis=1, keepdims=True) + 1e-5
     strong = np.abs(prof) / (loc + floor) > 1.4
     strong = strong & (weight > 0.5)
@@ -638,13 +656,18 @@ def _z_peak(score):
 
 # ---------------------------------------------------------------- reader: votes
 
-def votes(G, T_hp, radii, zones, c0, L0, nsec=12, half_win_deg=3.0):
-    """Each (sector, zone) cell finds its own tau near c0 + L0 / r."""
+def votes(G, T_hp, radii, zones, c0, L0, nsec=12, half_win_deg=3.0, good=None):
+    """Each (sector, zone) cell finds its own tau near c0 + L0 / r. good: prepare_polar's usable-pixel mask,
+    used for a cell's coverage only with VOTE_COVERAGE_MASK."""
     nt = T_hp.shape[1]
     shift = np.round(((c0 + L0 / radii) % (2 * np.pi)) / (2 * np.pi) * nt).astype(int)
     # c0 + L0 / r can cross a full turn inside the disc: keep only the part below one sample.
     frac_shift = ((c0 + L0 / radii) - shift * 2 * np.pi / nt + np.pi) % (2 * np.pi) - np.pi
     Gd = np.stack([np.stack([np.roll(G[c, i], -shift[i]) for i in range(len(radii))]) for c in range(3)])
+    if VOTE_COVERAGE_MASK and good is not None:
+        usable = np.stack([np.roll(good[i], -shift[i]) for i in range(len(radii))])
+    else:
+        usable = Gd[0] != 0
     th = np.arange(nt) * 2 * np.pi / nt
     Tf = np.fft.rfft(T_hp, axis=1)
     out = []
@@ -660,7 +683,7 @@ def votes(G, T_hp, radii, zones, c0, L0, nsec=12, half_win_deg=3.0):
             rm = radii[idx].mean()
             d = (th + c0 + L0 / rm - a0 + np.pi) % (2 * np.pi) - np.pi
             w = (np.abs(d) < np.pi / nsec).astype(np.float32)
-            if float((Gd[0, idx][:, w > 0] != 0).mean()) < 0.5:
+            if float(usable[idx][:, w > 0].mean()) < 0.5:
                 continue
             X = np.zeros((3, nt // 2 + 1), complex)
             for c in range(3):
@@ -774,7 +797,7 @@ def read_photo(rgb8, design, focal_px=None, L_range=(-45.0, 45.0), log=lambda *_
         V = None
         # Thirty-degree cells first. With few votes, sixty-degree cells have twice the signal per cell.
         for nsec in (12, 6):
-            v = votes(G, T_hp, radii, design.zones, c0, L0, nsec=nsec, half_win_deg=(4.0, 2.0, 1.0)[it])
+            v = votes(G, T_hp, radii, design.zones, c0, L0, nsec=nsec, half_win_deg=(4.0, 2.0, 1.0)[it], good=good)
             V = np.array([x for x in v if x[3] >= 3.5 and not x[4]], float).reshape(-1, 5)
             if len(V) >= 12:
                 break
