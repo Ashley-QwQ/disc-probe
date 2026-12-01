@@ -19,6 +19,8 @@ const advice = {media:'dvd', tried:['11080'], next_speed:'3324', lower_speeds:['
 const pathFor = kind => 'results/' + kind + '-X-run';
 const timing = (measurement, verdict = 'too_noisy') => ({path:pathFor('timing'), verdict, measurement});
 const geo = (measurement, verdict = 'stopped_early') => ({path:pathFor('geo'), verdict, measurement});
+const missing = [[39,39.6],[49.2,49.6]], skipped = [[38.5,40.1],[48.7,50.1]];
+const twoGaps = {span_mm:[26,57], missing_mm:missing, can_resume:true, retry_kind:'rung'};
 const cases = {
   noisy: {timing:timing({rotation:'CAV', retry_kind:'noisy', speed_advice:advice})},
   clv: {timing:timing({rotation:'CLV', speed_advice:advice})},
@@ -27,6 +29,8 @@ const cases = {
   slow: {timing:timing({stopped:'reads are far slower than expected', retry_kind:'slow', speed_advice:advice}, 'stopped_early')},
   rung: {geo:geo({span_mm:[28, 41], completion_status:'partial_readable', can_resume:true, retry_kind:'rung', failed_rung:6, retry_speed_advice:advice})},
   coverage: {geo:geo({span_mm:[28, 41], missing_mm:[[41, 55]], can_resume:true, retry_kind:'coverage'}, 'narrow_span')},
+  'skip-dvd': {geo:geo(twoGaps)},
+  'skip-cd': {geo:geo(twoGaps)},
   burn: {},
   'burn-stall': {},
 };
@@ -44,7 +48,9 @@ const preflight = [];
 let scenario = 'noisy';
 let blankInserted = false;
 const discForCase = () => blankInserted ? blank : scenario.startsWith('burn') ? {...disc, closed:false}
-  : scenario === 'noisy-cd' ? {...disc, media:'cd', kind:'CD-RW'} : disc;
+  : scenario.endsWith('-cd') ? {...disc, media:'cd', kind:'CD-R'} : disc;
+const skippedGeo = {...geo({missing_mm:[], skipped_mm:skipped, completion_status:'target_reached'}, 'good'), path:pathFor('geo-skipped')};
+const libCase = () => scenario.startsWith('library-skip-');
 const seedJob = () => ({id:'j-seed', drive, action:'calibrate', media:discForCase().media, disc:discForCase(), exit:null,
   args:scenario.startsWith('burn') ? {iso:'iso/measurement.iso'} : {sectors:140000}});
 function seedSnapshot() {
@@ -78,10 +84,10 @@ function seedSnapshot() {
   const events = [{type:'step', name}];
   if (name === 'burn') events.push({type:'burn_speed', selected_speed_x:16, log_path:'iso/measurement.burn.jsonl'},
     {type:'burn_result', result:'failed', reason:'write interrupted', log_path:'iso/measurement.burn.jsonl'});
-  return {exit:1, events, diagnostics:options, result:{ok:false, reason:'Measurement incomplete', disc, sectors:140000, ...cases[scenario]}};
+  return {exit:1, events, diagnostics:options, result:{ok:false, reason:'Measurement incomplete', disc:discForCase(), sectors:140000, ...cases[scenario]}};
 }
 
-const types = {'.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.json':'application/json',
+const types = {'.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.mjs':'text/javascript', '.json':'application/json',
   '.webp':'image/webp', '.png':'image/png', '.svg':'image/svg+xml', '.woff2':'font/woff2'};
 const server = createServer(async (req, res) => {
   const route = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
@@ -90,8 +96,17 @@ const server = createServer(async (req, res) => {
   const body = req.method === 'POST' ? JSON.parse((await Array.fromAsync(req)).join('')) : null;
   if (route === '/api/version') return json({api_version:'1.3', core_version:'test', capabilities:
     [...new Set(Object.values(JSON.parse(readFileSync(join(web, 'gui.json')))).filter(Array.isArray).flat())]});
-  if (route === '/api/state') return json({drives:[{id:drive, name:'Disc Lab', disc:discForCase()}],
-    jobs:[seedJob()], catalogue:{dvd:[], cd:[], bd:[]}, platform:'win32'});
+  if (route === '/api/state') {
+    const catalogue = {dvd:[], cd:[], bd:[]}, media = discForCase().media;
+    if (libCase()) {
+      const complete = started.some(job => job.args?.skip_unreadable);
+      catalogue[media].push({id:'two-gaps', row:media, name:'Two gaps', mid:disc.mid, drive_id:drive,
+        capacity_sectors:140000, s:complete ? 'good' : 'incomplete', geo:complete ? skippedGeo.path : pathFor('geo'),
+        ...(complete ? {skipped_mm:skipped} : {calibration_issue:{...twoGaps, geo:pathFor('geo'), verdict:'stopped_early', stopped:true}})});
+    }
+    return json({drives:[{id:drive, name:'Disc Lab', disc:discForCase()}],
+      jobs:libCase() ? [] : [seedJob()], catalogue, platform:'win32'});
+  }
   if (route === '/api/disc') return json({disc:discForCase()});
   if (route === '/api/burn-check') { preflight.push(body); return json({disc:blank, speeds_x:[4, 8, 16], gate:null}); }
   if (route === '/api/burn-token') { preflight.push(body); return json({token:'test-token'}); }
@@ -103,6 +118,8 @@ const server = createServer(async (req, res) => {
   if (route.startsWith('/api/jobs/')) {
     const job = started[Number(route.slice('/api/jobs/j-'.length)) - 1];
     if (!job) return json({});
+    if (job.args.skip_unreadable) return json({exit:0, result:{ok:true, disc:discForCase(), geo:skippedGeo,
+      preset:job.args.preset, sectors:140000}, events:[]});
     const result = job.action === 'info' ? {disc:discForCase()} : job.action === 'random' ? {path:job.args.output} : job.action === 'timing'
       ? timing({rotation:'CAV'}, 'good') : job.action === 'geo' ? geo({}, 'good')
       : {ok:true, disc, geo:geo({}, 'good')};
@@ -159,12 +176,13 @@ async function load(name, lang = 'en', theme = 'paper', width = 1440) {
     `localStorage.setItem('dp-lang', '${lang}');localStorage.setItem('dp-theme', '${themeSetting}');
     window.retryErrors=[];addEventListener('error', e=>retryErrors.push(e.message));
     addEventListener('unhandledrejection', e=>retryErrors.push(e.reason?.stack || String(e.reason)));`});
-  await cdp('Page.navigate', {url:`http://127.0.0.1:${server.address().port}/home/?fixture=${name}&lang=${lang}&theme=${theme}&width=${width}`});
-  const screen = name === 'burn-stall' ? 'document.querySelector("#job-cancel")?.textContent.length > 0'
+  await cdp('Page.navigate', {url:`http://127.0.0.1:${server.address().port}/home/?fixture=${name}&lang=${lang}&theme=${theme}&width=${width}${libCase() ? '#/library' : ''}`});
+  const screen = libCase() ? 'document.documentElement.dataset.home === "library" && document.documentElement.dataset.live === "true" && !!document.querySelector("#next-text")?.textContent'
+    : name === 'burn-stall' ? 'document.querySelector("#job-cancel")?.textContent.length > 0'
     : name === 'burn' ? '/finish|完成/.test(document.querySelector("#cal h2")?.textContent)'
     : '!!document.querySelector("#cal .cal-stamp")';
-  await until(() => evaluate(`new URLSearchParams(location.search).get('fixture') === '${name}' &&
-    document.documentElement?.dataset.mode === 'cal' &&
+  await until(() => evaluate(`document.documentElement && new URLSearchParams(location.search).get('fixture') === '${name}' &&
+    ${libCase() ? '!document.documentElement?.dataset.mode' : 'document.documentElement?.dataset.mode === "cal"'} &&
     document.documentElement.dataset.theme === '${themeSetting}' &&
     document.documentElement.dataset.lang === '${lang}' && innerWidth === ${width} &&
     new URLSearchParams(location.search).get('width') === '${width}' &&
@@ -214,6 +232,7 @@ try {
   if (!baseline) {
     labCases = null;
     await verifyActions();
+    await verifySkippedRadii();
   }
 } finally {
   await stopBrowser(browser,socket);
@@ -221,6 +240,49 @@ try {
   server.close();
 
   removeProfile(profile, base);
+}
+
+async function verifySkippedRadii() {
+  const label = {en:'Measure again, skipping these radii', zh:'跳过这几段重测'};
+  for (const [media, lang] of [['cd', 'zh'], ['dvd', 'en']]) {
+    const assertJob = async selector => {
+      await click(selector);
+      await until(() => started.length === 1, 'skip job sent');
+      const {preset, ...args} = started[0].args;
+      assert.match(preset, /^presets\/calibration-\d+\.json$/);
+      assert.deepEqual(started, [{action:'calibrate', drive, media, args:{
+        mid:'LAB-A', speed:'4x', skip_unreadable:true, avoid_mm:['38.5-40.1','48.7-50.1'], sectors:140000, preset,
+      }}]);
+      assert.equal(preflight.length, 0);
+      await until(() => evaluate(`document.querySelector('#cal').textContent.includes('38.5–40.1 mm') &&
+        document.querySelector('#cal').textContent.includes(${JSON.stringify(lang === 'zh' ? '插算' : 'interpolated')})`), 'skipped radii and interpolation shown');
+    };
+    started.length = preflight.length = 0;
+    await load('library-skip-' + media, lang);
+    await click(`.kind[data-col=${media}]`);
+    await until(() => evaluate('!document.querySelector("#library-skip-radii").hidden'), 'library shows skipped remeasure');
+    await evaluate('document.querySelector("#library-more").open = true');
+    assert.equal(await evaluate('document.querySelector("#library-skip-radii").textContent'), label[lang]);
+    assert.equal(await evaluate('document.querySelector("#next-text").textContent'), label[lang]);
+    if (shots) await shot(`library-skip-${media}-${lang}`);
+    await assertJob('#library-skip-radii');
+    assert.equal(await evaluate('document.querySelector("#next-text").textContent'), media === 'cd' ? '查看 CD 标定下一步' : 'Save the measurement');
+    if (shots) await shot(`result-skip-${media}-${lang}`);
+    await click('#next');
+    await until(() => evaluate(media === 'cd' ? 'document.querySelector("#cal")?.textContent.includes("拍照，读出沿轨常数")'
+      : 'document.querySelector("#cal h2")?.textContent === "Preset saved"'), 'next step accepts skipped result');
+    if (media === 'dvd') assert.equal(await evaluate('document.querySelector("#next-text").textContent'), 'Burn the check disc');
+    started.length = 0;
+    await load('skip-' + media, lang);
+    await evaluate('document.querySelector("#cal .cal-details").open = true');
+    assert.equal(await evaluate('document.querySelector("#cal .cal-details #real-skip-radii").textContent'), label[lang]);
+    assert.ok(await evaluate('!!document.querySelector("#cal .cal-details #real-resume-radii")'));
+    assert.equal(await evaluate('document.querySelector("#next-text").textContent'), label[lang]);
+    if (shots) await shot(`review-skip-${media}-${lang}`);
+    await assertJob('#next');
+    assert.deepEqual(await evaluate('window.retryErrors'), []);
+  }
+  console.log('CD and DVD skipped-radii recovery sends read-only calibration and displays the retained gaps.');
 }
 
 async function verifyActions() {

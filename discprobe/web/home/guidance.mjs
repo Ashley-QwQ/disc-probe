@@ -3,6 +3,39 @@
 import { manualSavedWords } from './photowords.mjs';
 
 const pair = (zh, en) => ({zh, en});
+export const skipRadiiLabel = pair('跳过这几段重测', 'Measure again, skipping these radii');
+export const skipRadiiRetry = canResume => pair(
+  `${canResume ? '续测可能还会停在这些半径。' : ''}请把原测量盘放回同一台光驱，跳过这几段再测。`,
+  `${canResume ? 'Resuming may stop at the same radii. ' : ''}Put the original measurement disc back in the same drive and measure again, skipping these radii.`);
+
+export function skipRadiiBands({missing_mm = [], span_mm: span, skipped_mm} = {}) {
+  if (skipped_mm?.length || !Array.isArray(missing_mm)) return [];
+  // Half a millimetre on each side leaves room for the nominal radius model.
+  // Keep endpoints on tenths of a millimetre, rounded outwards.
+  const bands = missing_mm.filter(band => Array.isArray(band) && band.length === 2)
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && a > .5 && b < 59.5 && a < b && b - a <= 4
+      && (!span || a > span[0] + .002 && b < span[1] - .002))
+    .map(([a, b]) => [Math.floor(a * 10 - 5) / 10, Math.ceil(b * 10 + 5) / 10])
+    .sort((left, right) => left[0] - right[0]);
+  const merged = [];
+  for (const [a, b] of bands) {
+    const last = merged.at(-1);
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  return merged.some(([a, b]) => b - a > 5.1 + 1e-9) ? [] : merged;
+}
+
+const formatBands = bands => bands.map(([a, b]) => `${a.toFixed(1)}–${b.toFixed(1)} mm`).join(' · ');
+export function skippedRadiiWords(bands) {
+  const radii = formatBands(bands);
+  return pair(`跳过的半径：${radii}。这些区域的图案位置按两侧的测量值插算，可能有偏差。`,
+    `Skipped radii: ${radii}. Picture positions in these areas are interpolated from the measurements on either side and may be off.`);
+}
+export function plannedSkipWords(bands) {
+  const radii = formatBands(bands);
+  return pair(`重测时将跳过 ${radii}。原测量盘只读。`, `Remeasuring will skip ${radii}. The original measurement disc is read only.`);
+}
 // Shared by the computer strip and the token-scoped phone page. New reader
 // codes need only one entry here; unknown codes retain the server's explanation.
 export const photoReasons = {
@@ -131,15 +164,20 @@ export function measurementRecovery(result = {}) {
     too_noisy: pair('这次读数太乱，不能依赖。保留这张测量盘，重新检查转速再测；仍然如此时，试试其他读取速度或光驱。', 'The readings are too noisy to rely on. Keep this measurement disc, check rotation and measure again. If this persists, try another reading speed or drive.'),
     drive_changed: pair('光驱在测量前后的状态不一致，不能依赖这次结果。保留这张盘，重新检查转速并测量。', 'The drive behaved differently before and after measuring. Do not rely on this result. Keep the disc, check rotation and measure again.'),
     narrow_span: pair('只测准了盘面的一部分，范围以外还需要补测。保留这张盘，检查转速后重新测量。', 'Only part of the disc was measured. The rest still needs measuring. Keep this disc, check rotation and measure again.'),
-    stopped_early: pair('测量中途停了，不能当作整张盘的结果。保留这张盘，重新检查转速再测；若总停在同一处，请查看详情中的避开方法。', 'Measuring stopped early. This is not a whole-disc result. Keep the disc, check rotation and measure again. If it always stops in one place, see Details for ways to leave that area out.'),
+    stopped_early: pair('测量中途停了，整盘测量尚未完成。请保留这张测量盘。', 'Measuring stopped early. The whole-disc measurement is incomplete. Keep this measurement disc.'),
     unknown: pair('还不知道结果是否可用。先保留数据，重新检查转速；若仍无法确定，请查看详情中的分析方法，不必急着重刻。', 'It is not known whether this result is usable. Keep the data and check rotation again. If it remains uncertain, see Details for analysis before burning another disc.'),
     rotation: pair('光驱没有保持稳定转速。先手动弹出并放回这张测量盘，再检查转速。仍不稳定时，请试试其他读取速度或光驱。', 'The drive did not hold a steady rotation. Manually eject and reload this measurement disc, then check rotation again. If it stays unstable, try another reading speed or drive.'),
     media: pair('这张盘有一部分读不出来。如果盘上还有图案或其他内容，请只测其中的测量区域，方法见详情。如果整张都是测量数据，盘可能已损坏，请换一张同批空白盘。', 'Part of this disc could not be read. If it also contains a picture or other content, measure only its measurement area; see Details. If the whole disc contains measurement data, it may be damaged. Use a fresh blank from the same batch.'),
   })[kind];
 }
-export function recoveryAction(result = {}) {
+export function recoveryAction(result = {}, {skipSupported = false} = {}) {
   const kind = recoveryKind(result);
   const m = (result.timing || result).measurement || {};
+  if (skipSupported && result.geo?.path && ['coverage', 'stopped_early'].includes(kind)
+      && !['drive_changed', 'too_noisy'].includes(result.geo.verdict)) {
+    const bands = skipRadiiBands(result.geo.measurement ?? {});
+    if (bands.length) return {id:'skip', label:skipRadiiLabel, bands};
+  }
   if (result.geo?.path && result.geo.measurement?.retry_kind === 'rung' && result.geo.measurement.can_resume)
     return {id:'coverage', label:pair('从中断处继续测几何', 'Continue geometry from the interruption')};
   if (kind === 'coverage' && result.geo?.path && result.geo.measurement.can_resume)

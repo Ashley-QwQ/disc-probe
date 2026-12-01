@@ -34,6 +34,7 @@ straight line. None of the Mode 2 data path's 108 + 206 frames apply here.
 from __future__ import annotations
 
 import csv
+from bisect import bisect_left, bisect_right
 import json
 import math
 from pathlib import Path
@@ -43,7 +44,7 @@ import numpy as np
 
 from . import analysis, geo_checkpoint, geo_speed, ui
 from .calib import SECTOR_BITS, CalLayout, theta
-from .coverage import RADIUS_TOL_MM, assess_range, default_range, wanted_range
+from .coverage import RADIUS_TOL_MM, assess_range, default_range, uncovered_gaps, wanted_range
 
 BD_SECTOR_PER_UNIT = 32           # a Blu-ray recording unit is 32 sectors, the way a DVD block is 16
 BD_SECTOR_BITS = 962136 / 32.0    # channel bits per Blu-ray sector
@@ -106,7 +107,7 @@ class Ladder:
                  max_targets=None, sigma_u=None, sigma_v=None, speed_kbs="default", ref_lba=None,
                  host_delay_ms=25.0, log=print, seed=1, media="dvd", chi2_abort=CHI2_ABORT, sectors=1,
                  read_offset_bytes: float = 0.0, state_check: bool = True, completion_sectors: int = 0,
-                 auto_correct: bool = True, resume=None, ref_fraction=None):
+                 auto_correct: bool = True, resume=None, ref_fraction=None, skip_mm=()):
         self.media = media
         from .read_completion import sectors as check_completion
         self.completion_sectors = check_completion(completion_sectors)
@@ -150,6 +151,8 @@ class Ladder:
         self.first_turns = (0.5, 1.5) if is_cd else FIRST_TURNS
         self.dev = dev
         self.ranges_arg = ranges
+        self.skip_mm = skip_mm
+        self.skipped_lbas = []
         self.prior = CalLayout(r0_mm=r0_mm, pitch_um=pitch_um, bit_nm=bit_nm)
         self.u0, self.v0 = self.prior.u0, self.prior.v0
         self.sig_u, self.sig_v = sigma_u * self.u0, sigma_v * self.v0
@@ -441,8 +444,19 @@ class Ladder:
         coverage = self.coverage()
         intervals = coverage['measured_intervals_mm']
         span = (intervals[0][0], intervals[-1][1]) if intervals else None
-        return assess_range({'coverage': coverage}, (wanted_range if wanted else default_range)(
+        fit = {'coverage': coverage}
+        assessment = assess_range(fit, (wanted_range if wanted else default_range)(
             self.media, span, coverage['readable_end_mm']))
+        if self.skipped_lbas:
+            missing = uncovered_gaps(fit, assessment)
+            assessment.update(extrapolated_mm=missing, covered=not missing)
+        return assessment
+
+    def _without_skips(self, ranges):
+        if not self.skipped_lbas:
+            return ranges
+        from .reserved import exclude_ranges
+        return exclude_ranges(ranges, self.skipped_lbas, self.block, margin=0)
 
     def _repair_ranges(self, gaps):
         """Extend the default random-data search only as far as the picture needs."""
@@ -450,7 +464,8 @@ class Ladder:
             return
         tp = self.tp
         radius = lambda lba: float(self._fit_radius(self._n_end(lba)))
-        self._free_empty_slots(lambda a: any(lo <= radius(a) <= hi for lo, hi in gaps))
+        self._free_empty_slots(lambda a: any(lo <= radius(a) <= hi for lo, hi in gaps)
+                               and not any(lo <= a < hi for lo, hi in self.skipped_lbas))
         lo, hi = self.base_range
         for a, z in gaps:
             # Limit any expansion to the edge of the requested annulus, with a
@@ -459,7 +474,8 @@ class Ladder:
                 lo = max(0, min(lo, self._lba_at_radius(a - .03)))
             if z > radius(hi - self.block):
                 hi = min(tp.last_lba + 1, max(hi, self._lba_at_radius(z + .03) + self.block))
-        self.ranges = [(a, z) for a, z in tp.safe_ranges([(lo, hi)], self.completion_sectors) if z - a > 64]
+        self.ranges = [(a, z) for a, z in self._without_skips(tp.safe_ranges([(lo, hi)], self.completion_sectors))
+                       if z - a > 64]
 
     def _free_empty_slots(self, wanted):
         """Lift the guard from identity slots that hold no record and read as plain random data.
@@ -711,6 +727,22 @@ class Ladder:
         else:
             self.ranges = [(int(last * 0.03), int(last * 0.85))]
         self.base_range = self.ranges[0]
+        if self.skip_mm:
+            merged = []
+            for a, b in sorted(self.skip_mm):
+                if merged and a <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], b)
+                else:
+                    merged.append([a, b])
+            if any(not self._radius(0) < a < b < self._radius(last) or b - a > 5.1 + 1e-9
+                   for a, b in merged):
+                raise RuntimeError('skipped bands must be inside the recorded area and at most 5.1 mm wide')
+            self.skip_mm = merged
+            blocks = range(0, last + self.block + 1, self.block)
+            self.skipped_lbas = [(bisect_left(blocks, a, key=self._radius) * self.block,
+                                  bisect_right(blocks, b, key=self._radius) * self.block)
+                                 for a, b in merged]
+            self.ranges = self._without_skips(self.ranges)
         if self.ranges_arg and self.media in ('dvd', 'cd') and not self.audio:
             # An explicit range skips the coverage repair, so a measurement disc burned without an identity
             # record kept two holes in it and image refused the run (Disc Studio, 2026-11-28).
@@ -891,6 +923,8 @@ class Ladder:
                 raise RuntimeError(f"after the rung at LBA {lba}: chi2/dof {self.chi2_dof:.1f}, worst residual "
                                    f"{worst:.1f} deg; a whole-turn count is probably wrong, so the fit was stopped")
             self._emit_point(m)
+        if self.skipped_lbas and self.completion_status == 'candidates_exhausted':
+            self.completion_status = 'target_reached'  # prove coverage below, even if the smaller area ran out of rungs
         check_coverage = self.media in ('dvd', 'cd') and not self.ranges_arg and self.completion_status == 'target_reached'
         if check_coverage:
             self._fill_coverage()
@@ -1253,6 +1287,8 @@ class Ladder:
         b_mm = self.prior.bit_nm * 1e-6
         r_of = lambda n: b_mm * math.sqrt(self.u ** 2 + self.v * n / math.pi)
         rep["measured_span_mm"] = [round(r_of(lo), 3), round(r_of(hi), 3)]
+        if self.skip_mm:
+            rep['skipped_mm'] = self.skip_mm
         radii = sorted(r_of(n) for n in n_meas)
         gap = max(zip(radii, radii[1:]), key=lambda p: p[1] - p[0]) if len(radii) > 1 else (radii[0], radii[0])
         rep["largest_gap_mm"] = [round(gap[0], 2), round(gap[1], 2)]
@@ -1307,6 +1343,8 @@ class Ladder:
         intervals = [[radius(g[0]), radius(g[-1])] for g in islands]
         gaps = [[radius(a), radius(z)] for a, z in zip(good, good[1:])]
         return dict(measured_intervals_mm=intervals, measured_lbas=good,
+                    **({'skipped_intervals_mm': [[radius(a - self.block), radius(z)] for a, z in self.skipped_lbas]}
+                       if self.skipped_lbas else {}),
                     failed=[{'lba': x, 'reason': 'no stable measurement'} for x in failed],
                     requested_intervals_mm=[[radius(a), radius(z - self.block)] for a, z in self.ranges],
                     edge_margins_mm=[radius(good[0]) - radius(min(a for a, z in self.ranges)),
@@ -1355,7 +1393,8 @@ def resume_supported(summary, media):
         resumable = status == 'interrupted' and retryable_read_stop(stopped)
     else:
         resumable = status in ('target_reached', 'coverage_incomplete', 'partial_readable')
-    return (resumable and media in ('dvd', 'cd') and fit.get('media', 'dvd') == media
+    return (resumable and not fit.get('skipped_mm') and not (summary.get('args') or {}).get('skip_mm')
+            and media in ('dvd', 'cd') and fit.get('media', 'dvd') == media
             and (checkpoint or not (fit.get('varying_pitch') or fit.get('correction_file')))
             and (fit.get('state_check') or {}).get('verdict') != 'changed'
             and all(isinstance(fit.get(k), (int, float)) and math.isfinite(fit[k])

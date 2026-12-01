@@ -892,6 +892,10 @@ def cmd_geo(args, *, speed_check=None):
     from . import geo_checkpoint, geo_speed, read_completion
     resume = None
     previous_events = b''
+    skip_mm = getattr(args, 'skip_mm', ())
+    if skip_mm and (media not in ('dvd', 'cd') or getattr(args, 'ref_lba', None) is not None or
+                    any(getattr(args, key, None) for key in ('resume', 'refit', 'cd_clv', 'ranges', 'rings_layout'))):
+        sys.exit('--skip-mm starts a new CD or DVD angular measurement with automatic ranges')
     if getattr(args, 'resume', None):
         from .geo import resume_source
         if getattr(args, 'refit', None) or getattr(args, 'cd_clv', False):
@@ -984,7 +988,7 @@ def cmd_geo(args, *, speed_check=None):
                     speed_kbs=None if args.sim else args.speed, host_delay_ms=args.host_delay_ms, media=args.media,
                     chi2_abort=args.chi2_abort, sectors=args.sectors,
                     read_offset_bytes=args.read_offset_bytes, auto_correct=not getattr(args, 'no_auto_correction', False),
-                    resume=resume, ref_fraction=getattr(args, 'ref_fraction', None))
+                    resume=resume, ref_fraction=getattr(args, 'ref_fraction', None), skip_mm=skip_mm)
     ladder.tp.summary["identity"] = _identity(args, dev)
     try:
         value, origin = read_completion.resolve(ladder.tp.summary['identity'],
@@ -1059,6 +1063,9 @@ def cmd_geo(args, *, speed_check=None):
         coverage = res['coverage']
         detail(f"Measured intervals (mm): {coverage['measured_intervals_mm']}. Largest unsampled gap: "
                f"{coverage['largest_unsampled_gap_mm']:.3f} mm. Model bias between samples is not bounded.")
+        if res.get('skipped_mm'):
+            bands = ', '.join(f'{a:.2f}-{b:.2f}' for a, b in coverage['skipped_intervals_mm'])
+            detail(f'Skipped radii (mm): {bands}. Picture positions there are interpolated.')
         detail(f"Geometry measurement took {res['elapsed_s']:.1f} s; status: {res['completion_status']}.")
     if res and res["chi2_per_dof"] > 2 and not at_terminal and not res.get('correction_file'):
         print(f"The constant-pitch fit leaves more than noise. See whether a varying pitch fits better: "
@@ -2572,6 +2579,9 @@ def _build_parser():
                     help="read speed to fix, in kB/s or as a multiple like 4x (default 4x = 5540; CD 8x = 1411), "
                          "or keep to send no speed command and leave the drive as it is")
     sp.add_argument("--ranges", help="readable LBA ranges a-b,c-d (default 1-98 %% of the recorded area); see below")
+    from .calibrate import _avoid_band
+    sp.add_argument('--skip-mm', action='append', type=_avoid_band, default=argparse.SUPPRESS, metavar='A-B',
+                    help='skip an interior unreadable radius band (repeatable); interpolate only when bracketed')
     sp.add_argument("--rings-layout", help="texture-ring layout file: use only the rings of --texture")
     sp.add_argument("--texture", default="RND")
     sp.add_argument("--margin-sectors", type=int, default=3000, help="kept away from ring edges")

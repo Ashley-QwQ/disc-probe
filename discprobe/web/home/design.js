@@ -277,8 +277,7 @@ function newLayerId() {
   while (S.layers.some(L => String(L.id) === String(nextId))) nextId++;
   return nextId++;
 }
-// The ring a picture may use: the disc kind's burnable ring, cut to what this plan's geometry measured
-// (S.ring, set by useMeasured). Outside it the core refuses to place a picture: an unmeasured radius is a guess.
+// The disc kind's burnable ring, clipped to the measured intervals and any accepted interpolation.
 const range = () => S?.ring ?? RANGE[S.media] ?? RANGE.dvd;
 function useMeasured(geo) {
   if (!S) return;
@@ -2646,6 +2645,7 @@ async function openPreview() {
       const exp = experimentalNow(P);
       return {
         geo: geo.source, geoName: geo.name, geoWhen: geo.when ?? "",
+        skipped: geo.skipped,
         inRange: !imageLayers().some((L) => L.visible && cornersOutside(L, ...pictureRange())),
         ring: geo.nominal ? null : P.files?.layout ? pictureRange() : P.ring ?? null,
         nominal: !!geo.nominal || geo.source.startsWith("imported"),

@@ -214,6 +214,8 @@ class Result:
             if "u" not in f:
                 return "stopped before the first fit"
             state = "" if self.geo_complete() else "  (stopped early)"
+            if f.get('skipped_mm'):
+                state += f"  ({len(f['skipped_mm'])} skipped radius bands)"
             span = f.get("measured_span_mm") or ["?", "?"]
             if f.get('correction_validation'):
                 validation = f['correction_validation']
@@ -823,12 +825,12 @@ def after_geo(args, res: dict, out: str) -> list[str]:
     correction = ""
     lines = []
     if res.get('completion_status') == 'coverage_incomplete':
-        from .coverage import assess_range, default_range, readable_end
+        from .coverage import assess_range, default_range, readable_end, uncovered_gaps
         required = default_range(args.media, span, readable_end(res))
-        missing = assess_range(res, required)['extrapolated_mm']
+        missing = uncovered_gaps(res, assess_range(res, required))
         bands = ', '.join(f'{a:.3f}-{b:.3f}' for a, b in missing)
         lines = [f'Partial measurement: missing radii {bands} mm.']
-        if not res.get('varying_pitch'):
+        if not res.get('varying_pitch') and not res.get('skipped_mm'):
             drive = f" --drive {args.drive}" if args.drive else ""
             sim = f" --sim {args.sim}" if args.sim else ""
             lines += ["Keep the same disc in the same drive to measure the missing radii:",

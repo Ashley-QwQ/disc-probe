@@ -1,6 +1,7 @@
 import { observeActivity } from "./kit/shared.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { drawFileGuides } from "./design/disc-files.mjs";
+import { skippedRadiiWords } from "./guidance.mjs";
 ﻿// The preview page: look at the disc as it will be written, then make the burn file. A mode of the
 // home page like design.js, and laid out like it: title at the top left, the disc in the middle with
 // the view switch at its top right, the burn file in the right column.
@@ -184,7 +185,8 @@ function buildRight() {
     (ctx.batchDeferred ? row(false, t.needBatch)
       : row(c.geo === "batch" ? true : c.geo === "none" ? false : null, t.ck[c.importProblem || c.geo] + (c.geoName && c.geo !== "batch" && c.geo !== "none" ? t.ck.of(c.geoName, c.geoWhen) : ""))) +
     (c.geo === "none" ? "" : c.nominal ? row(c.inRange ? null : false, c.inRange ? t.ck.nominalRange : t.ck.nominalCut)
-      : row(c.inRange, (c.inRange ? t.ck.inRange : t.ck.outRange) + (c.ring ? t.ck.measured(c.ring) : ""))) +
+      : row(c.inRange, (c.inRange ? t.ck.inRange : t.ck.outRange) + (c.ring && !c.skipped?.length ? t.ck.measured(c.ring) : ""))) +
+    (c.skipped?.length ? row(null, skippedRadiiWords(c.skipped)[api.lang()]) : "") +
     row(c.levels === 2, c.levels === 2 ? t.ck.lv2 : t.ck.lv4) +
     (c.effects && c.effects !== "none" ? row(false, !c.canExperiment ? t.ck.fxCd : c.effects === "experimental" ? t.ck.fxExp : t.ck.fxBw) : "") +
     row(c.disc === "blank" ? true : c.disc === "none" ? null : false, c.disc === "blank" ? t.ck.blank(c.discName) : c.disc === "other" ? t.ck.other(c.discName) : c.disc === "none" ? t.ck.nodisc : t.ck[c.disc]) +

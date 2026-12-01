@@ -11,6 +11,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
 import { adviceHTML, budgetHTML, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
+import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, seconds as photoSeconds } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { cutaway } from "./drive-scene.js";
@@ -69,7 +70,7 @@ const STR = {
     stNoDisc: ["光驱里没有盘", "放入一张盘再继续。"],
     stBlank: ["这是空白盘", "测量要刻好的数据盘。先回到第 1 步刻一张。"],
     stBusy: ["光驱正忙", "命令行里有别的任务在用它（geo，H:）。等它结束，这里会自己接着走。"],
-    stStopped: ["提前停了", "29–33 mm 那一段读得不稳。换个速度再测一次，或跳过这一段。"],
+    stStopped: ["提前停了", "29–33 mm 那一段读得不稳。换个速度再测一次。"],
     stChanged: ["光驱中途变了", "开头和结尾的检查点对不上，之前的结果不能接着用。"],
     stNarrow: ["测到的范围偏窄", "只覆盖到 41 mm，外圈的图会偏。再测一次外圈。"],
     stUnknown: ["不知道", "两次结果差了 0.6°，比不确定度大。换个速度再测一次。"],
@@ -120,7 +121,7 @@ const STR = {
     stNoDisc: ["No disc in the drive", "Put a disc in to go on."],
     stBlank: ["This is a blank", "Measuring needs a burned data disc. Go back to step 1 and burn one."],
     stBusy: ["The drive is busy", "Another job is using it from the command line (geo, H:). This page carries on when it ends."],
-    stStopped: ["Stopped early", "The 29–33 mm band read unsteadily. Measure again at another speed, or skip that band."],
+    stStopped: ["Stopped early", "The 29–33 mm band read unsteadily. Measure again at another speed."],
     stChanged: ["The drive changed during the run", "The check points at the start and the end disagree; the earlier result can't be reused."],
     stNarrow: ["The measured range is narrow", "It only reaches 41 mm; artwork further out will be off. Measure the outer area again."],
     stUnknown: ["Not sure", "Two runs differ by 0.6°, more than the uncertainty. Measure again at another speed."],
@@ -189,7 +190,7 @@ export function start(homeApi, { returnTo: back = null, returnAnim: anim = null,
   return open();
 }
 
-export function resumeSaved(homeApi, item) {
+export function resumeSaved(homeApi, item, {skip = false} = {}) {
   api = homeApi; $ = api.$;
   if (flow?.job) return open();
   const issue = item.calibration_issue;
@@ -199,11 +200,16 @@ export function resumeSaved(homeApi, item) {
   flow.detected = {media:item.row, mid:item.mid, capacity_sectors:item.capacity_sectors};
   flow.blankSectors = item.capacity_sectors;
   flow.geo = {path:issue.geo, verdict:issue.verdict, measurement:{missing_mm:issue.missing_mm,
-    can_resume:issue.can_resume, ...(issue.stopped ? {retry_kind:"rung"} : {})}};
+    span_mm:issue.span_mm, can_resume:issue.can_resume, ...(issue.stopped ? {retry_kind:"rung"} : {})}};
   flow.calibratedOk = false;
   flow.calibrationReason = issue.reason;
   flow.realPhase = "review";
-  return open();
+  const shown = open();
+  if (skip) {
+    const recovery = reviewAction();
+    if (recovery.id === 'skip') void retryCoverage(recovery.bands);
+  }
+  return shown;
 }
 
 // After a DVD measurement is saved: the PCAL-C check disc (checkdisc.py) is the default next step, as the CD's
@@ -1454,7 +1460,7 @@ function realPaint() {
     title = liveText('测量结果', 'Measurement result');
     const part = flow.geo || flow.timing;
     text = api.lang() === 'zh' ? ({good:'测量可用', usable:'测量可用', narrow_span:'测量范围偏窄', too_noisy:'噪声太大', drive_changed:'光驱状态改变', stopped_early:'提前停止', unknown:'结果未知'}[part?.verdict] || '结果未知') : (part?.verdict || "unknown").replaceAll("_", " ");
-    const recovery = recoveryAction(flow);
+    const recovery = reviewAction();
     const kind = recoveryKind(flow);
     if (kind === 'coverage') text = liveText('实测范围有空档', 'Measurement has gaps');
     if (kind === 'calibration_failed') text = liveText('标定未完成', 'Calibration incomplete');
@@ -1472,6 +1478,8 @@ function realPaint() {
       `<div><dt>${liveText("意思", "Means")}</dt><dd>${esc(measurementRecovery(flow)[api.lang()])}</dd></div>` +
       `<div><dt>${liveText("对你的图", "For the picture")}</dt><dd>${FOR[zh]}</dd></div>` +
       `<div><dt>${liveText("现在", "Now")}</dt><dd class="act">${esc(recovery.id === "save" ? (flow.detected.media === "dvd" ? liveText("保存测量，再刻检查盘", "Save, then burn the check disc") : T().save) : recovery.label[api.lang()])}</dd></div></dl></div>`;
+    if (recovery.id === 'skip') html += `<p>${esc(skipRadiiRetry(part.measurement.can_resume)[api.lang()])} ${esc(plannedSkipWords(recovery.bands)[api.lang()])}</p>`;
+    if (part?.measurement?.skipped_mm?.length) html += `<p>${esc(skippedRadiiWords(part.measurement.skipped_mm)[api.lang()])}</p>`;
     // the measurement disc's own read-back after it was burned here: a bad sample is said, never hidden
     const v = flow.burnCheck?.verification;
     if (v && v.status !== "skipped" && (v.status !== "completed" || v.differing || v.unreadable))
@@ -1510,6 +1518,8 @@ function realPaint() {
       (part?.measurement?.correction ? `<p>${liveText('这次带轨距修正：导出给 DIS 的预设未必能完全复现这条曲线，导出前先看转换误差；测量范围以外仍是外推。',
         'This measurement carries a pitch correction: a DIS preset may not reproduce the curve exactly, so check the conversion error before exporting. Outside the measured radii is extrapolation.')}</p>` : "") +
       (chart ? `<p>${liveText('下图显示光驱在盘面哪些位置检查过。', 'The chart shows where the drive checked the disc.')}</p>${chart}` : "") +
+      (recovery.id === 'skip' ? `<button id="real-skip-radii" class="placed" type="button">${esc(recovery.label[api.lang()])}</button>` : '') +
+      (recovery.id === 'skip' && part?.measurement?.can_resume ? `<button id="real-resume-radii" class="placed" type="button">${liveText('从中断处续测', 'Resume measurement')}</button>` : '') +
       (kind === 'usable' || recovery.id === 'coverage' ? `<button id="real-remeasure" class="placed" type="button">${liveText('检查转速并重测', 'Check rotation and remeasure')}</button>` : "") +
       (commands || part?.path ? `<details class="cal-advanced"><summary>${liveText('进阶', 'Advanced')}</summary>` +
         (commands ? `<p>${advanced}</p><pre>${esc(commands)}</pre>` : "") +
@@ -1523,6 +1533,7 @@ function realPaint() {
     title = liveText('预设已保存', 'Preset saved'); text = flow.savedPath;
     if (flow.detected.media === "cd" || flow.savedPhotoShift?.reason === "invalid_preset")
       html = `<p role="status">${esc(photoSaveWords(flow.savedPhotoShift)[api.lang()])}</p>`;
+    if (flow.geo?.measurement?.skipped_mm?.length) html += `<p>${esc(skippedRadiiWords(flow.geo.measurement.skipped_mm)[api.lang()])}</p>`;
     if (flow.detected.media === "cd" && !flow.savedPhotoShift?.written) html += `<p>${esc(cdPhoto[api.lang()])}</p>`;
     if (flow.photoResult && !flow.savedPhotoShift?.origin?.startsWith('manual-')) html += photoStamp(flow.photoResult, flow.savedPhotoShift || {});
     const later = returnLabel?.() ?? (returnTo ? liveText('回到刚才那一步', 'Back to where you were') : liveText('回到大厅', 'Return to lobby'));
@@ -1671,6 +1682,8 @@ function realPaint() {
     }});
   });
   $("real-remeasure")?.addEventListener("click", () => retryMeasurement());
+  $("real-skip-radii")?.addEventListener("click", () => retryCoverage(reviewAction().bands));
+  $("real-resume-radii")?.addEventListener("click", () => retryCoverage());
   $("real-suggested-speed")?.addEventListener("click", e => retryMeasurement(e.target.dataset.speed));
   $("real-lower-read")?.addEventListener("click", () => retryMeasurement($("real-lower-read-speed").value));
   $("real-copy-diagnostics")?.addEventListener("click", async e => {
@@ -2771,16 +2784,9 @@ async function realNext() {
       await burnCheckDisc(); return;
     } else if (phase === "review") {
       if ($("left-input")?.reportValidity?.() === false) return;
-      const recovery = recoveryAction(flow);
-      if (recovery.id === 'coverage') {
-        flow.coverageNotice = null;
-        flow.repairingCoverage = true;
-        try { await realCalibrate({resume:flow.geo.path}); }
-        catch (error) {
-          flow.realPhase = 'review';
-          flow.coverageNotice = api.backend.errorText(error, api.lang());
-        } finally { flow.repairingCoverage = false; }
-      } else if (recovery.id === 'drive') {
+      const recovery = reviewAction();
+      if (recovery.id === 'coverage' || recovery.id === 'skip') await retryCoverage(recovery.bands);
+      else if (recovery.id === 'drive') {
         flow.geo = null; flow.timing = null; flow.preset = null;
         flow.realPhase = "inspect";
       } else if (recovery.id === 'blank') {
@@ -2813,6 +2819,22 @@ async function realNext() {
     paint();
   } catch(error) { realError(error); }
 }
+const reviewAction = () => recoveryAction(flow, {skipSupported:hasCapability('geo-skip-bands')});
+
+async function retryCoverage(bands) {
+  if (flow.job) return;
+  flow.coverageNotice = null;
+  flow.repairingCoverage = !bands;
+  try {
+    await realCalibrate(bands ? {skip_unreadable:true, avoid_mm:bands.map(([a, b]) => `${a}-${b}`)} : {resume:flow.geo.path});
+  } catch (error) {
+    flow.realPhase = 'review';
+    flow.coverageNotice = api.backend.errorText(error, api.lang());
+  } finally {
+    flow.repairingCoverage = false;
+    paint();
+  }
+}
 // The rest is the core's (`discprobe calibrate`, one job): with an image it burns it first, then checks the
 // disc, measures the rotation and the geometry and writes the preset. The page only follows the job's steps,
 // so a reload or a closed tab does not stop it (home finds the job again and calls attach()).
@@ -2831,7 +2853,10 @@ async function realCalibrate(args = {}, extra = {}) {
     else bands.push([a, b]);
   }
   flow.burnCheck = null;
-  try { result = await realJob("calibrate", { mid: flow.detected?.mid || undefined, ...args, speed: "4x", avoid_mm: args.resume ? [] : bands.map(([a, b]) => `${a}-${b}`), preset, sectors: args.sectors ?? flow.blankSectors ?? undefined }, extra); }
+  const sectors = args.sectors ?? flow.blankSectors ?? undefined;
+  const avoid_mm = args.skip_unreadable ? args.avoid_mm : args.resume ? [] : bands.map(([a, b]) => `${a}-${b}`);
+  try { result = await realJob("calibrate", {mid:flow.detected?.mid || undefined, ...args, speed:"4x", avoid_mm,
+    preset:args.skip_unreadable && !sectors ? undefined : preset, sectors}, extra); }
   catch (error) {
     if (error.burnGate || (args.resume && !error.result?.geo?.measurement?.span_mm)) throw error;
     if (flow.burnCheck?.result === "failed" && flow.burnCheck.reason)

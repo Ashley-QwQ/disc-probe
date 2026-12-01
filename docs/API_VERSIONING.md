@@ -112,6 +112,16 @@ millimetres from the 1× lens to the flash, facing the back of the upright phone
 The colour tables use its rounded length. Documents with only
 `scene.rig.flash_mm` still use that distance.
 
+API 1.9 adds optional `geo-skip-bands`. A read-only `calibrate` job can set
+`args.skip_unreadable` with `args.avoid_mm` to start a new measurement of the
+same recorded disc. It cannot combine this option with `iso`, `erase` or
+`resume`. Catalogue `calibration_issue` may include `span_mm` to distinguish
+interior gaps from unmeasured ends. Geometry measurements and catalogue rows
+may report `skipped_mm` as radius pairs in the fitted geometry. Geometry still records the actual measured
+intervals. Only gaps bracketed by measured points near both edges of an
+explicit exclusion can count as usable interpolation. Catalogue rows with
+skips can include `drawable_intervals_mm` for the editor, with those gaps joined.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

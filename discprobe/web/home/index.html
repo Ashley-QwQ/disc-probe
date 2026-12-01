@@ -845,6 +845,7 @@
       <div id="batch-history" hidden></div>
       <div class="library-actions">
         <button class="btn" id="library-resume" type="button" hidden></button>
+        <button class="btn" id="library-skip-radii" type="button" data-capability="geo-skip-bands" hidden></button>
         <button class="btn" id="library-remeasure" type="button" hidden></button>
         <button class="btn" id="library-rename" type="button" hidden></button>
         <button class="btn" id="library-delete" type="button" hidden></button>
@@ -886,6 +887,7 @@
 <script type="module">
   import { handshake, hasCapability } from "./handshake.mjs";
   import { savedBurnWords } from "./photowords.mjs";
+  import { plannedSkipWords, skippedRadiiWords, skipRadiiBands, skipRadiiLabel, skipRadiiRetry } from "./guidance.mjs";
   import { confirmRemoval } from "./kit/removal.mjs";
   await handshake();
   import * as backend from "./api.js";
@@ -1435,10 +1437,16 @@
 
   function calibrationIssueText(issue, w) {
     const bands = issue.missing_mm?.map(band => band.map(n => n.toFixed(1)).join("–") + " mm").join(" · ");
+    const skips = librarySkipBands(issue);
     const why = [issue.previous_usable && w.recent, bands && w.gaps(bands),
       issue.stopped ? w.stopped : !bands && !issue.previous_usable && w.rejected,
-      issue.can_resume ? w.retry : w.remeasureAdvice];
+      skips.length ? `${skipRadiiRetry(issue.can_resume)[lang]} ${plannedSkipWords(skips)[lang]}` : issue.can_resume ? w.retry : w.remeasureAdvice];
     return why.filter(Boolean).join(" ");
+  }
+
+  function librarySkipBands(issue) {
+    return hasCapability('geo-skip-bands') && issue?.geo && !['drive_changed', 'too_noisy'].includes(issue.verdict)
+      ? skipRadiiBands(issue) : [];
   }
 
   flipWatch($("job-time"), {lang, live:false});
@@ -1521,6 +1529,7 @@
       if (usable) [icon, label, why] = ["i-good", t.good[0], check ? w.dvdWhy : w.readyWhy];
       if (photo) [icon, label, why] = ["i-warn", w.photoStatus, w.photoWhy];
       if (item.calibration_issue) why += ` ${calibrationIssueText(item.calibration_issue, w)}`;
+      if (item.skipped_mm?.length) why += ` ${skippedRadiiWords(item.skipped_mm)[lang]}`;
       if (measuring) [icon, label, why] = ["i-drive", w.measuring, measurementWords(item, w)];
       const sectors = "capacity_sectors" in item ? item.capacity_sectors : item.sectors;
       facts = [[item.preset ? w.presetSectors : t.sectors, sectors == null ? null : fmt(sectors)],
@@ -1552,11 +1561,13 @@
     const button = (id, words, show) => { $(id).textContent = words; $(id).hidden = !show; };
     const manageable = !backend.mock && !drive && !fresh && !!item.id && hasCapability("library-management");
     button("library-design", w.design, photo);
-    button("library-export", w.export, photo && !backend.mock && hasCapability("presets-io"));
+    button("library-export", w.export, (photo || usable && item.skipped_mm?.length) && !backend.mock && hasCapability("presets-io"));
     button("library-check", w.check, check);
     button("library-check-photo", savedBurnWords.entry[lang], check && hasCapability("photo-burn-recovery"));
     button("library-resume", item.calibration_issue?.stopped ? w.continue : w.resume, item.calibration_issue?.can_resume && hasCapability("geo-coverage"));
-    button("library-remeasure", w.remeasure, usable && !backend.mock);
+    const skips = librarySkipBands(item.calibration_issue);
+    button("library-skip-radii", skipRadiiLabel[lang], skips.length > 0);
+    button("library-remeasure", w.remeasure, (usable || !!item.calibration_issue) && !backend.mock && !measuring);
     button("library-rename", w.rename, manageable);
     button("library-delete", w.remove, manageable);
     for (const id of ["library-rename", "library-delete"]) {
@@ -1567,7 +1578,7 @@
     }
     if (measuring) $("batch-rename").hidden = true;
     $("library-undo").textContent = w.undo;
-    $("library-more").hidden = !raw && !facts.some(([, data]) => data != null) && !manageable;
+    $("library-more").hidden = !raw && !facts.some(([, data]) => data != null) && !manageable && !skips.length;
     if (switched) {
       $("library-more").open = drive;
       $("batch-rename").hidden = true;
@@ -1586,7 +1597,7 @@
         : measuring && !choosingFor && !inspectingBatch ? w.measuring
         : (choosingFor || inspectingBatch) && !drive && !fresh ? t.nextUseBatch
         : drive ? t.nextDrive : fresh ? w.start : photo ? w.photo : item.s === "imported" ? t.nextMeasureImported
-        : usable ? t.nextOpen : t.nextCal;
+        : usable ? t.nextOpen : skips.length ? skipRadiiLabel[lang] : t.nextCal;
     }
     paintDriveLine();
   }
@@ -1920,6 +1931,7 @@
       return;
     }
     if (calibrated(item)) { (await import("./design.js")).start(api); return; }
+    if (librarySkipBands(item.calibration_issue).length) { await openSavedMeasurement(item, true); return; }
     const flow = await import("./calibrate.js");
     flow.start(api);
   });
@@ -1992,9 +2004,23 @@
   $("library-resume").addEventListener("click", async () => {
     const item = DATA[col][idx];
     if (!item.calibration_issue?.can_resume) return;
-    if (DATA.drive.some(drive => drive.id === item.drive_id)) chosenDrive = item.drive_id;
-    (await import("./calibrate.js")).resumeSaved(api, item);
+    await openSavedMeasurement(item);
   });
+  $("library-skip-radii").addEventListener("click", async () => {
+    const item = DATA[col][idx];
+    if (librarySkipBands(item.calibration_issue).length) await openSavedMeasurement(item, true);
+  });
+  async function openSavedMeasurement(item, skip = false) {
+    const cal = await import("./calibrate.js");
+    if (!stillShowing(item)) return;
+    if (DATA.drive.some(drive => drive.id === item.drive_id)) chosenDrive = item.drive_id;
+    else if (skip && item.drive_id) {
+      $("library-feedback").textContent = lang === "zh" ? "请连接原来测量用的光驱，再跳过这几段重测。"
+        : "Connect the original measurement drive to measure again with these radii skipped.";
+      return;
+    }
+    return cal.resumeSaved(api, item, {skip});
+  }
   let trashId = null;
   async function libraryAction(button, action) {
     if (button.disabled) return;

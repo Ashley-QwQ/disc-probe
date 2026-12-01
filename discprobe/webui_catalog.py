@@ -8,7 +8,7 @@ import os
 from datetime import datetime, timezone
 from . import guide, mmc
 from .capacity import catalogue_capacity, positive_sectors
-from .coverage import assess_range, calibration_gaps
+from .coverage import assess_range, calibration_gaps, drawable_intervals
 
 
 def burn_state(result):
@@ -145,7 +145,7 @@ def calibration_issue(run, record, *, full=False):
     fit = run.fit
     gaps = []
     if run.kind == 'geo' and 'u' in fit:
-        if full or record:
+        if full or record or fit.get('skipped_mm'):
             gaps = calibration_gaps(fit, run.media)
         else:
             # Legacy standalone measurements may intentionally cover a local ring.
@@ -158,6 +158,8 @@ def calibration_issue(run, record, *, full=False):
         return None
     from .geo import resume_supported
     return dict(missing_mm=gaps, reason=record.get('reason') or run.stopped, verdict=verdict,
+                **({'span_mm': fit.get('measured_span_mm')} if gaps else {}),
+                **({'skipped_mm': fit['skipped_mm']} if fit.get('skipped_mm') else {}),
                 stopped=bool(run.stopped or verdict == 'stopped_early'),
                 can_resume=run.kind == 'geo' and (run.summary.get('checkpoint') or run.rungs() >= 6)
                 and resume_supported(run.summary, run.media))
@@ -264,6 +266,9 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
             calibration_issue=({**issue, 'geo': source if run.kind == 'geo' else None} if issue else
                 {**issues[recent.path], 'geo': _relative(root, recent.path), 'previous_usable': True} if recent else None))
         disc = record.get('disc') or {}
+        if run.fit.get('skipped_mm'):
+            entry['skipped_mm'] = run.fit['coverage']['skipped_intervals_mm']
+            entry['drawable_intervals_mm'] = drawable_intervals(run.fit, rings)
         if isinstance(disc, dict) and disc.get('kind'):
             entry['media_kind'] = disc['kind']
         if active:
@@ -458,11 +463,11 @@ def measurement(run):
     advice = guide.speed_advice(args, run.media, run.summary) if run.kind == 'timing' else None
     coverage_result = {}
     if run.kind == 'geo' and 'u' in run.fit:
-        from .coverage import assess_range, default_range, readable_end
+        from .coverage import assess_range, default_range, readable_end, uncovered_gaps
         from .geo import resume_supported
         required = default_range(run.media, run.fit.get('measured_span_mm'), readable_end(run.fit))
         if required:
-            coverage_result = dict(missing_mm=assess_range(run.fit, required)['extrapolated_mm'],
+            coverage_result = dict(missing_mm=uncovered_gaps(run.fit, assess_range(run.fit, required)),
                                    can_resume=(checkpoint is not None or len(points) >= 6)
                                    and resume_supported(run.summary, run.media))
     detail = dict(points=points, stopped=run.stopped, span_mm=run.fit.get('measured_span_mm'),
@@ -471,5 +476,7 @@ def measurement(run):
                 correction=run.fit.get('correction_file'), correction_validation=run.fit.get('correction_validation'),
                 rotation=run.rotation(), jitter_deg=guide._jitter(run.summary), speed_advice=advice,
                 **coverage_result)
+    if run.fit.get('skipped_mm'):
+        detail['skipped_mm'] = run.fit['coverage']['skipped_intervals_mm']
     detail.update(measurement_retry(run, args, points, coverage_result, advice))
     return detail
