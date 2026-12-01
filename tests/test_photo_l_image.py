@@ -458,3 +458,17 @@ def test_saved_decision_rechecks_run_and_policy(tmp_path):
     data['fit']['u'] += 1
     summary.write_text(json.dumps(data))
     assert photo.photo_l(summary, media='dvd', frozen=decision)['reason'] == 'different_run'
+
+
+def test_image_cli_refuses_an_along_track_shift_past_the_spiral_origin(tmp_path):
+    from discprobe.cd import FRAME_BITS
+    summary, target, record, fit = run_files(tmp_path, 'cd')
+    frames = 2 * fit['u'] ** 2 * math.pi / (fit['v'] * FRAME_BITS)
+    parser, _, _ = cli._build_parser()
+    args = parser.parse_args(['image', '--geo', str(summary), '--media', 'cd', '--output', str(tmp_path / 'cli.iso'),
+                              '--along-track-frames', f'{frames:.0f}'])
+    with patch.object(imagedisc, 'grid_design', return_value=np.zeros((600, 600), bool)), \
+         patch.object(cli, '_warn_other_run'), patch.object(cli, '_image_ready'), \
+         pytest.raises(SystemExit) as stop:
+        cli.cmd_image(args)
+    assert 'outside the measured spiral' in str(stop.value)

@@ -162,7 +162,11 @@ def export(geo_summary: str, total_sectors: int, correction_path: str | None, ou
                              f"this geo run assumed {bit} nm")
         # Same convention as image --along-track-frames: theta(n - d) is the spiral with u^2 - v d / pi.
         if along_track_frames is not None:
-            u = math.sqrt(u * u - v * along_track_frames * cd.FRAME_BITS / math.pi)
+            squared = u * u - v * along_track_frames * cd.FRAME_BITS / math.pi
+            if not math.isfinite(squared) or squared <= 0:
+                raise ValueError(f"--along-track-frames {along_track_frames:g} moves the geometry origin outside "
+                                 "the measured spiral. Check the number: measured CD shifts so far are a few hundred frames.")
+            u = math.sqrt(squared)
     elif along_track_frames:
         raise ValueError("--along-track-frames is for CD")
     elif decision.get("written") and decision.get("origin") in ("manual-slider", "manual-cli"):

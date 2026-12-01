@@ -242,3 +242,11 @@ def test_parser_help_documents_explicit_path_and_refusal():
     help_text = sub.choices["calibrate"].format_help()
     for word in ("--geo", "--photo", "specific drive", "refusals", "never assumed zero"):
         assert word in help_text
+
+
+def test_export_refuses_an_along_track_shift_past_the_spiral_origin(tmp_path):
+    summary, _, _ = run_files(tmp_path)
+    geo = json.loads(summary.read_text())["fit"]
+    frames = 2 * geo["u"] ** 2 * math.pi / (geo["v"] * cd.FRAME_BITS)
+    with pytest.raises(ValueError, match="outside the measured spiral"):
+        export(summary, along_track_frames=frames)

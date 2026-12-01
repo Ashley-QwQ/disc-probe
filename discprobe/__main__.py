@@ -1344,7 +1344,11 @@ def cmd_image(args, *, show_next=True):
         from .cd import FRAME_BITS
         if args.media != 'cd':
             sys.exit('--along-track-frames is for CD')
-        u = math.sqrt(u * u - v * args.along_track_frames * FRAME_BITS / math.pi)
+        squared = u * u - v * args.along_track_frames * FRAME_BITS / math.pi
+        if not math.isfinite(squared) or squared <= 0:
+            sys.exit(f'--along-track-frames {args.along_track_frames:g} moves the geometry origin outside the '
+                     'measured spiral. Check the number: measured CD shifts so far are a few hundred frames.')
+        u = math.sqrt(squared)
         photo_decision = dict(written=False, reason="manual_along_track_frames")
     else:
         u = shifted_u(fit, photo_decision)
