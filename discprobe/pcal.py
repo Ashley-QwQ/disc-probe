@@ -48,6 +48,14 @@ RIM_POWER_FLOOR = CANDIDATE
 # usable-pixel mask that prepare_polar already made, when the caller passes it.
 VOTE_COVERAGE_MASK = CANDIDATE
 
+
+def reader_version():
+    """'v1' only while every candidate rule is off. Records name the reader that made them, and the
+    application gates accept only v1, so a candidate reading is never applied as if v1 had made it."""
+    if SUBSAMPLE_SIGN == 1 and not RIM_POWER_FLOOR and not VOTE_COVERAGE_MASK:
+        return 'v1'
+    return 'v1-candidate'
+
 CD_FRAME_MM = 588 * 277.66e-6          # one CD channel frame along the track at b = 277.66 nm
 R_MIN, R_MAX = 25.5, 58.0
 NT = 3600                              # polar angle samples

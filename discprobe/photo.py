@@ -553,7 +553,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     single = [p for p in readings if p.get("status") == "ok"]
     result["provisional_mm"] = single[0].get("L_mm") if len(single) == 1 else None
     # No calibrated probability was established by the research; keep confidence unknown.
-    record = dict(**result, media=media, reader_version="v1", reader_sha256=READER_SHA256,
+    record = dict(**result, media=media, reader_version=pcal.reader_version(), reader_sha256=READER_SHA256,
                   photos=readings, group=group, application_agreement=agreement, disc_id=disc_id,
                   burn_path=dict(burner=burner, path=burn_path, mode=burn_mode),
                   source_geo=dict(sha256=hashlib.sha256(source).hexdigest() if source else None,
@@ -765,6 +765,9 @@ class PhotoStore:
                         ring_rms_mm=alignment.ring["ring_rms_mm"], c_deg=last.get("c_deg"), status=last["status"],
                         n_votes=last.get("n_votes"), peak_z=last.get("peak_z"), candidate=last["index"],
                         reader_sha256=record.get("reader_sha256"))
+        from . import pcal
+        if pcal.reader_version() != "v1":
+            evidence["reader_version"] = pcal.reader_version()
         return save_manual_l(folder, record["media"], last["L_mm"], evidence=evidence,
                              expected_geo=record["source_geo"]["sha256"])
 

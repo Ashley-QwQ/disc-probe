@@ -84,3 +84,12 @@ def test_the_default_is_v1():
     if pcal.CANDIDATE:
         pytest.skip("DISCPROBE_PCAL_CANDIDATE=1 is set")
     assert (pcal.SUBSAMPLE_SIGN, pcal.RIM_POWER_FLOOR, pcal.VOTE_COVERAGE_MASK) == (1, False, False)
+
+
+@pytest.mark.parametrize("flag,value", [("SUBSAMPLE_SIGN", -1), ("RIM_POWER_FLOOR", True), ("VOTE_COVERAGE_MASK", True)])
+def test_any_candidate_rule_marks_the_reading(monkeypatch, flag, value):
+    for name, off in (("SUBSAMPLE_SIGN", 1), ("RIM_POWER_FLOOR", False), ("VOTE_COVERAGE_MASK", False)):
+        monkeypatch.setattr(pcal, name, off)
+    assert pcal.reader_version() == "v1"
+    monkeypatch.setattr(pcal, flag, value)
+    assert pcal.reader_version() == "v1-candidate"

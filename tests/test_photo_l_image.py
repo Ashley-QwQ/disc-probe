@@ -79,7 +79,7 @@ def test_photo_manual_cli_overrides_then_freezes_for_image_and_preset(tmp_path, 
     ("duplicate", "duplicate_photo"), ("spread", "unknown_spread_or_pose"),
     ("other_drive", "different_drive"), ("other_run", "different_run"),
     ("burn", "unknown_burn_path"), ("disc", "unknown_disc"), ("other_disc", "different_disc"),
-    ("reader", "unknown_reader"), ("BD", "unsupported_media"), ("CLV", "unsupported_model"),
+    ("reader", "unknown_reader"), ("candidate", "unknown_reader"), ("BD", "unsupported_media"), ("CLV", "unsupported_model"),
 ])
 def test_application_rules(tmp_path, media, change, reason):
     summary, target, record, fit = run_files(tmp_path, media)
@@ -113,6 +113,8 @@ def test_application_rules(tmp_path, media, change, reason):
         record['photos'][1]['disc_id'] = 'physical-target-02'
     elif change == "reader":
         record.pop('reader_sha256')
+    elif change == "candidate":
+        record['reader_version'] = 'v1-candidate'
     elif change in ("BD", "CLV"):
         data = json.loads(summary.read_text())
         data['fit'].update(media='bd' if change == 'BD' else media, model='clv')
