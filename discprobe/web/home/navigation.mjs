@@ -1,5 +1,5 @@
 // URLs identify views; snapshots belong to this tab. Reopening a route never runs a job.
-export const views = new Set(['lobby', 'library', 'newplan', 'design', 'preview', 'burn', 'cal', 'pastworks', 'presets', 'faxnews']);
+export const views = new Set(['lobby', 'library', 'newplan', 'design', 'preview', 'burn', 'cal', 'pastworks', 'presets', 'faxnews', 'grating']);
 export function routeFrom(hash) {
   const view = hash.replace(/^#\/?/, '').split('?')[0];
   return views.has(view) ? view : null;

@@ -2754,6 +2754,7 @@ async function toBurn(iso, back, plan = S, done = null) {
   if (mockSwap) { problem = t.burnNotBlankSwap(plan.item?.mid || "RITEKF1"); needSwap = true; drive = { id: "H:", name: "H:", speeds: [] }; }
   const ctx = {
     media: plan.media, item: plan.item, iso, drive, back, driveProblem: problem, needSwap, otherOnly, otherCommand,
+    backText: plan.backText,                         // another page's own words for Back (grating.js); else the burn page's
     preflight: !mock && !otherOnly && !!drive.id,
     discIn: !mock && !otherOnly && !!drive.id,
     swapWords: { open: t.burnTrayOpen, checking: t.burnChecking, put: t.burnPutBlank(plan.item?.mid || plan.item?.name || "") },
@@ -2804,6 +2805,12 @@ async function toBurn(iso, back, plan = S, done = null) {
     done: done ?? (() => { root.dataset.mode = ""; $("back").hidden = true; $("next").disabled = false; api.toLobby ? api.toLobby() : api.goTo(...api.locate(plan.item)); }),
   };
   burn.start(api, ctx);
+}
+// A burn file another page made (grating.js): the same burn page, for that page's plan ({ media, item, geo, name }).
+// back: what the burn page's Back returns to.
+export function burnFile(homeApi, plan, iso, back) {
+  if (!api) { api = homeApi; $ = api.$; }
+  return toBurn(iso, back, plan);
 }
 function burnRequest(plan, iso, drive, {speed, erase} = {}) {
   const expected = plan.item?.mid;

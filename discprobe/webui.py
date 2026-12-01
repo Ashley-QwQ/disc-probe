@@ -37,7 +37,8 @@ def version():
     """The installed release identity, also available outside a checkout."""
     return "v" + api.version_payload()["core_version"]
 
-ACTIONS = {"info", "timing", "geo", "random", "image", "checkdisc", "disexport", "cdprobe", "burn", "erase", "swap", "calibrate", "photo", "curve-edit", "starter", "reread"}
+ACTIONS = {"info", "timing", "geo", "random", "image", "checkdisc", "disexport", "cdprobe", "burn", "erase", "swap", "calibrate", "photo", "curve-edit", "starter", "reread",
+           "gratingcard"}
 DRIVE_ACTIONS = {"info", "timing", "geo", "burn", "erase", "swap", "calibrate", "starter", "reread"}
 # Deliberately exclude force/install/replace, raw transport commands and arbitrary flags.
 OPTIONS = {
@@ -70,7 +71,13 @@ OPTIONS = {
     "photo": {"run": "photo", "media": "photo", "photos": "photo", "rings_mm": "photo",
               "burner": "photo", "burn_path": "photo", "burn_mode": "photo", "disc_id": "photo",
               "burn_record": "photo"},
+    # the grating card (gratingcard.py): pictures are ids from /api/grating-picture, never paths; checked in grating_argv
+    "gratingcard": {"pictures": "grating", "angles": "grating", "titles": "grating", "axis": "grating",
+                    "geo": "grating", "output": "grating", "centre": "grating", "width": "grating", "lang": "grating"},
 }
+# Grating card pictures the page sent, kept as PNG under the workspace (/api/grating-picture)
+GRATING_DIR = ".webui-grating"
+GRATING_ID = re.compile(r"[0-9a-f]{32}")
 DESIGN_BYTES = 6000 * 6000 // 8      # imagedisc.SIZE squared, one bit per cell (checked in the tests)
 # Works completion links for the existing image and burn-file jobs.
 for _work_action in ("image", "burn", "calibrate", "checkdisc"):
@@ -225,6 +232,10 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         if drive is not None:
             raise APIError("photo does not use a drive")
         return argv, None
+    if action == "gratingcard":
+        if media != "dvd" or drive is not None:
+            raise APIError("the grating card is a DVD file and does not use a drive")
+        return argv + grating_argv(args, root), None
     if action == "curve-edit" and (drive is not None or not args.get("run") or args.get("save") and not args.get("edit_json")):
         raise APIError("curve-edit needs a run, no drive, and an edit when saving")
     if action in DRIVE_ACTIONS:
@@ -376,6 +387,60 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
     if action == "image" and drive is not None and not args.get("reading_drive"):
         argv += ["--reading-drive", drive]
     return argv, drive
+
+
+def grating_argv(args, root: Path) -> list[str]:
+    """The gratingcard arguments for a page request. The core checks the rest (angle range, box, geometry)."""
+    pictures, angles = args.get("pictures"), args.get("angles")
+    if not isinstance(pictures, list) or not 2 <= len(pictures) <= 3:
+        raise APIError("choose two or three pictures")
+    if not isinstance(angles, list) or len(angles) != len(pictures):
+        raise APIError("give one angle per picture")
+    paths = []
+    for picture in pictures:
+        if not isinstance(picture, str) or not GRATING_ID.fullmatch(picture):
+            raise APIError("invalid picture id")
+        path = root / GRATING_DIR / (picture + ".png")
+        if not path.is_file():
+            raise APIError("picture not found; add it again", 404)
+        paths.append(str(path))
+    for angle in angles:
+        if type(angle) not in (int, float) or not math.isfinite(angle) or not -15 <= angle <= 15:
+            raise APIError("angles must be between -15 and 15 degrees")
+    argv = [*paths, "--angles", *(repr(float(a)) for a in angles)]
+    titles = args.get("titles")
+    if titles is not None:
+        # a leading '-' would read as an option
+        if (not isinstance(titles, list) or len(titles) != len(pictures) or not all(
+                isinstance(t, str) and 1 <= len(t) <= 80 and not t.startswith("-") and not any(ord(c) < 32 for c in t)
+                for t in titles)):
+            raise APIError("invalid titles")
+        argv += ["--titles", *titles]
+    if args.get("axis", "x") not in ("x", "y"):
+        raise APIError("invalid axis")
+    argv += ["--axis", args.get("axis", "x")]
+    geo = args.get("geo")
+    if not isinstance(geo, str) or geo in ("latest", "pick"):
+        raise APIError("geo is required")
+    argv += ["--geo", local_path(root, geo)]
+    output = Path(local_path(root, args.get("output")))
+    if output.suffix.lower() != ".iso" or not output.is_relative_to((root / "iso").resolve()):
+        raise APIError("output must be an ISO in iso/")
+    argv += ["--output", str(output)]
+    if (centre := args.get("centre")) is not None:
+        if (not isinstance(centre, list) or len(centre) != 2 or
+                not all(type(v) in (int, float) and math.isfinite(v) and abs(v) <= 60 for v in centre)):
+            raise APIError("invalid centre")
+        argv += ["--centre", *(repr(float(v)) for v in centre)]
+    if (width := args.get("width")) is not None:
+        if type(width) not in (int, float) or not math.isfinite(width) or not 0 < width <= 120:
+            raise APIError("invalid width")
+        argv += ["--width", repr(float(width))]
+    if (lang := args.get("lang")) is not None:
+        if lang not in ("zh", "en"):
+            raise APIError("invalid lang")
+        argv += ["--lang", lang]
+    return argv + ["--json"]
 
 
 class Child:
@@ -1270,6 +1335,54 @@ class Backend:
             raise APIError(str(exc), 409) from exc
         return path, info
 
+    def grating_picture(self, raw: bytes) -> dict:
+        """Keep one picture for a grating card as PNG (sRGB, upright, with its alpha); its id names it."""
+        from PIL import Image, ImageOps
+        import io
+        from .colour_input import WEB_FORMATS, web_picture
+        try:
+            converted, notice = web_picture(raw)
+            data = converted if notice is not None else raw
+            with Image.open(io.BytesIO(data), formats=WEB_FORMATS) as image:
+                picture = ImageOps.exif_transpose(image).convert("RGBA")
+        except APIError:
+            raise
+        except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+            raise APIError(str(exc)) from exc
+        folder = self.root / GRATING_DIR
+        folder.mkdir(exist_ok=True)
+        picture_id = secrets.token_hex(16)
+        part = folder / (picture_id + ".part")
+        picture.save(part, "PNG")
+        os.replace(part, folder / (picture_id + ".png"))
+        return dict(id=picture_id, width=picture.width, height=picture.height, icc=notice)
+
+    def grating_card(self, value: str) -> dict:
+        """A finished grating card: its ISO, its viewing guide (the core's words) and whether a preview exists."""
+        result = self.iso_file(value)
+        path = self.root / result["path"]
+        guide_path = path.with_suffix(".view.md")
+        try:
+            result["viewing_guide"] = guide_path.read_text(encoding="utf-8")[:65536]
+        except OSError:
+            raise APIError("this ISO has no grating card viewing guide", 404)
+        result["preview"] = path.with_suffix(".preview.png").is_file()
+        return result
+
+    def grating_preview(self, value: str) -> bytes:
+        path, _ = self._iso_stat(value)
+        try:
+            return path.with_suffix(".preview.png").read_bytes()
+        except OSError:
+            raise APIError("no preview for this ISO", 404)
+
+    def grating_space(self) -> dict:
+        """Free space where burn files are written (iso/ in the workspace), so the page can say so before a 4 GB write."""
+        import shutil
+        folder = self.root / "iso"
+        usage = shutil.disk_usage(folder if folder.is_dir() else self.root)
+        return dict(folder=str(folder), free_bytes=usage.free)
+
     def iso_file(self, value: str) -> dict:
         """Report a finished, self-checked ISO under iso/ without reading its sectors."""
         path, info = self._iso_stat(value)
@@ -1464,6 +1577,10 @@ class Backend:
                 done = next((e for e in reversed(job.history) if e['type']=='erase_result'), None)
                 if done:
                     job.result = {k:v for k,v in done.items() if k not in ('type','job')}
+            elif job.action == "gratingcard" and code == 0:
+                output = job.args.get("output")
+                if output and Path(local_path(self.root, output)).is_file():
+                    job.result = dict(path=output, verdict="unknown")
             elif job.action in {"random", "disexport", "image"} and code == 0:
                 output = job.args.get("output")
                 if output and Path(local_path(self.root, output)).is_file():
@@ -2130,6 +2247,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._events()
             elif path == "/api/iso":
                 self._json(200, backend.iso_file(parse_qs(urlsplit(self.path).query).get("path", [""])[0]))
+            elif path == "/api/grating-card":
+                self._json(200, backend.grating_card(parse_qs(url.query).get("iso", [""])[0]))
+            elif path == "/api/grating-preview":
+                self._send(200, backend.grating_preview(parse_qs(url.query).get("iso", [""])[0]), "image/png")
+            elif path == "/api/grating-space":
+                self._json(200, backend.grating_space())
             elif path == "/api/burn-command":
                 # the command a person runs to burn this ISO where the core cannot (a CD on Windows): the core's own
                 # words (burner.imapi_cd_command, as guide.burn_steps prints it), never assembled by the page
@@ -2308,6 +2431,12 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(204, b'')
                 else:
                     self._send(200, picture, 'image/png', {'X-Discprobe-ICC': json.dumps(notice)})
+                return
+            if urlsplit(self.path).path == "/api/grating-picture":
+                from .colour_input import WEB_BYTES, WEB_TYPES
+                if self.headers.get_content_type() not in WEB_TYPES:
+                    raise APIError("PNG, JPEG, WebP or BMP required", 415)
+                self._json(200, self.server.backend.grating_picture(self._body(WEB_BYTES)))
                 return
             if urlsplit(self.path).path == "/api/template-preview":
                 from .template_grid import PNG_LIMIT, preview_png

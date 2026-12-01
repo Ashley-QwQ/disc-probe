@@ -1,0 +1,122 @@
+/* The grating card page (grating.js). Same desk, drive and paper as the new-work page (newplan/, newplan.css); the
+   disc on the drive is drawn over as seen from its data side. Words on the lit paper use the sheet's own inks. */
+.gc { position: fixed; inset: 0; z-index: 1; background: var(--paper); overflow: hidden;
+  --wp: min(63.5vw, 1180px); --m: calc(var(--wp) * 60 / 1280); --fs: clamp(13px, min(1.45vw, 2.35vh), 23px);
+  --sw: max(100vw, 177.78vh);
+  --gc-data: #2b2833; --gc-line: rgba(238, 228, 205, .42); --gc-box: rgba(238, 228, 205, .9); }
+.gc[hidden] { display: none; }
+:root[data-mode="grating"] :is(.lobby:not(.leaving), .stage, .counter, .detail, #drivebar) { visibility: hidden; }
+:root[data-mode="grating"] .top > * { filter: var(--glass-desk-drop); }
+:root[data-mode="grating"] .top > :is(.back, .wordmark) { filter: var(--glass-drive-drop); }
+:root[data-mode="grating"] .bar > :is(.job, .next-why) { filter: var(--glass-desk-drop); }
+
+.gc-desk { position: absolute; inset: 0; }
+.gc-scene { position: absolute; left: 50%; top: 50%; width: var(--sw); aspect-ratio: 16 / 9; transform: translate(-50%, -50%);
+  background: url(newplan/top_paper.webp) 0 0 / 100% 100%; }
+:root[data-theme="dark"] .gc-scene { background-image: url(newplan/top_dark.webp); }
+.gc-scene::after { content: ""; position: absolute; inset: 0; background: url(caltop/anim/desk_paper.webp) 0 0 / 384px repeat; pointer-events: none;
+  -webkit-mask: url(newplan/desk_mask.webp) 0 0 / 100% 100% no-repeat; mask: url(newplan/desk_mask.webp) 0 0 / 100% 100% no-repeat; }
+:root[data-theme="dark"] .gc-scene::after { background-image: url(caltop/anim/desk_dark.webp); }
+
+/* the title printed on the drive's top face, as on the new-work page */
+.gc-title { position: absolute; margin: 0; left: max(var(--edge), calc(50vw - var(--sw) / 2 + var(--sw) * .0903)); width: calc(var(--sw) * .2195);
+  top: calc(50vh - var(--sw) * .28125 + var(--sw) * .5625 * .705); text-align: center; white-space: nowrap;
+  font-weight: 800; font-stretch: 112%; font-size: min(calc(var(--sw) * .05), calc(var(--sw) * .2195 * .86 / var(--title-em, 3.15))); line-height: 1; letter-spacing: .04em;
+  color: color-mix(in srgb, var(--ink) 30%, transparent); pointer-events: none; }
+
+/* the disc in the tray, data side up: placed by grating.js on the render's disc */
+.gc-disc { position: absolute; border-radius: 50%; pointer-events: none; }
+.gc-disc canvas { display: block; width: 100%; height: 100%; }
+
+/* the paper */
+.gc-sheet { position: absolute; right: calc(var(--edge) - var(--m)); top: calc(var(--edge) + var(--row) + 16px - var(--m)); bottom: 0;
+  width: calc(var(--wp) + 2 * var(--m)); box-sizing: border-box; overflow: hidden; margin: 0; font-size: var(--fs);
+  background: url(newplan/paper_paper.webp) 0 0 / 100% auto no-repeat,
+              url(newplan/paper_shadow_paper.webp) calc(var(--m) * -.4) calc(var(--m) * .5) / 100% auto no-repeat;
+  --ink-f: #24221e; --soft-f: #6b6558; --line-f: #8b8576; --well-f: rgba(255,255,255,.35); --link-f: #a8693c; --warn-f: #8a5a1c;
+  --on-fill: rgba(255,255,255,.6);
+  color: var(--ink-f); }
+/* the words scroll on the paper, never over the desk above it */
+.gc-scroll { position: absolute; inset: var(--m) var(--m) 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 1.2em 2.6em calc(var(--foot) + 2em); scrollbar-width: thin; scrollbar-color: var(--line-f) transparent;
+  -webkit-mask: linear-gradient(transparent, #000 1em); mask: linear-gradient(transparent, #000 1em); }
+:root[data-theme="dark"] .gc-sheet { background-image: url(newplan/paper_dark.webp), url(newplan/paper_shadow_dark.webp);
+  --ink-f: #22231f; --soft-f: #67655a; --link-f: #8f5628; --warn-f: #8a5420; }
+.gc-sheet ::selection { background: color-mix(in srgb, var(--link-f) 30%, transparent); }
+.gc-field { display: grid; gap: .5em; margin-top: 1.4em; }
+.gc-field:first-child { margin-top: 0; }
+.gc-label { margin: 0; font-size: 1.6em; font-weight: 700; }
+.gc-help { margin: 0; line-height: 1.5; font-size: .9em; color: var(--soft-f); }
+.gc-help:empty { display: none; }
+.gc-help.warn, .gc-pictures-error { color: var(--warn-f); }
+.mono { font-family: var(--mono); font-size: .92em; }
+
+/* the pictures: a thumbnail, its name, its angle and what it shows */
+.gc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6em; }
+.gc-list:empty { display: none; }
+.gc-list li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) 6.2em minmax(0, 1.4fr) 44px; align-items: end; gap: .7em;
+  padding-bottom: .6em; border-bottom: 1px solid color-mix(in srgb, var(--line-f) 45%, transparent); }
+.gc-list li.gc-reading { display: block; color: var(--soft-f); border: 0; }
+.gc-thumb { width: 3.4em; height: 3.4em; object-fit: contain; border-radius: 2px; border: 1px solid var(--line-f);
+  background: repeating-conic-gradient(rgba(0,0,0,.06) 0 25%, transparent 0 50%) 0 0 / .8em .8em; }
+.gc-name { align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.gc-angle-field, .gc-see-field, .gc-nums label { display: grid; gap: .25em; min-width: 0; }
+.gc-mini { font-size: .8em; color: var(--soft-f); }
+.gc-input { display: flex; align-items: center; gap: .4em; border: 1.5px solid var(--line-f); border-radius: 4px; padding: 0 .6em; background: var(--well-f); }
+.gc-input:focus-within { border-color: var(--ink-f); }
+.gc-input input { flex: 1; min-width: 0; height: 2.4em; border: 0; background: transparent; font: 400 1em var(--font); color: var(--ink-f); outline: none; }
+.gc-input input::placeholder { color: var(--soft-f); }
+.gc-input i { font-style: normal; color: var(--soft-f); }
+.gc-angle { font-variant-numeric: tabular-nums; text-align: right; }
+.gc-input input:disabled { color: var(--soft-f); }
+.gc-remove { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 4px; background: none; color: var(--soft-f); cursor: pointer; }
+.gc-remove:hover { color: var(--ink-f); background: var(--well-f); }
+.gc-remove .icon { width: 18px; height: 18px; }
+.gc-adder { display: flex; }
+.gc-add, .gc-again, .gc-cancel { min-height: 44px; padding: 0 1.1em; border: 1.5px solid var(--ink-f); border-radius: 4px; background: var(--well-f);
+  font: 600 1em var(--font); color: var(--ink-f); cursor: pointer; transition: background 150ms var(--ease); }
+.gc-add:hover, .gc-again:hover, .gc-cancel:hover { background: var(--on-fill); }
+.gc-add:disabled, .gc-remove:disabled { opacity: .45; cursor: default; }
+.gc-cancel { min-height: 36px; margin-left: .6em; padding: 0 .9em; border-color: var(--line-f); font-size: .9em; }
+:is(.gc-add, .gc-again, .gc-cancel, .gc-remove, .gc-key, .gc-learn, .gc-place summary):focus-visible { outline: 2px solid var(--link-f); outline-offset: 2px; }
+
+/* the axis: two keys, like "what to make" on the new-work page */
+.gc-keys { display: flex; gap: .6em; flex-wrap: wrap; }
+.gc-key { min-height: 2.7em; padding: 0 1.1em; border: 1.5px solid var(--line-f); border-radius: 4px; background: var(--well-f);
+  font: 600 1em var(--font); color: var(--soft-f); cursor: pointer; transition: border-color 150ms var(--ease), color 150ms var(--ease); }
+.gc-key:hover:enabled, .gc-key.on { color: var(--ink-f); border-color: var(--ink-f); }
+.gc-key.on { background: var(--on-fill); }
+
+/* position and size: folded, the core's defaults */
+.gc-place { margin-top: 1.2em; }
+.gc-place summary { cursor: pointer; font-weight: 600; color: var(--soft-f); min-height: 32px; display: flex; align-items: center; }
+.gc-place summary:hover, .gc-place[open] summary { color: var(--ink-f); }
+.gc-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 8em)); gap: .7em; margin: .5em 0; }
+
+/* making and made */
+.gc-bar { height: 6px; border-radius: 4px; background: color-mix(in srgb, var(--line-f) 35%, transparent); overflow: hidden; }
+.gc-bar i { display: block; height: 100%; width: 100%; background: var(--ink-f); transform-origin: left; transform: scaleX(var(--f, 0)); transition: transform 250ms var(--ease); }
+.gc-bar i.indet { transform: scaleX(.3); animation: gc-indet 1.4s ease-in-out infinite; }
+@keyframes gc-indet { from { translate: -100% 0; } to { translate: 340% 0; } }
+.gc-progress { display: grid; gap: .5em; }
+.gc-progress[hidden], .gc-result[hidden], .gc-error[hidden] { display: none; }
+.gc-progress-text { font-weight: 650; color: var(--ink-f); }
+.gc-error { margin: 0; color: var(--warn-f); line-height: 1.5; }
+.gc-result { display: grid; gap: .5em; }
+.gc-made { margin: 0; }
+.gc-sub { margin: .6em 0 0; font-size: 1.1em; }
+.gc-guide { line-height: 1.55; }
+.gc-guide p { margin: 0 0 .3em; }
+.gc-guide ul { margin: .2em 0 .4em; padding-left: 1.2em; }
+.gc-again { justify-self: start; margin-top: .4em; }
+.gc-learn { display: inline-block; margin-top: 1.6em; color: var(--link-f); text-underline-offset: .3em; }
+
+@media (max-width: 860px) {
+  .gc { --wp: 92vw; }
+  .gc-sheet { right: calc(4vw - var(--m)); top: calc(84px - var(--m)); }
+  .gc-title, .gc-disc { display: none; }
+  .gc-list li { grid-template-columns: 3em minmax(0, 1fr) 44px; }
+  .gc-list li :is(.gc-angle-field, .gc-see-field) { grid-column: 2 / 4; }
+  .gc-list li .gc-remove { grid-row: 1; grid-column: 3; }
+}
+:root[data-motion="off"] .gc * { transition: none !important; animation: none !important; }

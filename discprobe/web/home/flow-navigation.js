@@ -28,6 +28,7 @@ export async function install(api, {setHome}) {
     const snap = {view, col: place.col, batch: place.item?.id};
     if (view === 'newplan') snap.form = (await import('./newplan.js')).navigationState();
     if (view === 'cal') snap.photo = (await import('./calibrate.js')).navigationState?.() || null;
+    if (view === 'grating') snap.grating = (await import('./grating.js')).navigationState();
     let project;
     if (['design', 'preview', 'burn'].includes(view)) {
       try {
@@ -60,6 +61,7 @@ export async function install(api, {setHome}) {
     else if (mode === 'preview') (await import('./preview.js')).leave(false);
     else if (mode === 'cal') (await import('./calibrate.js')).suspendNavigation();
     else if (mode === 'burn') (await import('./burn.js')).leave();
+    else if (mode === 'grating') (await import('./grating.js')).leave();
     else if (mode) {
       // Existing owners perform their cleanup, save/return handling and animation.
       internalAction = true;
@@ -98,6 +100,7 @@ export async function install(api, {setHome}) {
     if (view === 'presets') { (await import('./presetio.js')).open(); return; }
     if (view === 'pastworks') { await (await import('./pastworks.js')).start(api); return; }
     if (view === 'faxnews') { await (await import('./faxnews.js')).start(api); return; }
+    if (view === 'grating') { await (await import('./grating.js')).start(api, {resume: saved.grating}); return; }
     if (['design', 'preview', 'burn'].includes(view)) {
       const design = await import('./design.js');
       if (saved.plan) design.start(api, {plan: saved.plan, fly: false});
