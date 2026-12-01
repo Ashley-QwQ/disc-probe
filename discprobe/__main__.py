@@ -2205,7 +2205,7 @@ COMMAND_GROUPS = (
     ("Start here", ("menu", "guide", "troubleshoot", "webui", "version", "tutorial", "selftest", "list")),
     ("Measure a disc", ("info", "checkburn", "whois", "timing", "geo", "results", "diagnose")),
     ("Make a disc image", ("random", "label", "compose", "colour-design", "gratingcard", "textures", "files-layout", "edit", "image", "simulate", "tiles", "beacons", "rings", "calib", "spokes",
-                           "calibdisc", "checkdisc")),
+                           "calibdisc", "checkdisc", "stamp-preview")),
     ("Read scans of burned discs", ("photo", "gridscan", "correction", "tilescan", "ringscan", "calscan", "scan")),
     ("Use elsewhere", ("template", "disexport", "cdprobe", "works")),
 )
@@ -2350,6 +2350,9 @@ def _build_parser():
     sp.add_argument("--media", choices=("dvd", "cd"), default="dvd")
     sp.add_argument("--disc-number", help="写在盘上的盘号（省略时自动编号）" if burn_zh else
                     "number written on the disc (generated when omitted)")
+    from . import discstamp
+    sp.add_argument('--stamp-number', action='store_true', help='stamp --disc-number on the DVD when writing')
+    discstamp.add_options(sp)
     sp.add_argument("--speed", type=float, help="刻录倍速；DVD 默认选最接近 8x 的支持速度，CD 默认最低速度" if burn_zh else
                     "multiple of 1x; default: DVD nearest supported to 8x, CD lowest supported")
     sp.add_argument("--no-verify", action="store_true", help="跳过刻录后的抽样回读" if burn_zh else
@@ -2368,6 +2371,13 @@ def _build_parser():
                     help="CD 扇区布局，必须与 ISO 生成时相同" if burn_zh else
                     "CD sector layout; must match the ISO generator (default: mode2form1)")
     sp.set_defaults(func=burner.run)
+
+    sp = sub.add_parser('stamp-preview', help='check and preview a DVD disc number without opening a drive')
+    sp.add_argument('--iso', required=True)
+    sp.add_argument('--number', required=True, help='disc number to stamp')
+    sp.add_argument('--output', help='destination PNG (default: beside the ISO)')
+    discstamp.add_options(sp)
+    sp.set_defaults(func=discstamp.run)
 
     sp = sub.add_parser("reread", help="再读一次刚刻的盘：刻录后的抽查没通过时，确认这张盘能不能用（只读）" if burn_zh else
                         "read a just-burned disc again when its check after burning failed (read-only)")

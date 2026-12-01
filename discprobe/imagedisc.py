@@ -275,17 +275,23 @@ def texture_bytes(spec: str, lbas: np.ndarray) -> np.ndarray:
     return np.broadcast_to(seq[_COL % len(seq)], (n, dvd.SECTOR_BYTES)).copy()
 
 
-def _sample(design, u, v, bit_mm, lba0, count, correction=None, media="dvd"):
-    """Design value at every grid-selected byte group (False / 0 outside)."""
-    bits, group_bits = sector_bits(media, group_bytes(design, media))
-    lbas = np.arange(lba0, lba0 + count)
-    n = lbas[:, None].astype(np.float64) * bits + group_bits[None, :]
+def _design_polar(u, v, bit_mm, n, correction):
+    """Radius and angle of channel-bit positions in the data-side design."""
     s = np.sqrt(u * u + v * n / math.pi)
     th = -(2.0 * n / (s + u))  # theta's identical expression, reusing its square root
     r = bit_mm * s
     if correction is not None:
         # A byte at model angle th shows up at th + phi(r): give it the design there.
         th = th + np.radians(correction(r))
+    return r, th
+
+
+def _sample(design, u, v, bit_mm, lba0, count, correction=None, media="dvd"):
+    """Design value at every grid-selected byte group (False / 0 outside)."""
+    bits, group_bits = sector_bits(media, group_bytes(design, media))
+    lbas = np.arange(lba0, lba0 + count)
+    n = lbas[:, None].astype(np.float64) * bits + group_bits[None, :]
+    r, th = _design_polar(u, v, bit_mm, n, correction)
     size = design.shape[0]
     cell = cell_mm(design)
     ix = np.floor((r * np.cos(th) + HALF_MM) / cell).astype(np.int64)

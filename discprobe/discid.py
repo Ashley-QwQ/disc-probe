@@ -7,6 +7,7 @@ This detects corruption, not authenticity. Unknown measurements remain null.
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 import copy
 import datetime
 import hashlib
@@ -401,10 +402,45 @@ def media_fields(report):
                 media_type=mmc.PROFILES.get(profile) if profile is not None else None)
 
 
+PATCH_MAGIC = b'DPPATCH3'
+PATCH_HEADER = struct.Struct('<qI')
+
+
+def _validated_patches(patches, size):
+    out = []
+    end = 0
+    for offset, data in patches:
+        data = bytes(data)
+        if type(offset) is not int or offset < end or not 0 < len(data) <= 0x7fffffff:
+            raise ValueError('Patch segments must be ordered, non-overlapping and nonempty.')
+        end = offset + len(data)
+        if end > size:
+            raise ValueError('Patch segment extends beyond the ISO.')
+        out.append((offset, data))
+    return tuple(out)
+
+
+def _bundle(magic, patches):
+    return b''.join(patch_chunks(magic, patches))
+
+
+def patch_chunks(magic, patches):
+    yield magic + struct.pack('<I', len(patches))
+    for offset, data in patches:
+        yield PATCH_HEADER.pack(offset, len(data))
+        yield data
+
+
 class Overlay(io.BufferedIOBase):
     """Seekable read-only view; the source ISO is never opened for writing."""
     def __init__(self, source, patches):
-        self.source, self.patches = source, patches
+        self.source = source
+        start = source.tell()
+        try:
+            self.patches = _validated_patches(patches, source.seek(0, io.SEEK_END))
+        finally:
+            source.seek(start)
+        self.ends = [offset + len(data) for offset, data in self.patches]
 
     def readable(self):
         return True
@@ -420,11 +456,18 @@ class Overlay(io.BufferedIOBase):
 
     def read(self, size=-1):
         start = self.tell()
-        data = bytearray(self.source.read(size))
-        for offset, patch in self.patches:
-            lo, hi = max(start, offset), min(start + len(data), offset + len(patch))
-            if lo < hi:
-                data[lo - start:hi - start] = patch[lo - offset:hi - offset]
+        raw = self.source.read(size)
+        end = start + len(raw)
+        first = bisect_right(self.ends, start)
+        if not raw or first == len(self.patches) or self.patches[first][0] >= end:
+            return raw
+        data = bytearray(raw)
+        for index in range(first, len(self.patches)):
+            offset, patch = self.patches[index]
+            if offset >= end:
+                break
+            lo, hi = max(start, offset), min(end, self.ends[index])
+            data[lo - start:hi - start] = patch[lo - offset:hi - offset]
         return bytes(data)
 
     def close(self):
@@ -432,32 +475,50 @@ class Overlay(io.BufferedIOBase):
         super().close()
 
 
-class PatchedImage:
+class PatchImage:
     """Recorder contract: stat(), open('rb'), path, patches and patch_bundle().
 
     Deliberately not path-like: an adapter cannot silently drop the patch.
     """
-    def __init__(self, path, record):
-        self.path, self.record = Path(path), record
-        result = preflight(path)
-        self.patches = ([(LBA*2048, encode(record))] if result['format_version'] == 1 else
-                        [(c['lba']*2048, encode_copy(record, c['index'])) for c in result['copies']])
-        self.patch_offset, self.patch_bytes = self.patches[0]
+    patch_offset = 0
+
+    def __init__(self, path, patches, *, verification_lbas=()):
+        self.path = Path(path)
+        self.patches = _validated_patches(patches, self.stat().st_size)
+        self._verification_lbas = frozenset(verification_lbas)
 
     def patch_bundle(self):
-        return (b'DPIDPAT2' + struct.pack('<I', len(self.patches)) +
-                b''.join(struct.pack('<qI', offset, len(data)) + data for offset, data in self.patches))
+        return _bundle(PATCH_MAGIC, self.patches)
 
     def verification_lbas(self):
-        return {offset//2048//16*16 for offset, _ in self.patches}
+        return self._verification_lbas
 
     def stat(self):
         return self.path.stat()
 
     def open(self, mode="rb"):
         if mode != "rb":
-            raise ValueError("Disc identity view is read-only")
-        return Overlay(self.path.open("rb"), self.patches)
+            raise ValueError("Patched image view is read-only")
+        source = self.path.open("rb")
+        try:
+            return Overlay(source, self.patches)
+        except BaseException:
+            source.close()
+            raise
+
+
+class PatchedImage(PatchImage):
+    """Identity-only recorder view with the original IMAPI formats."""
+    def __init__(self, path, record):
+        self.record = record
+        result = preflight(path)
+        patches = ([(LBA*2048, encode(record))] if result['format_version'] == 1 else
+                   [(c['lba']*2048, encode_copy(record, c['index'])) for c in result['copies']])
+        super().__init__(path, patches, verification_lbas={offset//2048//16*16 for offset, _ in patches})
+        self.patch_offset, self.patch_bytes = self.patches[0]
+
+    def patch_bundle(self):
+        return self.patch_bytes if len(self.patches) == 1 else _bundle(b'DPIDPAT2', self.patches)
 
 
 def patch_burn(path, info, *, speed, selected, media, code=None):
