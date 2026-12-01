@@ -10,8 +10,8 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // becomes the step panel, the bar shows the job, the back button takes the top-left corner.
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
-import { adviceHTML, budgetHTML, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords,
-  plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
+import { adviceHTML, budgetHTML, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
+import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, seconds as photoSeconds } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { cutaway } from "./drive-scene.js";

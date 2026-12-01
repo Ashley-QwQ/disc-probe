@@ -57,16 +57,24 @@ def calibration_gaps(fit, media):
 def uncovered_gaps(fit, assessment):
     """Keep all gaps except explicitly skipped ones bracketed by nearby readings."""
     missing = assessment['extrapolated_mm']
-    coverage = fit.get('coverage') or {}
-    skipped = coverage.get('skipped_intervals_mm') or []
-    if not skipped:
+    if not (fit.get('coverage') or {}).get('skipped_intervals_mm'):
         return missing
-    intervals = assessment['measured_intervals_mm'] or []
-    bracketed = [(left[1], right[0]) for left, right in zip(intervals, intervals[1:])
-                 if any(abs(left[1] - a) <= SKIP_EDGE_TOL_MM and abs(right[0] - b) <= SKIP_EDGE_TOL_MM
-                        for a, b in skipped)]
+    intervals = drawable_intervals(fit, assessment['measured_intervals_mm'] or [])
     return [[lo, hi] for lo, hi in missing if not any(a <= lo + RADIUS_TOL_MM and hi <= b + RADIUS_TOL_MM
-                                                     for a, b in bracketed)]
+                                                     for a, b in intervals)]
+
+
+def drawable_intervals(fit, measured):
+    """Join measured intervals across skips only when both boundaries were sampled."""
+    skipped = (fit.get('coverage') or {}).get('skipped_intervals_mm') or []
+    intervals = []
+    for lo, hi in measured:
+        if intervals and any(abs(intervals[-1][1] - a) <= SKIP_EDGE_TOL_MM and abs(lo - b) <= SKIP_EDGE_TOL_MM
+                             for a, b in skipped):
+            intervals[-1][1] = hi
+        else:
+            intervals.append([lo, hi])
+    return intervals
 
 
 def assess_range(fit, radius_range):

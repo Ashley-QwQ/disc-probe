@@ -36,7 +36,7 @@ export function hasBatch(item) {
 // plan has no batch at all, and then the record is named.
 //   catalogue: the library's entries for this disc kind; latest: the newest finished geo run's path (or null).
 // Returns { path, source, name }: source is batch | imported | imported_corrected | saved | latest | none.
-// The radii the picture may use with this geometry: the burnable ring cut to the measured interval, a
+// The radii the picture may use with this geometry: the burnable ring cut to the accepted interval, a
 // little inside it (the core refuses any drawn radius outside, coverage.range_warning). None: no limit known.
 export function measuredRing(measured, ring) {
   if (!Array.isArray(measured) || measured.length !== 2) return null;
@@ -53,7 +53,9 @@ export function measuredRings(intervals, legacy, ring) {
 const measuredOf = (x) => ({
   ...(x?.starter && Array.isArray(x.checked_mm) ? { measured: x.checked_mm } :
     Array.isArray(x?.measured_mm) ? { measured: x.measured_mm } : {}),
-  ...(x?.measured_intervals_mm?.length ? { intervals: x.measured_intervals_mm } : {}),
+  ...(x?.drawable_intervals_mm?.length ? { intervals: x.drawable_intervals_mm } :
+    x?.measured_intervals_mm?.length ? { intervals: x.measured_intervals_mm } : {}),
+  ...(x?.skipped_mm?.length ? { skipped: x.skipped_mm } : {}),
 });
 const importedChoice = (item, entry, media) => {
   const nominal = entry?.nominal_mm;

@@ -18,6 +18,7 @@ from discprobe.geo import Ladder, resume_source, write_outputs
 from discprobe.guide import Result
 from discprobe.scsi import ScsiResult, Sense
 from discprobe.sim import SimDrive
+from discprobe.webui_catalog import catalogue
 
 
 def test_only_bracketed_explicitly_skipped_gaps_allow_interpolation():
@@ -32,6 +33,9 @@ def test_only_bracketed_explicitly_skipped_gaps_allow_interpolation():
     assert range_warning(fit, (53, 56))
     assert range_warning(fit, (23, 37))
     assert coverage.calibration_gaps(fit, 'dvd') == [[48.6, 50.13], [54., 55.]]
+    assert coverage.drawable_intervals(fit, fit['coverage']['measured_intervals_mm']) == [
+        [24, 48.6], [50.13, 54], [55, 58],
+    ]
 
 
 @pytest.mark.parametrize('media', ['cd', 'dvd'])
@@ -50,10 +54,10 @@ def test_simulated_bad_bands_can_be_skipped_without_claiming_measured_coverage(m
     bands = [[38.5, 40.1], [48.7, 50.1]]
     ladder = Ladder(UnreadableBands(media=media, jitter_us=12, outlier_rate=0), media=media,
                     skip_mm=bands, speed_kbs=None, log=lambda _: None)
-    run_path = tmp_path / 'geo-SIM-20261130-000000'
+    run_path = tmp_path / 'geo-X-20261130-000000'
     fit = ladder.run()
     write_outputs(ladder, str(run_path))
-    run = Result(str(run_path), 'geo', 'SIM', '20261130-000000')
+    run = Result(str(run_path), 'geo', 'X', '20261130-000000')
     assert fit['skipped_mm'] == bands
     assert fit['completion_status'] == 'target_reached'
     assert len(fit['coverage']['measured_intervals_mm']) == 3
@@ -62,6 +66,11 @@ def test_simulated_bad_bands_can_be_skipped_without_claiming_measured_coverage(m
     assert len(assess_range(fit, wanted)['extrapolated_mm']) == 2
     assert not coverage.calibration_gaps(fit, media)
     assert not any(event.sense.startswith('3/') for event in ladder.tp.events)
+    row, = catalogue(tmp_path, tmp_path)[media]
+    assert row['s'] in ('good', 'usable')
+    assert row['calibration_issue'] is None
+    assert len(row['measured_intervals_mm']) == 3
+    assert row['drawable_intervals_mm'] == [[row['measured_intervals_mm'][0][0], row['measured_intervals_mm'][-1][1]]]
 
 
 @contextlib.contextmanager

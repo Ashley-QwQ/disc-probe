@@ -8,7 +8,7 @@ import os
 from datetime import datetime, timezone
 from . import guide, mmc
 from .capacity import catalogue_capacity, positive_sectors
-from .coverage import assess_range, calibration_gaps
+from .coverage import assess_range, calibration_gaps, drawable_intervals
 
 
 def burn_state(result):
@@ -145,7 +145,7 @@ def calibration_issue(run, record, *, full=False):
     fit = run.fit
     gaps = []
     if run.kind == 'geo' and 'u' in fit:
-        if full or record:
+        if full or record or fit.get('skipped_mm'):
             gaps = calibration_gaps(fit, run.media)
         else:
             # Legacy standalone measurements may intentionally cover a local ring.
@@ -268,6 +268,7 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
         disc = record.get('disc') or {}
         if run.fit.get('skipped_mm'):
             entry['skipped_mm'] = run.fit['coverage']['skipped_intervals_mm']
+            entry['drawable_intervals_mm'] = drawable_intervals(run.fit, rings)
         if isinstance(disc, dict) and disc.get('kind'):
             entry['media_kind'] = disc['kind']
         if active:
