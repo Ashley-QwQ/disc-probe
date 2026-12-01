@@ -9,6 +9,19 @@ from discprobe.geo import Ladder, SENTINEL_REPS
 from discprobe.sim import SimDrive
 
 
+@pytest.mark.parametrize('mode,expected', [(None, 240), ('off', 240), ('loo', 104)])
+def test_dense_progress_reservation_follows_refinement_mode(monkeypatch, mode, expected):
+    if mode is None:
+        monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    else:
+        monkeypatch.setenv('DISCPROBE_GEO_REFINE', mode)
+    ladder = Ladder(None)
+    monkeypatch.setattr(ladder, '_dense_first_points', lambda: 100)
+    ladder._reserve_dense_progress()
+    assert ladder._dense_points_reserved == expected
+    assert ladder.progress_dense_budget == ladder.progress_total == (2 * expected + expected // 5) * ladder.reps
+
+
 @pytest.mark.parametrize('state_check,max_targets,sectors', [(True, 22, 1), (False, 8, 4)])
 def test_simulated_geo_progress(monkeypatch, state_check, max_targets, sectors):
     dev = ui.ProgressDevice(SimDrive(jitter_us=0, outlier_rate=0))
