@@ -15,6 +15,53 @@ from discprobe import coverage
 from discprobe.coverage import DVD_CHECK_MM, assess_range, default_range, range_warning
 from discprobe import geo
 from discprobe.geo import Ladder, resume_source, write_outputs
+from discprobe.guide import Result
+from discprobe.scsi import ScsiResult, Sense
+from discprobe.sim import SimDrive
+
+
+def test_only_bracketed_explicitly_skipped_gaps_allow_interpolation():
+    fit = dict(measured_span_mm=[24, 58], coverage=dict(
+        measured_intervals_mm=[[24, 38.48], [40.09, 48.6], [50.13, 54], [55, 58]],
+        skipped_intervals_mm=[[38.5, 40.1], [48.75, 50.1]],
+    ))
+    assert not assess_range(fit, (26, 41))['covered']  # measured coverage is still reported literally
+    assert range_warning(fit, (26, 41)) is None
+    assert range_warning(fit, (39, 39.5)) is None  # both anchors may be outside the artwork
+    assert range_warning(fit, (47, 51))
+    assert range_warning(fit, (53, 56))
+    assert range_warning(fit, (23, 37))
+    assert coverage.calibration_gaps(fit, 'dvd') == [[48.6, 50.13], [54., 55.]]
+
+
+@pytest.mark.parametrize('media', ['cd', 'dvd'])
+def test_simulated_bad_bands_can_be_skipped_without_claiming_measured_coverage(media, tmp_path):
+    class UnreadableBands(SimDrive):
+        def execute(self, cdb, *args, **kwargs):
+            if cdb[0] in (0x28, 0xa8):
+                lba = int.from_bytes(cdb[2:6], 'big')
+                radius = self.spiral.radius(lba)
+                if 39 <= radius <= 39.6 or 49.2 <= radius <= 49.6:
+                    start = self._clock
+                    self.idle(.005)
+                    return ScsiResult(2, b'', Sense(3, 0x11, 0), int(start * 1e9), int(self._clock * 1e9))
+            return super().execute(cdb, *args, **kwargs)
+
+    bands = [[38.5, 40.1], [48.7, 50.1]]
+    ladder = Ladder(UnreadableBands(media=media, jitter_us=12, outlier_rate=0), media=media,
+                    skip_mm=bands, speed_kbs=None, log=lambda _: None)
+    run_path = tmp_path / 'geo-SIM-20261130-000000'
+    fit = ladder.run()
+    write_outputs(ladder, str(run_path))
+    run = Result(str(run_path), 'geo', 'SIM', '20261130-000000')
+    assert fit['skipped_mm'] == bands
+    assert fit['completion_status'] == 'target_reached'
+    assert len(fit['coverage']['measured_intervals_mm']) == 3
+    wanted = (26.2, 57) if media == 'dvd' else (26, 56)
+    assert run.reliable() and run.reliable(wanted)
+    assert len(assess_range(fit, wanted)['extrapolated_mm']) == 2
+    assert not coverage.calibration_gaps(fit, media)
+    assert not any(event.sense.startswith('3/') for event in ladder.tp.events)
 
 
 @contextlib.contextmanager

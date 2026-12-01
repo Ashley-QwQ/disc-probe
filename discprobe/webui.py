@@ -66,7 +66,7 @@ OPTIONS = {
     # the whole calibration in one job (calibrate.py); with `iso` it burns first, under the burn's rules
     "calibrate": {"iso": "path", "burn_speed": "burn_speed", "speed": "speed", "mid": "mid", "preset": "path",
                   "sectors": "sectors", "avoid_mm": "radius_bands", "completion_sectors": "completion_sectors",
-                  "erase": "flag", "resume": "path"},
+                  "erase": "flag", "resume": "path", "skip_unreadable": "flag"},
     "photo": {"run": "photo", "media": "photo", "photos": "photo", "rings_mm": "photo",
               "burner": "photo", "burn_path": "photo", "burn_mode": "photo", "disc_id": "photo",
               "burn_record": "photo"},
@@ -214,6 +214,9 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         args = dict(args, work=payload["work"])
     if not isinstance(args, dict) or set(args) - OPTIONS[action].keys():
         raise APIError("argument is not allowed")
+    if args.get('skip_unreadable') is True and (args.get('iso') or args.get('resume') or args.get('erase')
+                                                or not args.get('avoid_mm')):
+        raise APIError('skip_unreadable needs avoid_mm and a read-only measurement from the start')
     # -P: the workspace (the child's cwd) is not put in front of the import path, so a checkout of
     # another version there cannot stand in for this one (PYTHONPATH, set in start(), names this copy)
     argv = [sys.executable, *(["-P"] if sys.version_info >= (3, 11) else []), "-m", "discprobe", action]

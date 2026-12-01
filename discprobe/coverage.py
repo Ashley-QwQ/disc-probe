@@ -2,6 +2,7 @@
 import math
 
 RADIUS_TOL_MM = .002
+SKIP_EDGE_TOL_MM = .05  # require a measured point close to each side of an exclusion
 DVD_PRESET_MM = (25.8, 54.4)
 IMAGE_OUTER_MM = 56.0
 IMAGE_INNER_MM = {'dvd': 24.5, 'cd': 26.0}
@@ -50,7 +51,22 @@ def readable_end(fit):
 
 def calibration_gaps(fit, media):
     required = default_range(media, fit.get('measured_span_mm'), readable_end(fit))
-    return assess_range(fit, required)['extrapolated_mm'] if required else []
+    return uncovered_gaps(fit, assess_range(fit, required)) if required else []
+
+
+def uncovered_gaps(fit, assessment):
+    """Keep all gaps except explicitly skipped ones bracketed by nearby readings."""
+    missing = assessment['extrapolated_mm']
+    coverage = fit.get('coverage') or {}
+    skipped = coverage.get('skipped_intervals_mm') or []
+    if not skipped:
+        return missing
+    intervals = assessment['measured_intervals_mm'] or []
+    bracketed = [(left[1], right[0]) for left, right in zip(intervals, intervals[1:])
+                 if any(abs(left[1] - a) <= SKIP_EDGE_TOL_MM and abs(right[0] - b) <= SKIP_EDGE_TOL_MM
+                        for a, b in skipped)]
+    return [[lo, hi] for lo, hi in missing if not any(a <= lo + RADIUS_TOL_MM and hi <= b + RADIUS_TOL_MM
+                                                     for a, b in bracketed)]
 
 
 def assess_range(fit, radius_range):
@@ -115,10 +131,11 @@ def range_warning(fit, radius_range, *, allow_dis_nominal=False):
         if allow_dis_nominal and fit.get('model') == 'dis_import' and fit.get('image_compatible') is True:
             return None
         return 'Measured radius coverage is unknown; extrapolation cannot be checked.'
-    if assessment['extrapolated_mm']:
+    missing = uncovered_gaps(fit, assessment)
+    if missing:
         return (f"EXTRAPOLATION: requested radii {assessment['requested_mm']} mm extend outside measured "
                 f"intervals {assessment['measured_intervals_mm']} mm; extrapolated radii "
-                f"{assessment['extrapolated_mm']} mm. Local angle sigma does not validate this range.")
+                f"{missing} mm. Local angle sigma does not validate this range.")
     sigma = assessment['conditional_angle_sigma_deg']
     if sigma is not None and sigma > .6 and not fit.get('correction_file'):
         return f'Requested-range angle sigma is {sigma:.2f} deg (conditional on the model); measure this range again.'

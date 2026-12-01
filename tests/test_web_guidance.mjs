@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {measurementRecovery, calibrationBudget, cdPhoto, afterBurn, budgetHTML, jobFailureText, recoveryAction, recoveryCommands, remeasure, stopReason} from '../discprobe/web/home/guidance.mjs';
+import {measurementRecovery, calibrationBudget, cdPhoto, afterBurn, budgetHTML, jobFailureText, recoveryAction, recoveryCommands, remeasure, stopReason, skipRadiiBands, skipRadiiLabel} from '../discprobe/web/home/guidance.mjs';
 for (const lang of ['zh','en']) {
   const verdicts = ['good','usable','too_noisy','drive_changed','narrow_span','stopped_early','unknown'];
   for (const verdict of verdicts) {
@@ -31,6 +31,20 @@ assert.doesNotMatch(measurementRecovery(refused).en, /usable|ready to save/i);
 refused.geo.measurement = {can_resume:true, missing_mm:[[36.883,40.429],[47.131,49.566]]};
 assert.equal(recoveryAction(refused).id,'coverage');
 assert.match(measurementRecovery(refused).en, /36\.88–40\.43 mm.*47\.13–49\.57 mm/);
+assert.deepEqual(skipRadiiBands({span_mm:[26,57], missing_mm:[[49.22,49.61],[39,39.6],[40.55,41],[26,27],[54,57],[42,48],null]}),
+  [[38.5,41.5],[48.7,50.2]]);
+assert.deepEqual(skipRadiiBands({missing_mm:[[39,39.6],[49.2,49.6]], skipped_mm:[[39,39.6]]}), []);
+const repeated = {calibratedOk:false, geo:{path:'results/test', verdict:'stopped_early', measurement:{
+  missing_mm:[[39,39.6],[49.2,49.6]], span_mm:[26,57], can_resume:true, retry_kind:'rung',
+}}};
+assert.equal(recoveryAction(repeated).id, 'coverage');
+assert.deepEqual(recoveryAction(repeated, {skipSupported:true}), {
+  id:'skip', label:skipRadiiLabel, bands:[[38.5,40.1],[48.7,50.1]],
+});
+repeated.geo.measurement.can_resume = false;
+assert.equal(recoveryAction(repeated, {skipSupported:true}).id, 'skip');
+assert.doesNotMatch(measurementRecovery({verdict:'stopped_early'}).en, /details|skip|leave.*out/i);
+assert.doesNotMatch(measurementRecovery({verdict:'stopped_early'}).zh, /详情|跳过|避开/);
 for (const rotation of ['CAV','CLV','unknown']) {
   const calls=[];
   await remeasure(async (action,args)=>{calls.push({action,args});return {verdict:'good',measurement:{rotation}};});

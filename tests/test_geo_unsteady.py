@@ -143,6 +143,18 @@ def test_web_forwarding(tmp_path):
                           tmp_path, [dict(id='SIM')])
 
 
+def test_web_skip_remeasurement_is_read_only(tmp_path):
+    args = dict(skip_unreadable=True, avoid_mm=['38.5-40.1', '48.7-50.1'])
+    request = dict(action='calibrate', drive='SIM', media='cd', args=args)
+    argv, drive = webui.command(request, tmp_path, [dict(id='SIM')])
+    assert drive == 'SIM'
+    assert '--iso' not in argv and '--erase' not in argv
+    assert argv[-5:] == ['--skip-unreadable', '--avoid-mm', '38.5-40.1', '--avoid-mm', '48.7-50.1']
+    for extra in (dict(iso='iso/any.iso'), dict(erase=True), dict(resume='results/geo-run'), dict(avoid_mm=[])):
+        with pytest.raises(webui.APIError, match='read-only measurement'):
+            webui.command({**request, 'args': {**args, **extra}}, tmp_path, [dict(id='SIM')])
+
+
 def test_page_calibrate_arguments():
     node = shutil.which('node')
     if not node:
