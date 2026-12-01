@@ -23,15 +23,16 @@
   const index = await (await fetch('./index.html')).text();
   document.getElementById('index-style').textContent = index.match(/<style>([\s\S]*?)<\/style>/)[1];
   const backend = await import('./api.js');
-  const source = (await (await fetch('./calibrate.js')).text()).replace(/^import .*;.*$/gm, '');
+  const full = await (await fetch('./calibrate.js')).text();
   const at = name => new URL(name, location.href).href;
-  const head = `import {isActionEnter} from '${at('./kit/shared.js')}';
-import {nextConfirm} from '${at('./kit/nextconfirm.js')}';
-import {ringButton} from '${at('./kit/ringbutton.js')}';
-import {flipValue} from '${at('./kit/flipnum.js')}';
-import {photoPage} from '${at('./photocal.js')}';
-import {budgetHTML,cdPhoto,measurementRecovery,recoveryKind,recoveryAction,recoveryCommands,remeasure,stopReason,photoSaveWords} from '${at('./guidance.mjs')}';
-import {photoReasonWords,adoptionWords,applicationWords,seconds as photoSeconds} from '${at('./photowords.mjs')}';
+  // Keep calibrate.js's own imports (resolved against this page), except the scene, sound and chart
+  // modules, which this page replaces with stand-ins below. A new import then cannot break this page.
+  const STUBBED = ['./loaddisc.js', './calchart.js', './sfx.js', './floor-log.js', './drive-scene.js', './calstage.js'];
+  const kept = (full.match(/^import .*;.*$/gm) || [])
+    .filter(line => !STUBBED.some(name => line.includes(`"${name}"`) || line.includes(`'${name}'`)))
+    .map(line => line.replace(/(["'])(\.\/[^"']+)\1/, (_, q, name) => `'${at(name)}'`));
+  const source = full.replace(/^import .*;.*$/gm, '');
+  const head = kept.join('\n') + `
 const loadDisc={desk(){}}; const calchart={resultChart:()=>''}; const sfx={done(){},problem(){},failure(){}};
 const floorLog=()=>({mount(){},start(){},end(){},title(){},progress(){},log(){}});
 const cutaway=()=>({}); const stage=()=>null;`;
