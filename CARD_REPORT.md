@@ -1,95 +1,104 @@
-# 社区提示卡交付报告
+# PCAL 照片读取器第二阶段
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+分支 `fix/pcal-fable-p2`，基点 `09cec79`。
 
-## 按提交交付
+## 提交
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `14870e4` 加入焦距初猜和八点角度平均模板，通过 `DISCPROBE_PCAL_CANDIDATE=1` 启用。任一候选规则单独开启，读数版本也报 `v1-candidate`。
+- 同一提交在照片记录、任务结果与照片列表中加了 `geometry_locked` 和 `reject_stage`。现有 `status` 继续决定读数是否可用。照片证据哈希按原 v1 记录内容计算，旧记录继续按其原始字节计算。API 1.10 将两项诊断列为可选字段。中英文重拍提示复用原有页面元素。
 
-## 数据及出处
+## 对照
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+逐张表的单元格依次是 `status`、L（mm）、圆环 RMS（mm）、`reject_stage`。CD 的 L 同时列出帧数。缺少数值用 —，读通时拒绝阶段为 `null`。统计只使用各栏读通的照片，标准差按样本计算。帧长是 `pcal.CD_FRAME_MM = 0.16326408 mm`。
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+- DVD 读入 11 张 PCAL-C JPEG，圆环用该组 `run/photo.json` 中的数值配成 `design_pn`。CD 读入卡指定目录中的 6 张 JPEG，采用 `design_burn`。两组按 EXIF 方向读图，用 35 mm 等效焦距计算像素焦距。缺少等效焦距时沿用读取器的 26 mm 初值。
+- Disc Lab 用 DVD-R 箱、箱种子 1、两张标靶盘、每盘 6 张、`handheld` 和循环种子 0。两盘真值分别为 +0.124102 和 +0.122121 mm。Disc Lab 的拍摄随机数还受进程中的 `hash(disc_id)` 影响。Fable 报告没有列出这个值，原始仿真照片也未找到。这里重跑同一设置，所得机位是另一批样本。保留的机位、随机盐和 JPEG SHA-256 可核对本次结果。
+- 五栏均调用整个 `read_photo`，包括最终门限。实拍的基点和默认版分别独立执行。候选栏在同一照片内复用输入完全相同的初始几何和圆环拟合，展开、扫描、投票和判定仍由该栏读图器执行。
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+| 来源 | 读取规则 | 读通 | 圆环锁定 | L 极差 mm | L 样本标准差 mm | 仿真平均绝对误差 mm | 仿真最大绝对误差 mm |
+|---|---|---:|---:|---:|---:|---:|---:|
+| PCAL-C 实拍 DVD | v1 | 6/11 | 7/11 | 0.335 | 0.126 | — | — |
+| PCAL-C 实拍 DVD | 只改符号 | 6/11 | 7/11 | 0.143 | 0.054 | — | — |
+| PCAL-C 实拍 DVD | 符号 + B1 | 5/11 | 8/11 | 0.088 | 0.034 | — | — |
+| PCAL-C 实拍 DVD | 符号 + B1 + 抗混叠 | 5/11 | 8/11 | 0.105 | 0.042 | — | — |
+| PCAL-C 实拍 DVD | 全部候选 | 5/11 | 8/11 | 0.086 | 0.037 | — | — |
+| 实拍 CD | v1 | 2/6 | 3/6 | 0.156 | 0.110 | — | — |
+| 实拍 CD | 只改符号 | 2/6 | 3/6 | 0.166 | 0.117 | — | — |
+| 实拍 CD | 符号 + B1 | 4/6 | 5/6 | 0.296 | 0.122 | — | — |
+| 实拍 CD | 符号 + B1 + 抗混叠 | 3/6 | 5/6 | 0.215 | 0.108 | — | — |
+| 实拍 CD | 全部候选 | 3/6 | 5/6 | 0.215 | 0.108 | — | — |
+| Disc Lab 仿真 | v1 | 5/12 | 5/12 | 0.261 | 0.095 | 0.086 | 0.160 |
+| Disc Lab 仿真 | 只改符号 | 5/12 | 5/12 | 0.052 | 0.021 | 0.015 | 0.049 |
+| Disc Lab 仿真 | 符号 + B1 | 11/12 | 12/12 | 0.077 | 0.021 | 0.024 | 0.047 |
+| Disc Lab 仿真 | 符号 + B1 + 抗混叠 | 11/12 | 12/12 | 0.078 | 0.020 | 0.014 | 0.045 |
+| Disc Lab 仿真 | 全部候选 | 11/12 | 12/12 | 0.078 | 0.020 | 0.014 | 0.045 |
 
-新增 id：
+### PCAL-C 实拍 DVD
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
+| 照片 | v1 | 只改符号 | 符号 + B1 | 符号 + B1 + 抗混叠 | 全部候选 |
+|---|---|---|---|---|---|
+| IMG_7909 | `ok` / 0.211 / 0.103 / `null` | `ok` / 0.174 / 0.103 / `null` | `ok` / 0.174 / 0.103 / `null` | `ok` / 0.210 / 0.103 / `null` | `ok` / 0.191 / 0.103 / `null` |
+| IMG_7910 | `too_few_votes` / — / 0.166 / `geometry` | `too_few_votes` / — / 0.166 / `geometry` | `too_few_votes` / — / 0.148 / `geometry` | `too_few_votes` / — / 0.148 / `geometry` | `too_few_votes` / — / 0.148 / `geometry` |
+| IMG_7911 | `ok` / 0.126 / 0.040 / `null` | `ok` / 0.108 / 0.040 / `null` | `ok` / 0.135 / 0.045 / `null` | `ok` / 0.179 / 0.045 / `null` | `ok` / 0.179 / 0.045 / `null` |
+| IMG_7912 | `ok` / 0.318 / 0.049 / `null` | `ok` / 0.127 / 0.049 / `null` | `ok` / 0.130 / 0.049 / `null` | `ok` / 0.137 / 0.049 / `null` | `ok` / 0.137 / 0.049 / `null` |
+| IMG_7913 | `too_few_votes` / — / 0.167 / `geometry` | `too_few_votes` / — / 0.167 / `geometry` | `too_few_votes` / — / 0.167 / `geometry` | `too_few_votes` / — / 0.167 / `geometry` | `too_few_votes` / — / 0.167 / `geometry` |
+| IMG_7914 | `ok` / 0.270 / 0.036 / `null` | `ok` / 0.252 / 0.036 / `null` | `poor_angle_coverage` / 0.127 / 0.035 / `visibility` | `poor_angle_coverage` / 0.156 / 0.035 / `visibility` | `poor_angle_coverage` / 0.156 / 0.035 / `visibility` |
+| IMG_7915 | `too_few_votes` / — / 0.165 / `geometry` | `too_few_votes` / — / 0.165 / `geometry` | `poor_angle_coverage` / 0.083 / 0.045 / `visibility` | `poor_angle_coverage` / 0.103 / 0.045 / `visibility` | `poor_angle_coverage` / 0.103 / 0.045 / `visibility` |
+| IMG_7916 | `too_few_votes` / — / 0.166 / `geometry` | `too_few_votes` / — / 0.166 / `geometry` | `too_few_votes` / — / 0.166 / `geometry` | `too_few_votes` / — / 0.166 / `geometry` | `too_few_votes` / — / 0.166 / `geometry` |
+| IMG_7917 | `ok` / -0.017 / 0.062 / `null` | `ok` / 0.154 / 0.062 / `null` | `ok` / 0.163 / 0.057 / `null` | `ok` / 0.186 / 0.057 / `null` | `ok` / 0.186 / 0.057 / `null` |
+| IMG_7918 | `poor_angle_coverage` / 0.203 / 0.102 / `visibility` | `poor_angle_coverage` / 0.276 / 0.102 / `visibility` | `poor_angle_coverage` / 0.276 / 0.102 / `visibility` | `poor_angle_coverage` / 0.419 / 0.102 / `visibility` | `poor_angle_coverage` / 0.419 / 0.102 / `visibility` |
+| IMG_7919 | `ok` / 0.072 / 0.042 / `null` | `ok` / 0.111 / 0.042 / `null` | `ok` / 0.086 / 0.044 / `null` | `ok` / 0.105 / 0.044 / `null` | `ok` / 0.105 / 0.044 / `null` |
 
-修改 id（含仅补充来源/复用报告的记录）：
+### 实拍 CD
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+| 照片 | v1 | 只改符号 | 符号 + B1 | 符号 + B1 + 抗混叠 | 全部候选 |
+|---|---|---|---|---|---|
+| 5b069a20 | `too_few_votes` / — / 0.162 / `geometry` | `too_few_votes` / — / 0.162 / `geometry` | `too_few_votes` / — / 0.160 / `geometry` | `too_few_votes` / — / 0.160 / `geometry` | `too_few_votes` / — / 0.160 / `geometry` |
+| 605f2ac0 | `no_rim` / — / — / `geometry` | `no_rim` / — / — / `geometry` | `ok` / 33.352（204.28 帧） / 0.118 / `null` | `ok` / 33.400（204.58 帧） / 0.118 / `null` | `ok` / 33.400（204.58 帧） / 0.118 / `null` |
+| 6a31c6bf | `poor_radius_coverage` / 33.298（203.95 帧） / 0.117 / `visibility` | `poor_radius_coverage` / 33.297（203.94 帧） / 0.117 / `visibility` | `poor_radius_coverage` / 33.297（203.94 帧） / 0.117 / `visibility` | `poor_radius_coverage` / 33.306（204.00 帧） / 0.117 / `visibility` | `poor_radius_coverage` / 33.306（204.00 帧） / 0.117 / `visibility` |
+| 8ce39f04 | `ok` / 33.281（203.84 帧） / 0.128 / `null` | `ok` / 33.312（204.04 帧） / 0.128 / `null` | `ok` / 33.312（204.04 帧） / 0.128 / `null` | `ok` / 33.271（203.79 帧） / 0.128 / `null` | `ok` / 33.271（203.79 帧） / 0.128 / `null` |
+| cb26b419 | `no_rim` / — / — / `geometry` | `no_rim` / — / — / `geometry` | `ok` / 33.182（203.24 帧） / 0.128 / `null` | `unstable_L` / 33.767（206.82 帧） / 0.126 / `consistency` | `unstable_L` / 33.767（206.82 帧） / 0.126 / `consistency` |
+| d3f4066d | `ok` / 33.436（204.80 帧） / 0.113 / `null` | `ok` / 33.478（205.05 帧） / 0.113 / `null` | `ok` / 33.478（205.05 帧） / 0.113 / `null` | `ok` / 33.486（205.10 帧） / 0.113 / `null` | `ok` / 33.486（205.10 帧） / 0.113 / `null` |
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+### Disc Lab 仿真
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+| 照片 | v1 | 只改符号 | 符号 + B1 | 符号 + B1 + 抗混叠 | 全部候选 |
+|---|---|---|---|---|---|
+| LAB-A_1-02-IMG_00000 | `rings_not_found` / 0.854 / 0.160 / `geometry` | `too_few_votes` / — / 0.160 / `geometry` | `ok` / 0.109 / 0.042 / `null` | `ok` / 0.125 / 0.042 / `null` | `ok` / 0.125 / 0.042 / `null` |
+| LAB-A_1-02-IMG_00001 | `ok` / 0.225 / 0.044 / `null` | `ok` / 0.118 / 0.044 / `null` | `ok` / 0.153 / 0.046 / `null` | `ok` / 0.169 / 0.046 / `null` | `ok` / 0.169 / 0.046 / `null` |
+| LAB-A_1-02-IMG_00002 | `too_few_votes` / — / 0.159 / `geometry` | `too_few_votes` / — / 0.159 / `geometry` | `ok` / 0.100 / 0.040 / `null` | `ok` / 0.132 / 0.040 / `null` | `ok` / 0.132 / 0.040 / `null` |
+| LAB-A_1-02-IMG_00003 | `ok` / -0.036 / 0.022 / `null` | `ok` / 0.109 / 0.022 / `null` | `ok` / 0.106 / 0.024 / `null` | `ok` / 0.131 / 0.024 / `null` | `ok` / 0.131 / 0.024 / `null` |
+| LAB-A_1-02-IMG_00004 | `ok` / 0.092 / 0.040 / `null` | `ok` / 0.128 / 0.040 / `null` | `ok` / 0.110 / 0.041 / `null` | `ok` / 0.136 / 0.041 / `null` | `ok` / 0.136 / 0.041 / `null` |
+| LAB-A_1-02-IMG_00005 | `ok` / 0.047 / 0.048 / `null` | `ok` / 0.076 / 0.048 / `null` | `ok` / 0.083 / 0.045 / `null` | `ok` / 0.111 / 0.045 / `null` | `ok` / 0.111 / 0.045 / `null` |
+| LAB-A_1-03-IMG_00100 | `no_rim` / — / — / `geometry` | `no_rim` / — / — / `geometry` | `ok` / 0.096 / 0.059 / `null` | `ok` / 0.114 / 0.059 / `null` | `ok` / 0.114 / 0.059 / `null` |
+| LAB-A_1-03-IMG_00101 | `too_few_votes` / — / 0.156 / `geometry` | `too_few_votes` / — / 0.156 / `geometry` | `ok` / 0.105 / 0.033 / `null` | `ok` / 0.129 / 0.033 / `null` | `ok` / 0.129 / 0.033 / `null` |
+| LAB-A_1-03-IMG_00102 | `ok` / 0.064 / 0.045 / `null` | `ok` / 0.121 / 0.045 / `null` | `ok` / 0.122 / 0.043 / `null` | `ok` / 0.141 / 0.043 / `null` | `ok` / 0.141 / 0.043 / `null` |
+| LAB-A_1-03-IMG_00103 | `too_few_votes` / — / 0.155 / `geometry` | `too_few_votes` / — / 0.155 / `geometry` | `ok` / 0.090 / 0.042 / `null` | `ok` / 0.119 / 0.042 / `null` | `ok` / 0.119 / 0.042 / `null` |
+| LAB-A_1-03-IMG_00104 | `too_few_votes` / — / 0.165 / `geometry` | `too_few_votes` / — / 0.165 / `geometry` | `ok` / 0.076 / 0.036 / `null` | `ok` / 0.091 / 0.036 / `null` | `ok` / 0.091 / 0.036 / `null` |
+| LAB-A_1-03-IMG_00105 | `too_few_votes` / — / 0.149 / `geometry` | `too_few_votes` / — / 0.149 / `geometry` | `poor_angle_coverage` / 0.113 / 0.036 / `visibility` | `poor_angle_coverage` / 0.157 / 0.036 / `visibility` | `poor_angle_coverage` / 0.157 / 0.036 / `visibility` |
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+## 读数判断
 
-## 下发与程序行为
+- PCAL-C DVD 只改符号时读通仍为 6/11。L 极差由 0.335 降至 0.143 mm，标准差由 0.126 降至 0.054 mm。原先四张 `too_few_votes` 的照片都归到 `geometry`。B1 多锁定了 `IMG_7915` 的圆环，该照片仍缺少角度覆盖。`IMG_7914` 从读通变为缺少角度覆盖。DVD 候选栏的散布包含样本变化，不能单用散布判断改进。
+- 实拍 CD 默认读通 2/6。加 B1 后多读通 `605f2ac0` 和 `cb26b419`，共 4/6。加抗混叠后，`cb26b419` 在角度扇区留一检查中的 L 变化过大，状态变为 `unstable_L`，读通变为 3/6。五栏中读通的 L 均落在约 +203.24 至 +205.10 帧。`6a31c6bf` 的读数接近，但因径向覆盖不足而被拒。
+- 仿真只改符号时读通仍为 5/12。加 B1 后圆环锁定由 5/12 增至 12/12，读通增至 11/12。`IMG_00105` 的圆环已锁定，条纹角度覆盖仍不足。在同样 11 张读通照片上，加抗混叠使平均绝对误差由 0.024 降至 0.014 mm。
+- 另用 `template_bias.py` 做了 28 组合成 PN 极坐标纹理。种子为 20261130，L 从 −21.03 到 +7.77 mm，七个取值各配四个转角。用 32 点面积平均生成偏移后的图案，再走三轮投票与拟合。候选符号下，点模板的平均 L 偏差为 −0.0216 mm，八点模板为 −0.0014 mm。
 
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
+## 转默认建议
 
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
+- 优先单独审定符号修正。角度补偿的符号有推导和合成真值支持，PCAL-C 的 L 极差缩小约 57%，两组实拍的读通数都保持。CD 只有两张可作同组比较，极差略增，尚未达到 Fable 建议的两组实体盘都缩小至少 30% 的条件。
+- B1 继续候选。它救回两张 CD，也让本轮仿真全部锁圈。PCAL-C 的读通少了一张，需要更多不同机位的实拍来检验初猜选择。
+- 抗混叠继续候选。合成数据的偏差下降，仿真 11 张的平均绝对误差也下降，CD 少读通一张。实拍还缺少只叠加抗混叠而不改变几何的对照。
+- 圆环功率下限和投票覆盖掩码继续候选。只测了两条一起加上的一栏，读通和锁定数量与上一栏相同。
 
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
+## 验收记录
 
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
+- 在 `C:/dp-rel/tmp/pcal-fable-p2/` 运行 `python -X utf8 -B compare.py --modes base`，从 `git show 09cec79:discprobe/pcal.py` 装载基点读取器。再运行 `compare.py --modes v1 sign focal antialias all`。默认栏与基点栏都清除了候选环境变量。
+- 仿真先运行 `python -X utf8 -B -m disclab box --lab <C 盘临时目录>/lab --count 4 --seed 1`，再运行 `python -X utf8 -B -m disclab loop photo --lab <C 盘临时目录>/lab --targets 2 --photos 6 --workers 2`。用 `archive_sim.py` 保存 JPEG、位姿和真值后，运行 `compare.py --groups sim --modes v1 sign focal antialias all`。
+- `python -X utf8 -B summarize.py` 对两版未经删减的 `read_photo` JSON 做字节比较，实拍 **17/17 完全相同**。每张的两个 SHA-256、逐张诊断和统计在 `comparison.json`，原始 JSON 在 `readings/`。
+- 相关 Python 用 `python -X utf8 -B -m pytest -n 2 -q "--ignore-glob=*b[l]ind*" --basetemp <C 盘临时目录>/pytest`，显式传入 pcal、photo、starter、along_track、webui_catalog 和 GUI 握手相关测试文件。结果为 **216 通过、18 子测试通过、1 跳过**。跳过的是需要原始封存照片的可选 CLI 重放。已存读数和证据哈希的重放通过。
+- 按卡指定脚本更新故障排查引用行号。相同的 pytest 参数运行 `tests/test_troubleshoot.py`，**5 通过**。
+- 在设置 `DISCPROBE_PCAL_CANDIDATE=1` 的新进程中，两个新开关均开启，`reader_version()` 返回 `v1-candidate`。
+- 通过排除禁区的文件列表，用 `node --test --test-concurrency=1` 运行全部 64 个 `test_*.mjs`。Node 汇总 **94 通过、0 失败、0 跳过**。浏览器使用指定的 chrome-headless-shell。测试期间新增 Windows 4625/4740 事件 0 条。
 
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
-| --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
-
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
-
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
-
-## 未测及边界
-
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+日志、脚本、读图结果和仿真 JPEG 均在 `C:/dp-rel/tmp/pcal-fable-p2/`。仿真循环已清除其 ISO。主机策略拒绝递归删除已确认的临时 `lab` 目录，约 58 MiB 的仿真记录仍保留在 C 盘。
