@@ -1,95 +1,70 @@
-# 社区提示卡交付报告
+# geo-skip-bands 交付报告
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+工作树 `D:/disc-probe/.claude/worktrees/geo-skip`，分支 `fix/geo-skip-bands`，基点 `18bad4b`。只在本分支提交。未推送、合并、切换分支、连接光驱或刻录实体盘。冻结的 `discprobe/pcal.py` 和 `evidence/atlas/*.py` 无改动。
 
 ## 按提交交付
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `78f9e42` — 盘库和测量结果页增加「跳过这几段重测」与英文按钮。发现盘内窄缺口时主按钮直接发起只读重测，页面解释继续测可能停回同一处，可用的续测入口仍在详情。新增 `calibrate --skip-unreadable --avoid-mm A-B`、`geo --skip-mm A-B` 和 API 1.9 可选能力 `geo-skip-bands`。更新引用行号，增加核心、网页和浏览器测试。
+- `937aaea` — 设计页采用核心允许作画的区间，预览检查清单列出跳过段及插值说明。实测区间单独保留供盘库和诊断使用。补测设计范围、盘库和 CD 拍照集成。
+- 本报告提交记录复现、验收及未测项。
 
-## 数据及出处
+## 停止原因
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+- 原网页续测送空 `avoid_mm`。核心也拒绝 `--resume` 与 `--avoid-mm` 同用。已有的自动排除范围来自回读失败点，每侧 2 mm。旧结果详情没有对应的跳过按钮。旧 CLI 的只读 `calibrate --avoid-mm` 会把半径转为 `geo --ranges` 的 LBA 区间。
+- 模拟 DVD 上，`geo._random_parts()` 的内容检查把读不到的扇区归为非随机，形成两个内部缺口。`_repair_ranges()` 会保留内容检查划出的范围，补测后仍留缺口，`geo` 保存 `completion_status=coverage_incomplete`。两次 `summary.json` 都没有 `stopped` 字段。`guide.Result.quality()` 对未达到目标的几何返回 `stopped early`，所以网页的 `stopped_early` 也可能来自一次正常结束的部分测量。
+- 模拟 CD 的默认采样恰好没有在这两个注入段留下失败测点，原测量和续测都达到 36 级。另把基准放在第一段前 3 个扇区，用 `--ref-lba 109506` 复现过硬停止。基准两次都能稳住，第一个近基准测点 LBA 109513 仍读失败，`_measure_retry()` 返回空后，`geo._measure_ladder()` 抛出 `could not measure LBA 109513 near the reference`，停止于首拟合之前。普通后续级读失败可以记入 `failed_candidates`，有未补齐的缺口时最后也可能是 `coverage_incomplete`。
+- Stevo 的 CD 缺少原始测量日志。未能判断他遇到的是上述哪一条路径。两条默认路径保留。本次跳过重测从头检查盘和转速，重新拟合。旧续测的 `refresh_excluded_ranges` 仍会重开旧 `--avoid-mm`，DVD 的新测点仍经过随机内容检查。显式跳过的结果不会进入旧续测，以免无意重开这些段。
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+## 半径和使用规则
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+- 网页只从盘内宽度不超过 4.0 mm 的缺口生成排除段。每侧加 0.5 mm，向外取到 0.1 mm，合并相接或重叠的段。合并后单段上限 5.1 mm。名义半径模型与拟合后半径有偏移，边距用于吸收这类偏移。盘内范围 `39.0–39.6`、`49.2–49.6 mm` 会送 `38.5-40.1`、`48.7-50.1`。
+- 几何读点以及几何补测都保持排除段。实测点离排除段两端均在 0.05 mm 内，且两侧可分别读到时，才允许跨缺口插值。其他缺口仍触发覆盖检查。原有噪声、圈数、光驱状态和输出质量检查仍须通过。保存的 `summary.json` 包含名义 `fit.skipped_mm`、拟合后 `fit.coverage.skipped_intervals_mm` 和实测区间。网页请求前列名义半径，测量后列拟合半径。
+- 中英结果提示供审查。中文「跳过的半径：…。这些区域的图案位置按两侧的测量值插算，可能有偏差。」英文 “Skipped radii: …. Picture positions in these areas are interpolated from the measurements on either side and may be off.” 盘库、测量结果和作品预览使用这套文案。
 
-新增 id：
+## 模拟复现和验收
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
+以下命令的输出、转发脚本和测试日志在 `C:/dp-rel/tmp/geo-skip/`。`hook/sitecustomize.py` 仅用于此次验证，在两个物理半径段注入 SCSI `3/11/00`。CD 的 `disc` 检查子进程由同一脚本标为 CD。DVD 可用性测试把模拟抖动设为 12 µs，因为模拟器默认抖动下即使成功跳段也可能因噪声被判为 `too_noisy`。未调低产品质量阈值。
+
+```powershell
+$base = 'C:/dp-rel/tmp/geo-skip'
+$env:PYTHONPATH = "$base/hook;D:/disc-probe/.claude/worktrees/geo-skip"
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:DP_TEST_BAD_BANDS = '39.0-39.6,49.2-49.6'
+python -X utf8 -B -m discprobe calibrate --drive SIM --media dvd --sim cav --out "$base/base-bad-dvd"
+$old = (Get-ChildItem -LiteralPath "$base/base-bad-dvd" -Filter 'geo-*' | Select-Object -First 1).FullName
+python -X utf8 -B -m discprobe calibrate --drive SIM --media dvd --sim cav --resume $old --out "$base/base-resume-dvd"
+python -X utf8 -B -m discprobe geo --media cd --sim cav --ref-lba 109506 --out "$base/bad-ref"
+$env:DP_TEST_SIM_MEDIA = 'cd'
+python -X utf8 -B -m discprobe calibrate --drive SIM --media cd --sim cav --skip-unreadable --avoid-mm 38.5-40.1 --avoid-mm 48.7-50.1 --sectors 359849 --preset "$base/final-cd.json" --out "$base/final-cd"
+$env:DP_TEST_SIM_MEDIA = 'dvd'
+$env:DP_TEST_SIM_JITTER_US = '12'
+python -X utf8 -B -m discprobe calibrate --drive SIM --media dvd --sim cav --skip-unreadable --avoid-mm 38.5-40.1 --avoid-mm 48.7-50.1 --sectors 2295104 --preset "$base/final-dvd.json" --out "$base/final-dvd"
+python -X utf8 -B -m discprobe calibrate --drive SIM --media dvd --sim cav --skip-unreadable --avoid-mm 38.3-40.1 --avoid-mm 48.5-50.1 --sectors 2295104 --preset "$base/skip-from-baseline.json" --out "$base/skip-from-baseline"
+python -X utf8 -B "$base/verify-outputs.py"
 ```
 
-修改 id（含仅补充来源/复用报告的记录）：
+| 测试 | 几何结果 | 半径与预设 |
+|---|---|---|
+| 基点 DVD 首测、续测 | 各 28 级，`coverage_incomplete`，网页判为 `stopped_early` | 两次均缺 38.866–39.557、49.053–49.525 mm，另有 24.490–24.522 mm 的内圈缺口。 |
+| CD 跳过重测 | 38 级，`good`，角度 sigma 0.137° | 拟合后跳过 38.552–40.134、48.650–50.037 mm，DIS 预设 359,849 扇区。 |
+| DVD 跳过重测 | 25 级，`good`，角度 sigma 0.150° | 拟合后跳过 38.317–39.910、48.473–49.867 mm，DIS 预设 2,295,104 扇区。 |
+| DVD 按基点缺口加边距重测 | 25 级，`good`，角度 sigma 0.150° | 拟合后跳过 38.117–39.910、48.274–49.867 mm，DIS 预设 2,295,104 扇区。 |
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+在同为 12 µs 抖动且注入同样坏带的条件下，普通首测和普通续测也都保存 `coverage_incomplete`，三个缺口的边界在 0.001 mm 精度上完全相同。见 `matched-normal.log`、`matched-resume.log`。
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+三次跳过重测均 `target_reached`，各保留 3 段实测区间。`guide.reliable()` 和指定出图范围的 `guide.reliable(range)` 均通过。`results geo --out …` 列出读数与跳过的 2 段。测量结果无待补测缺口，`/api/presets` 的导出处理器可直接从三个 `summary.json` 导出，各返回 10 个 DIS 字段。模拟记录仍按原有规则从 `results --latest` 排除。
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+DVD 用 `python -X utf8 -B -m discprobe checkdisc --geo $dvd --output "$base/dvd-output/check.iso"` 生成检查盘，抽查 300 个扇区通过。用 `python -X utf8 -B -m discprobe image --geo $dvd --output "$base/dvd-output/work.iso"` 生成 2,187,568 扇区的网格作品，抽样核验通过。`$dvd` 为 `final-dvd` 下的几何结果目录。两个 ISO 已删除，留下 `dvd-check.sha256`、`dvd-work.sha256` 与命令日志。
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+## 回归
 
-## 下发与程序行为
+- 默认输出对比用改动前后的 `geo --sim cav --out …`、`calibrate --drive SIM --sim cav --out …`。`compare-default.py` 验证 9 个文件的比较结果逐字节相同，其中 5 个 CSV 直接比较原始字节，4 个 JSON 只规范化运行路径和实测耗时。保留 `default-hashes.log`。这组默认模拟 DVD 的标定质量 verdict 为 `too_noisy`，改动前后相同。
+- Python 使用 `python -X utf8 -B -m pytest -n 2 -rs '--ignore-glob=*b[l]ind*' --basetemp C:/dp-rel/tmp/geo-skip/pytest-verified $tests`。`$tests` 为 `tests/` 下路径名匹配 `(geo|calibrat|library|guidance|trouble|checkdisc|presets|handshake|webui)` 的 Python 测试。283 通过，1 跳过。跳过的是 `test_checkdisc.py` 缺少 `calib-simple` 参考文件的检查，包内标靶另有哈希检查。最终区间改动后重跑覆盖、盘库、Web catalogue 和 troubleshoot 共 42 通过。已用任务卡指定的 `relocate_citations.py` 刷新行号，引用验证通过。
+- 浏览器测试使用 `tests/browser.mjs` 和 `chrome-headless-shell`。CD 与 DVD 各验证详情入口和主按钮、只读 `calibrate` POST、两段 `avoid_mm`、带容量的预设路径、结果列出跳过段。CD 可进入拍照，DVD 存档后提供刻检查盘入口。截图包括 `library-skip-cd-zh.png`、`library-skip-dvd-en.png`、`result-skip-cd-zh.png` 和 `result-skip-dvd-en.png`。全量 MJS 用 `node --test --test-concurrency=1 $tests`，列入 `tests/test_*.mjs` 共 64 个文件。原始日志 `mjs.log` 共 94 项，92 通过，2 个拍照测试夹具因多行 import 提取失败。修复后复跑两项及设计、盘库导航和跳段浏览器回归，6 通过，0 失败，见 `mjs-fix.log`。全量中的两组 Disc Lab 拍照场景均通过，包含方向箭头预览。
+- 开跑时 D 盘余约 7.59 GiB，跑全部 MJS 前仍高于 5 GB。预设和盘库的两个既有浏览器夹具按各自默认值短暂把截图写到了工作树的 `.impeccable/`，已移至 C 盘。全量浏览器测试前后 Windows Security 4625、4740 事件均为 0。
 
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
+## 未测和审查项
 
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
-| --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
-
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
-
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
-
-## 未测及边界
-
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+- 真实 CD/DVD、真实光驱、实体刻录和实拍未测。网页在已有 drive ID 时使用原光驱，核心检查盘种和批次。请用户放回原测量盘。同批且无唯一盘号的另一张实体盘无法由这条新入口区分。
+- 排除段用于几何读点和补测。开头保留标准只读盘检查与定速检查，后者若本身无法通过，结果仍会报失败。只有几何缺口可定位时才提供跳过，单靠「测量停止」的提示不会猜半径。
+- 跳过段实物位置偏差未知。请审查上述中英文案，以及 0.5 mm 边距和 5.1 mm 单段上限是否适合首版。
