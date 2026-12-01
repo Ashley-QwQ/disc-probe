@@ -142,6 +142,15 @@ def test_invalid_document():
     with pytest.raises(ValueError,match='mask bits'):E.validate(d)
 
 
+def test_layer_scaled_past_the_disc(tmp_path):
+    # The page scales a picture freely to crop into it; a 300 mm layer was refused as "invalid layer transform".
+    d=document();d['layers'][0].update(width=300,height=270)
+    assert E.validate(d)==d
+    assert E.compose(d,E.grid(96)).tobytes()==js(tmp_path,dict(action='compose',document=d,grid=E.grid(96)))
+    d['layers'][0]['width']=E.LAYER_MAX_MM+1
+    with pytest.raises(ValueError,match='invalid layer transform'):E.validate(d)
+
+
 @pytest.mark.parametrize('spec', ['B9', 'a50F', '00' * 128, 'RND'])
 def test_validate_texture_spec(spec):
     d = document()
