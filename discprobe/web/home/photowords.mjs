@@ -1,5 +1,5 @@
 // Words for photo calibration, shared by the phone page and the computer page.
-// Every reason comes from the core's per-photo `status` (discprobe/photo.py REASONS); nothing here guesses one.
+// Retake advice uses the core's reject stage and status. Older records only have status.
 // Every state is something that already happened on the computer (received, queued, read), never a live camera check.
 const pair = (zh, en) => ({zh, en});
 
@@ -65,7 +65,24 @@ export const photoReasons = {
 };
 const unknownReason = photo => ({act: pair('重拍', 'Retake'),
   why: pair(photo.reason || '读不准这张照片。转一下盘再拍一张。', photo.reason || 'This photo could not be read reliably. Turn the disc and take another.')});
-export const reasonOf = (photo = {}) => Object.prototype.hasOwnProperty.call(photoReasons, photo.status) ? photoReasons[photo.status] : unknownReason(photo);
+const ringsRetake = {act: pair('正对一点', 'Face the disc more directly'),
+  why: pair('这张没认出圆环。正对一点、离远一点重拍。', 'The rings could not be found. Face the disc more directly and move back a little, then retake.')};
+const angleRetake = {act: pair('转一下盘', 'Turn the disc'),
+  why: pair('彩色条纹只有半边看得清。把盘转四分之一圈，或换个光源方向再拍。', 'The colour pattern is only clear on one side. Turn the disc a quarter turn or move the light, then retake.')};
+const radiusRetake = {act: pair('补内外圈', 'Cover inner and outer rings'),
+  why: pair('内圈或外圈太暗。调一下倾斜角度，让内圈和外圈都出现彩色条纹。', 'The inner or outer rings are too dark. Change the tilt until both show the colour pattern.')};
+export function reasonOf(photo = {}) {
+  const status = photo.status;
+  const reason = Object.hasOwn(photoReasons, status) ? photoReasons[status] : null;
+  if (['ok', 'no_rim', 'unreadable_image', 'duplicate_photo'].includes(status)) return reason;
+  switch (photo.reject_stage) {
+    case 'geometry': return ringsRetake;
+    case 'visibility': return status === 'poor_radius_coverage' ? radiusRetake : angleRetake;
+    case 'votes': return reason || photoReasons.too_few_votes;
+    case 'consistency': return reason || photoReasons.unstable_L;
+    default: return reason || unknownReason(photo);
+  }
+}
 // One line: the action, then why. Same shape as guidance.mjs photoReasonWords, so callers can switch.
 export function photoReasonWords(photo = {}) {
   const r = reasonOf(photo);
@@ -174,8 +191,8 @@ export function manualSavedWords(decision) {
 
 // Why the core did not accept a group of photos (photo.photo_agreement), as what to do next.
 export const agreementReasons = {
-  same_pose: pair('几张照片的角度太接近（盘面转角相差不到 10°），不能互相印证。把盘转大一点角度再拍一张。',
-    'The photos are too close in angle (less than 10° of disc rotation apart), so they cannot check each other. Turn the disc further and take another.'),
+  same_pose: pair('几张照片的角度太接近（盘面转角相差不到 10°），不能互相印证。把盘转四分之一圈再拍一张。',
+    'The photos are too close in angle (less than 10° of disc rotation apart), so they cannot check each other. Turn the disc a quarter turn and take another.'),
   duplicate_photo: pair('有两张其实是同一张原图。转一下盘，拍一张新的。', 'Two of them are the same original picture. Turn the disc and take a new one.'),
   unknown_spread_or_pose: pair('读数缺少一致性范围或盘面转角，不能判断。再拍一张不同角度的。', 'A reading lacks its spread or disc angle, so agreement cannot be checked. Take another from a different angle.'),
   unknown_photo_input: pair('有照片的原图记录不完整。重新发送原图再读一次。', 'A photo’s original is not recorded. Send the original again and reread.'),

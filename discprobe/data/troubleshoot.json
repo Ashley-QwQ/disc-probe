@@ -737,7 +737,7 @@
     "steps": {"zh": ["使用标定页的刻标靶步骤可记录这些信息。"], "en": ["Use the calibration page to burn a target with those details recorded."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 241, "keyword": "Burn the target from this page"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 258, "keyword": "Burn the target from this page"}]
   },
   {
     "id": "photo-disagree",
@@ -747,7 +747,7 @@
     "steps": {"zh": ["在同一张标靶盘上转不同角度再拍几张，等有一致的读数。"], "en": ["Take more photos of the same target from different angles and look for agreeing readings."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 182, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 206, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 911, "keyword": "L scans disagree"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 199, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 223, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 953, "keyword": "L scans disagree"}]
   },
   {
     "id": "photo-duplicate",
@@ -777,7 +777,7 @@
     "steps": {"zh": ["再拍一张不同角度的照片，让条纹覆盖更完整。"], "en": ["Take another photo from a different angle with fuller pattern coverage."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 183, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 52, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 963, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 969, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 971, "keyword": "L moves when one photo is left out"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 200, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 52, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1005, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1011, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1013, "keyword": "L moves when one photo is left out"}]
   },
   {
     "id": "photo-large-residual",
@@ -797,7 +797,7 @@
     "steps": {"zh": ["回到当前测量的拍照步骤，用对应标靶盘取照片。电脑已换到另一次标定时，重新扫当前的码。"], "en": ["Open the photo step for the intended measurement and use its target disc. If the computer moved to another run, scan the new code."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 117, "keyword": "Scan its new code"}, {"path": "discprobe/web/home/photowords.mjs", "line": 240, "keyword": "different target discs"}, {"path": "discprobe/web/home/photowords.mjs", "line": 243, "keyword": "another drive"}, {"path": "discprobe/web/home/photowords.mjs", "line": 244, "keyword": "another measurement"}, {"path": "discprobe/web/home/photowords.mjs", "line": 245, "keyword": "different disc kinds"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 134, "keyword": "Scan its new code"}, {"path": "discprobe/web/home/photowords.mjs", "line": 257, "keyword": "different target discs"}, {"path": "discprobe/web/home/photowords.mjs", "line": 260, "keyword": "another drive"}, {"path": "discprobe/web/home/photowords.mjs", "line": 261, "keyword": "another measurement"}, {"path": "discprobe/web/home/photowords.mjs", "line": 262, "keyword": "different disc kinds"}]
   },
   {
     "id": "photo-no-adoption",
@@ -807,7 +807,7 @@
     "steps": {"zh": ["查看每张照片下的重拍提示。用同一张盘拍不同角度，等至少两张读数一致。"], "en": ["Follow the retake advice under each photo. Take shots of the same disc from distinct angles until at least two readings agree."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 227, "keyword": "Follow the advice under each photo"}, {"path": "discprobe/web/home/photowords.mjs", "line": 238, "keyword": "The photos are not adopted yet"}, {"path": "discprobe/web/home/photowords.mjs", "line": 260, "keyword": "No usable photos yet"}, {"path": "README.en.md", "line": 87, "keyword": "Only when several photos agree"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 244, "keyword": "Follow the advice under each photo"}, {"path": "discprobe/web/home/photowords.mjs", "line": 255, "keyword": "The photos are not adopted yet"}, {"path": "discprobe/web/home/photowords.mjs", "line": 277, "keyword": "No usable photos yet"}, {"path": "README.en.md", "line": 87, "keyword": "Only when several photos agree"}]
   },
   {
     "id": "photo-no-rim",
@@ -827,7 +827,7 @@
     "steps": {"zh": ["用同一张盘，转一下再拍不同角度的照片。"], "en": ["Turn the same disc and take another photo from a different angle."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 206, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 227, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 985, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 907, "keyword": "fewer than two photos"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 223, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 244, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1027, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 949, "keyword": "fewer than two photos"}]
   },
   {
     "id": "photo-pending",
@@ -837,7 +837,7 @@
     "steps": {"zh": ["回到电脑上本次标定的拍照步骤，等自动开始读取。"], "en": ["Return to this calibration’s photo step on the computer and wait for it to read the photos."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 121, "keyword": "Open the calibration’s photo step"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 138, "keyword": "Open the calibration’s photo step"}]
   },
   {
     "id": "photo-radius-coverage",
@@ -867,7 +867,7 @@
     "steps": {"zh": ["把同一张盘转大一点角度再拍一张。"], "en": ["Turn the same disc further and take another photo."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 177, "keyword": "盘面转角相差不到"}, {"path": "discprobe/web/home/photowords.mjs", "line": 178, "keyword": "Turn the disc further"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 194, "keyword": "盘面转角相差不到"}, {"path": "discprobe/web/home/photowords.mjs", "line": 195, "keyword": "a quarter turn and take another"}]
   },
   {
     "id": "photo-shape",
@@ -887,7 +887,7 @@
     "steps": {"zh": ["在拍照步骤填写这张标靶盘的编号，再读一次。"], "en": ["Enter this target disc’s number in the photo step and read again."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 239, "keyword": "Enter this target disc’s number"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 256, "keyword": "Enter this target disc’s number"}]
   },
   {
     "id": "photo-too-few-votes",
@@ -917,7 +917,7 @@
     "steps": {"zh": ["原图记录缺失时重新发送原图再读；范围或角度缺失时拍另一角度。"], "en": ["Resend the original and reread if its record is missing. If spread or angle is missing, take a new photo from another angle."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 180, "keyword": "再拍一张不同角度的"}, {"path": "discprobe/web/home/photowords.mjs", "line": 181, "keyword": "Send the original again"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 197, "keyword": "再拍一张不同角度的"}, {"path": "discprobe/web/home/photowords.mjs", "line": 198, "keyword": "Send the original again"}]
   },
   {
     "id": "photo-unreadable",
@@ -947,7 +947,7 @@
     "steps": {"zh": ["CD 实验 CLV 路径可换能得到 CAV 的光驱测几何，再精细标定。"], "en": ["For experimental CD CLV, try a drive that gives CAV and use fine calibration before burning a picture."]},
     "commands": ["python -m discprobe timing --media cd --drive <drive>"],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 246, "keyword": "CD and DVD only"}, {"path": "discprobe/web/home/photowords.mjs", "line": 247, "keyword": "no angle map to correct"}, {"path": "discprobe/guide.py", "line": 527, "keyword": "Use another drive for CAV"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 263, "keyword": "CD and DVD only"}, {"path": "discprobe/web/home/photowords.mjs", "line": 264, "keyword": "no angle map to correct"}, {"path": "discprobe/guide.py", "line": 527, "keyword": "Use another drive for CAV"}]
   },
   {
     "id": "photo-weak-peak",

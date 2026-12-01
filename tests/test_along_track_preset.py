@@ -34,6 +34,19 @@ def test_reader_ok_with_burn_provenance_can_be_saved(tmp_path):
     assert result["verdict"] == "ok"
     decision = photo.photo_shift(summary, target, device_id="H:")
     assert decision["written"] is True
+    raw = target.read_bytes()
+    record = json.loads(raw)
+    diagnostics = {"geometry_locked", "reject_stage"}
+    for row in record["photos"] + record["per_photo"]:
+        assert diagnostics <= row.keys()
+        for field in diagnostics:
+            del row[field]
+    target.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    assert decision["provenance"]["photo_sha256"] == hashlib.sha256(target.read_bytes()).hexdigest()
+    assert all(diagnostics.isdisjoint(row) for row in decision["provenance"]["photos"])
+    assert photo.photo_shift(summary, target, device_id="H:") == decision
+    assert photo.photo_l(summary, target, device_id="H:", frozen=decision) == decision
+    target.write_bytes(raw)
     output = tmp_path / "saved phone preset.json"
     export(summary, target, output)
     saved = json.loads(output.read_text(encoding="utf-8"))
@@ -46,7 +59,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def tmp_path():
-    with tempfile.TemporaryDirectory(prefix="along-track-", dir=ROOT) as folder:
+    with tempfile.TemporaryDirectory(prefix="along-track-", dir=os.environ.get("DISCPROBE_TEST_TMP") or ROOT) as folder:
         yield Path(folder)
 
 

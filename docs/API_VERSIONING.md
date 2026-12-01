@@ -122,6 +122,11 @@ intervals. Only gaps bracketed by measured points near both edges of an
 explicit exclusion can count as usable interpolation. Catalogue rows with
 skips can include `drawable_intervals_mm` for the editor, with those gaps joined.
 
+API 1.10 adds optional `photo-reject-stage`. Photo job results and
+`GET /api/photos` may include per-photo `geometry_locked` (boolean) and
+`reject_stage` (`geometry`, `visibility`, `votes`, `consistency`, or null
+for a successful read). Saved reads from earlier versions can omit both.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

@@ -71,6 +71,18 @@ function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVer
 }
 const flush=async()=>{for(let i=0;i<20;i++) await Promise.resolve();};
 
+// A legacy status still works, while a diagnostic can explain why the same status needs a different retake.
+{
+  const photo = {verdict:'unsure', status:'too_few_votes'};
+  assert.match(photowords.photoReasonWords(photo).zh, /条纹太少/);
+  assert.match(photowords.photoReasonWords({...photo, reject_stage:'geometry'}).zh, /没认出圆环/);
+  assert.match(photowords.photoStage({...photo, reject_stage:'geometry'}).why.en, /move back/);
+  assert.match(photowords.photoStage({...photo, status:'poor_angle_coverage', reject_stage:'visibility'}).why.zh, /四分之一圈/);
+  assert.match(photowords.photoStage({...photo, status:'poor_radius_coverage', reject_stage:'visibility'}).why.en, /too dark/);
+  assert.match(photowords.photoStage({...photo, reject_stage:'votes'}).why.en, /Too little readable colour/);
+  assert.match(photowords.photoStage({...photo, status:'unstable_L', reject_stage:'consistency'}).why.en, /disagree/);
+}
+
 // Saving an assisted curve invalidates the cached preset; concurrent Next waits.
 {
   const x=fixture({verdict:'good'});x.geo.measurement.correction='correction.json';x.wire.paint();

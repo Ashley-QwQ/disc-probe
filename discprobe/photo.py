@@ -39,6 +39,26 @@ REASONS = {
 }
 
 
+def photo_diagnostics(reading):
+    """Describe the first failed reader stage without changing the reader's verdict."""
+    status = reading["status"]
+    rms = reading.get("ring_rms_mm")
+    locked = reading.get("ring_locked") is True and (rms is None or rms < 0.145)
+    if status == "ok":
+        stage = None
+    elif status == "duplicate_photo":
+        stage = "consistency"
+    elif not locked or status in ("no_rim", "rings_not_found", "unreadable_image"):
+        stage = "geometry"
+    elif status in ("poor_angle_coverage", "poor_radius_coverage"):
+        stage = "visibility"
+    elif status in ("weak_peak", "too_few_votes", "few_inliers"):
+        stage = "votes"
+    else:
+        stage = "consistency"
+    return dict(geometry_locked=locked, reject_stage=stage)
+
+
 def rings_arg(values):
     if values is None:
         return None
@@ -149,7 +169,7 @@ def photo_l(geo_summary, photo_path=None, *, device_id=None, media=None, frozen=
         else:
             photo_raw = path.read_bytes()
             record = json.loads(photo_raw)
-            photo_hash = hashlib.sha256(photo_raw).hexdigest()
+            photo_hash = _photo_record_hash(photo_raw, record)
         if not isinstance(record, dict):
             return refused("invalid_photo")
         if record.get("media") != wanted or fit.get("media", "dvd") != wanted:
@@ -253,6 +273,27 @@ def _finite(value):
 
 def _provenance_hash(provenance):
     return hashlib.sha256(json.dumps(provenance, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _photo_json(record):
+    return json.dumps(record, ensure_ascii=False, allow_nan=False, indent=2)
+
+
+def _photo_record_hash(raw, record):
+    """Hash new records in the v1 evidence format, and retain the raw hash of older records."""
+    if not isinstance(record, dict):
+        return hashlib.sha256(raw).hexdigest()
+    diagnostics = {"geometry_locked", "reject_stage"}
+    evidence = record.copy()
+    for key in ("photos", "per_photo"):
+        rows = record.get(key)
+        if isinstance(rows, list) and any(isinstance(row, dict) and diagnostics.intersection(row) for row in rows):
+            evidence[key] = [{k: v for k, v in row.items() if k not in diagnostics}
+                             if isinstance(row, dict) else row for row in rows]
+    if evidence != record:
+        serial = _photo_json(evidence)
+        raw = (serial.replace("\n", "\r\n") if b"\r\n" in raw else serial).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
 
 
 def _manual_decision(summary, raw, fit, media, device_id, provenance):
@@ -537,10 +578,13 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                 pass
         reading["disc_id"] = disc_id
         reading["input_sha256"] = digest
+        diagnostics = photo_diagnostics(reading)
+        reading.update(diagnostics)
         readings.append(reading)
         status = reading["status"]
         per_photo.append(dict(id=ident, verdict="ok" if status == "ok" else "unsure", status=status,
-                              reason=REASONS.get(status, "The reader cannot determine a reliable alignment.")))
+                              reason=REASONS.get(status, "The reader cannot determine a reliable alignment."),
+                              **diagnostics))
         log(f"{ident}: {status}")
     group = pcal.combine(readings)
     agreement = photo_agreement(readings)
@@ -567,7 +611,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     target = folder / "photo.json"
     temporary = folder / (".photo-" + secrets.token_hex(8) + ".json")
     try:
-        temporary.write_text(json.dumps(record, ensure_ascii=False, allow_nan=False, indent=2), encoding="utf-8")
+        temporary.write_text(_photo_json(record), encoding="utf-8")
         temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)
@@ -901,6 +945,7 @@ class PhotoStore:
             for row in rows:
                 reading = readings.get(row["id"], {})
                 row.update({key: reading.get(key) for key in ("verdict", "status", "reason")})
+                row.update({key: reading[key] for key in ("geometry_locked", "reject_stage") if key in reading})
             result = dict(photos=sorted(rows, key=lambda p: (p["time"], p["id"])))
             if record.get("verdict"):
                 result["verdict"] = record["verdict"]

@@ -92,8 +92,8 @@ def test_burn_event_records_selected_path_without_drive_access(tmp_path):
 
 @pytest.fixture
 def tmp_path():
-    # Keep all test writes inside the checkout, including in restricted Windows sessions.
-    with tempfile.TemporaryDirectory(prefix="photo-test-", dir=ROOT) as directory:
+    # Allow the shared test scratch directory, with a checkout fallback for restricted sessions.
+    with tempfile.TemporaryDirectory(prefix="photo-test-", dir=os.environ.get("DISCPROBE_TEST_TMP") or ROOT) as directory:
         yield Path(directory)
 
 
@@ -313,6 +313,8 @@ def test_photo_command_nondisc_result_and_events(tmp_path):
     result = json.loads((folder / "photo.json").read_text(encoding="utf-8"))
     assert result["verdict"] == "unsure" and result["offset_mm"] is None and result["L_frames"] is None
     assert result["per_photo"][0]["reason"] and result["photos"][0]["status"] == "no_rim"
+    for row in (result["per_photo"][0], result["photos"][0]):
+        assert row["geometry_locked"] is False and row["reject_stage"] == "geometry"
     assert result["source_geo"]["identity"] == dict(drive="test path")
     rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
     assert any(r["type"] == "progress" and r["stage"] == "reading photo 1/1" for r in rows)
@@ -336,6 +338,7 @@ def test_photo_web_job_result_and_validation(tmp_path):
         assert job.result["outliers"] == []
         assert job.result["per_photo"][0]["id"] == row["id"]
         assert job.result["per_photo"][0]["status"] == "no_rim"
+        assert job.result["per_photo"][0]["reject_stage"] == "geometry"
         record = json.loads((tmp_path / "results/geo-test/photo.json").read_text(encoding="utf-8"))
         assert record["burn_path"] == dict(burner="TEST:", path="IMAPI", mode="2048-byte data sectors")
         listing = json_request(s, "GET", "/api/photos?run=geo-test")[1]
@@ -361,6 +364,21 @@ def test_provisional_value_is_not_published(tmp_path):
         result = photo.analyze(folder, "cd", [("one", image)])
     assert result["verdict"] == "unsure" and result["offset_mm"] is None and result["L_frames"] is None
     assert result["provisional_mm"] == 1.2
+
+
+@pytest.mark.parametrize("status,ring_locked,rms,locked,stage", [
+    ("too_few_votes", False, .166, False, "geometry"),
+    ("too_few_votes", True, .145, False, "geometry"),
+    ("poor_angle_coverage", True, .040, True, "visibility"),
+    ("poor_radius_coverage", True, .040, True, "visibility"),
+    ("too_few_votes", True, .040, True, "votes"),
+    ("unstable_L", True, .040, True, "consistency"),
+    ("ok", True, .040, True, None),
+    ("ok", False, .146, False, None),
+])
+def test_photo_diagnostics(status, ring_locked, rms, locked, stage):
+    reading = dict(status=status, ring_locked=ring_locked, ring_rms_mm=rms)
+    assert photo.photo_diagnostics(reading) == dict(geometry_locked=locked, reject_stage=stage)
 
 
 def test_duplicate_image_cannot_be_two_independent_photos(tmp_path):
