@@ -1,4 +1,4 @@
-"""Two candidate rules of the photo reader (DISCPROBE_PCAL_CANDIDATE=1), and the default staying v1.
+"""Synthetic checks for the photo reader's opt-in rules and its v1 default.
 
 RIM_POWER_FLOOR: the rim search's running RMS no longer turns rounding negatives into NaN.
 VOTE_COVERAGE_MASK: a cell's coverage is the usable-pixel mask, so stripes in green or blue still vote.
@@ -8,6 +8,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.ndimage import uniform_filter1d
 
 from discprobe import pcal
 from test_pcal_assist import synthetic_polar
@@ -84,12 +85,68 @@ def test_the_default_is_v1():
     if pcal.CANDIDATE:
         pytest.skip("DISCPROBE_PCAL_CANDIDATE=1 is set")
     assert (pcal.SUBSAMPLE_SIGN, pcal.RIM_POWER_FLOOR, pcal.VOTE_COVERAGE_MASK) == (1, False, False)
+    assert not pcal.FOCAL_INITIAL and not pcal.TEMPLATE_ANTIALIAS
 
 
-@pytest.mark.parametrize("flag,value", [("SUBSAMPLE_SIGN", -1), ("RIM_POWER_FLOOR", True), ("VOTE_COVERAGE_MASK", True)])
+@pytest.mark.parametrize("flag,value", [("SUBSAMPLE_SIGN", -1), ("RIM_POWER_FLOOR", True), ("VOTE_COVERAGE_MASK", True),
+                                         ("FOCAL_INITIAL", True), ("TEMPLATE_ANTIALIAS", True)])
 def test_any_candidate_rule_marks_the_reading(monkeypatch, flag, value):
-    for name, off in (("SUBSAMPLE_SIGN", 1), ("RIM_POWER_FLOOR", False), ("VOTE_COVERAGE_MASK", False)):
+    for name, off in (("SUBSAMPLE_SIGN", 1), ("RIM_POWER_FLOOR", False), ("VOTE_COVERAGE_MASK", False),
+                      ("FOCAL_INITIAL", False), ("TEMPLATE_ANTIALIAS", False)):
         monkeypatch.setattr(pcal, name, off)
     assert pcal.reader_version() == "v1"
     monkeypatch.setattr(pcal, flag, value)
     assert pcal.reader_version() == "v1-candidate"
+
+
+def test_focal_initial_recovers_the_projected_centre(monkeypatch):
+    tp = pcal.tp
+    focal, cx, cy = 750, 600, 450
+    K = np.array([[focal, 0, cx], [0, focal, cy], [0, 0, 1]])
+    tilt = np.deg2rad(30)
+    H = K @ np.array([[np.cos(tilt), 0, 6], [0, -1, -12], [-np.sin(tilt), 0, 165]])
+    Hinv = np.linalg.inv(H)
+    ellipse = tp.conic_ellipse(Hinv.T @ np.diag([1 / 60**2, 1 / 60**2, -1]) @ Hinv)
+    hub = np.array(ellipse[:2])
+    design = pcal.design_burn()
+    image = np.zeros((2 * cy, 2 * cx, 3), np.float32)
+    monkeypatch.setattr(pcal, "concentric_hough", lambda *a, **kw:
+                        dict(score=1., q=1., ang=0., centre=hub / 2, A=np.eye(2), rad=np.array([])))
+    monkeypatch.setattr(pcal, "outer_ellipses", lambda *a: [ellipse])
+
+    def polar(lg, H, radii, *, thetas):
+        profile = np.exp(-((radii - 500) / 2)**2)
+        return np.broadcast_to(profile[:, None, None], (len(radii), len(thetas), 3))
+
+    monkeypatch.setattr(pcal, "polar_sample", polar)
+    monkeypatch.setattr(pcal, "FOCAL_INITIAL", False)
+    v1, info = pcal.initial_h(image, image, design, focal)
+    assert np.array_equal(v1[0], tp.perspective_h(ellipse, hub, 0., False))
+    without_focal, _ = pcal.initial_h(image, image, design, None)
+    assert np.array_equal(v1, without_focal)
+
+    monkeypatch.setattr(pcal, "FOCAL_INITIAL", True)
+    candidate, new_info = pcal.initial_h(image, image, design, focal)
+    true_centre = H[:2, 2] / H[2, 2]
+    assert np.linalg.norm(hub - true_centre) > 20
+    assert min(np.linalg.norm(guess[:2, 2] / guess[2, 2] - true_centre) for guess in candidate[:2]) < 0.01
+    assert np.array_equal(candidate[-len(v1):], v1)
+    assert new_info == info
+    missing_focal, _ = pcal.initial_h(image, image, design, None)
+    assert np.array_equal(missing_focal, v1)
+
+
+def test_template_antialias_averages_both_sides_of_a_chip_edge(monkeypatch):
+    radii = np.array([40., 50.])
+    design = pcal.Design("step", lambda r, t: t % (2 * np.pi) < np.pi)
+    point = design.template(radii)
+
+    def highpass(template):
+        return template - uniform_filter1d(template, 121, axis=1, mode="wrap")
+
+    monkeypatch.setattr(pcal, "TEMPLATE_ANTIALIAS", False)
+    assert np.array_equal(pcal._template_f(design, radii), highpass(point))
+    monkeypatch.setattr(pcal, "TEMPLATE_ANTIALIAS", True)
+    expected = point.copy()
+    expected[:, [0, pcal.NT // 2]] = 0.5
+    assert np.array_equal(pcal._template_f(design, radii), highpass(expected))

@@ -3,7 +3,7 @@
 Frozen reader from docs/goals/photo-calibration/pcal_frozen_d6375fae.py.
 Original SHA256: d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f.
 Only packaging changed: relative import, no sys.path mutation. All reader rules are unchanged, except
-three opt-in candidate rules, all off by default (CANDIDATE, below).
+five opt-in candidate rules, all off by default (CANDIDATE, below).
 
 Model. A feature designed at (r, theta) lands on the disc at theta + tau(r), tau(r) = c + L / r + phi(r).
 c is the arbitrary rotation, L (mm) the along-track shift (L / frame_mm is the --along-track-frames
@@ -48,11 +48,17 @@ RIM_POWER_FLOOR = CANDIDATE
 # usable-pixel mask that prepare_polar already made, when the caller passes it.
 VOTE_COVERAGE_MASK = CANDIDATE
 
+# Use the lens focal length and an outer ellipse to seed the ring fit with a perspective-correct centre.
+FOCAL_INITIAL = CANDIDATE
+
+# Sample the pattern over the width of each angular bin so chip edges retain their fractional position.
+TEMPLATE_ANTIALIAS = CANDIDATE
+
 
 def reader_version():
     """'v1' only while every candidate rule is off. Records name the reader that made them, and the
     application gates accept only v1, so a candidate reading is never applied as if v1 had made it."""
-    if SUBSAMPLE_SIGN == 1 and not RIM_POWER_FLOOR and not VOTE_COVERAGE_MASK:
+    if SUBSAMPLE_SIGN == 1 and not any((RIM_POWER_FLOOR, VOTE_COVERAGE_MASK, FOCAL_INITIAL, TEMPLATE_ANTIALIAS)):
         return 'v1'
     return 'v1-candidate'
 
@@ -397,6 +403,21 @@ def _local_rms(prof):
     return np.sqrt(np.maximum(power, 0.0) if RIM_POWER_FLOOR else power)
 
 
+def _focal_centres(ellipse, focal, shape):
+    h, w = shape[:2]
+    try:
+        centres = tp.centre_candidates(ellipse, focal, w / 2, h / 2)
+    except (np.linalg.LinAlgError, ValueError, OverflowError, ZeroDivisionError):
+        return []
+    conic = tp.ellipse_conic(ellipse)
+    inside = []
+    for x, y in centres:
+        point = np.array([x, y, 1.0])
+        if np.isfinite(point).all() and point @ conic @ point < 0:
+            inside.append((x, y))
+    return inside
+
+
 def initial_h(rgb_small, lg_small, design, focal_small, log=lambda *_: None):
     """First homography from concentric circles. The burned rings' unequal spacing fixes the scale."""
     luma = cv2.resize(lg_small.mean(-1), None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
@@ -454,23 +475,36 @@ def initial_h(rgb_small, lg_small, design, focal_small, log=lambda *_: None):
             top.append(s_)
         if len(top) == 18:
             break
-    if not top:
+    use_focal = FOCAL_INITIAL and focal_small is not None and math.isfinite(focal_small) and focal_small > 0
+    if not top and not use_focal:
         return None, info
     # Several scales go on to the ring fit, which is what really tells them apart.
     info["scales_small"] = [round(v, 3) for v in top]
     out = []
+    focal_out = []
     # Circles far from the hub are not centred on it under perspective, so the family fits only near the hub.
     # The hub point and any outer ellipse fix the homography, because the polar of a circle's centre is the
     # vanishing line (tilephoto.perspective_h). These come first; the rings have the last word.
     hub = (float(c[0]), float(c[1]))
     for e in outer_ellipses(luma, hg):
         info.setdefault("outer", []).append([round(float(v), 1) for v in e[:4]])
+        centres = _focal_centres(e, focal_small, rgb_small.shape) if use_focal else []
         for radius in sorted({60.0, 58.0} | {R for R, _, _ in design.rings if R > 45}, reverse=True):
+            scale = np.diag([60.0 / radius, 60.0 / radius, 1.0])
+            for centre in centres:
+                try:
+                    H = tp.perspective_h(e, centre, 0.0, False) @ scale
+                except (np.linalg.LinAlgError, ValueError, OverflowError, ZeroDivisionError):
+                    continue
+                if np.isfinite(H).all():
+                    focal_out.append(H)
             try:
-                out.append(tp.perspective_h(e, hub, 0.0, False) @ np.diag([60.0 / radius, 60.0 / radius, 1.0]))
+                out.append(tp.perspective_h(e, hub, 0.0, False) @ scale)
             except Exception:
                 pass
     out += [make_h(v) for v in top]
+    if use_focal:
+        return (focal_out + out or None), info
     return out, info
 
 
@@ -611,7 +645,15 @@ def prepare_polar(lg, H, design=None, r_min=R_MIN, r_max=R_MAX):
 # ---------------------------------------------------------------- reader: L scan
 
 def _template_f(design, radii):
-    T = design.template(radii)
+    if TEMPLATE_ANTIALIAS:
+        # Eight midpoint samples in a box centred on each original angle, with the same radius grid.
+        rr, tt = np.meshgrid(radii, np.arange(NT) * 2 * np.pi / NT, indexing="ij")
+        T = np.zeros_like(tt, dtype=np.float32)
+        for offset in (np.arange(8) + 0.5) / 8 - 0.5:
+            T += design.value(rr, tt + offset * 2 * np.pi / NT)
+        T /= 8
+    else:
+        T = design.template(radii)
     T_hp = T - uniform_filter1d(T, 121, axis=1, mode="wrap")
     return T_hp
 

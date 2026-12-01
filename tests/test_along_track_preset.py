@@ -34,6 +34,11 @@ def test_reader_ok_with_burn_provenance_can_be_saved(tmp_path):
     assert result["verdict"] == "ok"
     decision = photo.photo_shift(summary, target, device_id="H:")
     assert decision["written"] is True
+    record = json.loads(target.read_bytes())
+    for row in record["photos"] + record["per_photo"]:
+        assert {"geometry_locked", "reject_stage"} <= row.keys()
+    # Diagnostics stay out of the decision's per-photo evidence.
+    assert all({"geometry_locked", "reject_stage"}.isdisjoint(row) for row in decision["provenance"]["photos"])
     output = tmp_path / "saved phone preset.json"
     export(summary, target, output)
     saved = json.loads(output.read_text(encoding="utf-8"))
@@ -46,7 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def tmp_path():
-    with tempfile.TemporaryDirectory(prefix="along-track-", dir=ROOT) as folder:
+    with tempfile.TemporaryDirectory(prefix="along-track-", dir=os.environ.get("DISCPROBE_TEST_TMP") or ROOT) as folder:
         yield Path(folder)
 
 

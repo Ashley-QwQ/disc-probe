@@ -2200,7 +2200,7 @@ function readFromListing(list, ids) {
   if (!list?.verdict || !ids.length || read.length !== ids.length || !ids.every(id => read.includes(id))) return null;
   // A read made under another disc number is not this read.
   if ((list.disc_id || '') !== (photoDiscId(flow, photoUI?.run) || '')) return null;
-  return {verdict:list.verdict, per_photo:(list.photos || []).filter(p => ids.includes(p.id)).map(p => ({id:p.id, verdict:p.verdict, status:p.status, reason:p.reason})),
+  return {verdict:list.verdict, per_photo:(list.photos || []).filter(p => ids.includes(p.id)),
     adoption:list.adoption, application:list.application, group:list.group, provisional_mm:list.provisional_mm ?? null,
     ...(flow?.starterCheck ? {starter:list.application} : {}),
     rings_mm:null, offset_mm:null, L_frames:null, confidence:null};

@@ -39,6 +39,26 @@ REASONS = {
 }
 
 
+def photo_diagnostics(reading):
+    """Describe the first failed reader stage without changing the reader's verdict."""
+    status = reading["status"]
+    rms = reading.get("ring_rms_mm")
+    locked = reading.get("ring_locked") is True and (rms is None or rms < 0.145)
+    if status == "ok":
+        stage = None
+    elif status == "duplicate_photo":
+        stage = "consistency"
+    elif not locked or status in ("no_rim", "rings_not_found", "unreadable_image"):
+        stage = "geometry"
+    elif status in ("poor_angle_coverage", "poor_radius_coverage"):
+        stage = "visibility"
+    elif status in ("weak_peak", "too_few_votes", "few_inliers"):
+        stage = "votes"
+    else:
+        stage = "consistency"
+    return dict(geometry_locked=locked, reject_stage=stage)
+
+
 def rings_arg(values):
     if values is None:
         return None
@@ -253,6 +273,10 @@ def _finite(value):
 
 def _provenance_hash(provenance):
     return hashlib.sha256(json.dumps(provenance, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _photo_json(record):
+    return json.dumps(record, ensure_ascii=False, allow_nan=False, indent=2)
 
 
 def _manual_decision(summary, raw, fit, media, device_id, provenance):
@@ -537,10 +561,13 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                 pass
         reading["disc_id"] = disc_id
         reading["input_sha256"] = digest
+        diagnostics = photo_diagnostics(reading)
+        reading.update(diagnostics)
         readings.append(reading)
         status = reading["status"]
         per_photo.append(dict(id=ident, verdict="ok" if status == "ok" else "unsure", status=status,
-                              reason=REASONS.get(status, "The reader cannot determine a reliable alignment.")))
+                              reason=REASONS.get(status, "The reader cannot determine a reliable alignment."),
+                              **diagnostics))
         log(f"{ident}: {status}")
     group = pcal.combine(readings)
     agreement = photo_agreement(readings)
@@ -567,7 +594,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     target = folder / "photo.json"
     temporary = folder / (".photo-" + secrets.token_hex(8) + ".json")
     try:
-        temporary.write_text(json.dumps(record, ensure_ascii=False, allow_nan=False, indent=2), encoding="utf-8")
+        temporary.write_text(_photo_json(record), encoding="utf-8")
         temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)
@@ -901,6 +928,7 @@ class PhotoStore:
             for row in rows:
                 reading = readings.get(row["id"], {})
                 row.update({key: reading.get(key) for key in ("verdict", "status", "reason")})
+                row.update({key: reading[key] for key in ("geometry_locked", "reject_stage") if key in reading})
             result = dict(photos=sorted(rows, key=lambda p: (p["time"], p["id"])))
             if record.get("verdict"):
                 result["verdict"] = record["verdict"]
