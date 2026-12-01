@@ -25,8 +25,6 @@ const STR = {
     disc: "盘类型 / Disc type", discHelp: "例如：Verbatim DVD-R 16x", noBatch: "没选盘：画好后要刻时再选",
     left: (l, o) => `还剩 ${l} / ${o} 张`, newPack: "新开一包 · 登记", kinds: "盘的种类", subs: "盘的类型",
     next: "下一步：放进图片", library: "去盘库看这批盘",
-    what: "做什么", whatPicture: "一张图", whatGrating: "光栅卡",
-    whatGratingHelp: "两三张图，各在一个倾角显出来；转动盘面时换画面。", nextGrating: "下一步：选图和角度",
     calOk: (d) => `已标定 · ${d}`, calNone: "这批还没有参数：可以先画；要刻之前标定一次，或者带上已有参数", calGo: "标定这批",
     months: ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"],
     suggest: (m, d, w) => `${m}${d} 的 ${w}`, soon: "这一项以后接上",
@@ -46,8 +44,6 @@ const STR = {
     disc: "Disc type", discHelp: "For example: Verbatim DVD-R 16x", noBatch: "No disc selected: choose one when you are ready to burn",
     left: (l, o) => `${l} / ${o} left`, newPack: "Opened a new pack? Register it", kinds: "Disc kind", subs: "Disc type",
     next: "Next: add a picture", library: "View this batch in the library",
-    what: "What to make", whatPicture: "A picture", whatGrating: "A grating card",
-    whatGratingHelp: "Two or three pictures, each showing at its own tilt: the picture changes as the disc turns.", nextGrating: "Next: pictures and angles",
     reading: "Reading the disc in the drive…", readFail: "Couldn't read the drive; choose by hand.", trayOpen: "The drive's tray is open.",
     noDisc: "No disc in the drive.", later: "Choose later", batches: "Available batches",
     readingStateUnknown: "Couldn't tell whether the tray holds a disc. You can choose by hand.",
@@ -281,10 +277,6 @@ function build() {
         <small class="np-help"><span class="np-disc-help" id="np-disc-help" role="status"></span><span class="np-left"></span></small>
         <small class="np-help np-community" role="status" hidden></small>
         <button type="button" class="np-library"></button></div>
-      <div class="np-field np-what" hidden><span class="np-label" id="np-what-label"></span>
-        <span class="np-what-keys" role="radiogroup" aria-labelledby="np-what-label">
-          <button type="button" class="np-what-key" role="radio" data-what="picture"></button><button type="button" class="np-what-key" role="radio" data-what="grating"></button></span>
-        <small class="np-help np-what-help"></small></div>
     </form>
     <div class="np-env-front" aria-hidden="true"></div>
     <div class="np-toast" role="status"></div>`;
@@ -300,18 +292,6 @@ function build() {
   const q = (s) => W.querySelector(s);
   Object.assign(W, { q, sheet: q(".np-sheet"), name: q(".np-name"), batch: q(".np-batch"), dial: q(".np-dial-svg"), toast: q(".np-toast") });
   W.batchMenu = q(".np-matches");
-  const whatKeys = q(".np-what-keys");
-  whatKeys.addEventListener("click", (e) => {
-    const key = e.target.closest(".np-what-key");
-    if (!key) return;
-    state.what = key.dataset.what; paintWhat(); words_();
-  });
-  whatKeys.addEventListener("keydown", (e) => {
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-    e.preventDefault();
-    state.what = grating() ? "picture" : "grating"; paintWhat(); words_();
-    whatKeys.querySelector(".np-what-key.on")?.focus();
-  });
   W.batchToggle = q(".np-batch-toggle");
   q(".np-library").addEventListener("click", () => {
     const it = chosen();
@@ -416,20 +396,6 @@ function toast(text) {
   W.toast.textContent = text; W.toast.classList.add("on");
   clearTimeout(W.toastT); W.toastT = setTimeout(() => W.toast.classList.remove("on"), 2400);
 }
-// what the work is: a picture (the design page) or a grating card (grating.js), DVD only
-const grating = () => state?.kind === "dvd" && state.what === "grating";
-const nextWords = () => grating() ? T().nextGrating : T().next;
-function paintWhat() {
-  const t = T(), field = W.q(".np-what");
-  field.hidden = state.kind !== "dvd";
-  W.q("#np-what-label").textContent = t.what;
-  for (const key of field.querySelectorAll(".np-what-key")) {
-    const on = key.dataset.what === (grating() ? "grating" : "picture");
-    key.textContent = key.dataset.what === "grating" ? t.whatGrating : t.whatPicture;
-    key.classList.toggle("on", on); key.setAttribute("aria-checked", String(on)); key.tabIndex = on ? 0 : -1;
-  }
-  W.q(".np-what-help").textContent = grating() ? t.whatGratingHelp : "";
-}
 function words_() {
   const t = T(), q = W.q;
   q(".np-title").textContent = t.title;
@@ -446,8 +412,7 @@ function words_() {
   q(".np-type").textContent = api.lang() === "en" ? "Type them in" : "手动填写";
   paintLeft();
   W.name.placeholder = suggestion();
-  paintWhat();
-  if (!nextPending && root.dataset.mode === "newplan") $("next-text").textContent = nextWords();
+  if (!nextPending && root.dataset.mode === "newplan") $("next-text").textContent = t.next;
 }
 // Keep usage separately from calibration dates. Neither a MID nor a catalogue's order is a brand.
 function usage() {
@@ -562,7 +527,7 @@ function highlightMatch(index) {
 }
 function paintLeft() {
   const it = chosen(), t = T();
-  if (!nextPending && root.dataset.mode === "newplan") $("next-text").textContent = nextWords();
+  if (!nextPending && root.dataset.mode === "newplan") $("next-text").textContent = t.next;
   W.q(".np-library").hidden = !isLibrary(it) || !api.inspectBatch;
   W.q(".np-left").textContent = it && Number.isFinite(it.left) && Number.isFinite(it.of) ? t.left(it.left, it.of) : "";
   W.q(".np-cal").classList.toggle("ok", hasGeometry(it));
@@ -1013,7 +978,7 @@ export async function start(homeApi, { from = null, file = null, resume = null }
   $("back").hidden = false; $("next").disabled = false;
   W.hidden = false;
   if (!motionOff()) prepareEnvelope();
-  if (!push) { nextPending = false; $("next-text").textContent = nextWords(); }
+  if (!push) { nextPending = false; $("next-text").textContent = T().next; }
   if (!resume || state.reading) readDrive();
   W.classList.remove("leaving", "filing");
   if (push) {
@@ -1029,7 +994,7 @@ export async function start(homeApi, { from = null, file = null, resume = null }
       if (pushFlight !== push || leavingBack) return;
       push.done(); pushFlight = null; W.style.transformOrigin = "";
       nextPending = false;
-      if (root.dataset.mode === "newplan") $("next-text").textContent = nextWords();
+      if (root.dataset.mode === "newplan") $("next-text").textContent = T().next;
     });
   }
   const opened = state;
@@ -1176,15 +1141,6 @@ async function next() {
   clearEnvelopes();                               // nothing from the calibration hand-off may follow into design
   const name = W.name.value.trim() || suggestion(), item = chosen();
   hideMatches(); remember(item);
-  if (grating()) {
-    const form = navigationState(), page = import("./grating.js");
-    if (!await bagging()) { going = false; return; }
-    api.useForPlan(state.kind, item);
-    await (await page).start(api, { name, item, form });
-    parkForm();
-    going = false;
-    return;
-  }
   // the envelope rises, the sheet slides in, both drop out of the frame
   const designing = import("./design.js");       // fetched and parsed while the envelope animates
   if (!await bagging()) { going = false; return; }

@@ -139,13 +139,3 @@
 .np-toast.on { opacity: 1; transform: translate(-50%, 0); }
 @media (max-width: 860px) { .np { --wp: 92vw; } .np-sheet { right: calc(4vw - var(--m)); top: calc(84px - var(--m)); } .np-title { display: none; } }
 :root[data-motion="off"] .np-env-back, :root[data-motion="off"] .np-env-front, :root[data-motion="off"] .np-sheet, :root[data-motion="off"] .np-face { transition: none !important; animation: none !important; }
-
-/* what to make (DVD): a picture or a grating card; two keys in the sheet's own line and ink */
-.np-what[hidden] { display: none; }
-.np-what-keys { display: flex; gap: .6em; flex-wrap: wrap; }
-.np-what-key { min-height: 2.7em; padding: 0 1.1em; border: 1.5px solid var(--line-f); border-radius: 4px; background: var(--well-f);
-  font: 600 1em var(--font); color: var(--soft-f); cursor: pointer; transition: border-color 150ms var(--ease), color 150ms var(--ease); }
-.np-what-key:hover { color: var(--ink-f); border-color: var(--ink-f); }
-.np-what-key.on { color: var(--ink-f); border-color: var(--ink-f); background: var(--key-on-fill); }
-.np-what-key:focus-visible { outline: 2px solid var(--link-f); outline-offset: 2px; }
-.np-what-help:empty { display: none; }

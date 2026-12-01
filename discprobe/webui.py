@@ -1357,32 +1357,6 @@ class Backend:
         os.replace(part, folder / (picture_id + ".png"))
         return dict(id=picture_id, width=picture.width, height=picture.height, icc=notice)
 
-    def grating_card(self, value: str) -> dict:
-        """A finished grating card: its ISO, its viewing guide (the core's words) and whether a preview exists."""
-        result = self.iso_file(value)
-        path = self.root / result["path"]
-        guide_path = path.with_suffix(".view.md")
-        try:
-            result["viewing_guide"] = guide_path.read_text(encoding="utf-8")[:65536]
-        except OSError:
-            raise APIError("this ISO has no grating card viewing guide", 404)
-        result["preview"] = path.with_suffix(".preview.png").is_file()
-        return result
-
-    def grating_preview(self, value: str) -> bytes:
-        path, _ = self._iso_stat(value)
-        try:
-            return path.with_suffix(".preview.png").read_bytes()
-        except OSError:
-            raise APIError("no preview for this ISO", 404)
-
-    def grating_space(self) -> dict:
-        """Free space where burn files are written (iso/ in the workspace), so the page can say so before a 4 GB write."""
-        import shutil
-        folder = self.root / "iso"
-        usage = shutil.disk_usage(folder if folder.is_dir() else self.root)
-        return dict(folder=str(folder), free_bytes=usage.free)
-
     def iso_file(self, value: str) -> dict:
         """Report a finished, self-checked ISO under iso/ without reading its sectors."""
         path, info = self._iso_stat(value)
@@ -2247,12 +2221,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._events()
             elif path == "/api/iso":
                 self._json(200, backend.iso_file(parse_qs(urlsplit(self.path).query).get("path", [""])[0]))
-            elif path == "/api/grating-card":
-                self._json(200, backend.grating_card(parse_qs(url.query).get("iso", [""])[0]))
-            elif path == "/api/grating-preview":
-                self._send(200, backend.grating_preview(parse_qs(url.query).get("iso", [""])[0]), "image/png")
-            elif path == "/api/grating-space":
-                self._json(200, backend.grating_space())
             elif path == "/api/burn-command":
                 # the command a person runs to burn this ISO where the core cannot (a CD on Windows): the core's own
                 # words (burner.imapi_cd_command, as guide.burn_steps prints it), never assembled by the page

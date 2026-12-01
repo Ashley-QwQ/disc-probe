@@ -8,7 +8,6 @@ from PIL import Image
 import pytest
 
 from discprobe import webui
-from tests.iso_fixture import write_checked_iso
 
 
 def png(size=(8, 6), mode="RGBA"):
@@ -64,7 +63,7 @@ def test_command_refuses_other_media_drives_and_flags(tmp_path):
             webui.command(payload, tmp_path, [dict(id="H:")])
 
 
-def test_upload_read_back_and_space_over_http(tmp_path):
+def test_upload_over_http(tmp_path):
     backend = webui.Backend(tmp_path, drive_provider=lambda: [])
     server = webui.Server(backend, 0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -84,25 +83,6 @@ def test_upload_read_back_and_space_over_http(tmp_path):
         reply = c.getresponse(); reply.read()
         assert reply.status == 415
 
-        (tmp_path / "iso").mkdir()
-        write_checked_iso(tmp_path / "iso/card.iso", bytes(4096))
-        c.request("GET", "/api/grating-card?iso=iso/card.iso")
-        reply = c.getresponse(); reply.read()
-        assert reply.status == 404                        # an ISO, but not a grating card
-        (tmp_path / "iso/card.view.md").write_text("# 怎么看\n- +6°  闭眼\n", encoding="utf-8")
-        (tmp_path / "iso/card.preview.png").write_bytes(png())
-        c.request("GET", "/api/grating-card?iso=iso/card.iso")
-        card = json.loads(c.getresponse().read())
-        assert card == dict(path="iso/card.iso", bytes=4096, sectors=2, viewing_guide="# 怎么看\n- +6°  闭眼\n", preview=True)
-        c.request("GET", "/api/grating-preview?iso=iso/card.iso")
-        reply = c.getresponse()
-        assert reply.status == 200 and reply.getheader("Content-Type") == "image/png" and reply.read() == png()
-        c.request("GET", "/api/grating-preview?iso=../card.iso")
-        reply = c.getresponse(); reply.read()
-        assert reply.status == 400
-        c.request("GET", "/api/grating-space")
-        space = json.loads(c.getresponse().read())
-        assert space["free_bytes"] > 0 and space["folder"].endswith("iso")
         c.close()
     finally:
         backend.close(); server.shutdown(); server.server_close(); thread.join()

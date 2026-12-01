@@ -213,6 +213,39 @@ const STR = {
   },
 };
 const T = () => STR[api.lang()] ?? STR.zh;
+// Layer groups. A group's effect is none (only kept together) or grating: each picture in it is seen at its own
+// tilt of the disc, made by the core's `gratingcard` (gratingcard.py). The words for the tilt are the core's.
+const GSTR = {
+  zh: {
+    name: (n) => `组 ${n}`, group: "编组", groupKeys: "编组（Ctrl+G）", ungroup: "取消编组（Ctrl+Shift+G）",
+    pickHint: "按住 Ctrl 点几个图层，就能编组。", effect: "组效果", none: "无", grating: "光栅",
+    axisX: "上下倾斜", axisY: "左右倾斜", axis: "倾斜方向",
+    angle: (name) => `${name} 的倾角`, tilt: "倾角", how: "怎么看", see: "在画布上看这一张",
+    about: "数据面朝向你，倾斜盘面，每个角度看到组里的一张图。绕 X 轴向正角转，抬高 12 点。绕 Y 轴向正角转，压低 3 点。",
+    dvd: "光栅只能刻 DVD。", count: "光栅组要 2–3 张图片。",
+    angles: "请选择 −15° 至 +15° 内两个或三个不同的目标倾角。",
+    alone: "刻录时这张盘只刻这个光栅组，组外的图层和填充要先隐藏或删掉。",
+    one: "一件作品只能有一个光栅组。", files: "光栅组暂时不能带随盘文件。",
+    ready: (list) => `刻出来：${list}。角度是设计值，请用指定的灯和机位检查第一张盘。`,
+    drawing: "正在准备光栅组的图片", sending: (i, n) => `正在交给后端 ${i}/${n}`, making: "正在生成光栅镜像（约 3 分钟）",
+    oldCore: "这个核心还不会做光栅组，请更新核心。",
+  },
+  en: {
+    name: (n) => `Group ${n}`, group: "Group", groupKeys: "Group (Ctrl+G)", ungroup: "Ungroup (Ctrl+Shift+G)",
+    pickHint: "Hold Ctrl and click a few layers to group them.", effect: "Group effect", none: "None", grating: "Grating",
+    axisX: "Tilt up and down", axisY: "Tilt left and right", axis: "Tilt direction",
+    angle: (name) => `Tilt for ${name}`, tilt: "Tilt", how: "How to view", see: "Show this one on the canvas",
+    about: "Face the data side and tilt the disc: each angle shows one picture of the group. Positive X tilt raises 12 o’clock. Positive Y tilt lowers 3 o’clock.",
+    dvd: "A grating burns only on DVD.", count: "A grating group needs 2–3 pictures.",
+    angles: "Choose two or three distinct target angles between −15° and +15°.",
+    alone: "This disc then carries only the grating group: hide or remove the layers and fills outside it first.",
+    one: "A work can have only one grating group.", files: "A grating group cannot carry files on the disc yet.",
+    ready: (list) => `On the disc: ${list}. Angles are design estimates. Check the first disc under the specified light.`,
+    drawing: "Preparing the grating pictures", sending: (i, n) => `Sending to the back end ${i}/${n}`, making: "Making the grating burn file (about 3 min)",
+    oldCore: "This core cannot make grating groups yet. Update the core.",
+  },
+};
+const GT = () => GSTR[api.lang()] ?? GSTR.zh;
 
 // ---------------------------------------------------------------- icons (one line weight)
 const I = {
@@ -228,6 +261,7 @@ const I = {
   pan: '<svg viewBox="0 0 24 24"><path d="M8.5 12V5.8a1.5 1.5 0 013 0V11M11.5 10.5V4.5a1.5 1.5 0 013 0v6M14.5 10.5V6a1.5 1.5 0 013 0v7.5c0 4-2.5 6.5-6 6.5-2.6 0-4-1.2-5.4-3.3L4 13.4a1.4 1.4 0 012.3-1.6l2.2 2.7"/></svg>',
   image: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>',
   folder: '<svg viewBox="0 0 24 24"><path d="M3.5 6.5a1 1 0 011-1h4.6l2 2h8.4a1 1 0 011 1V18a1 1 0 01-1 1H4.5a1 1 0 01-1-1z"/></svg>',
+  ungroup: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="10" height="10" rx="1"/><rect x="10.5" y="10.5" width="10" height="10" rx="1" stroke-dasharray="2 2"/></svg>',
   fx: '<svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="2.5"/></svg>',
   loupe: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/></svg>',
   swap: '<svg viewBox="0 0 24 24"><path d="M7 4L3.5 7.5 7 11M3.5 7.5h14M17 13l3.5 3.5L17 20M20.5 16.5h-14"/></svg>',
@@ -266,7 +300,7 @@ function newProject(item, media) {
     tone: { ...DEFAULT_TONE }, files: null, dirty: false, name: null, handle: null,
     pro: false, cell: 0.02, loupe: false, lookColour: false, lookY: 70, playing: 0,
     scene: { preset: "design", cam: [0, -70, 330], lamp: [0, 0, 0], follows: true },
-    past: [], future: [],
+    past: [], future: [], groups: [], picked: [],
   };
 }
 const unsetBatch = () => ({ kind: "unset", name: T().noDiscYet, mid: "", s: "none" });
@@ -304,9 +338,9 @@ function pictureRange() {
 // ---------------------------------------------------------------- history (undo / redo)
 // A snapshot is the layer list with each layer's properties; pixels are immutable ImageData, so a
 // snapshot only holds references to them.
-const PROPS = ["name", "x", "y", "width", "height", "rot", "opacity", "visible", "locked", "px", "colour", "y1", "y2", "fxKind", "tone", "alphaEdited", "shape", "sourceKind"];
+const PROPS = ["name", "x", "y", "width", "height", "rot", "opacity", "visible", "locked", "px", "colour", "y1", "y2", "fxKind", "tone", "alphaEdited", "shape", "sourceKind", "group", "angle"];
 function snapshot() {
-  return { editor: structuredClone({selections:S.selections, assignments:S.assignments, activeMask:S.activeMask, maskGrid:S.maskGrid, materials:S.materials, cell:S.cell, scene:S.scene, lookY:S.lookY}), layers: S.layers.map((L) => ({ obj: L, props: Object.fromEntries(PROPS.map((k) => [k, L[k]])) })), selected: S.selected };
+  return { editor: structuredClone({groups:S.groups ?? [], selections:S.selections, assignments:S.assignments, activeMask:S.activeMask, maskGrid:S.maskGrid, materials:S.materials, cell:S.cell, scene:S.scene, lookY:S.lookY}), layers: S.layers.map((L) => ({ obj: L, props: Object.fromEntries(PROPS.map((k) => [k, L[k]])) })), selected: S.selected };
 }
 let lastMark = { key: "", t: 0 };
 function checkpoint(key = "") {
@@ -335,6 +369,121 @@ function restore(snap) {
 }
 function undo() { if(editor?.drag){editor.cancelGesture();return;}if (!S.past.length) return; S.future.push(snapshot()); restore(S.past.pop()); }
 function redo() { if (!S.future.length) return; S.past.push(snapshot()); restore(S.future.pop()); }
+
+// ---------------------------------------------------------------- layer groups
+// A group is a run of neighbouring layers with the same `group` id (S.groups holds its name and effect). In a
+// grating group each picture has its `angle`; only one of them is visible at a time, the one the canvas shows,
+// and all of them go to the disc.
+const GRATING_ANGLES = [0, 6, -2.5];         // the tested two-picture card (SHOWCASE-BLINK 4-20, X axis), then a third
+const groupsOf = (P = S) => (P.groups ??= []);
+const groupOf = (L, P = S) => (L?.group != null && groupsOf(P).find((G) => G.id === L.group)) || null;
+const members = (G, P = S) => P.layers.filter((L) => L.group === G.id);
+const gratingGroup = (P = S) => groupsOf(P).find((G) => G.mode === "grating") ?? null;
+const signed = (a) => `${a > 0 ? "+" : a < 0 ? "−" : ""}${Math.abs(a)}°`;
+function leaveGroup(L, G) {
+  if (G?.mode === "grating") L.visible = true;
+  L.group = undefined; L.angle = undefined;
+}
+// keep each group one run of rows (the longest, after a drag or a removal), of two layers or more
+function normaliseGroups() {
+  if (!S) return;
+  const kept = [];
+  for (const G of groupsOf()) {
+    let best = [], run = [];
+    for (const L of S.layers) {
+      if (L.group === G.id) { run.push(L); continue; }
+      if (run.length > best.length) best = run;
+      run = [];
+    }
+    if (run.length > best.length) best = run;
+    for (const L of S.layers) if (L.group === G.id && (best.length < 2 || !best.includes(L))) leaveGroup(L, G);
+    if (best.length < 2) continue;
+    kept.push(G);
+    if (G.mode === "grating" && !best.some((L) => L.visible)) best.at(-1).visible = true;
+  }
+  S.groups = kept;
+  for (const L of S.layers) if (L.group != null && !kept.some((G) => G.id === L.group)) leaveGroup(L);
+}
+function groupPicked() {
+  const picked = S.layers.filter((L) => S.picked?.includes(L.id) && L.group == null);
+  if (picked.length < 2) return false;
+  checkpoint();
+  const id = `g${crypto.randomUUID().slice(0, 8)}`;
+  const top = Math.max(...picked.map((L) => S.layers.indexOf(L)));
+  const above = S.layers.slice(top + 1).find((L) => !picked.includes(L));
+  const rest = S.layers.filter((L) => !picked.includes(L));
+  rest.splice(above ? rest.indexOf(above) : rest.length, 0, ...picked);
+  S.layers = rest;
+  for (const L of picked) L.group = id;
+  let n = groupsOf().length + 1;
+  while (S.groups.some((G) => G.name === GT().name(n))) n++;
+  S.groups.push({ id, name: GT().name(n), mode: "none", axis: "x" });
+  S.picked = [];
+  changed(); buildLeft(); buildRight();
+  return true;
+}
+function ungroup(G) {
+  checkpoint();
+  for (const L of members(G)) leaveGroup(L, G);
+  S.groups = groupsOf().filter((x) => x !== G);
+  changed(); buildLeft(); buildRight();
+}
+function setGroupEffect(G, mode) {
+  if (G.mode === mode) return;
+  checkpoint();
+  const list = members(G).reverse();         // as the list shows them: the top row first
+  if (mode === "grating") {
+    for (const other of groupsOf()) if (other !== G && other.mode === "grating") setGroupEffect(other, "none");
+    list.forEach((L, i) => { if (!Number.isFinite(L.angle)) L.angle = GRATING_ANGLES[i] ?? 0; });
+    const shown = list.find((L) => L.id === S.selected) ?? list.find((L) => L.visible) ?? list[0];
+    for (const L of list) L.visible = L === shown;
+  } else for (const L of list) L.visible = true;
+  G.mode = mode;
+  changed(); buildLeft();
+}
+// a grating group shows one picture on the canvas at a time: the one at the tilt being looked at
+function showMember(G, L) {
+  for (const M of members(G)) M.visible = M === L;
+  changed(); refreshGroupRows();
+}
+// What stops the grating group from going to the disc, in the core's words where it has them; null when nothing.
+// forBurn adds what only matters for the burn file: the rest of the work and the files.
+function gratingProblem(G, P = S, forBurn = false) {
+  const g = GT(), list = members(G, P);
+  if (P.media !== "dvd") return g.dvd;
+  if (list.length < 2 || list.length > 3 || list.some((L) => L.kind !== "image")) return g.count;
+  const angles = list.map((L) => L.angle);
+  if (!angles.every((a) => Number.isFinite(a) && Math.abs(a) <= 15) || new Set(angles).size !== angles.length) return g.angles;
+  if (!forBurn) return null;
+  if (groupsOf(P).filter((x) => x.mode === "grating").length > 1) return g.one;
+  if (P.layers.some((L) => L.group !== G.id && L.visible) ||
+      (P.assignments ?? []).some((a) => !list.some((L) => L.id === a.layer))) return g.alone;
+  if (P.files) return g.files;
+  return null;
+}
+function gratingNote(G) {
+  const problem = gratingProblem(G);
+  if (problem) return { warn: true, text: problem };
+  const list = members(G).reverse().map((L) => `${signed(L.angle)} ${L.name}`).join(api.lang() === "en" ? ", " : "，");
+  return { warn: false, text: GT().ready(list) };
+}
+// the group rows say what changed without being rebuilt (an angle being typed keeps its focus)
+function refreshGroupRows() {
+  for (const box of W?.left.querySelectorAll(".grp") ?? []) {
+    const G = groupsOf().find((x) => x.id === box.dataset.group);
+    const note = box.querySelector(".grp-note");
+    if (!G || !note) continue;
+    const { warn, text } = gratingNote(G);
+    note.textContent = text; note.classList.toggle("warn", warn);
+    for (const li of box.querySelectorAll(".lay")) {
+      const L = layerRow(li), see = li.querySelector('[data-a="see"]');
+      if (!L || !see) continue;
+      see.setAttribute("aria-pressed", String(L.visible));
+      see.innerHTML = L.visible ? I.eye : I.eyeOff;
+      li.classList.toggle("hid", !L.visible);
+    }
+  }
+}
 
 // ---------------------------------------------------------------- layers
 function pixelsChanged(L) {
@@ -1120,7 +1269,7 @@ function onDown(e) {
   }
   const hit = hitLayer(mm);
   if (hit) {
-    if (S.selected !== hit.id) { S.selected = hit.id; buildLeft(); buildRight(); }
+    if (S.selected !== hit.id || S.picked?.length) { S.selected = hit.id; S.picked = []; buildLeft(); buildRight(); }
     checkpoint();
     drag = { kind: "move", L: hit, m0: mm, x0: hit.x, y0: hit.y };
   } else {
@@ -1192,6 +1341,12 @@ function onKey(e) {
   if (e.target.closest?.("input, select, textarea")) return;
   if (e.target.closest?.(".lay button, .ed-colour-picture :is(button, summary), .ed-material-advanced > summary") &&
       (e.key === " " || isActionEnter(e))) return;
+  if ((e.ctrlKey || e.metaKey) && (e.key === "g" || e.key === "G")) {
+    e.preventDefault();
+    const G = groupOf(sel());
+    if (e.shiftKey) { if (G) ungroup(G); } else groupPicked();
+    return;
+  }
   if(!spaceDown&&editor?.key(e)){e.preventDefault();return;}
   const L = sel(), k = e.key;
   if (k === "Escape" && editor?.drag) {editor.cancelGesture();return;}
@@ -1289,25 +1444,64 @@ function templateControls() {
     </div></details>`;
 }
 
+// The layer rows, top first, each group's rows inside a box headed by its name, its effect and how to undo it.
+function groupedRows(rows, layerLi) {
+  const g = GT();
+  let out = "", open = null;
+  for (const L of rows) {
+    const G = groupOf(L);
+    if (open && G !== open) { out += "</ul></li>"; open = null; }
+    if (G && !open) {
+      open = G;
+      const gid = esc(G.id), grating = G.mode === "grating", note = grating ? gratingNote(G) : null;
+      out += `<li class="grp${grating ? " grating" : ""}" role="group" aria-labelledby="grp-${gid}" data-group="${gid}">` +
+        `<div class="grp-head"><span class="grp-name" id="grp-${gid}">${esc(G.name)}</span>` +
+        `<button class="ib" type="button" data-g="ungroup" aria-label="${g.ungroup}" title="${g.ungroup}">${I.ungroup}</button></div>` +
+        `<div class="grp-set"><span class="grp-label">${g.effect}</span><div class="seg" role="group" aria-label="${g.effect}">` +
+        `<button type="button" data-g="none" aria-pressed="${!grating}">${g.none}</button>` +
+        `<button type="button" data-g="grating" aria-pressed="${grating}">${g.grating}</button></div></div>` +
+        (grating ? `<div class="grp-set"><span class="grp-label">${g.axis}</span><div class="seg" role="group" aria-label="${g.axis}">` +
+          `<button type="button" data-g="axis-x" aria-pressed="${G.axis !== "y"}">${g.axisX}</button>` +
+          `<button type="button" data-g="axis-y" aria-pressed="${G.axis === "y"}">${g.axisY}</button></div></div>` +
+          `<details class="grp-about"><summary>${g.how}</summary><p class="note quiet">${g.about}</p></details>` +
+          `<p class="note grp-note${note.warn ? " warn" : ""}" aria-live="polite">${esc(note.text)}</p>` : "") +
+        `<ul class="grp-lays" role="none">`;
+    }
+    out += layerLi(L);
+  }
+  return out + (open ? "</ul></li>" : "");
+}
+// under the list: group what is picked, or say how to pick
+function groupControls() {
+  const g = GT(), picked = S.layers.filter((L) => S.picked?.includes(L.id) && L.group == null);
+  if (picked.length >= 2) return `<button class="sbtn wide grp-make" type="button" data-a="group">${g.groupKeys}</button>`;
+  if (S.layers.filter((L) => L.group == null).length >= 2 && !groupsOf().length) return `<p class="note quiet grp-hint">${g.pickHint}</p>`;
+  return "";
+}
 function buildLeft() {
   if (!W) return;
+  normaliseGroups();
   const t = T();
   const rows = [...S.layers].reverse(), panel = editor?.panelState();
   if(panel?.layerActions!=null&&!S.layers.some(L=>L.id===panel.layerActions))panel.layerActions=null;
   const layerActions = panel?.layerActions;
+  const layerLi = (L) => {
+    const id = esc(L.id), grating = groupOf(L)?.mode === "grating";
+    return `<li class="lay${L.visible || grating ? "" : " hid"}${grating ? " grating" : ""}${S.picked?.includes(L.id) ? " picked" : ""}" role="option" draggable="true" data-id="${id}" aria-selected="${L.id === S.selected || !!S.picked?.includes(L.id)}">` +
+    (L.kind === "fx" ? `<span class="fxmark">${I.fx}</span>` : `<span class="th"></span>`) +
+    `<span class="nm"><span class="ed-layer-label">${esc(L.name)}${L.kind === "fx" ? `<small>${t.fxY(L.y1, L.y2)}</small>` : ""}</span>${L.locked?`<span class="ed-lock-mark" role="img" aria-label="${api.lang()==="zh"?"已锁定":"Locked"}" title="${api.lang()==="zh"?"已锁定":"Locked"}">${I.lock}</span>`:""}</span>` +
+    (grating ? `<label class="grp-angle" title="${esc(GT().angle(L.name))}"><span>${GT().tilt}</span><input class="num" type="number" data-a="angle" min="-15" max="15" step="0.5" value="${Number.isFinite(L.angle) ? L.angle : ""}" aria-label="${esc(GT().angle(L.name))}" ${L.locked?"disabled":""}><span aria-hidden="true">°</span></label>` +
+      `<button class="ib" type="button" data-a="see" aria-pressed="${L.visible}" aria-label="${GT().see}" title="${GT().see}">${L.visible ? I.eye : I.eyeOff}</button>`
+      : `<button class="ib" type="button" data-a="vis" aria-label="${L.visible ? t.hide : t.show}" title="${L.visible ? t.hide : t.show}">${L.visible ? I.eye : I.eyeOff}</button>`) +
+    `<button class="ib" type="button" data-a="more" aria-label="${api.lang()==="zh"?"图层操作":"Layer actions"}" title="${api.lang()==="zh"?"图层操作":"Layer actions"}" aria-expanded="${layerActions===L.id}" aria-controls="ed-layer-actions-${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>` +
+    `<div class="ed-layer-more" id="ed-layer-actions-${id}" role="group" aria-label="${api.lang()==="zh"?"图层操作":"Layer actions"}" ${layerActions===L.id?"":"hidden"}>` +
+    `<button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}">${L.locked ? I.lock : I.unlock}</button><button class="ib" data-a="up" aria-label="${api.lang()==="zh"?"上移图层":"Raise layer"}" title="Alt+↑" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6M12 8v12"/></svg></button><button class="ib" data-a="down" aria-label="${api.lang()==="zh"?"下移图层":"Lower layer"}" title="Alt+↓" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6M12 4v12"/></svg></button><button class="ib" data-a="del" aria-label="${t.remove}" title="Delete" ${L.locked?"disabled":""}>${I.trash}</button></div></li>`;
+  };
   W.leftContent.innerHTML = `<section><h3><span class="grow">${t.layers}</span>` +
     `</h3>` +
-    (rows.length ? `<ul class="lays" role="listbox" aria-label="${t.layers}">${rows.map((L) => {
-      const id = esc(L.id);
-      return `<li class="lay${L.visible ? "" : " hid"}" role="option" draggable="true" data-id="${id}" aria-selected="${L.id === S.selected}">` +
-      (L.kind === "fx" ? `<span class="fxmark">${I.fx}</span>` : `<span class="th"></span>`) +
-      `<span class="nm"><span class="ed-layer-label">${esc(L.name)}${L.kind === "fx" ? `<small>${t.fxY(L.y1, L.y2)}</small>` : ""}</span>${L.locked?`<span class="ed-lock-mark" role="img" aria-label="${api.lang()==="zh"?"已锁定":"Locked"}" title="${api.lang()==="zh"?"已锁定":"Locked"}">${I.lock}</span>`:""}</span>` +
-      `<button class="ib" type="button" data-a="vis" aria-label="${L.visible ? t.hide : t.show}" title="${L.visible ? t.hide : t.show}">${L.visible ? I.eye : I.eyeOff}</button>` +
-      `<button class="ib" type="button" data-a="more" aria-label="${api.lang()==="zh"?"图层操作":"Layer actions"}" title="${api.lang()==="zh"?"图层操作":"Layer actions"}" aria-expanded="${layerActions===L.id}" aria-controls="ed-layer-actions-${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>` +
-      `<div class="ed-layer-more" id="ed-layer-actions-${id}" role="group" aria-label="${api.lang()==="zh"?"图层操作":"Layer actions"}" ${layerActions===L.id?"":"hidden"}>` +
-      `<button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}">${L.locked ? I.lock : I.unlock}</button><button class="ib" data-a="up" aria-label="${api.lang()==="zh"?"上移图层":"Raise layer"}" title="Alt+↑" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6M12 8v12"/></svg></button><button class="ib" data-a="down" aria-label="${api.lang()==="zh"?"下移图层":"Lower layer"}" title="Alt+↓" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6M12 4v12"/></svg></button><button class="ib" data-a="del" aria-label="${t.remove}" title="Delete" ${L.locked?"disabled":""}>${I.trash}</button></div></li>`;
-    }).join("")}</ul>`
+    (rows.length ? `<ul class="lays" role="listbox" aria-multiselectable="true" aria-label="${t.layers}">${groupedRows(rows, layerLi)}</ul>`
       : `<p class="empty-l">${t.noLayers}</p>`) +
+    `<div class="grp-ctl">${groupControls()}</div>` +
     `<button class="sbtn wide" type="button" data-a="import">${I.image}${t.import}</button>` +
     templateControls() + `</section>` +
     burnSection() +
@@ -1361,7 +1555,8 @@ function refreshLayerRows() {
   for (const li of W?.left.querySelectorAll(".lay") ?? []) {
     const L = layerRow(li);
     if (!L) continue;
-    li.setAttribute("aria-selected", String(L.id === S.selected));
+    li.setAttribute("aria-selected", String(L.id === S.selected || !!S.picked?.includes(L.id)));
+    li.classList.toggle("picked", !!S.picked?.includes(L.id));
     const small = li.querySelector("small");
     if (small && L.kind === "fx") small.textContent = T().fxY(L.y1, L.y2);
   }
@@ -1388,6 +1583,17 @@ function leftClick(e) {
   }
   const um = Number(e.target.closest("[data-um]")?.dataset.um);
   if (CELLS[um] && um !== Math.round(S.cell * 1000)) { checkpoint(); S.cell = um / 1000; changed(); buildLeft(); buildRight(); return; }
+  const gb = e.target.closest("[data-g]"), G = gb && groupsOf().find((x) => x.id === gb.closest(".grp")?.dataset.group);
+  if (G) {
+    const k = gb.dataset.g;
+    if (k === "ungroup") return ungroup(G);
+    if (k === "none" || k === "grating") return setGroupEffect(G, k);
+    const axis = k === "axis-y" ? "y" : "x";
+    if (G.axis !== axis) { checkpoint(); G.axis = axis; changed(); buildLeft(); }
+    return;
+  }
+  if (a === "group") { groupPicked(); return; }
+  if (L && a === "see") { const LG = groupOf(L); if (LG) { S.selected = L.id; S.picked = []; showMember(LG, L); buildRight(); } return; }
   if(L && a === "more") { editor.toggleLayerActions(L.id); return; }
   if(L && ["up","down","del"].includes(a)){S.selected=L.id;editor.click({target:{closest:()=>({dataset:{edAction:a==="del"?"remove":a}})},preventDefault(){},stopPropagation(){}});return;}
   if (a === "folder") return W.folder.click();
@@ -1395,11 +1601,42 @@ function leftClick(e) {
   if (a === "inner" || a === "outer") { S.files.where = a; changed(); buildLeft(); return; }
   if (L && a === "vis") { checkpoint(); L.visible = !L.visible; changed(); buildLeft(); return; }
   if (L && a === "lock") { checkpoint(); L.locked = !L.locked; if (W.bar) W.bar.dataset.mode = ""; changed(); buildLeft(); return; }
-  if (L) { S.selected = L.id; refreshLayerRows(); buildRight(); draw(); }
+  if (L && a !== "angle" && (e.ctrlKey || e.metaKey || e.shiftKey)) { pickRows(L, e.shiftKey); return; }
+  if (L) {
+    S.selected = L.id; S.picked = [];
+    const LG = groupOf(L);
+    if (LG?.mode === "grating" && !L.visible) showMember(LG, L);
+    refreshLayerRows(); refreshGroupControls(); buildRight(); draw();
+  }
+}
+// Ctrl-click picks rows one by one, Shift-click a run of them, to group them
+function pickRows(L, run) {
+  const order = [...S.layers].reverse();
+  let picked = S.picked?.length ? [...S.picked] : S.selected != null ? [S.selected] : [];
+  if (run && S.selected != null) {
+    const a = order.findIndex((x) => x.id === S.selected), b = order.indexOf(L);
+    picked = a < 0 ? [L.id] : order.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id);
+  } else picked = picked.includes(L.id) ? picked.filter((id) => id !== L.id) : [...picked, L.id];
+  S.picked = picked;
+  refreshLayerRows(); refreshGroupControls();
+}
+function refreshGroupControls() {
+  const box = W?.left.querySelector(".grp-ctl");
+  if (box) box.innerHTML = groupControls();
+}
+function angleInput(e) {
+  const input = e.target.closest?.('[data-a="angle"]'), L = input && layerRow(input.closest(".lay"));
+  if (!L || L.locked) return;
+  const value = input.value.trim() === "" ? NaN : Number(input.value);
+  if (Object.is(value, L.angle)) return;
+  checkpoint(`angle-${L.id}`);
+  L.angle = Number.isFinite(value) ? value : undefined;
+  S.dirty = true; W?.dirty.classList.toggle("on", true);
+  refreshGroupRows();
 }
 function leftDbl(e) {
   const li = e.target.closest(".lay");
-  if (!li || e.target.closest("button")) return;
+  if (!li || e.target.closest("button, input")) return;
   const L = layerRow(li), nm = li.querySelector(".nm");
   const inp = document.createElement("input");
   inp.value = L.name; inp.className = "num"; inp.style.textAlign = "left";
@@ -1657,10 +1894,12 @@ async function projectText() {
     ...(plan.batchDeferred ? { batch_deferred: true } : {}),
     tone: plan.tone, files: fileDisplay(plan.files), pro: plan.pro, cell: plan.cell,
     scene: plan.scene, lookColour: plan.lookColour, lookY: plan.lookY,
+    ...(plan.groups?.length ? { groups: plan.groups } : {}),
   };
   const layers = [];
   for (const L of plan.layers) {
-    const e = { kind: L.kind, name: L.name, x: L.x, y: L.y, width: L.width, rot: L.rot, opacity: L.opacity, visible: L.visible, locked: L.locked };
+    const e = { kind: L.kind, name: L.name, x: L.x, y: L.y, width: L.width, rot: L.rot, opacity: L.opacity, visible: L.visible, locked: L.locked,
+      ...(L.group != null ? { group: L.group, ...(Number.isFinite(L.angle) ? { angle: L.angle } : {}) } : {}) };
     if (L.kind === "image") {
       Object.assign(e, { colour: L.colour, w: L.w, h: L.h, alphaEdited: !!L.alphaEdited, picture: await blobURL(await canvasBlob(rasterSource(L))) });
       if (L.file) e.original = await blobURL(L.file);
@@ -1756,7 +1995,8 @@ async function openProject(file, handle = null, work = null, dirty = false) {
     }
     usedIds.add(String(id));
     const base = { id, kind: e.kind === "fx" ? "fx" : "image", name: String(e.name ?? ""), x: +e.x || 0, y: +e.y || 0,
-      width: Math.max(1, +e.width || 1), rot: +e.rot || 0, opacity: Math.min(1, Math.max(0, e.opacity ?? 1)), visible: e.visible !== false, locked: !!e.locked };
+      width: Math.max(1, +e.width || 1), rot: +e.rot || 0, opacity: Math.min(1, Math.max(0, e.opacity ?? 1)), visible: e.visible !== false, locked: !!e.locked,
+      ...(validId(e.group) ? { group: String(e.group), ...(Number.isFinite(e.angle) ? { angle: e.angle } : {}) } : {}) };
     if (base.kind === "fx") {
       if (!["flow", "ox", "merge", "sync"].includes(e.fxKind)) continue;
       layers.push({ ...base, fxKind: e.fxKind, height: Math.max(1, +e.height || 1), y1: +e.y1 || 70, y2: +e.y2 || 70 });
@@ -1811,6 +2051,11 @@ async function openProject(file, handle = null, work = null, dirty = false) {
   }
   if (S !== plan) return;
   S.layers = layers.slice(0, 16);
+  // groups the file names, each kept only as far as its layers are (normaliseGroups, when the list is drawn)
+  S.groups = (Array.isArray(data.groups) ? data.groups : []).filter((G) => G && validId(G.id) && S.layers.some((L) => L.group === String(G.id)))
+    .slice(0, 8).map((G) => ({ id: String(G.id), name: String(G.name ?? "").slice(0, 40) || GT().name(1),
+      mode: G.mode === "grating" ? "grating" : "none", axis: G.axis === "y" ? "y" : "x" }));
+  S.picked = [];
   S.selections=structuredClone(data.selections??[]);S.activeMask=data.activeMask??null;
   // fills of a layer that is gone would make the export refuse the whole work
   const kept = new Set(S.layers.map((l) => l.id));
@@ -1928,6 +2173,8 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   const geo = planGeo(state), geoPath = geo.path;
   if (!geoPath) throw Object.assign(new Error(t.noGeo), { code: "nogeo" });
   useMeasured(geo);                                    // the burn file keeps the picture inside the measured ring
+  const grating = gratingGroup(plan);
+  if (grating) return makeGratingFile(plan, grating, geo, onProgress, { signal, stop });
   if (files?.folder) {
     const current = await refreshFiles(files,{media:S.media,geo:geoPath,r_max:range()[1]});
     if (S !== plan || plan.files !== files) throw Error(api.lang() === "en" ? "The files selection changed." : "随盘文件选择已改变。");
@@ -2020,6 +2267,76 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath,
     geoSource: geo.source, geoName: geo.name, cellUm: um, effects: burn?.mode ?? "bw", experimental: burn?.mode === "experimental",
     textures: saved.textures_used ?? null };
+}
+// A grating group's burn file. Each picture is drawn where it sits on the canvas into one common box on the
+// core's 0.06 mm picture grid (gratingcard.py GRID), so the core, which centres every picture in that box, puts
+// them back where they were; the core solves the textures for the angles and writes and checks the ISO.
+const GRATING_PITCH = 120 / 2000;
+async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
+  const g = GT(), t = T().exp;
+  const problem = gratingProblem(G, plan, true);
+  if (problem) throw new Error(problem);
+  const list = members(G, plan).reverse();
+  let i0 = 2000, j0 = 2000, i1 = 0, j1 = 0;
+  for (const L of list) {
+    const hw = L.width / 2, hh = heightOf(L) / 2, a = L.rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    for (const [u, v] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+      const x = (L.x + u * c - v * sn + 60) / GRATING_PITCH, y = (L.y + u * sn + v * c + 60) / GRATING_PITCH;
+      i0 = Math.min(i0, Math.floor(x)); i1 = Math.max(i1, Math.ceil(x)); j0 = Math.min(j0, Math.floor(y)); j1 = Math.max(j1, Math.ceil(y));
+    }
+  }
+  [i0, j0, i1, j1] = [i0, j0, i1, j1].map((n) => Math.min(2000, Math.max(0, n)));
+  if (i1 <= i0 || j1 <= j0) throw new Error(g.count);
+  const token = new URLSearchParams(location.search).get("token");
+  const ids = [];
+  for (const [k, L] of list.entries()) {
+    onProgress({ stage: k ? g.sending(k + 1, list.length) : g.drawing, fraction: null });
+    const box = [i0, j0, i1, j1].map((n) => n * GRATING_PITCH - 60);
+    const { c } = rasterise(...box, 1 / GRATING_PITCH, false, null, [{ ...L, visible: true }]);
+    const response = await fetch("/api/grating-picture", { method: "POST", signal, body: await canvasBlob(c),
+      headers: { "Content-Type": "image/png", ...(token ? { "X-Discprobe-Token": token } : {}) } });
+    const saved = await response.json().catch(() => ({}));
+    if (response.status === 404) throw new Error(g.oldCore);
+    if (!response.ok || !saved.id) throw new Error(localImageError(saved.error) || t.failed);
+    ids.push(saved.id);
+    stop();
+  }
+  if (S !== plan) throw new DOMException("cancelled", "AbortError");
+  const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+  const output = `iso/${isoStem(plan.name)}-grating-${stamp}-${crypto.randomUUID().slice(0, 8)}.iso`;
+  // the pictures' names say what each angle shows in the core's viewing guide; a leading - would read as an option
+  const titles = list.map((L, k) => String(L.name).replace(/[\u0000-\u001f]/g, "").replace(/^-+/, "").trim().slice(0, 80) || `${k + 1}`);
+  onProgress({ stage: g.making, fraction: 0 });
+  const run = await fetch("/api/run", {
+    method: "POST", headers: { "Content-Type": "application/json", ...(token ? { "X-Discprobe-Token": token } : {}) }, signal,
+    body: JSON.stringify({ action: "gratingcard", media: "dvd", args: { pictures: ids, angles: list.map((L) => L.angle), titles,
+      axis: G.axis === "y" ? "y" : "x", geo: geo.path, output, width: (i1 - i0) * GRATING_PITCH,
+      centre: [(i0 + i1) / 2 * GRATING_PITCH - 60, 60 - (j0 + j1) / 2 * GRATING_PITCH], lang: api.lang() === "en" ? "en" : "zh" } }),
+  });
+  const job = await run.json().catch(() => ({}));
+  if (!run.ok) throw new Error(/not allowed|unknown action/i.test(job.error ?? "") ? g.oldCore : localImageError(job.error) || t.failed);
+  onProgress({ stage: g.making, fraction: 0, jobId: job.job });
+  let why = "", lastLine = "";
+  const exit = await new Promise((resolve, reject) => {
+    const es = new EventSource("/api/events");
+    signal?.addEventListener("abort", () => {
+      es.close();
+      fetch(`/api/jobs/${job.job}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+      reject(new DOMException("cancelled", "AbortError"));
+    }, { once: true });
+    const mine = (e) => { const d = JSON.parse(e.data); return d.job === job.job ? d : null; };
+    es.addEventListener("progress", (e) => { const d = mine(e); if (d) onProgress({ stage: g.making, fraction: d.fraction ?? null }); });
+    es.addEventListener("error", (e) => { if (!e.data) return; const d = mine(e); if (d?.message) why = d.message; });
+    es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
+    es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
+  });
+  if (exit !== 0) throw new Error([t.failed, localImageError(why || lastLine || (await jobWords(job.job)).why)].filter(Boolean).join(" "));
+  stop();
+  const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
+  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(t.failed);
+  plan.geo = geo.path;
+  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geo.path,
+    geoSource: geo.source, geoName: geo.name, cellUm: 20, effects: "grating", experimental: false, textures: null, grating: true };
 }
 function localImageError(message) {
   if (!message) return "";
@@ -2246,6 +2563,7 @@ function build() {
       W.left.querySelector('#template-size').textContent = templateDetails(S.templateGrid, api.lang());
     }
   });
+  W.left.addEventListener("input", angleInput);
   W.left.addEventListener("dblclick", leftDbl);
   for (const ev of ["dragstart", "dragover", "drop", "dragend"]) W.left.addEventListener(ev, leftDrag);
   W.right.addEventListener("input", rightInput);
@@ -2754,7 +3072,6 @@ async function toBurn(iso, back, plan = S, done = null) {
   if (mockSwap) { problem = t.burnNotBlankSwap(plan.item?.mid || "RITEKF1"); needSwap = true; drive = { id: "H:", name: "H:", speeds: [] }; }
   const ctx = {
     media: plan.media, item: plan.item, iso, drive, back, driveProblem: problem, needSwap, otherOnly, otherCommand,
-    backText: plan.backText,                         // another page's own words for Back (grating.js); else the burn page's
     preflight: !mock && !otherOnly && !!drive.id,
     discIn: !mock && !otherOnly && !!drive.id,
     swapWords: { open: t.burnTrayOpen, checking: t.burnChecking, put: t.burnPutBlank(plan.item?.mid || plan.item?.name || "") },
@@ -2805,12 +3122,6 @@ async function toBurn(iso, back, plan = S, done = null) {
     done: done ?? (() => { root.dataset.mode = ""; $("back").hidden = true; $("next").disabled = false; api.toLobby ? api.toLobby() : api.goTo(...api.locate(plan.item)); }),
   };
   burn.start(api, ctx);
-}
-// A burn file another page made (grating.js): the same burn page, for that page's plan ({ media, item, geo, name }).
-// back: what the burn page's Back returns to.
-export function burnFile(homeApi, plan, iso, back) {
-  if (!api) { api = homeApi; $ = api.$; }
-  return toBurn(iso, back, plan);
 }
 function burnRequest(plan, iso, drive, {speed, erase} = {}) {
   const expected = plan.item?.mid;
