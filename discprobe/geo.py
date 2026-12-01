@@ -37,6 +37,7 @@ import csv
 from bisect import bisect_left, bisect_right
 import json
 import math
+import os
 from pathlib import Path
 import time
 
@@ -54,6 +55,7 @@ from .timing import READ_AHEAD_OFFSETS, READ_AHEAD_STOP, TimingProbe, read_ahead
 SAFE_DEG = 25.0
 TURN_ABORT_DEG = 90.0       # any rung this far from the refit means a likely whole-turn error
 CHI2_ABORT = 25.0           # healthy runs: 0.3-2 simulated, 0.27-0.64 on real discs
+CHI2_BEND_MAX_DEG = 20.0    # leave a wide margin before the whole-turn limit
 # Where to put the reference point when a whole-turn count went wrong from the default one, as fractions of
 # the readable span. On MyMedia DVD-R the default stopped at the third rung twice; ~0.435 of the disc
 # measured normally (Disc Studio, TS-L633B, 2026-11-28).
@@ -87,6 +89,7 @@ MAX_COVERAGE_SECONDS = 120
 MAX_DENSE_POINTS = 384      # distinct attempted LBAs, including independent checks
 MAX_DENSE_SECONDS = 4500    # stop starting drive reads after 75 minutes
 DENSE_POINTS_PER_FIRST = 2.4  # progress only: expected repeated points per first-round point, from simulation
+DENSE_LOO_POINTS_PER_FIRST = 1.04  # 2730 repeated points / 2619 first-round points in simulation
 READ_NOISE_WARN_DEG = 1.0
 CLV_RATIO_SLACK = 0.03      # one report's CLV was 0.3 % off the nominal radii, and a period read as twice the turn must not pass
 CAV_RATIO_SLACK = 0.05      # outer/inner periods must agree within 5 % for constant rotation
@@ -116,6 +119,7 @@ class Ladder:
         self.state_check = state_check
         self.state = None
         self.auto_correct = auto_correct
+        self.refine_loo = os.environ.get('DISCPROBE_GEO_REFINE') == 'loo'
         self.resume = resume
         self.checkpoint = None
         self.pending_identity_lbas = set()
@@ -886,7 +890,14 @@ class Ladder:
             previous = (self.u, self.v, self.c, self.bend)
             self._add(m, pred)
             self.fit()
-            if previous[3] is None and self.bend is not None:
+            worst = max(abs(x['residual_deg']) for x in self.targets)
+            innovation = abs(m['unwrapped_deg'] - pred)
+            # A poor flat fit with small residuals can ask for the same closer checks as a detected bend.
+            chi2_bend = (self.refine_loo and self.auto_correct and self.bend is None
+                         and self.chi2_dof > self.chi2_abort and worst < CHI2_BEND_MAX_DEG
+                         and innovation <= TURN_ABORT_DEG
+                         and len(np.unique(np.round(self._fit_radius([t['n'] for t in self.targets]), 1))) >= 4)
+            if previous[3] is None and (self.bend is not None or chi2_bend):
                 # A distant rung can absorb an entire wrong turn into u/v while
                 # leaving a small residual (especially on CD). Do not let that
                 # first suspicious rung teach the spline its own turn count.
@@ -916,8 +927,6 @@ class Ladder:
             # A wrong whole-turn count is partly absorbed by u and v, so the new rung itself can
             # look fine; it shows as an exploding chi2 and large residuals elsewhere. Stop rather
             # than fit through it (simulated: chi2/dof jumps from ~1 to ~360 at the bad rung).
-            worst = max(abs(x["residual_deg"]) for x in self.targets)
-            innovation = abs(m['unwrapped_deg'] - pred)
             if (self.bend is None and (self.chi2_dof > self.chi2_abort or worst > TURN_ABORT_DEG)) or innovation > TURN_ABORT_DEG:
                 self.completion_status = "unwrap_ambiguous"
                 raise RuntimeError(f"after the rung at LBA {lba}: chi2/dof {self.chi2_dof:.1f}, worst residual "
@@ -955,7 +964,8 @@ class Ladder:
             # Refinement rounds usually add more points than the first round has: simulated bent discs went
             # from 97 to about 230, and users saw about an hour. Reserving the first round alone made the
             # time left grow from 20 minutes to 50 while the probes ran.
-            points = min(MAX_DENSE_POINTS - MAX_DENSE_POINTS // 6, round(first * DENSE_POINTS_PER_FIRST))
+            points_per_first = DENSE_LOO_POINTS_PER_FIRST if self.refine_loo else DENSE_POINTS_PER_FIRST
+            points = min(MAX_DENSE_POINTS - MAX_DENSE_POINTS // 6, round(first * points_per_first))
             self._dense_points_reserved, self._dense_points_planned = points, first
             self.progress_dense_budget = self._dense_reads(points)
             self.progress_total += self.progress_dense_budget
@@ -988,9 +998,24 @@ class Ladder:
             raise _DenseDeadlineReached
         return self.tp._measure(lba, label)
 
+    def _dense_refinement_mask(self, points):
+        from .varpitch import refinement_mask
+
+        if not self.refine_loo:
+            return refinement_mask(points)
+        # Keep all four neighbours on the same readable span as the omitted point.
+        mask = np.zeros(len(points) - 1, dtype=bool)
+        lbas = np.array([p['lba'] for p in points])
+        for a, z in self.ranges:
+            local = np.flatnonzero((a <= lbas) & (lbas < z))
+            if len(local) >= 5:
+                first, last = local[0], local[-1]
+                mask[first:last] |= refinement_mask(points[first:last + 1], loo=True)
+        return mask
+
     def dense_correction(self):
-        """Independent repeated, radius-spaced probes; refine steep residual intervals."""
-        from .varpitch import PROBE_GAP_MM, MIN_PROBE_GAP_MM, repeated_spline, refinement_mask
+        """Independent repeated, radius-spaced probes followed by local refinement."""
+        from .varpitch import PROBE_GAP_MM, MIN_PROBE_GAP_MM, repeated_spline
         from scipy.interpolate import BSpline
         start = time.monotonic()
         deadline = start + MAX_DENSE_SECONDS
@@ -1064,7 +1089,7 @@ class Ladder:
             pending = set()
             if limit or len(pts) < 2:
                 break
-            for i in np.flatnonzero(refinement_mask(pts)):
+            for i in np.flatnonzero(self._dense_refinement_mask(pts)):
                 left, right = pts[i:i + 2]
                 gap = right['radius_mm'] - left['radius_mm']
                 same_range = any(a <= left['lba'] <= right['lba'] < z for a, z in self.ranges)

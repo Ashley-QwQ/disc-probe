@@ -131,6 +131,49 @@ def test_seed4_noise_does_not_start_correction():
     assert any('Read noise is high (median scatter 3.29 deg' in line for line in messages)
 
 
+def test_loo_refinement_follows_corners_on_uneven_radii(monkeypatch):
+    from discprobe.varpitch import refinement_mask
+
+    radii = np.array([25., 25.2, 25.4, 25.7, 26., 26.2, 26.6, 26.9, 27.])
+
+    def points(angles):
+        return [dict(lba=i, radius_mm=r, first=dict(phi_deg=y, sigma_deg=.02),
+                     again=dict(phi_deg=y, sigma_deg=.02)) for i, (r, y) in enumerate(zip(radii, angles))]
+
+    slope = points(12 * (radii - 26))
+    monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    assert Ladder(None)._dense_refinement_mask(slope).all()
+    monkeypatch.setenv('DISCPROBE_GEO_REFINE', 'loo')
+    ladder = Ladder(None)
+    ladder.ranges = [(0, len(radii))]
+    assert not ladder._dense_refinement_mask(slope).any()
+    assert not refinement_mask(points(4 * (radii - 26) ** 3), loo=True).any()
+    bend = points(12 * abs(radii - 26))
+    corner = ladder._dense_refinement_mask(bend)
+    assert corner[3:5].all() and not corner[[0, -1]].any()
+    ladder.ranges = [(0, 4), (4, len(radii))]
+    assert not ladder._dense_refinement_mask(bend).any()
+
+
+@pytest.mark.parametrize('mode,auto_correct,completes', [(None, True, False), ('loo', False, False), ('loo', True, True)])
+def test_chi2_fallback_for_bent_disc(monkeypatch, mode, auto_correct, completes):
+    if mode is None:
+        monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    else:
+        monkeypatch.setenv('DISCPROBE_GEO_REFINE', mode)
+    dev = SimDrive(phi_profile='i218', rev_period_ms=26, jitter_us=60, outlier_rate=.01,
+                   reread_delay_ms=35, seed=0)
+    ladder = Ladder(dev, ranges=[(20000, 2294000)], speed_kbs=None, auto_correct=auto_correct, log=lambda *_: None)
+    if completes:
+        assert ladder.run()['completion_status'] == 'target_reached'
+        assert ladder.correction
+        assert any(check['reason'].startswith('first bend;') for check in ladder.prediction_checks)
+    else:
+        with pytest.raises(RuntimeError, match=r'chi2/dof 75\.3, worst residual 3\.1 deg; .*whole-turn'):
+            ladder.run()
+        assert ladder.completion_status == 'unwrap_ambiguous'
+
+
 @pytest.mark.parametrize('limit', ['points', 'time'])
 def test_dense_limits_keep_existing_reads(monkeypatch, limit):
     from discprobe import geo
@@ -246,7 +289,13 @@ def test_three_islands_and_unsampled_model_bias():
     assert local_step((a+z)/2) == 4
 
 
-def test_wrong_turn_is_not_smoothed_away():
+@pytest.mark.parametrize('mode', [None, 'loo'])
+def test_wrong_turn_is_not_smoothed_away(monkeypatch, mode):
+    if mode is None:
+        monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    else:
+        monkeypatch.setenv('DISCPROBE_GEO_REFINE', mode)
+
     class WrongTurn(PhaseOracle):
         def _add(self, m, predicted_deg):
             super()._add(m, predicted_deg + (360 if len(self.targets) == 5 else 0))

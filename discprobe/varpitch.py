@@ -14,6 +14,7 @@ TRIGGER_RMS_DEG = 0.35
 CURVATURE_FLOOR = 60.0  # deg/mm^2, conservative against the I218 inner bend
 PROBE_GAP_MM = 0.35
 MIN_PROBE_GAP_MM = 0.025
+LOO_ERROR_DEG = 0.5
 
 
 def exceeds_noise(targets, chi2, radii):
@@ -72,8 +73,10 @@ def exceeds_noise(targets, chi2, radii):
                        & (individual >= 1.3 * scale) & (combined >= 3 * scale)))
 
 
-def refinement_mask(points):
-    """Significant changes between repeated means and departures from local lines."""
+def refinement_mask(points, *, loo=False):
+    """Mark intervals for another round of measurements."""
+    if loo and len(points) < 5:
+        return np.zeros(max(0, len(points) - 1), dtype=bool)
     first = np.array([p['first']['phi_deg'] for p in points])
     again = np.array([p['again']['phi_deg'] for p in points])
     mean = (first + again) / 2
@@ -83,9 +86,12 @@ def refinement_mask(points):
     repeat = abs(first - again) / 2
     block = np.array([np.hypot(p['first']['sigma_deg'], p['again']['sigma_deg']) / 2 for p in points])
     noise = np.maximum(block, np.maximum(repeat, np.median(repeat) / .67449))
+    radius = [p['radius_mm'] for p in points]
+    if loo:
+        return _loo_refinement_mask(np.asarray(radius), mean, noise)
     refine = abs(np.diff(mean)) > np.maximum(1., 3 * np.hypot(noise[:-1], noise[1:]))
 
-    gap = np.diff([p['radius_mm'] for p in points])
+    gap = np.diff(radius)
     left, right = gap[:-1], gap[1:]
     w = right / (left + right)
     line = w * mean[:-2] + (1 - w) * mean[2:]
@@ -93,6 +99,24 @@ def refinement_mask(points):
     corner = abs(mean[1:-1] - line) > np.maximum(8 * w * left, 3 * np.hypot(noise[1:-1], line_noise))
     for i in np.flatnonzero(corner):
         refine[max(0, i - 1):i + 3] = True
+    return refine
+
+
+def _loo_refinement_mask(radius, mean, noise):
+    refine = np.zeros(len(radius) - 1, dtype=bool)
+    for i in range(2, len(radius) - 2):
+        neighbours = [i - 2, i - 1, i + 1, i + 2]
+        x = radius[neighbours] - radius[i]
+        # Lagrange weights at the omitted radius, including uneven spacing
+        # after earlier rounds. The same weights propagate the read noise.
+        weights = np.empty(4)
+        for j, offset in enumerate(x):
+            others = np.delete(x, j)
+            weights[j] = np.prod(-others / (offset - others))
+        prediction = weights @ mean[neighbours]
+        error_noise = np.hypot(noise[i], np.linalg.norm(weights * noise[neighbours]))
+        if abs(mean[i] - prediction) > max(LOO_ERROR_DEG, 3 * error_noise):
+            refine[i - 1:i + 1] = True
     return refine
 
 
