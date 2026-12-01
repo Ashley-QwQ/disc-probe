@@ -205,6 +205,7 @@ python -m discprobe --lang zh guide
 | `DISCPROBE_NO_TUTORIAL=1` | 不询问新手教程，`selftest` 也用它 |
 | `NO_COLOR=1` | 只关颜色，动画保留 |
 | `CI=1` | 不要动画 |
+| `DISCPROBE_GEO_REFINE=slope` | `geo` 加密测点改回旧的坡度判据，不用默认的留一法（弯曲盘上更慢），只供对照 |
 
 标准输出不是终端或 `TERM=dumb` 时什么都不画。
 

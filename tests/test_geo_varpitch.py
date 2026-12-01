@@ -141,9 +141,9 @@ def test_loo_refinement_follows_corners_on_uneven_radii(monkeypatch):
                      again=dict(phi_deg=y, sigma_deg=.02)) for i, (r, y) in enumerate(zip(radii, angles))]
 
     slope = points(12 * (radii - 26))
-    monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    monkeypatch.setenv('DISCPROBE_GEO_REFINE', 'slope')
     assert Ladder(None)._dense_refinement_mask(slope).all()
-    monkeypatch.setenv('DISCPROBE_GEO_REFINE', 'loo')
+    monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
     ladder = Ladder(None)
     ladder.ranges = [(0, len(radii))]
     assert not ladder._dense_refinement_mask(slope).any()
@@ -155,7 +155,8 @@ def test_loo_refinement_follows_corners_on_uneven_radii(monkeypatch):
     assert not ladder._dense_refinement_mask(bend).any()
 
 
-@pytest.mark.parametrize('mode,auto_correct,completes', [(None, True, False), ('loo', False, False), ('loo', True, True)])
+@pytest.mark.parametrize('mode,auto_correct,completes', [('slope', True, False), ('loo', False, False),
+                                                         ('loo', True, True), (None, True, True)])
 def test_chi2_fallback_for_bent_disc(monkeypatch, mode, auto_correct, completes):
     if mode is None:
         monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
@@ -289,7 +290,7 @@ def test_three_islands_and_unsampled_model_bias():
     assert local_step((a+z)/2) == 4
 
 
-@pytest.mark.parametrize('mode', [None, 'loo'])
+@pytest.mark.parametrize('mode', [None, 'slope', 'loo'])
 def test_wrong_turn_is_not_smoothed_away(monkeypatch, mode):
     if mode is None:
         monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)

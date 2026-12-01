@@ -228,6 +228,7 @@ The progress line has a small turning disc, and a rainbow highlight sweeps over 
 | `DISCPROBE_NO_TUTORIAL=1` | Does not offer the walkthrough; `selftest` uses it too |
 | `NO_COLOR=1` | Turns off colour only, keeping animation |
 | `CI=1` | No animation |
+| `DISCPROBE_GEO_REFINE=slope` | `geo` adds dense points by the older slope rule instead of the default leave-one-out rule (slower on bent discs). For comparison only |
 
 Nothing is drawn if stdout is not a terminal or `TERM=dumb`.
 

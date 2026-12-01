@@ -9,7 +9,7 @@ from discprobe.geo import Ladder, SENTINEL_REPS
 from discprobe.sim import SimDrive
 
 
-@pytest.mark.parametrize('mode,expected', [(None, 240), ('off', 240), ('loo', 104)])
+@pytest.mark.parametrize('mode,expected', [(None, 104), ('slope', 240), ('off', 240), ('loo', 104)])
 def test_dense_progress_reservation_follows_refinement_mode(monkeypatch, mode, expected):
     if mode is None:
         monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)

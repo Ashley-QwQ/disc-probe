@@ -119,7 +119,8 @@ class Ladder:
         self.state_check = state_check
         self.state = None
         self.auto_correct = auto_correct
-        self.refine_loo = os.environ.get('DISCPROBE_GEO_REFINE') == 'loo'
+        # Leave-one-out refinement is the default; DISCPROBE_GEO_REFINE=slope restores the older slope rule.
+        self.refine_loo = os.environ.get('DISCPROBE_GEO_REFINE', 'loo') == 'loo'
         self.resume = resume
         self.checkpoint = None
         self.pending_identity_lbas = set()
