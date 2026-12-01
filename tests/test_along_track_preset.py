@@ -34,19 +34,11 @@ def test_reader_ok_with_burn_provenance_can_be_saved(tmp_path):
     assert result["verdict"] == "ok"
     decision = photo.photo_shift(summary, target, device_id="H:")
     assert decision["written"] is True
-    raw = target.read_bytes()
-    record = json.loads(raw)
-    diagnostics = {"geometry_locked", "reject_stage"}
+    record = json.loads(target.read_bytes())
     for row in record["photos"] + record["per_photo"]:
-        assert diagnostics <= row.keys()
-        for field in diagnostics:
-            del row[field]
-    target.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-    assert decision["provenance"]["photo_sha256"] == hashlib.sha256(target.read_bytes()).hexdigest()
-    assert all(diagnostics.isdisjoint(row) for row in decision["provenance"]["photos"])
-    assert photo.photo_shift(summary, target, device_id="H:") == decision
-    assert photo.photo_l(summary, target, device_id="H:", frozen=decision) == decision
-    target.write_bytes(raw)
+        assert {"geometry_locked", "reject_stage"} <= row.keys()
+    # Diagnostics stay out of the decision's per-photo evidence.
+    assert all({"geometry_locked", "reject_stage"}.isdisjoint(row) for row in decision["provenance"]["photos"])
     output = tmp_path / "saved phone preset.json"
     export(summary, target, output)
     saved = json.loads(output.read_text(encoding="utf-8"))

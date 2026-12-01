@@ -315,8 +315,7 @@ def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None)
             return refuse('inconsistent_L')
         provenance = dict(kind='starter_preset', starter=str(path), starter_sha256=sha, source=doc['source'],
                           photo_json=str(reading),
-                          photo_sha256=photo._photo_record_hash(raw, record),
-                          reader_sha256=photo.READER_SHA256, reader_version='v1',
+                          photo_sha256=digest(raw), reader_sha256=photo.READER_SHA256, reader_version='v1',
                           photo_ids=agreement['photo_ids'], input_sha256=agreement['input_sha256'],
                           L_mm=offset, **{k: v for k, v in evidence.items() if k != 'starter_sha256'})
         bits = offset / (doc['fit']['bit_nm_assumed'] * 1e-6)

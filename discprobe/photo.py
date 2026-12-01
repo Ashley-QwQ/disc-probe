@@ -169,7 +169,7 @@ def photo_l(geo_summary, photo_path=None, *, device_id=None, media=None, frozen=
         else:
             photo_raw = path.read_bytes()
             record = json.loads(photo_raw)
-            photo_hash = _photo_record_hash(photo_raw, record)
+            photo_hash = hashlib.sha256(photo_raw).hexdigest()
         if not isinstance(record, dict):
             return refused("invalid_photo")
         if record.get("media") != wanted or fit.get("media", "dvd") != wanted:
@@ -277,23 +277,6 @@ def _provenance_hash(provenance):
 
 def _photo_json(record):
     return json.dumps(record, ensure_ascii=False, allow_nan=False, indent=2)
-
-
-def _photo_record_hash(raw, record):
-    """Hash new records in the v1 evidence format, and retain the raw hash of older records."""
-    if not isinstance(record, dict):
-        return hashlib.sha256(raw).hexdigest()
-    diagnostics = {"geometry_locked", "reject_stage"}
-    evidence = record.copy()
-    for key in ("photos", "per_photo"):
-        rows = record.get(key)
-        if isinstance(rows, list) and any(isinstance(row, dict) and diagnostics.intersection(row) for row in rows):
-            evidence[key] = [{k: v for k, v in row.items() if k not in diagnostics}
-                             if isinstance(row, dict) else row for row in rows]
-    if evidence != record:
-        serial = _photo_json(evidence)
-        raw = (serial.replace("\n", "\r\n") if b"\r\n" in raw else serial).encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
 
 
 def _manual_decision(summary, raw, fit, media, device_id, provenance):
