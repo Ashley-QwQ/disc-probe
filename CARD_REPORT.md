@@ -31,7 +31,7 @@
 
 F4 的两处超 80 块是 LBA `1910640` 和 `1913536`，原 ISO 的帧末 |DSV| 分别为 `12` 和 `14`，叠印后升至 `94` 和 `148`。`A37062` 没有低于 `0x58` 的控制字节。
 
-从 `F:/dp-archive/texlib/latest/textures.jsonl` 筛到候选 `A2260AA35152FD8D`，库 ID 为 `DVD-2-R7_6-S20_80-B0000-K96-A11c3f3`。LED 模型的峰值相对亮度 `burn_y=0.165`，最小字节为 `0x0A`。同一通道工具测得纯纹理最大帧末 |DSV| 为 `10`，纯纹理和八扇区混合两种布局合计最大值为 `20`。仅在临时视图替换底板后，对 F4 的 202 个块抽样，最大值为 `36`，上述两块降至 `8` 和 `10`。候选全覆盖通道检查和实盘亮度未测。实现仍采用卡指定的 `A37062`，由审查者决定是否替换。[候选验证脚本](D:/dp-dev/tmp/disc-stamp/candidate.py) · [数据](D:/dp-dev/tmp/disc-stamp/candidate.log)
+从 `F:/dp-archive/texlib/latest/textures.jsonl` 筛到候选 `A2260AA35152FD8D`，库 ID 为 `DVD-2-R7_6-S20_80-B0000-K96-A11c3f3`。LED 模型的峰值相对亮度 `burn_y=0.165`，最小字节为 `0x0A`。同一通道工具测得纯纹理最大帧末 |DSV| 为 `10`，纯纹理和八扇区混合两种布局合计最大值为 `20`。仅在临时视图替换底板后，对 F4 的 202 个块抽样，最大值为 `36`，上述两块降至 `8` 和 `10`。候选全覆盖通道检查和实盘亮度未测。审查后（12-01）底板已换成该候选（`discstamp.BACKING`）。全覆盖通道检查：F4 和 SYNTH-T1 各 6,037 块全部通过，最大帧末 |DSV| 分别为 54 和 52，没有超过 80 的块。实盘亮度仍未测。[候选验证脚本](D:/dp-dev/tmp/disc-stamp/candidate.py) · [数据](D:/dp-dev/tmp/disc-stamp/candidate.log)
 
 ## 自动化验证
 

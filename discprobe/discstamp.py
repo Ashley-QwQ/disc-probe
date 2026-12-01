@@ -14,6 +14,10 @@ RADIUS_MM = 52.25
 HEIGHT_MM = 2.8
 PADDING_MM = 0.5
 SEED = 20261129
+# Dark backing. A37062 (the check-disc background) pushed one block of a real design to a
+# frame-end |DSV| of 148; this two-line texture stays at 20 alone and 36 over that design.
+# Its darkness comes from the LED model (burn_y 0.165 vs 0.521); not yet seen on a disc.
+BACKING = 'A2260AA35152FD8D'
 
 # Seven rows of five pixels each. Bit 4 is the left edge of a row.
 FONT = {
@@ -279,7 +283,7 @@ def build(path, placement, *, media='dvd'):
         raise refusal(END)
     identity, filesystem = _protected(path, spec, first, total)
     correction = _correction(path, spec)
-    palette = np.stack([imagedisc.texture_bytes(t, np.array([0]))[0] for t in TEXTURES[:9]])
+    palette = np.stack([imagedisc.texture_bytes(t, np.array([0]))[0] for t in (BACKING, *TEXTURES[1:9])])
     patches, covered = [], []
     # Bound the angle over half a sector using d(theta)/dn = 1/s and
     # d(r)/dn = v*b*b/(2*pi*r). The smallest recorded r gives both maxima.

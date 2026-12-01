@@ -70,7 +70,7 @@ def test_stamp_bytes(small_iso, model):
     expected = bytearray(original)
     affected = []
     cols = (12 + np.arange(2048)) % 172
-    sequences = [bytes.fromhex(t) for t in checkdisc.TEXTURES[:9]]
+    sequences = [bytes.fromhex(t) for t in (discstamp.BACKING, *checkdisc.TEXTURES[1:9])]
     mask64 = (1 << 64) - 1
     for start in range(0, spec['total_sectors'], 128):
         lbas = np.arange(start, min(start + 128, spec['total_sectors']))
