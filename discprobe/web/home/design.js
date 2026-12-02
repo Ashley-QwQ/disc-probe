@@ -2191,7 +2191,7 @@ export function isoStem(name) {
   return String(name ?? "").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "design";
 }
 // Draw the design, hand it to the back end and run `image`; resolves with the ISO's path and size.
-// onProgress({ stage, fraction }) — fraction is null while unknown.
+// onProgress({ stage, fraction, composing, imageStage }) — fraction is null while unknown.
 // effects: "bw" (default) burns colours, colour patterns and effects as plain dark areas; "experimental" (DVD
 // only) burns the textures the model chose. Either way the result says which, and which geometry it used.
 export async function makeBurnFile(onProgress = () => {}, { signal, effects } = {}) {
@@ -2239,6 +2239,7 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
     if (S !== plan) throw new DOMException("cancelled", "AbortError");
     const body = JSON.stringify(burn.doc);
     if (body.length > COMPOSE_LIMIT) throw new Error(t2.bigWork(Math.round(body.length / 2 ** 20)));
+    onProgress({ composing: true, fraction: null });
     const response=await fetch("/api/compose",{method:"POST",headers:{"Content-Type":"application/json"},body,signal});
     saved=await response.json().catch(()=>({}));if(!response.ok)throw Error(saved.error || response.statusText);rMax=pictureRange()[1];
     // what the composed array really holds: in black and white, nothing but the two textures
@@ -2283,7 +2284,10 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
       reject(new DOMException("cancelled", "AbortError"));
     }, { once: true });
     const mine = (e) => { const d = JSON.parse(e.data); return d.job === job.job ? d : null; };
-    es.addEventListener("progress", (e) => { const d = mine(e); if (d) onProgress({ stage: t.making, fraction: d.fraction ?? null }); });
+    es.addEventListener("progress", (e) => {
+      const d = mine(e);
+      if (d) onProgress({ stage: t.making, imageStage: d.stage, fraction: d.fraction ?? null });
+    });
     // what the core said last, so a failure says why (the error event if there is one, else its last line)
     es.addEventListener("error", (e) => { if (!e.data) return; const d = mine(e); if (d?.message) why = d.message; });
     es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
