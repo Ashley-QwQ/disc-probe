@@ -190,7 +190,8 @@ try {
       const authored=[];
       while(walker.nextNode()){
         const node=walker.currentNode, parent=node.parentElement;
-        if(parent.closest('[inert], [data-filename], [data-rows] strong, [data-presets] option')||
+        // .dp-error-detail span: the core's own words, kept as they are under Details (kit/errors.mjs)
+        if(parent.closest('[inert], [data-filename], [data-rows] strong, [data-presets] option, .dp-error-detail > span')||
           !(parent.closest('select')||parent).getClientRects().length)continue;
         authored.push(node.textContent);
       }
@@ -257,7 +258,10 @@ try {
     check(calls.some(p=>p?.operation==='export'&&p.install===true),'install delegates to the API');
     failExport=true;$('[data-install]').click();await waitFor(()=>$('.presetio-status').dataset.error==='true'&&!$('[data-install]').disabled,'export failure recovers controls');
     changeLanguage('zh');
-    check($('.presetio-status').textContent.includes('预设操作失败。')&&!$('.presetio-status').textContent.includes('Mock export failed'),'failure follows language');
+    // kit/errors.mjs: the sentence follows the language; the core's own words stay under Details only
+    {const shown=$('.presetio-status').cloneNode(true);shown.querySelectorAll('.dp-error-detail > span').forEach(e=>e.remove());
+      check(/[㐀-鿿]/.test(shown.textContent)&&!shown.textContent.includes('Mock export failed')&&
+        $('.presetio-status .dp-error-detail')?.textContent.includes('Mock export failed'),'failure follows language');}
     changeLanguage('en');
     check($('.presetio-status').textContent.includes('Mock export failed'),'English failure keeps the reason');
     failExport=false;

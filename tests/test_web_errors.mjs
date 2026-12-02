@@ -58,6 +58,7 @@ const samples = [
   ['invalid discdesign document', 'ZIP or discdesign JSON required'],
   ['work not found', 'no measurement linked to this burn'],
   ['work id already exists'],
+  ['ambiguous standalone DVD/BD preset; pass --media dvd or --media bd', 'cannot identify media; use a catalog or --media', 'media must be cd, dvd or bd'],
   ['preset file must be UTF-8 text <= 2 MiB', 'invalid JSON: Expecting value: line 1 column 1 (char 0)', 'unsupported schemaVersion; expected 2, 3 or 4'],
   ['radii must satisfy 0 < innerRadiusMm < outerRadiusMm', 'conflicting sector fields'],
   ['selection contains a refused preset'],

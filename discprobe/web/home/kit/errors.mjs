@@ -137,7 +137,11 @@ export const errorRules = [
     '刷新作品库，重新打开作品并核对测量记录。', 'Refresh Past works, reopen the work, and check its measurement.'],
   [/work (?:id )?already exists|already has a work|work has changed|another window changed this work/i, '作品库里已有这件作品，或它已被修改。', 'The work already exists in the library or has changed.',
     '刷新作品库后再保存，或另存一份副本。', 'Refresh Past works and save again, or save a copy.'],
-  [/preset file must be UTF-8 text|invalid JSON|unsupported schemaVersion|file must hold a preset object|legacy BD parameters document|ambiguous standalone DVD\/BD preset/i,
+  // A single DIS preset cannot say DVD or BD by itself (walk 3, #2): ask for the disc type, as presetio.js did before W10.
+  [/ambiguous standalone DVD\/BD preset|cannot identify media|media must be cd, dvd or bd/i,
+    '这份预设分不出是哪种盘。', 'This preset does not say which disc type it is for.',
+    '在“单个预设的盘种”里选 DVD 或蓝光，再导入。', 'Choose DVD or Blu-ray under Standalone media, then import it again.'],
+  [/preset file must be UTF-8 text|invalid JSON|unsupported schemaVersion|file must hold a preset object|legacy BD parameters document/i,
     '这份预设文件读不出来。', 'The preset file could not be read.',
     '用 DIS 重新导出目录或单条预设，保存为 UTF-8 JSON，再导入。', 'Export the catalogue or a single preset from DIS again as UTF-8 JSON, then import it.'],
   [/radii must satisfy|usableSectors must|pitch must be finite|BD needs outer|conflicting sector fields/i,

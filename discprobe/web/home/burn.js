@@ -280,7 +280,7 @@ async function swapFlow(){
   setTimeout(()=>{if(live()&&phase==='in')sc.fly.lift(name);},900);
   paint();
   try{
-    await ctx.swap(state=>{
+    await (run.done=ctx.swap(state=>{
       if(!live())return;
       if(state==='open'){api.setTray(true,false,undefined,true);goOut();say(w.open);}
       else if(state==='empty'){goOut();say(w.put);}
@@ -291,7 +291,7 @@ async function swapFlow(){
           (async()=>{if(was!=='hover'){await new Promise(r=>setTimeout(r,was==='in'?1400:0));if(!live())return;await sc.fly.hover(name);}
             if(!live())return;await sc.fly.drop();api.placeDisc(true);api.setTray(false,true,undefined,true);})();}
       }
-    });
+    }));
   }catch(e){
     if(swapping!==run)return;
     // the wait ended without a new disc (timed out, or the drive could not be watched): say so, and offer to look again
@@ -357,9 +357,11 @@ async function recheckBurn(quiet = false) {
   current.checkPending=true;
   if(!quiet){
     // a check asked for by hand: stop watching the tray first, so the two do not queue on the drive's lease
-    if(swapping){swapping=null;current.stopSwap?.();}
+    // Wait for the stopped watch to let go of the drive before asking it again (walk 3: a 409 drive_busy).
+    const watch=swapping?.done;if(swapping){swapping=null;current.stopSwap?.();}
     current.checking=true;current.checkError='';
     W.consent.checked=false;W.batchConsent.checked=false;paint();
+    if(watch)await Promise.race([watch.catch(()=>{}),new Promise(r=>setTimeout(r,5000))]);
   }
   try { await current.recheck(); }
   catch(error) { if(!quiet)current.checkError=error; }
