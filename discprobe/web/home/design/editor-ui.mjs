@@ -1,6 +1,8 @@
 import { isActionEnter } from "../kit/shared.js";
 import * as O from './editor-ops.mjs';
 import {controls,TOOL_KEYS} from './editor-controls.mjs';
+import {EFFECT_MAX_MM, MAX_FILLS, MAX_PATTERN_ANGLE, MAX_PATTERN_PITCH, MAX_SELECTIONS,
+  MIN_PATTERN_PITCH, fillCount, fillInputError, keptSelections, limitWords} from './work-limits.mjs';
 import {materialPose,identityRGB} from './editor-materials.mjs';
 import {held,visible} from './editor-texlib.mjs';
 import {LampPreview} from './editor-lamp.mjs';
@@ -125,7 +127,7 @@ export class Editor {
   }
   // During layer manipulation, show the last burn bitmap and the moving source; compose after idle.
   deferPreview(){this.motionPreview??=this.previewCache?.canvas;clearTimeout(this.motionTimer);this.motionTimer=setTimeout(()=>{this.motionPreview=null;this.h.draw();},150);}
-  mutate(fn){this.h.checkpoint();fn();this.invalidate();this.h.changed();this.panels();}
+  mutate(fn){this.h.checkpoint();fn();this.s.selections=keptSelections(this.s);this.invalidate();this.h.changed();this.panels();}
   document({rasterPixels=null}={}){this.init();const s=this.s;return O.migrate({format:'disc-probe design',version:2,media:s.media,cell:s.cell,annulus_mm:this.ring(),maskGrid:s.maskGrid,selections:s.selections,activeMask:s.activeMask,assignments:s.assignments,materials:s.materials,...(this.hasColour()?{scene:s.scene}:{}),
       layers:s.layers.map(l=>({id:l.id,kind:l.kind,name:l.name,visible:l.visible,locked:l.locked,opacity:l.opacity,x:l.x,y:l.y,width:l.width,height:l.kind==='fx'?l.height:l.width*l.h/l.w,rot:l.rot,w:l.w,h:l.h,sourceKind:l.sourceKind??(l.kind==='fx'?'shape':'bitmap'),fxKind:l.fxKind,y1:l.y1,y2:l.y2,shape:l.shape,svg:l.svg,raster:layerRaster(l,rasterPixels),tone:l.px&&!l.shape&&l.tone?l.tone:undefined}))});}
   panels(){if(!this.s)return;this.init();this.left();this.right();}
@@ -138,7 +140,9 @@ export class Editor {
     if(el.matches('[data-ed-layer-name]')){const l=this.s.layers.find(l=>l.id===this.s.selected);if(l&&!l.locked)this.mutate(()=>{l.name=el.value.trim()||l.name;this.h.rebuild();});return;}
     if(!el.dataset.ed)return;
     if(el.dataset.ed==='directionArrow'){this.panelState().directionArrow=el.checked;return;}
-    this.options[el.dataset.ed]=el.type==='checkbox'?el.checked:el.type==='number'?+el.value:el.value;
+    const fillField=el.matches('[aria-describedby^="ed-fill-error-"]');
+    this.options[el.dataset.ed]=el.type==='checkbox'?el.checked:el.type==='number'?(fillField?el.valueAsNumber:+el.value):el.value;
+    if(fillField)this.fillFieldError();
     if(['fillKind','target'].includes(el.dataset.ed))this.right();
   }
   click(e){const b=e.target.closest('[data-ed-tool],[data-ed-action],[data-ed-material],[data-ed-rig],[data-ed-tab],[data-ed-choice]');if(!b)return;e.preventDefault();e.stopPropagation();
@@ -155,7 +159,10 @@ export class Editor {
     if(a==='tone-reset'){const l=this.pictureLayer();if(l&&!l.locked)this.mutate(()=>{l.tone=undefined;});return;}
     if(a==='select'){const tool=['rectangle','ring','sector'].includes(this.tool)?this.tool:'ring';return this.select({tool,...this.options,a:[-30,-30],b:[30,30]},this.options.operation);}
     if(a==='clear')return this.mutate(()=>{this.s.activeMask=null;});
-    if(a==='save-mask'){const current=this.s.selections.find(s=>s.id===this.s.activeMask);if(current)this.mutate(()=>{this.s.selections.push({...current,id:crypto.randomUUID(),named:true,name:this.maskName?.trim()||this.t.selection+' '+(this.s.selections.filter(m=>m.named!==false).length+1)});this.s.activeMask=this.s.selections.at(-1).id;});return;}
+    if(a==='save-mask'){const current=this.s.selections.find(s=>s.id===this.s.activeMask);if(current&&this.roomForSelection())this.mutate(()=>{this.s.selections.push({...current,id:crypto.randomUUID(),named:true,name:this.maskName?.trim()||this.t.selection+' '+(this.s.selections.filter(m=>m.named!==false).length+1)});this.s.activeMask=this.s.selections.at(-1).id;});return;}
+    if(a==='delete-fill')return this.mutate(()=>{this.s.assignments.splice(Number(b.dataset.index),1);});
+    if(a==='delete-issue')return this.mutate(()=>{this.s.importIssues.splice(Number(b.dataset.index),1);});
+    if(a==='delete-issues')return this.mutate(()=>{this.s.importIssues=[];});
     const id=this.h.dom().left.querySelector('[data-ed-mask]')?.value;
     if(a==='restore-mask'&&id)return this.mutate(()=>{this.s.activeMask=id;this.options.target='mask';});
     if(a==='delete-mask'&&id)return this.mutate(()=>{this.s.selections=this.s.selections.filter(s=>s.id!==id);this.s.assignments=this.s.assignments.filter(a=>a.selection!==id);if(this.s.activeMask===id)this.s.activeMask=null;});
@@ -166,15 +173,39 @@ export class Editor {
     if(e.key==='F2'){e.preventDefault();this.s.selected=l.id;this.h.rebuild();this.h.rename(l.id);return;}
     if(e.altKey&&['ArrowUp','ArrowDown'].includes(e.key)&&!l.locked){e.preventDefault();e.stopPropagation();this.s.selected=l.id;const action=e.key==='ArrowUp'?'up':'down';this.click({target:{closest:()=>({dataset:{edAction:action}})},preventDefault(){},stopPropagation(){}});this.h.dom().left.querySelector(`[data-id="${l.id}"]`)?.focus();}
   }
-  select(def,op='replace',rgba=null){this.init();this.selectionOptions(def);const mask=O.selection(def,this.s.maskGrid,rgba),prior=this.s.selections.find(s=>s.id===this.s.activeMask);this.mutate(()=>{const bits=O.booleanMask(prior?O.bytes(prior.bits):new Uint8Array(mask.length),mask,op),id=crypto.randomUUID();this.s.selections.push({id,name:this.maskName?.trim()||this.t[def.tool],bits:O.base64(bits),named:false,definition:def});this.s.activeMask=id;this.options.target='mask';});}
+  roomForSelection(){
+    if(keptSelections(this.s,null).length<MAX_SELECTIONS)return true;
+    this.h.error(limitWords(this.h.lang()).masks(0));return false;
+  }
+  select(def,op='replace',rgba=null){this.init();if(!this.roomForSelection())return;this.selectionOptions(def);const mask=O.selection(def,this.s.maskGrid,rgba),prior=this.s.selections.find(s=>s.id===this.s.activeMask);this.mutate(()=>{const bits=O.booleanMask(prior?O.bytes(prior.bits):new Uint8Array(mask.length),mask,op),id=crypto.randomUUID();this.s.selections.push({id,name:this.maskName?.trim()||this.t[def.tool],bits:O.base64(bits),named:false,definition:def});this.s.activeMask=id;this.options.target='mask';});}
+  fillFieldError(key){
+    const w=this.h.dom()?.right;if(!w)return;
+    const words=limitWords(this.h.lang()), t=this.t;
+    const labels={y1:t.y1,y2:t.y2,pitch_mm:t.pitch,angle_deg:t.angle};
+    const ranges={y1:[0,EFFECT_MAX_MM,'mm'],y2:[0,EFFECT_MAX_MM,'mm'],
+      pitch_mm:[MIN_PATTERN_PITCH,MAX_PATTERN_PITCH,'mm'],angle_deg:[-MAX_PATTERN_ANGLE,MAX_PATTERN_ANGLE,'°']};
+    for(const note of w.querySelectorAll('[data-fill-error]')){
+      const field=note.dataset.fillError,input=w.querySelector(`[data-ed="${field}"]`);
+      note.textContent=field!==key?'':key==='size_mm'?words.size:words.range(labels[key].replace(/ (?:mm|°)$/,''),...ranges[key]);
+      if(field===key){input.setAttribute('aria-invalid','true');input.focus();}
+      else input.removeAttribute('aria-invalid');
+    }
+  }
+  roomForFill(assignments = this.s.assignments){
+    if(fillCount(this.s,assignments)<MAX_FILLS)return true;
+    this.h.error(limitWords(this.h.lang()).fills(0));return false;
+  }
   fill(){this.init();if(!this.rigOpen()){this.h.error(rigWords(this.h.lang()).locked);return;}const o=this.options;
     if(o.fillKind==='colour'&&this.s.media==='dvd')return this.fillColour();
     const target=o.target==='mask'&&this.s.activeMask?{selection:this.s.activeMask}:{layer:this.s.selected},l=this.s.layers.find(l=>l.id===target.layer);if(!target.selection&&(!l||l.locked)){this.h.error(this.t.none);return;}
+    const invalid=fillInputError(o);
+    if(invalid){this.fillFieldError(invalid);return;}
+    if(!this.roomForFill())return;
     const added=!this.s.materials.some(m=>m.id===this.material)?this.palette?.swatches.find(m=>m.id===this.material):null;
     if(added&&this.s.materials.length>=256){this.h.error(this.h.lang()==='zh'?'一件作品最多使用 256 种材质，请先减少材质。':'A work can use at most 256 materials. Reduce its materials first.');return;}
     if(!added&&!this.s.materials.some(m=>m.id===this.material)){this.h.error(this.t.empty);return;}
     const a={id:crypto.randomUUID(),...target};
-    if(o.fillKind==='pattern'){if(!(o.size_mm>0&&o.size_mm<=o.pitch_mm/2)){this.h.error('0 < size ≤ pitch / 2');return;}a.pattern={version:1,pattern:o.pattern,coordinates:o.coordinates,pitch_mm:o.pitch_mm,size_mm:o.size_mm,angle_deg:o.angle_deg,origin_mm:[0,0],phase_mm:[0,0],reference_radius_mm:40,materials:[this.material,'background']};}
+    if(o.fillKind==='pattern'){a.pattern={version:1,pattern:o.pattern,coordinates:o.coordinates,pitch_mm:o.pitch_mm,size_mm:o.size_mm,angle_deg:o.angle_deg,origin_mm:[0,0],phase_mm:[0,0],reference_radius_mm:40,materials:[this.material,'background']};}
     else if(o.fillKind==='effect')a.effect={kind:o.effect,y1:o.y1,y2:o.y2,wavelength_um:.53};else a.material=this.material;
     this.mutate(()=>{if(added){const {colour,texture_ids,...m}=added;this.s.materials.push(m);}this.s.assignments.push(a);});
   }
@@ -182,6 +213,7 @@ export class Editor {
     const s=this.s,l=this.pictureLayer(),palette=this.colourPalette;
     if(s.media!=='dvd'||!l||l.locked||!palette)return;
     const assignments=s.assignments.filter(a=>!(a.layer===l.id&&a.colour));
+    if(!this.roomForFill(assignments))return;
     const ids=new Set(s.materials.map(m=>m.id));
     const added=palette.materials.filter(m=>!ids.has(m.id));
     let materials=s.materials;
@@ -197,7 +229,7 @@ export class Editor {
       const shape=arrowShape(this.ring());
       const existing=materials.find(m=>m.spec===directionArrow.material.spec);
       if(!shape)skipped=this.arrowWords.ring;
-      else if(s.layers.length>=16||assignments.length>=1023||(!existing&&materials.length>=256))skipped=this.arrowWords.slots;
+      else if(s.layers.length>=16||fillCount(s,assignments)>=MAX_FILLS-1||(!existing&&materials.length>=256))skipped=this.arrowWords.slots;
       else {
         arrow=this.h.shapeLayer(this.arrowWords.name,shape,directionArrow.material.rgb);
         const id=materials.some(m=>m.id===directionArrow.material.id)?crypto.randomUUID():directionArrow.material.id;

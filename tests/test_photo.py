@@ -178,6 +178,20 @@ def test_upload_list_serve_roundtrip_and_local_phone_link(tmp_path):
         assert request(s, "GET", "/api/photos/geo-test/..%2Fsummary.json")[0] == 404
 
 
+def test_local_page_with_launch_token_is_not_a_phone(tmp_path):
+    """Novice walk #10: the local page sends its launch link's token; photos must treat it as the computer."""
+    with serving(tmp_path) as s:
+        launch = {"X-Discprobe-Token": s.lifecycle_token}
+        code, listing = json_request(s, "GET", "/api/photos?run=geo-test", headers=launch)
+        assert code == 200 and photos_of(listing) == []
+        headers = {"Content-Type": "image/png", "X-Filename": "desk.png", **launch}
+        code, row = json_request(s, "POST", "/api/photos?run=geo-test", png(), headers)
+        assert code == 200 and row["name"] == "desk.png"
+        assert request(s, "GET", "/api/photos?run=geo-test&token=" + s.lifecycle_token)[0] == 200
+        # anything else is still checked as a phone's photo token
+        assert request(s, "GET", "/api/photos?run=geo-test", headers={"X-Discprobe-Token": "wrong"})[0] == 403
+
+
 def test_phone_tokens_are_scoped_and_do_not_grant_main_session(tmp_path):
     with serving(tmp_path, lan=True) as s, patch.object(photo, "lan_ips", return_value=["192.168.1.10"]):
         session = {"X-Discprobe-Token": s.token}

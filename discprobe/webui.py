@@ -1958,7 +1958,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/photos" or path.startswith("/api/photos/"):
             token = (self.headers.get("X-Photo-Token") or self.headers.get("X-Discprobe-Token")
                      or query.get("token", [""])[0])
-            if token and token != self.server.token:
+            # On this computer (no LAN session) the page carries its launch link's lifecycle token on
+            # every request; that token is the computer's own, never a phone's photo token.
+            if token and token != self.server.token and not self._lifecycle_auth(token):
                 try:
                     run = self.server.backend.photos.token_run(token)
                 except ValueError as exc:

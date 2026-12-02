@@ -16,11 +16,17 @@ async function stored(id, value) {
     });
   } finally { database.close(); }
 }
-export async function install(api, {setHome}) {
+export async function install(api, {setHome, calibration}) {
   const root = document.documentElement, $ = api.$;
   const requested = routeFrom(location.hash);
-  const initial = root.dataset.mode === 'cal' ? {id: crypto.randomUUID(), view: 'cal'}
-    : history.state?.dpNav || {id: crypto.randomUUID(), view: requested || root.dataset.mode || root.dataset.home || 'lobby'};
+  const previous = history.state?.dpNav, attached = root.dataset.mode === 'cal';
+  const initial = attached && previous?.view !== 'cal' ? {id: crypto.randomUUID(), view: 'cal'}
+    : previous || {id: crypto.randomUUID(), view: requested || root.dataset.mode || root.dataset.home || 'lobby'};
+  const workEntry = calibration && await stored(`calibration:${calibration}`).catch(() => null);
+  if (workEntry) {
+    const {form} = await stored(workEntry).catch(() => null) || {};
+    if (form) (await import('./calibrate.js')).restoreWorkReturn(({batch}) => api.newWork(batch, form));
+  }
   const read = () => root.dataset.mode || root.dataset.home || 'lobby';
   let persist = Promise.resolve(), controller, internalAction = false;
   async function capture(entry) {
@@ -86,8 +92,8 @@ export async function install(api, {setHome}) {
       if (saved.photo?.geo) {
         // back to that batch's photo page, with Back leading to the batch in the library as before
         const list = saved.col ? api.catalogue(saved.col) : [], item = list.find(i => i.id === saved.photo.batch) || null;
-        calibrate.photograph(api, {item, media: saved.photo.media, geo: saved.photo.geo,
-          saved:saved.photo.saved, returnTo: () => {
+        calibrate.photograph(api, {item, media: saved.photo.media, geo: saved.photo.geo, capacitySectors: saved.photo.capacitySectors,
+          burnCheck:saved.photo.burnCheck, discId:saved.photo.discId, saved:saved.photo.saved, returnTo: () => {
           if (item) api.goTo(...api.locate(item));
           setHome('library');
         }});
@@ -123,6 +129,14 @@ export async function install(api, {setHome}) {
   controller = navigation({read, capture, restore, status: value => {root.dataset.navigation = value;}, observe: fn => {
     new MutationObserver(fn).observe(root, {attributes: true, attributeFilter: ['data-mode', 'data-home']});
   }});
+  // A fresh tab can attach to the same backend job. Link it to the form's existing snapshot.
+  api.rememberCalibrationWork = job => {
+    const {id, view, parent} = controller.current();
+    const draft = parent?.view === 'newplan' ? parent.id : id === initial.id ? workEntry : null;
+    if (view !== 'cal' || !draft) return;
+    persist = persist.catch(() => {}).then(() => stored(`calibration:${job}`, draft));
+    persist.catch(e => console.error('calibration work snapshot', e));
+  };
   let timer;
   const saveSoon = () => { clearTimeout(timer); timer = setTimeout(() => controller.save(), 120); };
   for (const type of ['input', 'change', 'pointerup', 'keyup']) document.addEventListener(type, saveSoon, true);

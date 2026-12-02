@@ -39,11 +39,8 @@ def verify(lab, design=None):
     print("Verified 300 check-disc samples", flush=True)
 
 
-def prepare(lab, source=None):
-    from PIL import Image, ImageDraw
+def prepare_blanks(lab):
     from disclab.box import make_box
-    from discprobe import imagedisc
-    from discprobe.guide import MIN_RUNGS
 
     make_box(lab, "dvd-r", 2, seed=178)
     tray(lab, 0)
@@ -57,6 +54,15 @@ def prepare(lab, source=None):
         sample.update(b_nm=truth["b_nm"], ecc_um=0, dish_mm=0, saddle_mm=0,
                       contrast_gain=1, flaw=None, varpitch_deg=[0] * len(sample["varpitch_deg"]))
     atomic_json(lab.answers_path, answers)
+    return truth
+
+
+def prepare(lab, source=None):
+    from PIL import Image, ImageDraw
+    from discprobe import imagedisc
+    from discprobe.guide import MIN_RUNGS
+
+    truth = prepare_blanks(lab)
     run = lab.root / "results" / "geo-X-20261123-160000"
     run.mkdir(parents=True)
     fit = dict(media="dvd", u=truth["u"], v=truth["v"], bit_nm_assumed=truth["b_nm"],
@@ -99,7 +105,7 @@ def tray(lab, index):
         state["drives"]["X:"]["tray"] = lab.box()["discs"][index]
 
 
-def shoot(lab, index):
+def shoot(lab, index, measured_target=0):
     from disclab.photos import shoot as render
     from discprobe import photo
 
@@ -116,6 +122,10 @@ def shoot(lab, index):
                         f35_mm=26, blur_px=.5, motion_px=0, noise=.5, veil=.04, shift_frac=0,
                         fingers=0, k1=0, refraction=False)
         paths = render(lab, disc, 6, lab.root / "camera", seed=index + 173 + batch * 2, style="flash", fixed=pose)
+        if measured_target and batch == 0:
+            # Start with the two poses that agree on the measured check target.
+            # Still run the reader and try the other poses if either one fails.
+            paths = [paths[i] for i in (2, 5, 0, 1, 3, 4)]
         for path in paths:
             photo.analyze(trial, "dvd", [(path.name, path)])
             shot, = json.loads((trial / "photo.json").read_text(encoding="utf-8"))["photos"]
@@ -172,4 +182,5 @@ if __name__ == "__main__":
     if action == "prepare":
         prepare(lab, *args)
     else:
-        {"tray": tray, "shoot": shoot, "serve": serve, "verify": verify}[action](lab, *map(int, args))
+        {"tray": tray, "shoot": shoot, "serve": serve, "verify": verify,
+         "prepare-blanks": prepare_blanks}[action](lab, *map(int, args))

@@ -28,6 +28,7 @@ import {wire} from '/wire.js';
 window.wire=wire; window.ready=true;
 </script></body></html>`;
 const moduleSource=`import {nextConfirm} from '/kit/nextconfirm.js';
+import {discDisplayKind, discProfileKind} from '/batches.mjs';
 import {expandBurnStop,closeBurnStop,paintStopButton,shortDiscWords,interruptedBurn} from '/burn-stop.js';
 import {checkBurn,confirmBurn,checkingText,discText,failureText,keepDiscForReview,measurementGateText,recheckText} from '/burn-preflight.js';
 import {ringButton} from '/kit/ringbutton.js';
@@ -59,6 +60,18 @@ export const wire={
 init({media='dvd',verdict='narrow_span',missing='',lang='zh',phone=null}={}){closePhoto();window.requests=[];window.jobs=[];window.photos=[];window.devices=[];window.photoResult={verdict:'unsure',per_photo:[]};window.missing=missing;window.lang=lang;window.phone=phone;api=fakeApi;$=id=>document.getElementById(id);flow={realPhase:'review',geo:{path:'results/run-one',verdict,measurement:{span_mm:[28,48]}},timing:{verdict:'good'},detected:{media,kind:media,mid:'MID',capacity_sectors:300000},item:{row:media},preset:'presets/existing.json',warnEl:document.createElement('div')};discWentIn=true;st={show(on){document.body.dataset.stage=on;},destroy(){delete document.body.dataset.stage;},set(){},time(){}};document.getElementById('back').onclick=back;document.getElementById('next').onclick=()=>realNext();paint();},
 phase(name,fraction=null){closePhoto();flow.realPhase=name;flow.iso='iso/test.iso';flow.burnInspection={disc:{present:true,blank:true,kind:'DVD-R'}};flow.job=name==='random'?{kind:'random',fraction}:null;paint();},enter:enterPhoto,next:realNext,back,state:()=>flow,burnArgs:()=>photoBurnArgs(flow),
 savedBurn(listing){window.burnListing=listing;closePhoto();flow.savedBurn={id:null,confirmed:false};flow.photoOnly=true;flow.realPhase='photo';paint();},page:()=>photoUI?.page,ui:()=>photoUI,
+async confirmMeasurementBatch(disc, previous){
+  this.phase('burn');
+  flow.blankSectors=previous;
+  flow.burnInspection={disc:{present:true,blank:true,kind:'DVD-R',...disc},gate:{code:'other_batch',expected_mid:'MID',actual_mid:'NEW'}};
+  const request=fakeApi.backend.request;
+  fakeApi.backend.request=(path,payload)=>path==='/api/burn-check'?flow.burnInspection:path==='/api/burn-token'?{token:'test-permit'}:request(path,payload);
+  try{
+    paint();document.querySelector('#measurement-batch-confirm').click();
+    await realNext();
+    return window.jobs.find(job=>job.action==='calibrate')?.args;
+  }finally{fakeApi.backend.request=request;}
+},
 photo:(id='p1')=>({id,name:id+'.svg',url:'/disc.svg'}),
 helpAfter(ms){clockNow=window.helpBorn+ms;window.helpTimer();},
 };`;
@@ -108,6 +121,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
         }else{
           body=JSON.stringify(payload.action==='prepare'
             ? {token:'registered',H:[[4,0,300],[0,4,300],[.002,0,1]],width:600,height:600,bands:[[28,36,[0,1,2,3,4,5]],[40,55,[0,1,2,3,4,5]]],rings:[27,39,56.5],L_mm:-2.2,c_deg:34.4,range_mm:{min:-10,max:10,step:.025}}
+            : ['lines','register'].includes(payload.action) ? {registered:false,width:600,height:600}
             : payload.action==='score' ? {agreeing:weak?0:6,cells:66,weak}
               : {written:true,L_mm:payload.L_mm,origin:'manual-slider'});
         }
@@ -196,6 +210,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.deepEqual(await run(`return window.jobs.find(j=>j.action==='photo').args.photos;`),['p1','p2']);
     await run(`await wire.next();`);
     assert.equal(await run(`return wire.state().realPhase;`),'saved');
+    assert.equal(await run(`return document.querySelector('#cal-ruler .step:last-child').dataset.s;`),'done');
     assert.equal(await run(`return window.jobs.filter(j=>j.action==='photo').length;`),1);
     assert.equal(await run(`return document.querySelector('#cal').textContent.includes('L = 2.5 frames');`),true);
     assert.equal(await run(`return document.querySelector('#cal').textContent.includes('沿轨常数已写入') && !document.querySelector('#cal').textContent.includes('尚未写入预设');`),true);
@@ -203,7 +218,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.equal(await run(`wire.init();wire.phase('review');return !!document.querySelector('#cal .curve-edit');`),false);
     assert.equal(await run(`wire.state().geo.measurement.correction='correction.json';wire.phase('review');return !!document.querySelector('#cal .curve-edit');`),true);
     // No blank capacity anywhere (a finalized check disc can hide its maker code): "Use the result" asks for it on the page.
-    await run(`wire.init({phone:'http://lan/phone/token'});Object.assign(wire.state().detected,{capacity_sectors:null,mid:null});document.querySelector('#real-photo').click();`);
+    await run(`wire.init({phone:'http://lan/phone/token'});Object.assign(wire.state().detected,{capacity_sectors:null,kind:null,mid:null});document.querySelector('#real-photo').click();`);
     await waitFor("wire.ui()?.status==='ready'");
     await run(`window.photoResult={verdict:'ok',per_photo:[{id:'p1',verdict:'ok',status:'ok'},{id:'p2',verdict:'ok',status:'ok'}],rings_mm:[30,38,47,55],offset_mm:-0.12,L_frames:2.5};window.photos=[wire.photo(),wire.photo('p2')];`);
     await waitFor("wire.page()?.state().offsetMm===-0.12",300);
@@ -212,7 +227,10 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.equal(await run(`return window.jobs.some(j=>j.action==='disexport');`),false);
     assert.match(await run(`return wire.ui().notice.textContent;`),/空白盘扇区数/);
     assert.equal(await run(`const i=document.querySelector('.pc-disc-id input[type=number]');return !!i && i.getBoundingClientRect().height>0 && i.compareDocumentPosition(wire.ui().notice)===Node.DOCUMENT_POSITION_FOLLOWING;`),true);
-    await run(`const i=document.querySelector('.pc-disc-id input[type=number]');i.value='2295104';i.dispatchEvent(new Event('input'));await wire.next();`);
+    assert.deepEqual(await run(`return [...wire.ui().capacity.querySelectorAll('button')].map(b=>b.textContent);`),
+      ['DVD-R · 2,297,888','DVD+R · 2,295,104']);
+    assert.match(await run(`return wire.ui().capacity.querySelector('small').textContent;`),/占满空白盘.*÷ 2048/);
+    await run(`wire.ui().capacity.querySelector('button:last-of-type').click();await wire.next();`);
     assert.equal(await run(`return wire.state().realPhase;`),'saved');
     assert.equal(await run(`return window.jobs.find(j=>j.action==='disexport').args.sectors;`),2295104);
     // Local file uploads carry the session token and become the job's photo id.
@@ -412,6 +430,63 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     await waitFor("document.querySelector('#photo-burn-manual')");
     assert.deepEqual(await run(`return [wire.state().savedBurn.manual, wire.burnArgs().burner ?? null];`),[null,null]);
     await run(`wire.ui()&&wire.back();`);
+    // A confirmed batch can report its blank size as sectors or omit it on the preflight response.
+    for(const [disc,previous,expected] of [[{sectors:2297888},2295104,2297888],[{},2297888,2297888]]){
+      const args=await run(`wire.init();return wire.confirmMeasurementBatch(${JSON.stringify(disc)},${previous});`);
+      assert.equal(args?.confirmed_mid,'NEW');
+      assert.equal(args?.sectors,expected,'confirmed batch keeps a known blank capacity');
+    }
+    for(const [media,kind,label,sectors] of [['dvd','DVD-R Sequential','DVD-R · 2,297,888',2297888],['cd','CD-R','CD-R 80 min · 359,849',359849]]){
+      const choice=await run(`wire.init({media:${JSON.stringify(media)},lang:'en'});
+        Object.assign(wire.state().detected,{kind:${JSON.stringify(kind)},blank:false,capacity_sectors:null});
+        wire.state().measureConfirmed=true;wire.phase('prepare');
+        const buttons=[...document.querySelector('#real-capacity-help').previousElementSibling.querySelectorAll('button')];
+        buttons[0]?.click();
+        return [buttons.map(b=>b.textContent),document.querySelector('#real-capacity').valueAsNumber,document.querySelector('#next').disabled];`);
+      assert.deepEqual(choice,[[label],sectors,false]);
+    }
+    const shot = async name => {
+      if (!process.env.PHOTO_TEST_SHOTS) return;
+      const result=await send('Page.captureScreenshot',{format:'png'});
+      await writeFile(join(resolve(process.env.PHOTO_TEST_SHOTS),name+'.png'),Buffer.from(result.data,'base64'));
+    };
+    await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    await run(`wire.init(); window.alignmentEnabled=true;
+      window.photos=Array.from({length:101},(_,i)=>wire.photo(String(i).padStart(3,'0')));
+      window.photos[0].url='/unsupported.heic';
+      wire.enter();`);
+    await waitFor("wire.page()?.state().photos.length===101",300);
+    await waitFor("window.jobs.some(job=>job.action==='photo')",300);
+    assert.deepEqual(await run(`const ids=window.jobs.find(job=>job.action==='photo').args.photos;
+      return [ids.length, ids[0], ids.at(-1)];`),[100,'001','100'],
+      'B14 the automatic job submits the newest 100 and the oldest stays available');
+    await run(`const picker=document.querySelector('.pc-read-picker'); picker.open=true; picker.scrollIntoView({block:'center'});
+      picker.querySelector('[data-read-photo="100"]').click();
+      picker.querySelector('[data-read-photo="0"]').click();`);
+    await waitFor("window.jobs.filter(job=>job.action==='photo').length===2",300);
+    assert.deepEqual(await run(`const ids=window.jobs.filter(job=>job.action==='photo').at(-1).args.photos;
+      return [ids.length, ids[0], ids.at(-1)];`),[100,'000','099'],
+      'B14 editing the selection changes which photos the core reads');
+    assert.match(await run("return document.querySelector('.pc-read-count').textContent;"),/共 101 张，已选 100 张/);
+    await shot('b14-photo-limit-zh');
+    await run(`wire.init({lang:'en'});window.alignmentEnabled=true;window.photos=[wire.photo()];
+      wire.enter();`);
+    await waitFor("wire.page()?.state().photos.length===1");
+    await run(`document.querySelector('.pc-more').open=true;document.querySelector('.pc-advanced').open=true;
+      document.querySelector('[data-pc="g-open"]').click();`);
+    await waitFor("document.querySelector('.pc-guided-count')?.textContent.includes('0 / 5–64')");
+    await run(`const stage=document.querySelector('.pc-viewport'),r=stage.getBoundingClientRect();
+      for(let i=0;i<65;i++){
+        const a=i*Math.PI/32,clientX=r.left+r.width/2+Math.cos(a)*80,clientY=r.top+r.height/2+Math.sin(a)*80;
+        stage.dispatchEvent(new PointerEvent('pointerdown',{clientX,clientY,bubbles:true}));
+      }
+      stage.dispatchEvent(new PointerEvent('pointerdown',{clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,shiftKey:true}));`);
+    assert.match(await run("return document.querySelector('.pc-guided-count').textContent;"),/64 \/ 5–64.*centre set/);
+    await run(`document.querySelector('[data-pc="g-undo"]').click();
+      document.querySelector('.pc-guided-clicking').scrollIntoView({block:'center'});`);
+    assert.match(await run("return document.querySelector('.pc-guided-count').textContent;"),/63 \/ 5–64.*centre set/);
+    await shot('b17-rim-clicks-en');
+    await run(`wire.back();`);
     // The real phone HTML, with token-scoped listing fixtures and no backend/server.
     await run(`sessionStorage.setItem('discprobe-phone-run-one','["mine"]');`);
     await send('Page.navigate',{url:'http://photo.test/phone/fixture'});

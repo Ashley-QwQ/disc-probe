@@ -1,12 +1,18 @@
+import {discProfileKind} from './batches.mjs';
+
 const pickLanguage = (lang, zh, en) => lang === 'en' ? en : zh;
 
 // a refusal the core could not explain by itself carries what failed (`detail`): show it, or nobody can act on it
-export const gateText = (gate, lang) => [gate?.[lang === 'en' ? 'en' : 'zh'],
-  gate?.detail && pickLanguage(lang, `原因：${gate.detail}`, `Reason: ${gate.detail}`)].filter(Boolean).join('\n');
-export const measurementGateText = (gate, lang) => gate?.code === 'other_batch'
+export function gateText(gate, lang, disc) {
+  const message = gate?.[lang === 'en' ? 'en' : 'zh'];
+  const kind = disc?.kind;
+  return [kind ? message?.replace(kind, discProfileKind(kind)) : message,
+    gate?.detail && pickLanguage(lang, `原因：${gate.detail}`, `Reason: ${gate.detail}`)].filter(Boolean).join('\n');
+}
+export const measurementGateText = (gate, lang, disc) => gate?.code === 'other_batch'
   ? pickLanguage(lang, `这张盘是 ${gate.actual_mid}，测量镜像是按 ${gate.expected_mid} 这批盘准备的。换回同批空白盘，或确认后用这张盘测另一批。`,
     `This disc is ${gate.actual_mid}. The measurement image was prepared for ${gate.expected_mid}. Insert a blank from that batch, or confirm to measure the new batch.`)
-  : gateText(gate, lang);
+  : gateText(gate, lang, disc);
 export const recheckText = lang => pickLanguage(lang, '重新检查光驱里的盘', 'Check the disc in the drive again');
 export const checkingText = lang => pickLanguage(lang, '正在检查光驱里的盘…', 'Checking the disc in the drive…');
 export const otherBatchConsent = lang => pickLanguage(lang, '我知道图案可能对不上，仍要用这批盘刻录。',
@@ -51,7 +57,7 @@ export function discText(disc, lang) {
     : disc.closed === true ? pickLanguage(lang, '已封盘', 'Finalized')
     : disc.blank === false && disc.closed === false ? pickLanguage(lang, '已有内容，尚未封盘', 'Recorded, still open')
     : disc.blank === false ? pickLanguage(lang, '已有内容', 'Recorded') : pickLanguage(lang, '状态未知', 'State unknown');
-  return [disc.kind, disc.mid, disc.rewritable && pickLanguage(lang, '可擦写', 'Rewritable'), state].filter(Boolean).join(' · ');
+  return [discProfileKind(disc.kind), disc.mid, disc.rewritable && pickLanguage(lang, '可擦写', 'Rewritable'), state].filter(Boolean).join(' · ');
 }
 
 export async function checkBurn(backend, request) {
@@ -66,10 +72,10 @@ export async function checkBurn(backend, request) {
 }
 
 export async function confirmBurn(backend, request, confirmed, lang) {
-  const {gate} = await checkBurn(backend, request);
+  const {gate, disc} = await checkBurn(backend, request);
   if (gate && (gate.code !== 'other_batch' ||
       gate.actual_mid !== confirmed?.actual_mid || gate.expected_mid !== confirmed?.expected_mid))
-    throw Object.assign(new Error(gateText(gate, lang)), {burnGate: gate});
+    throw Object.assign(new Error(gateText(gate, lang, disc)), {burnGate: gate, disc});
   if (confirmed && !gate) throw Object.assign(new Error(), {code:'disc_changed'});
   const payload = gate ? {...request, args:{...request.args, confirmed_mid:gate.actual_mid}} : request;
   const {token} = await backend.request('/api/burn-token', payload);
@@ -77,7 +83,7 @@ export async function confirmBurn(backend, request, confirmed, lang) {
 }
 
 export function failureText(error, lang, {started = false, readBack = false} = {}) {
-  const gate = gateText(error?.burnGate, lang);
+  const gate = gateText(error?.burnGate, lang, error?.disc);
   if (gate) return gate;
   if (error?.code === 'disc_changed')
     return pickLanguage(lang, '光驱里的盘变了。重新检查光盘，再确认刻录。', 'The disc in the drive changed. Check it and confirm again.');

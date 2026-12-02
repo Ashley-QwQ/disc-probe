@@ -4,6 +4,7 @@ import { isActionEnter } from "./kit/shared.js";
 // The archive lists the core's works library (/api/works, pastworks/works.mjs); a core without one
 // leaves the page its old in-memory list of this session's plans, and says so.
 import { hasCapability } from "./handshake.mjs";
+import { copyWorkName } from "./pastworks/work-name.mjs";
 import { mediaLabel, discCount, discCode, burnedDiscs, discTime, discISO, workTime, sortWorks, filterWorks, statusWord, timeline, dateText as libDate,
   words as libWords, STATUSES, MEDIA } from "./pastworks/works.mjs";
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -639,7 +640,8 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   }
   async function duplicate(w) {
     // the core keeps the name on a copy; two works with one name cannot be told apart
-    const copy = await act(() => works.duplicate(w.id, lang() === "en" ? `${w.name} (copy)` : `${w.name} 副本`));
+    const locale = lang();
+    const copy = await act(() => works.duplicate(w.id, copyWorkName(w.name, locale === "en" ? " (copy)" : " 副本", locale)));
     if (!copy) return;
     notice(say().copied(copy.name));
     if (selected) unfocus();
