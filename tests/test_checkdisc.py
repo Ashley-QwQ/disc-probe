@@ -113,7 +113,7 @@ def test_webui_whitelist(tmp_path):
         geo='geo-run', output='check.iso', sectors=128, work='w-20261113-123456-abcd', disc_code='PCAL-C 4-02')),
         tmp_path.resolve(), [])
     assert drive is None and '--drive' not in argv and '--media' not in argv
-    assert argv[argv.index('--disc-code')+1] == 'PCAL-C 4-02'
+    assert '--disc-code=PCAL-C 4-02' in argv
     for payload in (dict(action='checkdisc', media='cd'), dict(action='checkdisc', media='bd'),
                     dict(action='checkdisc', args={}),
                     dict(action='checkdisc', args=dict(geo='g', no_photo_l=True))):

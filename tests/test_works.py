@@ -455,7 +455,7 @@ def test_burn_work_success_failure_and_web_argv(store, tmp_path, monkeypatch):
     assert len(store.show(ident)["discs"]) == 1
     payload = dict(action="burn", drive="TEST:", work=ident, args=dict(iso="iso/mock.iso", disc_code="锦鲤 1"))
     argv, drive = webui.command(payload, tmp_path.resolve(), [dict(id="TEST:")])
-    assert argv[argv.index("--work") + 1] == ident and argv[argv.index("--disc-code") + 1] == "锦鲤 1"
+    assert argv[argv.index("--work") + 1] == ident and "--disc-code=锦鲤 1" in argv
     with pytest.raises(webui.APIError):
         webui.command({**payload, "work": "../escape"}, tmp_path.resolve(), [dict(id="TEST:")])
     assert "works" in api.version_payload()["capabilities"]

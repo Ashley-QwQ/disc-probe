@@ -268,7 +268,7 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         elif rule == "disc_code":
             if not isinstance(value, str) or not 1 <= len(value) <= 128 or any(ord(c) < 32 for c in value):
                 raise APIError("invalid disc code")
-            argv += ["--disc-code", value]
+            argv.append(f"--disc-code={value}")
             continue
         elif rule == "radius_bands":
             from .calibrate import _avoid_band
@@ -292,7 +292,7 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
                     raise APIError(f"第 {slot} 项纹理无效：请用 RND 或 1–128 个十六进制字节。 / "
                                    f"Invalid texture at entry {slot}: use RND or 1–128 hexadecimal bytes.",
                                    code="invalid_texture")
-            argv += ["--textures", *value]
+            # start() writes the validated list into the new job directory.
             continue
         if rule == "flag":
             if type(value) is not bool:
@@ -339,12 +339,17 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
                 raise APIError("invalid " + name)
             if rule == "burn_mid":
                 continue  # The server binds these to the checked medium before starting the CLI.
+            argv.append(f"--mid={value}")
+            continue
         elif rule == "starter_source":
             if not isinstance(value, str) or not re.fullmatch(r"(?:geo|community):[A-Za-z0-9_-]{1,100}", value):
                 raise APIError("invalid starter source")
         elif rule == "device_id":
             if not isinstance(value, str) or not 1 <= len(value) <= 200 or any(ord(c) < 32 for c in value):
                 raise APIError("invalid " + name)
+            option = "--drive" if action == "disexport" else "--reading-drive"
+            argv.append(f"{option}={value}")
+            continue
         elif rule == "texture":
             if not isinstance(value, str) or not re.fullmatch(r"[0-9A-Fa-f]{2}", value):
                 raise APIError("invalid " + name)
@@ -382,10 +387,9 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
             raise APIError("output is required when saving a photo result")
         start = argv.index("disexport")
         argv[start] = "calibrate"
-        for index in range(start + 1, len(argv), 2):
-            argv[index] = {"--output": "--preset", "--reading-drive": "--drive"}.get(argv[index], argv[index])
+        argv[argv.index("--output", start + 1)] = "--preset"
     if action == "image" and drive is not None and not args.get("reading_drive"):
-        argv += ["--reading-drive", drive]
+        argv.append(f"--reading-drive={drive}")
     return argv, drive
 
 
@@ -410,12 +414,11 @@ def grating_argv(args, root: Path) -> list[str]:
     argv = [*paths, "--angles", *(repr(float(a)) for a in angles)]
     titles = args.get("titles")
     if titles is not None:
-        # a leading '-' would read as an option
         if (not isinstance(titles, list) or len(titles) != len(pictures) or not all(
-                isinstance(t, str) and 1 <= len(t) <= 80 and not t.startswith("-") and not any(ord(c) < 32 for c in t)
+                isinstance(t, str) and 1 <= len(t) <= 80 and not any(ord(c) < 32 for c in t)
                 for t in titles)):
             raise APIError("invalid titles")
-        argv += ["--titles", *titles]
+        argv.extend(f"--title={title}" for title in titles)
     if args.get("axis", "x") not in ("x", "y"):
         raise APIError("invalid axis")
     argv += ["--axis", args.get("axis", "x")]
@@ -1185,11 +1188,8 @@ class Backend:
                     argv[argv.index("--iso") + 1] = str(target.image[0])
                     argv += (["--media", payload.get("media", "dvd")] if payload["action"] == "burn" else []) + ["--yes-write"]
                     if target.expected_mid and payload["action"] == "calibrate":
-                        mid_flag = "--mid"
-                        if mid_flag in argv:
-                            argv[argv.index(mid_flag) + 1] = target.expected_mid
-                        else:
-                            argv += [mid_flag, target.expected_mid]
+                        argv = [option for option in argv if not option.startswith("--mid=")]
+                        argv.append(f"--mid={target.expected_mid}")
                     if target.confirmed_mid:
                         argv += ["--allow-other-batch"]
             if writes or payload["action"] == "swap":
@@ -1203,6 +1203,10 @@ class Backend:
             folder = Path(tempfile.mkdtemp(prefix=ident + "-", dir=self.folder))
             job = Job(ident, drive, folder)
             job.action, job.media, job.args = payload["action"], payload.get("media", "dvd"), payload.get("args", {})
+            if job.action == "image" and (textures := job.args.get("textures")) is not None:
+                manifest = folder / "textures.json"
+                manifest.write_text(json.dumps({"textures": textures}), encoding="utf-8")
+                argv.append(f"--textures-file={manifest}")
             job.argv = argv
             job.work, job.work_design = work_id, work_design
             job.writes_drive = writes
@@ -1234,14 +1238,14 @@ class Backend:
             # older checkout without event output). Put this server's own copy first so both run the same code.
             here = str(Path(__file__).resolve().parent.parent)
             env["PYTHONPATH"] = os.pathsep.join(p for p in (here, env.get("PYTHONPATH")) if p)
-            self.jobs[ident] = job
-            try:
-                with (folder / "output.log").open("wb") as output:
-                    runner = burner.web_child if writes and self.runner is Child else self.runner
+            runner = burner.web_child if writes and self.runner is Child else self.runner
+            with (folder / "output.log").open("wb") as output:
+                try:
                     job.child = runner(argv, env=env, cwd=str(self.root), stdout=output)
-            except Exception:
-                del self.jobs[ident]
-                raise
+                except OSError as exc:
+                    raise APIError("无法启动任务进程 / Could not start the job process", 500,
+                                   code="job_start_failed") from exc
+            self.jobs[ident] = job
             threading.Thread(target=self._watch, args=(job,), daemon=True).start()
             return dict(job=ident)
 

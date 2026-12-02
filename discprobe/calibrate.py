@@ -230,12 +230,12 @@ def _run(args) -> None:
             if capacity is None:
                 capacity = blank.get('capacity_sectors') if blank.get('blank') is True or erase and blank.get('rewritable') else None
                 capacity_source = 'blank disc before burning' if capacity else None
-            code = child("burn", "--drive", args.drive, "--iso", args.iso, "--media", args.media, "--yes-write",
+            code = child("burn", "--drive", args.drive, f"--iso={args.iso}", "--media", args.media, "--yes-write",
                          *(['--erase'] if erase else []),
                          *(["--allow-other-batch"] if allow_other_batch else []),
                          *(["--speed", args.burn_speed] if args.burn_speed else []),
                          *(["--work", args.work] if getattr(args, "work", None) else []),
-                         *(["--disc-code", args.disc_id_code] if getattr(args, "disc_id_code", None) else []),
+                         *([f"--disc-code={args.disc_id_code}"] if getattr(args, "disc_id_code", None) else []),
                          env=burn_env)
             if code:
                 raise Stopped(child_reason or "the burn did not finish")
@@ -295,7 +295,7 @@ def _run(args) -> None:
                 ranges += ['--resume', resume]
             before = {r.path for r in guide.scan(args.out) if r.kind == kind} if resume else set()
             try:
-                code = child(kind, *common(), "--media", args.media, "--out", args.out,
+                code = child(kind, *common(), "--media", args.media, f"--out={args.out}",
                              "--speed", speed, *ranges)
             except Stopped:
                 result = measured(kind, since, before)
@@ -325,7 +325,7 @@ def _run(args) -> None:
                                                           "sectors": sectors, "iso": None}))
                 code = 0 if saved else 1
             else:
-                code = child("disexport", "--geo", found["geo"]["path"], "--sectors", sectors, "--output", args.preset)
+                code = child("disexport", "--geo", found["geo"]["path"], "--sectors", sectors, f"--output={args.preset}")
             if code or not Path(args.preset).is_file():
                 raise Stopped("the preset was not written")
             found["preset"] = args.preset

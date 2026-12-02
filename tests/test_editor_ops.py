@@ -173,12 +173,11 @@ def test_validate_rejects_malformed_texture_spec(spec):
     with pytest.raises(ValueError, match='^material must be a supported hex byte texture$'):
         E.validate(d)
 
-def test_backend_texture_arguments(tmp_path):
-    from discprobe import webui
-    d=document();d['assignments'][0]['layer']=999
-    with pytest.raises(ValueError,match='assignment target'):E.validate(d)
-    argv,_=webui.command(dict(action='image',media='dvd',args=dict(geo='latest',design_npy='design.npy',textures=['B9','A5','9292'])),tmp_path,[])
-    assert argv[argv.index('--textures')+1:argv.index('--textures')+4]==['B9','A5','9292']
+def test_validate_rejects_unknown_assignment_target():
+    d = document()
+    d['assignments'][0]['layer'] = 999
+    with pytest.raises(ValueError, match='assignment target'):
+        E.validate(d)
 
 
 # The bundled selftest calls zero-argument test functions. Keep the same assertions

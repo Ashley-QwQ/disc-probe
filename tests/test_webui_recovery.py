@@ -2,7 +2,7 @@
 import json
 import sys
 import pytest
-from discprobe import coverage, webui
+from discprobe import __main__ as cli, coverage, webui
 from tests.iso_fixture import write_checked_iso
 
 
@@ -87,9 +87,23 @@ def test_image_job_restores_only_a_verified_file_for_its_design(tmp_path):
 def test_image_texture_list_accepts_random_and_identifies_a_bad_entry(tmp_path):
     entry = {"action": "image", "args": {"geo": "results/test", "textures": ["A5", "RND", "Ba00"]}}
     argv, _ = webui.command(entry, tmp_path, [])
-    assert argv[argv.index("--textures") + 1:][:3] == ["A5", "RND", "Ba00"]
+    assert "--textures" not in argv
     for bad in ("ABX", "RND --output z", 42):
         entry["args"]["textures"][1] = bad
         with pytest.raises(webui.APIError, match=r"第 2 项纹理无效.*Invalid texture at entry 2") as caught:
             webui.command(entry, tmp_path, [])
         assert caught.value.code == "invalid_texture"
+
+
+def test_image_cli_reads_compose_texture_manifest_in_label_order(tmp_path):
+    parser = cli._build_parser()[0]
+    manifest = tmp_path / "design.textures.json"
+    textures = ["A5", "RND", "Ba00", "MIX:92,4F"]
+    manifest.write_text(json.dumps(dict(textures=textures, document_version=2)), encoding="utf-8")
+    argv = ["image", "--geo", "latest", "--textures-file", str(manifest)]
+    assert parser.parse_args(argv).textures == textures
+    with pytest.raises(SystemExit):
+        parser.parse_args(argv + ["--textures", "92"])
+    manifest.write_text('{"textures": [42]}', encoding="utf-8")
+    with pytest.raises(SystemExit):
+        parser.parse_args(argv)
