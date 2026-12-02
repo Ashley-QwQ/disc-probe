@@ -243,7 +243,7 @@ try {
   await evaluate('window.bagStart=performance.now();document.getElementById("next").click()');
   await check('getComputedStyle(document.querySelector(".np")).getPropertyValue("--bag-file").trim()==="640ms" && getComputedStyle(document.querySelector(".np")).getPropertyValue("--bag-drop").trim()==="360ms"','first bag is one second even with system reduced motion');
   await until('document.documentElement.dataset.mode==="design"','first bag finishes');
-  await check('performance.now()-bagStart>=950 && document.querySelector(".ws-title .work-bag + .pname") && document.querySelector(".work-bag title").textContent.includes("Saved in past works")','full first animation and bag icon');
+  await check('performance.now()-bagStart>=950 && document.querySelector(".ws-title .work-bag + .pname") && /Saved in past works|作品存在往期作品里/.test(document.querySelector(".work-bag title").textContent)','full first animation and bag icon');
   await until('document.querySelector(".np").hidden','design entrance has taken over the desk');
   await evaluate('await review.newplan.start(review.api);window.bagStart=performance.now();document.getElementById("next").click()');
   await check('getComputedStyle(document.querySelector(".np")).getPropertyValue("--bag-file").trim()==="256ms"','repeat bag shortened');
