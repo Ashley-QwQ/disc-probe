@@ -444,3 +444,25 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .ws .ed-selection-actions { display:flex; flex-wrap:wrap; gap:6px; flex-basis:100%; }
 .ws .ed-selection-actions .sbtn { font-size:12px; padding:6px; }
 .ws .tools-v .tb:disabled { opacity:.35; cursor:default; }
+
+/* layer groups (design.js groupedRows): a run of layers in one box, headed by its name and effect */
+.ws .grp { list-style:none; display:grid; gap:6px; padding:6px 6px 4px; border:1px solid var(--rule); border-radius:6px; }
+.ws .grp.grating { border-color:var(--rule-strong); }
+.ws .grp-head { display:flex; align-items:center; gap:4px; min-height:32px; }
+.ws .grp-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:600; }
+.ws .grp-head .ib { width:44px; height:36px; }
+.ws .grp-head .ib svg { width:16px; height:16px; }
+.ws .grp-set { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px; }
+.ws .grp-label { font-size:13px; color:var(--ink-2); white-space:nowrap; }
+.ws .grp-set .seg button { min-height:32px; padding:0 8px; font-size:14px; }
+.ws .grp .note { margin:0; font-size:13px; line-height:1.45; }
+.ws .grp .note.warn { color:var(--warn); }
+.ws .grp-lays { list-style:none; margin:0; padding:0; display:grid; gap:2px; }
+.ws .lay.grating .grp-angle { grid-column:2 / -1; grid-row:2; }
+.ws .grp-angle { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--ink-2); }
+.ws .lay .grp-angle input { width:64px; flex:none; }
+.ws .grp-about summary { cursor:pointer; font-size:13px; color:var(--ink-2); min-height:28px; display:flex; align-items:center; }
+.ws .grp-about[open] summary { color:var(--ink); }
+.ws .lay .grp-angle input { text-align:right; font-variant-numeric:tabular-nums; padding:4px 2px 4px 4px; }
+.ws .grp-ctl:empty { display:none; }
+.ws .grp-hint { margin:0; font-size:13px; }

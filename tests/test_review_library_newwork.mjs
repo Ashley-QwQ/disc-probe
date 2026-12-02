@@ -196,7 +196,8 @@ try {
   await evaluate('document.querySelector(".np-import").click()');
   await until('document.querySelector(".presetio").dataset.state==="import"&&!document.querySelector(".presetio input[type=file]").disabled','new-work link opens import lever down');
   await evaluate('document.getElementById("back").click()');
-  await check('document.documentElement.dataset.mode==="newplan"&&document.querySelector(".np-name").value==="我的作品"','Back restores form before import');
+  // Back restores the form through the navigation (async): wait for it, or its restore overwrites the edit below
+  await until('document.documentElement.dataset.navigation==="ready"&&document.documentElement.dataset.mode==="newplan"&&document.querySelector(".np-name").value==="我的作品"','Back restores form before import');
   await evaluate(`document.querySelector('.np-batch').value='';document.querySelector('.np-batch').dispatchEvent(new Event('input'));
     document.querySelector('.np-import').click();`);
   await until('!document.querySelector(".presetio input[type=file]").disabled','empty selection detour ready');
