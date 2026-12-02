@@ -15,6 +15,12 @@ export function libraryBatchName(item, media, lang) {
 
 export const needsCdPhoto = (item, media) => media === "cd" && calibrated(item) && !!item.geo && item.along_track?.known !== true;
 
+export function importedPresetWords(lang) {
+  return lang === "en"
+    ? "You can make the burn file directly from this preset. To make a check disc, first measure this batch with DP."
+    : "可以用这个预设直接生成成品。想刻检查盘，先用 DP 实测这批盘。";
+}
+
 export function sameMaker(a, b) {
   return !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 }

@@ -251,7 +251,7 @@ export function photoPage(host, opts = {}) {
         <div class="pc-loupe" hidden><canvas width="328" height="328"></canvas><span></span></div>
       </div>
       <aside class="pc-paper">
-        <h1>${t.title}</h1><p class="pc-why"></p><svg class="pc-range" viewBox="0 0 344 54" role="img" aria-label="${t.measured}; ${t.narrow}"></svg>
+        <h1>${t.title}</h1><p class="pc-why"></p><svg class="pc-range" viewBox="0 0 344 68" role="img" aria-label="${t.measured}; ${measured.join('–')} mm; ${t.narrow}"></svg>
         <p class="pc-range-key">${t.measured}　 ${t.narrow}</p>
         <div class="pc-before"><section><h2>${t.after}</h2><p>${t.afterBody}</p><p>${t.reader}</p></section><section><h2>${t.skipTitle}</h2><p>${t.skipBody}</p></section></div>
         <div class="pc-after">
@@ -439,7 +439,10 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
   }
   range.append(svgNode('rect', {x:rx(measured[0]),y:6,width:rx(measured[1])-rx(measured[0]),height:10,class:'pc-range-measured'}));
   for (let n = 24; n <= 58; n += 2) range.append(svgNode('path', {d:`M${rx(n)} 18v${n%8 === 0 || n === 58 ? 9 : 5}`,class:'pc-detail'}));
-  for (const n of [...new Set([24, 32, 40, 48, ...measured, 58])]) { const text = svgNode('text', {x:rx(n), y:43, 'text-anchor':n === 24 ? 'start' : n === 58 ? 'end' : 'middle'}); text.textContent = n; range.append(text); }
+  for (const n of [24, 32, 40, 48, 58]) { const text = svgNode('text', {x:rx(n), y:43, 'text-anchor':n === 24 ? 'start' : n === 58 ? 'end' : 'middle'}); text.textContent = n; range.append(text); }
+  const endpoints = svgNode('text', {x:172, y:59, 'text-anchor':'middle'});
+  endpoints.textContent = `${measured.join('–')} mm`;
+  range.append(endpoints);
   function cancelDrag(restore = false) {
     const previous = dragging; dragging = null;
     if (previous && restore && previous.kind === 'ring') selected().rings = previous.before;

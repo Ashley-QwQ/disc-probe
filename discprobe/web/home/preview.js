@@ -3,6 +3,8 @@ import { observeActivity } from "./kit/shared.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { drawFileGuides } from "./design/disc-files.mjs";
 import { skippedRadiiWords } from "./guidance.mjs";
+import { geometryId, importedPresetWords } from "./batches.mjs";
+import { editorActions, projectGeo } from "./design.js";
 ﻿// The preview page: look at the disc as it will be written, then make the burn file. A mode of the
 // home page like design.js, and laid out like it: title at the top left, the disc in the middle with
 // the view switch at its top right, the burn file in the right column.
@@ -47,6 +49,7 @@ function lookPose() {
   return pose;
 }
 let api, $, ctx = null, W = null, life = null, state = null, src = null, view = "design";
+let designPlan, checkApplied;
 const root = document.documentElement;
 const isOn = () => root.dataset.mode === "preview";
 const V = { s: 1, cx: 0, cy: 0, w: 0, h: 0, dpr: 1, moved: false };   // moved: the user zoomed or panned
@@ -59,9 +62,10 @@ const STR = {
     nextBatch: "下一步：选批次", needBatch: "请先在盘库选好批次，再生成刻录文件。",
     title: "预览", next: "下一步：刻录", views: "预览方式",
     v: { design: "设计稿", off: "几何偏一点会怎样", look: "灯下的样子" },
-    say: { design: "设计稿：刻进盘的黑白图。压暗的内圈和外圈不刻图。", off: "几何偏一点会怎样：标定差一点时，图会一圈一圈拧开，离中间越远拧得越多。",
+    say: { design: "设计稿：压暗的内圈和外圈不刻图。", off: "几何偏一点会怎样：标定差一点时，图会一圈一圈拧开，离中间越远拧得越多。",
       look: "灯下的样子：模拟一盏灯照在盘上，颜色随角度变。这是模型，不是照片。" },
-    checkH: "刻之前", checkDiscH: "先刻一张检查盘", checkDiscNote: "第一次用这台光驱配这批盘时：先刻一张检查盘，用手机拍 3 张以上，程序读出沿轨方向的偏差。之后再生成的刻录文件会自动修正它。已经拍过这批盘的检查盘，可以跳过。检查盘的纹理是按 RITEKF1 DVD-R 挑的，别的盘还没试过。", checkDiscGo: "生成检查盘并去刻录", checkDiscMaking: "正在生成检查盘…", nextMake: "下一步：生成并去刻录", nextCal: "下一步：先标定这批盘", making2: (p) => `正在生成${p == null ? "…" : ` ${p}%`}`,
+    checkH: "刻之前", checkDiscH: "先刻一张检查盘", checkDiscNote: "第一次用这台光驱配这批盘时：先刻一张检查盘，用手机拍 3 张以上，程序读出沿轨方向的偏差。之后再生成的刻录文件会自动修正它。检查盘的纹理是按 RITEKF1 DVD-R 挑的，别的盘还没试过。", checkDiscGo: "生成检查盘并去刻录", checkDiscMaking: "正在生成检查盘…", nextMake: "下一步：生成并去刻录", nextCal: "下一步：先标定这批盘", making2: (p) => `正在生成${p == null ? "…" : ` ${p}%`}`,
+    checkDiscDone: "检查完成", checkDiscApplied: "已采用这批盘的沿轨修正。", checkDiscAgain: "重新生成检查盘",
     whyMaking: "生成中：可以先回大厅，不会中断",
     carryOn: "生成在后台继续。重新打开这件作品的预览，可以查看进度或继续去刻录。",
     checkingFile: "正在查找这件作品的刻录文件…",
@@ -70,11 +74,13 @@ const STR = {
     eta: (s) => s >= 90 ? `约还要 ${Math.round(s / 60)} 分钟` : `约还要 ${Math.max(5, Math.round(s / 5) * 5)} 秒`,
     checkSummary: (n, warn) => warn ? `刻之前：${n} 项里 ${warn} 项要看` : `刻之前：${n} 项都好`,
     doneAway: "刻录文件生成好了：回到这件作品的预览就能去刻。", checkReady: "检查盘的刻录文件已生成。", checkBurn: "去刻检查盘", whyLevels: "灰阶要选 2 级才能刻", whyEmpty: "先放一张图",
-    ck: { imported_corrected: "几何来自 DIS，含转换后的修正，未经实测。位置准不准，要看第一张盘。", imported: "几何来自 DIS，未经实测。位置准不准，要看第一张盘。", batch: "这批盘标定过了", latest: "没选批次：用这种盘最近一次的测量", saved: "没选批次：用这件作品上次用的测量", none: "还没有可用的测量：先标定这批盘",
+    ck: { imported_corrected: "几何来自 DIS，含转换后的修正，未经实测", imported: "几何来自 DIS，未经实测", batch: "这批盘标定过了", latest: "没选批次：用这种盘最近一次的测量", saved: "没选批次：用这件作品上次用的测量", none: "还没有可用的测量：先标定这批盘",
       incompatible: "这个 DIS 预设无法在本工具生成镜像。请先标定这批盘，或返回设计页另选一批盘。",
       range: "这个 DIS 预设的半径与可刻区没有足够的重叠。请先标定这批盘，或返回设计页另选一批盘。",
       nominalRange: "图在 DIS 预设的名义范围内", nominalCut: "图超出 DIS 预设的名义范围，超出部分会被裁掉",
       of: (n, w) => `（${[n, w].filter(Boolean).join("，")}）`,
+      grating: (n) => `刻成光栅卡，从 ${n} 个角度看不同的图`,
+      textures: (n, made) => `按所选纹理刻${n ? `（${made ? "用到" : "可用"} ${n} 种）` : ""}`,
       fxBw: "颜色、彩色图案和特效只是预览实验：这次按黑白刻，这些地方刻成深色。",
       fxExp: "按实验纹理刻：颜色是模型预测，网页这条路还没有实刻验证。",
       fxCd: "CD 刻不了颜色和特效：这些地方刻成深色。",
@@ -102,10 +108,11 @@ const STR = {
     nextBatch: "Next: choose a batch", needBatch: "Choose a batch from the disc library before making a burn file.",
     title: "Preview", next: "Next: burn", views: "Preview mode",
     v: { design: "Design", off: "If the geometry is a little off", look: "Under a lamp" },
-    say: { design: "Design: the black and white picture that is burned. The dimmed inner and outer rings are not drawn.",
+    say: { design: "Design: the dimmed inner and outer rings aren't drawn.",
       off: "If the geometry is a little off: the picture twists ring by ring, more the further from the middle.",
       look: "Under a lamp: one light on the disc; the colours change with the angle. A model, not a photo." },
-    checkH: "Before burning", checkDiscH: "Burn a check disc first", checkDiscNote: "The first time with this drive and this batch: burn a check disc and take 3 or more phone photos of it; the program reads the offset along the track from them, and every burn file made afterwards corrects it. Skip this if this batch's check disc was photographed already. Its textures were chosen for RITEKF1 DVD-R; other discs are untried.", checkDiscGo: "Make the check disc and burn it", checkDiscMaking: "Making the check disc…", nextMake: "Next: make the file and burn", nextCal: "Next: calibrate this batch first", making2: (p) => `Making the file${p == null ? "…" : ` ${p}%`}`,
+    checkH: "Before burning", checkDiscH: "Burn a check disc first", checkDiscNote: "The first time with this drive and this batch: burn a check disc and take 3 or more phone photos of it. The program reads the offset along the track from them and applies it when making the burn file. Its textures were chosen for RITEKF1 DVD-R. Other discs are untried.", checkDiscGo: "Make the check disc and burn it", checkDiscMaking: "Making the check disc…", nextMake: "Next: make the file and burn", nextCal: "Next: calibrate this batch first", making2: (p) => `Making the file${p == null ? "…" : ` ${p}%`}`,
+    checkDiscDone: "Check complete", checkDiscApplied: "The along-track correction for this batch has been adopted.", checkDiscAgain: "Make another check disc",
     whyMaking: "Making it: you can go back to the lobby, it carries on",
     carryOn: "Making the file continues in the background. Reopen this work's preview to check progress or continue to burning.",
     checkingFile: "Looking for this work's burn file…",
@@ -114,11 +121,13 @@ const STR = {
     eta: (s) => s >= 90 ? `about ${Math.round(s / 60)} min left` : `about ${Math.max(5, Math.round(s / 5) * 5)} s left`,
     checkSummary: (n, warn) => warn ? `Before burning: ${warn} of ${n} need a look` : `Before burning: all ${n} fine`,
     doneAway: "The burn file is ready: open this work's preview to burn it.", checkReady: "The check disc's burn file is ready.", checkBurn: "Burn the check disc", whyLevels: "Choose 2 grey levels to burn", whyEmpty: "Add a picture first",
-    ck: { imported_corrected: "Geometry from DIS, with a converted correction. It is unmeasured. Check the placement on the first disc.", imported: "Geometry from DIS. It is unmeasured. Check the placement on the first disc.", batch: "This batch is calibrated", latest: "No batch chosen: uses the latest measurement of this kind", saved: "No batch chosen: uses the measurement this work used before", none: "No usable measurement yet: calibrate this batch first",
+    ck: { imported_corrected: "Unmeasured geometry from DIS, with a converted correction", imported: "Unmeasured geometry from DIS", batch: "This batch is calibrated", latest: "No batch chosen: uses the latest measurement of this kind", saved: "No batch chosen: uses the measurement this work used before", none: "No usable measurement yet: calibrate this batch first",
       incompatible: "This DIS preset cannot make an image here. Calibrate this batch or choose another batch in Design.",
       range: "The DIS preset's radii overlap too little with the burnable area. Calibrate this batch or choose another batch in Design.",
       nominalRange: "The picture fits within the DIS preset's nominal range", nominalCut: "The picture extends beyond the DIS preset's nominal range and will be clipped",
       of: (n, w) => ` (${[n, w].filter(Boolean).join(", ")})`,
+      grating: (n) => `Burned as a grating card with ${n} viewing angles`,
+      textures: (n, made) => `Burned with the selected textures${n ? ` (${n} ${made ? "used" : "available"})` : ""}`,
       fxBw: "Colours, coloured patterns and effects are a preview experiment: this burn is black and white, and those areas burn dark.",
       fxExp: "Burning the experimental textures: the colours are a model prediction; this web route hasn't been checked on a burned disc.",
       fxCd: "A CD can't burn colours or effects: those areas burn dark.",
@@ -186,6 +195,18 @@ function build() {
 
 // ---------------------------------------------------------------- the right column
 function fmtBytes(n) { return n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(1)} MB`; }
+async function loadCheckApplication(signal) {
+  checkApplied = false;
+  if (!designPlan || ctx.batchDeferred || !ctx.exportCheck || ctx.checks?.()?.geo !== "batch") return;
+  const geo = projectGeo({ catalogue: { [ctx.media]: api.catalogue?.(ctx.media) ?? [] } }, designPlan);
+  const run = geometryId({ geo: geo?.replace(/[/\\]starter\.json$/, "") });
+  if (!run || !api.backend?.request) return;
+  checkApplied = null;
+  const listing = await api.backend.request(`/api/photos?${new URLSearchParams({run})}`).catch(() => null);
+  if (signal.aborted) return;
+  checkApplied = listing?.application?.written === true;
+  buildRight();
+}
 function buildRight() {
   const t = T(), s = state;
   if(ctx.reviewSaved){
@@ -195,23 +216,33 @@ function buildRight() {
   }
   const busy = s.phase === "making", ready = s.phase === "ready";
   const c = ctx.checks?.(), row = (ok, text) => `<li data-s="${ok === true ? "good" : ok === false ? "warn" : "unknown"}">${esc(text)}</li>`;
+  const imported = c?.geo?.startsWith("imported");
+  const grating = designPlan?.groups?.find(group => group.mode === "grating");
+  const effects = !grating && c?.effects !== "none" && c?.effects;
+  const used = ready && s.iso.textures;
+  const textureCount = effects === "experimental"
+    ? new Set((used || designPlan?.materials?.map(material => material.spec))?.map(spec => spec.toUpperCase())).size : 0;
+  const burnWords = grating ? t.ck.grating(designPlan.layers.filter(layer => layer.group === grating.id).length)
+    : effects === "experimental" ? t.ck.textures(textureCount, !!used) : c?.levels === 2 ? t.ck.lv2 : t.ck.lv4;
   const minutes = ready ? Math.max(1, Math.round((s.iso.bytes / ((ctx.media === "cd" ? 176400 : 1385000) * 8) + 90) / 60)) : null;
   const rows = !c ? [] : [c.geo === "batch", c.inRange, c.levels === 2, c.disc === "blank"];
   const checkSec = !c ? "" : `<section class="pv-list"><details class="pv-fold"${busy ? "" : " open"}><summary><h3>${busy ? t.checkSummary(rows.length, rows.filter((x) => !x).length) : t.checkH}</h3></summary><ul>` +
     (ctx.batchDeferred ? row(false, t.needBatch)
-      : row(c.geo === "batch" ? true : c.geo === "none" ? false : null, t.ck[c.importProblem || c.geo] + (c.geoName && c.geo !== "batch" && c.geo !== "none" ? t.ck.of(c.geoName, c.geoWhen) : ""))) +
+      : row(c.geo === "batch" ? true : c.geo === "none" ? false : null, t.ck[c.importProblem || c.geo] + (c.geoName && c.geo !== "batch" && c.geo !== "none" ? t.ck.of(c.geoName, c.geoWhen) : "") +
+        (imported ? (api.lang() === "en" ? ". " : "。") + importedPresetWords(api.lang()) : ""))) +
     (c.geo === "none" ? "" : c.nominal ? row(c.inRange ? null : false, c.inRange ? t.ck.nominalRange : t.ck.nominalCut)
       : row(c.inRange, (c.inRange ? t.ck.inRange : t.ck.outRange) + (c.ring && !c.skipped?.length ? t.ck.measured(c.ring) : ""))) +
     (c.skipped?.length ? row(null, skippedRadiiWords(c.skipped)[api.lang()]) : "") +
-    row(c.levels === 2, c.levels === 2 ? t.ck.lv2 : t.ck.lv4) +
-    (c.effects && c.effects !== "none" ? row(false, !c.canExperiment ? t.ck.fxCd : c.effects === "experimental" ? t.ck.fxExp : t.ck.fxBw) : "") +
+    row(c.levels === 2, burnWords) +
+    (effects ? row(false, !c.canExperiment ? t.ck.fxCd : effects === "experimental" ? t.ck.fxExp : t.ck.fxBw) : "") +
     row(c.disc === "blank" ? true : c.disc === "none" ? null : false, c.disc === "blank" ? t.ck.blank(c.discName) : c.disc === "other" ? t.ck.other(c.discName) : c.disc === "none" ? t.ck.nodisc : t.ck[c.disc]) +
-    `</ul>` + (c.effects && c.effects !== "none" && c.canExperiment ? `<label class="chk pv-exp"><input type="checkbox" data-a="experimental" ${c.effects === "experimental" ? "checked" : ""} ${busy ? "disabled" : ""}>${t.ck.fxTry}</label>` +
+    `</ul>` + (effects && c.canExperiment ? `<label class="chk pv-exp"><input type="checkbox" data-a="experimental" ${effects === "experimental" ? "checked" : ""} ${busy ? "disabled" : ""}>${t.ck.fxTry}</label>` +
       `<details class="pv-more"><summary>${t.details}</summary><p class="note">${t.ck.fxMore}</p></details>` : "") +
     `<p class="note mono">${[ready ? `${t.ck.time(minutes)} · ${t.ck.size(fmtBytes(s.iso.bytes))}` : t.ck.timeLater, c.cellUm ? t.ck.cell(c.cellUm) : ""].filter(Boolean).join(" · ")}</p></details></section>`;
-  const checkDiscSec = !ctx.batchDeferred && ctx.exportCheck && c && c.geo !== "none" && !c.nominal && !busy && s.phase !== "restoring"
-    ? `<section class="pv-checkdisc"><h3>${t.checkDiscH}</h3><p class="note">${t.checkDiscNote}</p>` +
-      `<button class="sbtn wide" type="button" data-a="checkdisc">${t.checkDiscGo}</button></section>` : "";
+  const checkDiscSec = !ctx.batchDeferred && ctx.exportCheck && c && c.geo !== "none" && !c.nominal && !busy && s.phase !== "restoring" && checkApplied !== null
+    ? `<section class="pv-checkdisc"><h3>${checkApplied ? t.checkDiscDone : t.checkDiscH}</h3>` +
+      `<p class="note">${checkApplied ? t.checkDiscApplied : t.checkDiscNote}</p>` +
+      `<button class="sbtn wide" type="button" data-a="checkdisc">${checkApplied ? t.checkDiscAgain : t.checkDiscGo}</button></section>` : "";
   const pct = s.fraction ? Math.floor(s.fraction * 100) : null;
   const stage = s.composeStartedAt != null ? t.composing
     : (api.lang() === "en" ? s.imageStage : IMAGE_STAGE_ZH.get(s.imageStage)) || s.stage || t.making;
@@ -505,7 +536,7 @@ function draw() {
       lampView ??= mode !== "bw" && lamp.colour ? new ColourPreview(draw) : new LampPreview({ onChange: draw });
       const image = lampView.view({ rev: lamp.revision(), document: () => lamp.document(mode), pose: lookPose(), screen: side * V.dpr, exposure: look.exposure });
       if (image) g.drawImage(image, (V.w - side) / 2, (V.h - side * squash) / 2, side, side * squash);
-      status = { waiting: "loading", refining: "refining", error: "error" }[lampView.phase] ?? "ready";
+      status = { waiting: image ? "refining" : "loading", refining: "refining", error: "error" }[lampView.phase] ?? "ready";
     } else {
       try {
         if (!simulation) simulation = new SimView(ctx.project, draw);
@@ -711,6 +742,7 @@ export function start(homeApi, context = {}) {
   clearTimeout(releaseTimer);
   const same = context === ctx;
   ctx = context;
+  designPlan = lampOf() ? editorActions().state() : null;
   if (!W) build();
   if (context.colourGuide) mountColourShootStyles();
   const cached = (same && ctx.state) || carried(ctx);
@@ -728,6 +760,7 @@ export function start(homeApi, context = {}) {
   $("back").hidden = false;
   W.ws.classList.add("on");
   bind(life.signal);
+  void loadCheckApplication(life.signal);
   words();
   restoration = lookup ? restoreImage(work, life.signal) : null;
   requestAnimationFrame(resize);
