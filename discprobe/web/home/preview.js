@@ -26,6 +26,7 @@ import * as sfx from "./sfx.js";
 
 let simulation = null, makeRing = null, canvasActive = true;
 let restoration = null;
+let composeClock;
 // The lamp view of a work from the design page: the design page's own renderer (design/lamp-*.mjs, the A3 v3 model of
 // simulate_a3) on the work's document, so both pages show the same disc. sim/ (the older A5/B9 model with a photo
 // stage) stays only for a project without a document (dev-preview.html).
@@ -64,6 +65,7 @@ const STR = {
     whyMaking: "生成中：可以先回大厅，不会中断",
     carryOn: "生成在后台继续。重新打开这件作品的预览，可以查看进度或继续去刻录。",
     checkingFile: "正在查找这件作品的刻录文件…",
+    composing: "正在合成材质", elapsed: (s) => `已用 ${s} 秒`,
     unverified: "刻录文件找不到，或缺少当前文件的自检通过记录。请重新生成。",
     eta: (s) => s >= 90 ? `约还要 ${Math.round(s / 60)} 分钟` : `约还要 ${Math.max(5, Math.round(s / 5) * 5)} 秒`,
     checkSummary: (n, warn) => warn ? `刻之前：${n} 项里 ${warn} 项要看` : `刻之前：${n} 项都好`,
@@ -107,6 +109,7 @@ const STR = {
     whyMaking: "Making it: you can go back to the lobby, it carries on",
     carryOn: "Making the file continues in the background. Reopen this work's preview to check progress or continue to burning.",
     checkingFile: "Looking for this work's burn file…",
+    composing: "Composing material labels", elapsed: (s) => `Elapsed: ${s} s`,
     unverified: "The burn file is missing or has no passing self-check for the current file. Make it again.",
     eta: (s) => s >= 90 ? `about ${Math.round(s / 60)} min left` : `about ${Math.max(5, Math.round(s / 5) * 5)} s left`,
     checkSummary: (n, warn) => warn ? `Before burning: ${warn} of ${n} need a look` : `Before burning: all ${n} fine`,
@@ -141,6 +144,17 @@ const STR = {
   },
 };
 const T = () => STR[api.lang()] ?? STR.zh;
+const IMAGE_STAGE_ZH = new Map([
+  ["Preparing the image design", "正在准备图样"],
+  ["Loading the artwork and labels", "正在加载图样和标签"],
+  ["Resolving the measurement geometry", "正在确定测量几何"],
+  ["Checking the output space and image layout", "正在检查镜像布局和剩余空间"],
+  ["Preparing the sector writer", "正在准备写入扇区"],
+  ["writing the image", "正在写镜像"],
+  ["Checking what was written...", "正在检查写入的内容…"],
+  ["Saving the preview", "正在保存预览"],
+  ["Image ready", "刻录文件已就绪"],
+]);
 const SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>';
 const RANGE = { dvd: [24, 58], cd: [23, 58] };
 
@@ -199,7 +213,11 @@ function buildRight() {
     ? `<section class="pv-checkdisc"><h3>${t.checkDiscH}</h3><p class="note">${t.checkDiscNote}</p>` +
       `<button class="sbtn wide" type="button" data-a="checkdisc">${t.checkDiscGo}</button></section>` : "";
   const pct = s.fraction ? Math.floor(s.fraction * 100) : null;
-  const eta = busy && s.fraction > .03 && s.t0 ? (Date.now() - s.t0) / 1000 * (1 - s.fraction) / s.fraction : null;
+  const stage = s.composeStartedAt != null ? t.composing
+    : (api.lang() === "en" ? s.imageStage : IMAGE_STAGE_ZH.get(s.imageStage)) || s.stage || t.making;
+  const eta = busy && s.fraction > .03 && s.fraction < 1 && s.t0
+    && (!s.imageStage || s.imageStage === "writing the image")
+    ? (Date.now() - s.t0) / 1000 * (1 - s.fraction) / s.fraction : null;
   const fileBody = s.phase === "idle" && !s.checkIso ? "" : (`<section class="${busy ? "pv-now" : ""}"><h3>${t.file}</h3>` +
     (ready ? `<p class="note">${s.iso.experimental ? t.madeExp : t.made}</p>` +
       `<div class="pv-file"><b>${esc(s.iso.path.split(/[\\/]/).pop())}</b><span class="mono">${fmtBytes(s.iso.bytes)} · ${s.iso.sectors.toLocaleString()} ${t.sectors}</span></div>` +
@@ -207,8 +225,8 @@ function buildRight() {
       `<div class="row2"><button class="sbtn" type="button" data-a="make">${t.again}</button></div>`
     : busy ? `<div class="pv-gen" aria-hidden="true"></div>` +
       // the bar the page had before the filling disc (64f6884): percent and time left when the core reports progress
-      `<div class="pv-bar live" role="progressbar" aria-valuemin="0" aria-valuemax="100" ${pct == null ? "" : `aria-valuenow="${pct}"`} aria-label="${esc(s.stage || t.making)}"><i style="--f:${s.fraction ?? 0}" class="${s.fraction ? "" : "indet"}"></i></div>` +
-      `<p class="note pv-prog"><b>${esc(s.stage || t.making)}</b>${pct == null ? "" : ` <span class="mono">${pct}%</span>`}${eta == null ? "" : ` · <span>${t.eta(eta)}</span>`}</p>` +
+      `<div class="pv-bar live" role="progressbar" aria-valuemin="0" aria-valuemax="100" ${pct == null ? "" : `aria-valuenow="${pct}"`} aria-label="${esc(stage)}"><i style="--f:${s.fraction ?? 0}" class="${s.fraction ? "" : "indet"}"></i></div>` +
+      `<p class="note pv-prog"><b>${esc(stage)}</b>${pct == null ? "" : ` <span class="mono">${pct}%</span>`}${s.composeStartedAt == null ? "" : ` · <span class="pv-elapsed"></span>`}${eta == null ? "" : ` · <span>${t.eta(eta)}</span>`}</p>` +
       `<p class="note">${t.carryOn}</p>` +
       `<button class="sbtn wide" type="button" data-a="cancel">${t.cancel}</button>`
     : s.checkIso ? `<p class="note">${t.checkReady}</p><button class="sbtn wide" type="button" data-a="checkburn">${t.checkBurn}</button>`
@@ -242,6 +260,13 @@ function buildRight() {
   const prediction = !busy && view === "look" && !bw && lampOf()?.colour
     ? `<p class="note">${colourPictureWords(api.lang()).prediction}</p>` : "";
   W.right.innerHTML = prediction + fileSec + (busy ? "" : colourShootGuide(ctx.colourGuide,api.lang(),guideOpen)) + viewSec;
+  clearInterval(composeClock);
+  const elapsed = W.right.querySelector(".pv-elapsed");
+  if (elapsed) {
+    const tick = () => { elapsed.textContent = t.elapsed(Math.floor((performance.now() - s.composeStartedAt) / 1000)); };
+    tick();
+    composeClock = setInterval(tick, 1000);
+  }
   if (busy && s.thumb) { W.right.querySelector(".pv-gen").append(s.thumb); paintThumb(s); }
   paintNext();
 }
@@ -318,7 +343,13 @@ async function make() {
       if (job.phase !== "making") return;
       const f = typeof p === "number" ? p : p?.fraction;
       job.fraction = Number.isFinite(f) ? Math.max(job.fraction ?? 0, Math.min(1, f)) : job.fraction;
+      if (p?.composing) job.composeStartedAt ??= performance.now();
+      else if (job.composeStartedAt != null) {
+        job.composeStartedAt = null;
+        job.t0 = Date.now();
+      }
       if (p?.stage) job.stage = p.stage;
+      job.imageStage = typeof p?.imageStage === "string" ? p.imageStage : null;
       if (p?.jobId) job.jobId = p.jobId;
       remember(jobCtx, job);                           // the work is saved while its file is made: its id now finds it too
       if (state === job) buildRight();
@@ -706,6 +737,7 @@ export function leave(goBack = true) {
   root.classList.remove('saved-burn-preview');
   // a file being made carries on (it belongs to the work, see `jobs`); only the Cancel button stops it
   makeRing?.destroy(); makeRing = null;
+  clearInterval(composeClock);
   life?.abort(); life = null;
   simulation?.stop(); simulation = null;
   lampView?.pause();
