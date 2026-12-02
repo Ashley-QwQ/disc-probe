@@ -17,6 +17,7 @@ import { skippedRadiiWords } from "./guidance.mjs";
 import { DEFAULT_POSE } from "./sim/model.mjs";
 import { SimView } from "./sim/view.mjs";
 import { LampPreview } from "./design/editor-lamp.mjs";
+import { bwModeLabel } from "./design/editor-materials.mjs";
 import { ColourPreview } from "./design/colour-preview.mjs";
 import { colourPictureWords } from "./design/editor-rig.mjs";
 import { colourShootGuide, mountColourShootStyles } from "./design/colour-shoot-guide.mjs";
@@ -27,7 +28,7 @@ let restoration = null;
 // The lamp view of a work from the design page: the design page's own renderer (design/lamp-*.mjs, the A3 v3 model of
 // simulate_a3) on the work's document, so both pages show the same disc. sim/ (the older A5/B9 model with a photo
 // stage) stays only for a project without a document (dev-preview.html).
-let lampView = null;
+let lampView = null, lampMode;
 const lampOf = () => ctx?.project?.lamp ?? null;
 // the pose the design page was looking from (its phone, height and turn), in this page's terms
 function lookFromDesign() {
@@ -220,7 +221,8 @@ function buildRight() {
   let viewSec = "";
   if (view === "off") viewSec = `<section><h3>${t.offH}</h3><p class="note">${t.offNote}</p>` +
     `<label class="pv-ctl"><span>${t.offAt}</span><input class="rng" type="range" min="0" max="2" step="0.05" value="${twist}" data-k="twist"><output class="mono">${twist.toFixed(2)}°</output></label></section>`;
-  if (view === "look") viewSec = `<section><h3>${t.lookH}</h3><p class="note">${t.lookNote}</p>` +
+  const bw = view === "look" && lampOf()?.mode?.() === "bw";
+  if (view === "look") viewSec = `<section><h3>${t.lookH}</h3><p class="note">${bw ? `${bwModeLabel(api.lang())} · ` : ""}${t.lookNote}</p>` +
     (ctx.media === "cd" ? `<p class="note">${t.cdModel}</p>` :
       (lampOf() ? "" : `<div class="pv-photo-controls">` +
       ["photoLook", "flash"].map(k => `<label class="pv-check"><span>${t[k]}</span><input type="checkbox" data-photo="${k}" ${look[k] ? "checked" : ""} ${k !== "photoLook" && !look.photoLook ? "disabled" : ""}></label>`).join("") +
@@ -233,7 +235,7 @@ function buildRight() {
       `<button class="sbtn" type="button" data-a="reset-look">${t.resetLook}</button>`) + `</section>`;
   if (!W || !isOn() || state !== s) return;           // a job finishing in the background: shown when the page is back
   const guideOpen = W.right.querySelector('.colour-shoot-guide')?.open;
-  const prediction = !busy && view === "look" && lampOf()?.colour
+  const prediction = !busy && view === "look" && !bw && lampOf()?.colour
     ? `<p class="note">${colourPictureWords(api.lang()).prediction}</p>` : "";
   W.right.innerHTML = prediction + fileSec + (busy ? "" : colourShootGuide(ctx.colourGuide,api.lang(),guideOpen)) + viewSec;
   if (busy && s.thumb) { W.right.querySelector(".pv-gen").append(s.thumb); paintThumb(s); }
@@ -355,6 +357,7 @@ async function restoreImage(work, signal) {
     state = ctx.state = status;
     if (status.iso) ctx.setEffects?.(status.iso.experimental ? "experimental" : "bw");
     buildRight();
+    draw();
     return;
   }
   const job = state = ctx.state = {
@@ -379,6 +382,7 @@ async function followImage(id, job, signal) {
       state = ctx.state = status;
       if (status.iso) ctx.setEffects?.(status.iso.experimental ? "experimental" : "bw");
       buildRight();
+      draw();
       return;
     }
     job.fraction = status.fraction;
@@ -455,8 +459,11 @@ function draw() {
     const side = Math.min(V.w, V.h) * .88, squash = Math.cos(look.tilt * Math.PI / 180), lamp = lampOf();
     let status;
     if (lamp) {
-      lampView ??= lamp.colour ? new ColourPreview(draw) : new LampPreview({ onChange: draw });
-      const image = lampView.view({ rev: lamp.revision(), document: lamp.document, pose: lookPose(), screen: side * V.dpr, exposure: look.exposure });
+      const mode = lamp.mode?.();
+      if (lampMode !== mode) { lampView?.dispose(); lampView = null; lampMode = mode; }
+      if (mode === "bw") W.note.textContent = `${bwModeLabel(api.lang())} · ${W.note.textContent}`;
+      lampView ??= mode !== "bw" && lamp.colour ? new ColourPreview(draw) : new LampPreview({ onChange: draw });
+      const image = lampView.view({ rev: lamp.revision(), document: () => lamp.document(mode), pose: lookPose(), screen: side * V.dpr, exposure: look.exposure });
       if (image) g.drawImage(image, (V.w - side) / 2, (V.h - side * squash) / 2, side, side * squash);
       status = { waiting: "loading", refining: "refining", error: "error" }[lampView.phase] ?? "ready";
     } else {
@@ -549,7 +556,7 @@ function bind(signal) {
       if (state.phase === "making") return;
       ctx.setEffects?.(e.target.checked ? "experimental" : "bw");
       if (state.phase !== "idle") state = ctx.state = { phase: "idle" };
-      buildRight(); return;
+      buildRight(); draw(); return;
     }
     const k = e.target.dataset.photo;
     if (!k) return;

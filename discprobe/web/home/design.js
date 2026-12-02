@@ -19,6 +19,7 @@ import { MAX_FILLS, fillCount, keptSelections, limitWords, recoverWorkFills } fr
 import { mountFilesStep, occupiedRings, filePictureRange, fileArguments, refreshFiles, drawFileGuides, fileDisplay } from "./design/disc-files.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { CELLS, COST, geoChoice, measuredRings, burnDocument, checkTextures, experimentalContent, hasColourPicture, pictureSampling } from "./design/export-rules.mjs";
+import { bwModeLabel } from "./design/editor-materials.mjs";
 import { colourPictureWords } from "./design/editor-rig.mjs";
 import directionArrow from "./design/direction-arrow.json" with {type: "json"};
 import { calibratedBatch, discDisplayKind } from "./batches.mjs";
@@ -1187,6 +1188,7 @@ function placeBar() {
   const mode = "props";
   if (bar.dataset.mode !== mode || bar.dataset.id !== String(L.id) || bar.dataset.lang !== api.lang()) fillBar(L, mode);
   else syncBar(L);
+  bar.querySelector('.ed-bw-fill').hidden = !editor.bwFillTarget()?.layer;
   bar.hidden = false;
   // docked: the middle of the canvas's bottom strip, under the disc, the same place whatever is selected
   // (above the tilt bar when that one is out)
@@ -1203,7 +1205,7 @@ function fillBar(L, mode) {
       `<label>${f.w}<input type="number" step="0.5" min="1" data-k="width"></label>` + (fx ? `<label>${f.h}<input type="number" step="0.5" min="1" data-k="height"></label>` : "") +
       `<label>${f.rot}<input class="short" type="number" step="1" data-k="rot"></label>` + (fx ? "" : `<label>${f.op}<input class="short" type="number" step="5" min="0" max="100" data-k="opacity"></label>`) +
       `<span class="sep"></span><button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}" aria-pressed="${L.locked}">${L.locked ? I.lock : I.unlock}</button>` +
-      `<button class="ib" type="button" data-a="del" aria-label="${t.remove}" title="${t.remove}">${I.trash}</button>`;
+      `<button class="ib" type="button" data-a="del" aria-label="${t.remove}" title="${t.remove}">${I.trash}</button>` + editor.bwFillHTML(editor.t.layer);
   syncBar(L);
 }
 function syncBar(L) {
@@ -1226,6 +1228,7 @@ function barInput(e) {
   changed();
 }
 function barClick(e) {
+  if (e.target.closest('[data-ed-tone-fill]')) return editor.optionClick(e);
   const b = e.target.closest("button[data-a]"), L = sel();
   if (!b || !L) return;
   const a = b.dataset.a;
@@ -2428,7 +2431,7 @@ export const projectGeo = (state, plan = S) => planGeo(state, plan).path;
 function viewNote(){
   const lamp=S.view==='lamp',zh=api.lang()==='zh';
   const phase=editor?.lamp?.phase,note=W.cv.querySelector('.ed-view-status');
-  const colour=editor?.hasColour(),compare=W.view.querySelector('[data-colour-compare]');
+  const colour=lamp?editor?.lampMode()==='experimental':editor?.hasColour(),compare=W.view.querySelector('[data-colour-compare]');
   const prediction=W.cv.querySelector('.ed-colour-prediction');
   prediction.hidden=!(lamp&&colour);
   if(!prediction.hidden){
@@ -2440,6 +2443,10 @@ function viewNote(){
   compare.textContent=zh?'对照':'Compare';
   compare.title=zh?'左边原图，右边预测':'Original on the left, prediction on the right';
   compare.setAttribute('aria-pressed',String(!!(colour&&editor.panelState().compare)));
+  if(lamp&&S.media==='cd'){
+    note.textContent=zh?'黑白模式 · 暂不预测 CD 在灯下的外观。':'Black-and-white mode · CD appearance under a lamp is not available yet.';
+    note.setAttribute('aria-busy','false');return;
+  }
   if(colour&&(lamp||S.view==='burn')){
     const preview=editor.colourRenderer,ready=preview?.phase==='ready'&&preview.frame?.view===S.view&&preview.frame.rev===editor.revision;
     note.textContent=preview?.phase==='error'?(lamp?(zh?'预览未完成。再点“灯下”重试。':'Preview failed. Click Under the lamp to retry.'):
@@ -2456,6 +2463,7 @@ function viewNote(){
   }
   if(exact&&exact!=='off'){note.textContent=exact==='computing'?(zh?'正在算刻录格子…':'Working out the burn cells…'):exact==='error'?(zh?'刻录格子没算出来：':'Burn cells failed: ')+(editor.exact.error??''):(zh?'刻录格子 · 这里就是刻进去的格子':'Burn cells · these are the cells that are burned');note.setAttribute('aria-busy',String(exact==='computing'));return;}
   note.textContent=lamp?(phase==='ready'?(editor?.poseNote?.()??(zh?'模型预测':'Model prediction')):phase==='error'?(zh?'预览未完成 · 再点“灯下”重试':'Preview failed · click Under the lamp to retry'):phase==='refining'?(zh?'低清预览 · 正在计算细采样…':'Quick preview · rendering fine samples…'):(zh?'正在计算灯下预览…':'Rendering under the lamp…')):S.view==='burn'?(zh?'刻出来 · 哪里刻哪种纹理，细格子按肉眼混合；放大看刻录格子，真实颜色看“灯下”':'As burned · which texture goes where, fine cells mixed as the eye sees them; zoom in for the cells, Under the lamp for the colours'):(zh?'设计 · 原图（灰度），刻录区外压暗；看刻出来的样子点“刻出来”':'Design · the picture itself (grey); outside the burnable ring dimmed. See the burned result under As burned');
+  if(lamp&&editor?.lampMode()==='bw')note.textContent=`${bwModeLabel(api.lang())} · ${note.textContent}`;
   note.setAttribute('aria-busy',String(lamp&&!['ready','error'].includes(phase)));
 }
 function build() {
@@ -2554,7 +2562,7 @@ function build() {
   let temporaryTool=null;
   on("keydown",e=>{
     if(!isOn()||!S||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.("input,select,textarea,[contenteditable=true]"))return;
-    if(e.key===" "&&e.target.closest?.(".lay button, .ed-colour-picture :is(button, summary), .ed-material-advanced > summary"))return;
+    if(e.key===" "&&e.target.closest?.("button, summary"))return;
     if(e.key===" "){if(!e.repeat&&temporaryTool===null){temporaryTool=S.tool;editor.cancelGesture();spaceDown=true;setTool("pan");}e.preventDefault();e.stopPropagation();return;}
     const t=({v:"move",r:"rectangle",f:"lasso",c:"ring",g:"sector",w:"colour",y:"shape",n:"pen",h:"pan"})[e.key.toLowerCase()];
     if(t&&!e.shiftKey){if(!e.repeat){editor.cancelGesture();setTool(t);}e.preventDefault();e.stopPropagation();}
@@ -2959,6 +2967,7 @@ async function openPreview() {
   const served = await fetch(`/api/state?media=${P.media}`).then((r) => r.ok ? r.json() : null).catch(() => null);
   if (!isOn() || S !== P) return;
   const catalogue = () => api.catalogue?.(P.media) ?? served?.catalogue?.[P.media] ?? [];
+  const burnMode = () => experimentalNow(P).any ? ctx.effects : "bw";
   function connectBatch(item) {
     if (P.item?.id !== item.id || P.geo !== item.geo) P.dirty = true;
     P.item = ctx.item = item;
@@ -2975,7 +2984,8 @@ async function openPreview() {
     // what a file being made belongs to (preview.js jobs): this plan while open, and its saved work once it has one
     keys: () => P.batchDeferred ? [] : P.work?.id ? (P.dirty ? [] : [P, `work:${P.work.id}`]) : [P],
     imageWork: () => !P.batchDeferred && !P.dirty && hasCapability("image-job-recovery") ? P.work?.id : null,
-    project: { name: P.name ?? P.item?.name, cellMm: P.cell, render: projection, lamp: editor?.lampProject() ?? null,
+    project: { name: P.name ?? P.item?.name, cellMm: P.cell, render: projection,
+      lamp: editor?.lampProject(() => gratingGroup(P) ? null : burnMode()) ?? null,
       fileRegions:()=>occupiedRings(P.files) },
     colourGuide: editor?.shootingSetup() ?? null,
     // colours and effects burn in black and white unless the person asks for the experiment (DVD only)
@@ -2983,8 +2993,7 @@ async function openPreview() {
     setEffects(mode) { ctx.effects = mode === "experimental" && P.media === "dvd" ? "experimental" : "bw"; },
     // the check disc for the phone photos: DVD only for now (checkdisc.py)
     exportCheck: P.media === "dvd" ? (onProgress, opts) => makeCheckFile(onProgress, opts) : null,
-    exportIso: (onProgress, opts) => makeBurnFile(onProgress,
-      { ...opts, effects: experimentalNow(P).any ? ctx.effects : "bw" }),
+    exportIso: (onProgress, opts) => makeBurnFile(onProgress, { ...opts, effects: burnMode() }),
     // what the preview's checklist reads before burning; each answer is what is known now, never a guess
     checks: () => {
       const d = api.driveDisc?.();

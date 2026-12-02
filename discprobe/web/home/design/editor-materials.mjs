@@ -5,6 +5,10 @@ export function colourWord(light,lang='en'){
   if(light.dark)return lang==='zh'?'不显色':'dark';
   const h=light.hue;return words[h<20||h>=340?0:h<45?1:h<75?2:h<165?3:h<200?4:h<265?5:6];
 }
+export function bwFillWords(lang){
+  return lang==='zh'?{dark:'填深色',light:'填浅色'}:{dark:'Fill dark',light:'Fill light'};
+}
+export function bwModeLabel(lang){return lang==='zh'?'黑白模式':'Black-and-white mode';}
 export function materialPose(scene,lookY){
   // follows: the flash rides on the phone; scene.flashOffset (x right, y toward 12 o'clock) is the chosen rig's
   // phone (editor-rig.mjs), else the old default iPhone 17 Pro orientation

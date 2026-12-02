@@ -2,7 +2,7 @@ import { isActionEnter } from "../kit/shared.js";
 import * as O from './editor-ops.mjs';
 import {EFFECT_MAX_MM, MAX_FILLS, MAX_PATTERN_ANGLE, MAX_PATTERN_PITCH, MAX_SELECTIONS,
   MIN_PATTERN_PITCH, fillCount, limitWords} from './work-limits.mjs';
-import {colourWord} from './editor-materials.mjs';
+import {bwFillWords,colourWord} from './editor-materials.mjs';
 import {curated,held,warning,visible} from './editor-texlib.mjs';
 import {tone as toneOf} from './tone.mjs';
 import {colourIntro,colourPictureWords,colourRigSteps,offsetMM,rigReady,rigSteps,rigWords,rigLabel} from './editor-rig.mjs';
@@ -77,9 +77,21 @@ export const controls={
       const actions=[['copy',zh?'拷贝到新图层':'Copy to new layer','Ctrl+J'],['cut',zh?'剪切到新图层':'Cut to new layer','Ctrl+Shift+J'],['delete',zh?'删掉选区里的内容':'Delete selected contents','Delete'],['keep',zh?'只留选区里的内容':'Keep selected contents','']];
       options=`<div class="ed-selection-actions">${actions.map(([a,label,key])=>`<button class="sbtn" type="button" data-ed-action="${a}" title="${label}${key?' ('+key+')':''}" ${off||(['copy','cut'].includes(a)&&this.s.layers.length>=16)?'disabled':''}>${label}</button>`).join('')}<button class="sbtn" data-ed-action="clear">${t.clear}</button></div>`+options+this.n('feather',zh?'柔化 mm':'Feather mm',0,4,.2)+`<span class="ed-option-hint">${t.hint}</span>`;
     }
+    if(this.bwFillTarget()?.selection)options+=this.bwFillHTML(t.mask);
     bar.innerHTML=options;bar.hidden=tool==='move'&&!this.s.activeMask;bar.setAttribute('aria-label',this.toolName(['rectangleShape','ellipse','polygon','line'].includes(tool)?'shape':tool));
   },
+  bwFillHTML(target){
+    const buttons=Object.entries(bwFillWords(this.h.lang())).map(([tone,label])=>
+      `<button class="sbtn" type="button" data-ed-tone-fill="${tone}">${label}</button>`);
+    return `<div class="ed-bw-fill" role="group" aria-label="${target}">${buttons.join('')}</div>`;
+  },
   optionClick(e){const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.edToneFill){
+      const bar=b.closest('.fbar, .ed-options');
+      this.fill(b.dataset.edToneFill);
+      bar.querySelector(`[data-ed-tone-fill="${b.dataset.edToneFill}"]`)?.focus({preventScroll:true});
+      return;
+    }
     if(b.dataset.edOp){this.options.operation=b.dataset.edOp;this.optionsBar();return;}
     if(b.hasAttribute('data-ed-fit')){this.h.fit();return;}this.click(e);
   },
@@ -313,18 +325,26 @@ export const controls={
     if(el.type==='range')el.style.setProperty('--range-pct',((value-Number(el.min))/(Number(el.max)-Number(el.min))*100)+'%');
     const o=el.nextElementSibling;if(o?.tagName==='OUTPUT')o.textContent=value;
     this.invalidate();this.h.changed();},
-  materialName(m,light=this.light(m)){if(this.palette?.source==='texlib')return [colourWord(light,this.h.lang()),m.period_um?`${Number(m.period_um.toPrecision(3))} µm`:''].filter(Boolean).join(' · ');return [m.name||m.id,colourWord(light,this.h.lang())].join(' · ');},
+  materialName(m,light=this.light(m)){if(m.id==='background')return `${this.h.lang()==='zh'?'浅色':'Light'} · ${m.spec}`;if(this.palette?.source==='texlib')return [colourWord(light,this.h.lang()),m.period_um?`${Number(m.period_um.toPrecision(3))} µm`:''].filter(Boolean).join(' · ');return [m.name||m.id,colourWord(light,this.h.lang())].join(' · ');},
   light(m){return (this.palette?.source==='texlib'?this.poseLights?.[m.id]:this.rigLights?.()?.[m.id])??this.poseLights?.[m.id]??this.palette?.display_colours?.[m.id]??{rgb:[105,105,105],hue:0,dark:true};
   },
   swatches(){const w=this.h.dom();if(!w?.right.querySelector('.ed-shown'))return;const zh=this.h.lang()==='zh',rw=rigWords(this.h.lang());
-    const lib=this.palette?.source==='texlib',all=(this.palette?.swatches??this.s.materials??[]).map(m=>({m,light:this.light(m)})).sort((a,b)=>a.light.dark-b.light.dark||a.light.hue-b.light.hue||a.m.id.localeCompare(b.m.id));
-    const matches=({m,light})=>!this.search||(m.id+' '+m.name+' '+(m.texture_ids??[]).join(' ')+' '+m.spec+' '+colourWord(light,this.h.lang())).toLowerCase().includes(this.search.toLowerCase());
+    const lib=this.palette?.source==='texlib',materials=this.palette?.swatches??this.s.materials??[];
+    const pair=['light','dark'].map(tone=>this.bwFillMaterial(tone)).filter(m=>m&&!materials.some(v=>v.id===m.id));
+    const all=[...materials,...pair].map(m=>({m,light:this.light(m)})).sort((a,b)=>a.light.dark-b.light.dark||a.light.hue-b.light.hue||a.m.id.localeCompare(b.m.id));
+    const matches=({m,light})=>!this.search||(m.id+' '+m.name+' '+(m.texture_ids??[]).join(' ')+' '+m.spec+' '+this.materialName(m,light)).toLowerCase().includes(this.search.toLowerCase());
     const list=all.filter(matches);
     const button=({m,light,count=1})=>{const note=lib?warning(m,zh):'',title=[this.materialName(m,light),note,count>1?(zh?`${count} 种近似颜色`:`${count} similar colours`):''].filter(Boolean).join(' · ');return `<button type="button" data-ed-material="${esc(m.id)}" aria-label="${esc(title)}" title="${esc(title)}" aria-pressed="${m.id===this.material}"><svg viewBox="0 0 64 48" aria-hidden="true"><path fill="rgb(${light.rgb})" d="M5 40 A38 38 0 0 1 59 40 L45 47 A19 19 0 0 0 19 47 Z"/><path d="M8 39 A34 34 0 0 1 56 39 M11 41 A30 30 0 0 1 53 41 M14 43 A26 26 0 0 1 50 43" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width=".65"/></svg></button>`;};
     const shown=lib?curated(list,this.options.viewMode??'camera'):list.filter(v=>!v.light.dark),hidden=lib?all.filter(({m})=>(this.options.viewMode==='camera'?!visible(m):!held(m))).length:all.filter(v=>v.light.dark).length;
     w.right.querySelector('.ed-shown').innerHTML=shown.map(button).join('')||`<p class="note">${all.some(v=>!v.light.dark)?this.t.empty:rw.none}</p>`;
     w.right.querySelector('.ed-hidden-note').textContent=(lib&&this.options.viewMode==='held'?(zh?'拿在手里转着看时，只有这几种颜色不怎么变，适合单色调的图；彩色图要按上面的机位拍。':'Held and tilted, only these colours stay put: good for a one-tone picture. A colour picture needs the camera position above.')+' ':'')+(hidden?(lib?(zh?`${hidden} 种可在“全部材质”中查找和使用。`:`Find and use ${hidden} more in All materials.`):rw.hidden(hidden)):'');
     w.right.querySelector('.ed-all-swatches').innerHTML=list.map(button).join('');w.right.querySelector('.ed-all summary span').textContent=all.length;
-    const m=[...(this.palette?.swatches??[]),...(this.s.materials??[])].find(m=>m.id===this.material);if(m){const light=this.light(m);w.right.querySelector('.ed-colour-name').textContent=this.materialName(m,light);w.right.querySelector('.ed-current-chip').style.background=`rgb(${light.rgb})`;w.right.querySelector('.ed-material-detail p').textContent=lib?`${m.tested?(zh?'实刻过':'Burned before'):(zh?'模型预测':'Model prediction')} · ${zh?'手持稳定：':'Held stability: '}${held(m)?(zh?'好':'good'):m.stability==null?(zh?'未知':'unknown'):m.stability<=25&&!m.fades?(zh?'一般':'fair'):(zh?'差':'poor')} · ${warning(m,zh)} · ${m.spec} · ${zh?'LED 灯下模型预测，实际亮度与颜色可能不同。':'LED model prediction; actual brightness and colour may differ.'}`:`${m.period_um??m.periods_um?.[0]} µm · ${m.spec} · ${m.risk??''}${m.period_conflict?' · period conflict':''}${light.dark?(zh?' · 这个机位下看不出颜色':' · no colour at this position'):''}`;}
+    const m=[...materials,...(this.s.materials??[])].find(m=>m.id===this.material);
+    if(m){
+      const light=this.light(m);
+      w.right.querySelector('.ed-colour-name').textContent=this.materialName(m,light);
+      w.right.querySelector('.ed-current-chip').style.background=`rgb(${light.rgb})`;
+      w.right.querySelector('.ed-material-detail p').textContent=m.id==='background'||pair.includes(m)?m.spec:lib?`${m.tested?(zh?'实刻过':'Burned before'):(zh?'模型预测':'Model prediction')} · ${zh?'手持稳定：':'Held stability: '}${held(m)?(zh?'好':'good'):m.stability==null?(zh?'未知':'unknown'):m.stability<=25&&!m.fades?(zh?'一般':'fair'):(zh?'差':'poor')} · ${warning(m,zh)} · ${m.spec} · ${zh?'LED 灯下模型预测，实际亮度与颜色可能不同。':'LED model prediction; actual brightness and colour may differ.'}`:`${m.period_um??m.periods_um?.[0]} µm · ${m.spec} · ${m.risk??''}${m.period_conflict?' · period conflict':''}${light.dark?(zh?' · 这个机位下看不出颜色':' · no colour at this position'):''}`;
+    }
   }
 };
