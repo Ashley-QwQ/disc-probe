@@ -7,7 +7,7 @@ import re
 
 from .version import __version__
 
-API_VERSION = "1.11"
+API_VERSION = "1.12"
 SUPPORTED_OLDER_API_MAJORS = ()  # No earlier public API major exists yet.
 CAPABILITIES = (
     "state", "drives-info", "jobs-events", "timing", "geo", "image-design",
@@ -31,6 +31,7 @@ CAPABILITIES = (
     "photo-reject-stage",
     "cd-photo-target",
     "data-import",
+    "import-photo-warnings",
     "job-io-errors",
 )
 BUNDLED_GUI = Path(__file__).with_name("web")

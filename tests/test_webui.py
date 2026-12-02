@@ -390,8 +390,18 @@ time.sleep(60)
         argv = json.loads(body)["argv"]
         self.assertTrue(argv[argv.index("-File") + 1].endswith("burn_imapi.ps1"))
         self.assertEqual(argv[argv.index("-Speed") + 1], "8")
+        self.assertEqual(argv[argv.index("-ExpectedMedia") + 1], "cd")
+        self.assertNotIn("-ExpectedMid", argv)
         self.assertEqual(Path(argv[argv.index("-Iso") + 1]), (Path(self.root) / "iso" / "cd pic.iso").resolve())
         self.assertIn('"', json.loads(body)["command"])          # the space in the name is quoted
+        summary = Path(self.root) / "summary.json"
+        summary.write_text('{"identity": {"disc": "ATIP 97:26:66"}}', encoding="utf-8")
+        (Path(self.root) / "iso" / "cd pic.image.json").write_text(
+            json.dumps({"geometry_from": str(summary)}), encoding="utf-8")
+        status, body = self.request(server, "GET", "/api/burn-command?drive=H:&media=cd&iso=iso/cd%20pic.iso")
+        self.assertEqual(status, 200)
+        argv = json.loads(body)["argv"]
+        self.assertEqual(argv[argv.index("-ExpectedMid") + 1], "ATIP 97:26:66")
         for bad in ("drive=X:&media=cd&iso=iso/cd%20pic.iso", "drive=H:&media=dvd&iso=iso/cd%20pic.iso",
                     "drive=H:&media=cd&iso=../webui.py", "drive=H:&media=cd&iso=iso/missing.iso"):
             self.assertNotEqual(self.request(server, "GET", "/api/burn-command?" + bad)[0], 200, bad)

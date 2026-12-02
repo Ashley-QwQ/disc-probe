@@ -1,10 +1,10 @@
 """Copy portable workspace data after planning and checking the whole import."""
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import stat
@@ -21,6 +21,7 @@ FOLDERS = ("results", "works", "presets")
 CATALOGUES = (Path("presets/catalogue.json"), Path("catalogue.json"))
 STOCK = {CATALOGUES[0], Path("presets/drives.json")}
 DISMISSED = ".import-data-dismissed"
+ISO_SIDECARS = (".image.json", ".preview.png", ".toc")
 
 
 class DataImportError(ValueError):
@@ -298,6 +299,11 @@ def _signature(path):
     return None
 
 
+def _file_stamp(info):
+    if info is not None:
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
 @dataclass
 class Copy:
     source: Path
@@ -307,6 +313,7 @@ class Copy:
     action: str
     data: bytes | None = None
     before: tuple[int, str] | None = None
+    verified_image: Path | None = None
 
     def row(self):
         return dict(source=self.source.as_posix(), target=self.target.as_posix(),
@@ -396,8 +403,10 @@ def _stage(source, target, item):
             temporary.rename(path)  # Windows rename fails if the target already exists.
         else:
             os.link(temporary, path)  # Atomic publication with no overwrite on POSIX.
-        if _signature(path) != expected:
+        published = _file_stamp(entry(path))
+        if _signature(path) != expected or _file_stamp(entry(path)) != published:
             raise DataImportError(f"Verification failed: {item.target}", "import_verify")
+        return published
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -465,12 +474,66 @@ def _document(path):
     return doc if isinstance(doc, dict) else None
 
 
-def _group_plan(source, target, group, paths, reserved_groups, destinations):
+def _photo_binding(source, group, paths, signatures, warnings):
+    from . import burn_gate, photo
+
+    photos = [group / name for name in ("photo.json", photo.MANUAL_L_FILE) if group / name in paths]
+    if not photos:
+        return {}
+    summary = group / "summary.json"
+    geo = (_document(source / summary) or {}) if summary in paths else {}
+    fit = geo.get("fit") or {}
+    identity = geo.get("identity") or {}
+    current = photo.drive_identity(geo, group) if isinstance(identity, dict) else {}
+    batch = (burn_gate.mid_code(identity.get("disc")) if isinstance(identity, dict) else None) or group.name
+    bindings = {}
+    for relative in photos:
+        record = _document(source / relative)
+        manual = relative.name == photo.MANUAL_L_FILE
+        if not manual and record and record.get("verdict") == "unsure":
+            continue
+        provenance = record if manual else (record or {}).get("source_geo")
+        reason = "source_measurement_mismatch"
+        accepted = (manual and record and record.get("policy") == photo.MANUAL_L_POLICY
+                    or not manual and record and record.get("verdict") == "ok")
+        if accepted and isinstance(provenance, dict) and isinstance(fit, dict) and summary in signatures:
+            original = provenance.get("drive_identity")
+            saved = provenance.get("geo_summary") if manual else record.get("path")
+            run = provenance.get("geo_run_id" if manual else "run_id")
+            digest = provenance.get("geo_sha256" if manual else "sha256")
+            expected = source / (summary if manual else group)
+            if (isinstance(saved, str) and Path(saved).is_absolute() and absolute(saved) == expected
+                    and run in (None, "", group.name) and digest == signatures[summary][1]
+                    and record.get("media") == fit.get("media", "dvd")):
+                reason = "source_drive_mismatch"
+                if (isinstance(original, dict) and all(isinstance(original.get(k), str) and original[k]
+                                                       for k in ("model", "device_id", "machine"))
+                        and original.keys() == current.keys()
+                        and all(original.get(k) == current.get(k) for k in ("model", "device_id", "serial", "firmware"))
+                        and (manual or "identity" not in provenance or provenance["identity"] == geo.get("identity"))):
+                    bindings[relative] = record, manual
+                    if original["machine"] == current["machine"]:
+                        continue
+                    reason = "different_machine"
+        warnings.append(dict(batch=batch, run=group.as_posix(), file=relative.name, reason=reason,
+                             message="这一批需要重新采用或重新拍照。 / Reapply the correction or take new photos for this batch."))
+    return bindings
+
+
+def _move_photo(record, manual, folder):
+    if manual:
+        return encoded({**record, "geo_run_id": folder.name, "geo_summary": str(folder / "summary.json")})
+    return encoded({**record, "path": str(folder),
+                    "source_geo": {**record["source_geo"], "run_id": folder.name}})
+
+
+def _group_plan(source, target, group, paths, reserved_groups, destinations, photo_warnings):
     """Rename a colliding work or measurement as a unit so the app can open it."""
     from .guide import RESULT_DIR
 
     is_work = group.parts[0] == "works"
     signatures = {p: _signature(source / p) for p in paths}
+    photos = {} if is_work else _photo_binding(source, group, paths, signatures, photo_warnings)
     manifest = group / "work.json"
     original, updated = _linked_work(source, manifest if is_work and manifest in paths else None, destinations)
     design = group / "design.discdesign"
@@ -507,6 +570,8 @@ def _group_plan(source, target, group, paths, reserved_groups, destinations):
             final = checked(target / destination)
             size, digest = signatures[relative]
             data = rewritten_design if relative == design else None
+            if relative in photos:
+                data = _move_photo(*photos[relative], path)
             if relative == manifest and original is not None and (candidate != group or original != updated):
                 data = encoded({**updated, "id": candidate.name})
             if data is not None:
@@ -525,6 +590,94 @@ def _group_plan(source, target, group, paths, reserved_groups, destinations):
             destinations[group] = candidate
             return sorted(rows, key=lambda item: item.source == manifest)
     raise DataImportError(f"No unused name for {group}", "import_conflict")
+
+
+def _iso_verification(image):
+    return image.with_name(image.name + ".verification.json")
+
+
+def _iso_members(image):
+    from .iso9660 import UNFINISHED
+
+    return [image, *(image.with_suffix(suffix) for suffix in ISO_SIDECARS),
+            image.with_name(image.name + UNFINISHED), _iso_verification(image)]
+
+
+def _matching_verification(record, info, signature):
+    return (record and record.get("status") == "passed" and record.get("size") == signature[0]
+            and record.get("mtime_ns") == info.st_mtime_ns
+            and record.get("sha256", signature[1]) == signature[1])
+
+
+def _iso_sidecar(source, relative, image, new_image):
+    if relative.suffix.lower() == ".toc":
+        text = (source / relative).read_bytes().decode("utf-8", errors="surrogateescape")
+        def datafile(match):
+            name = PureWindowsPath(match[2]).name
+            return (match[1] + str(new_image) + '"' if os.path.normcase(name) == os.path.normcase(image.name)
+                    else match[0])
+        updated = re.sub(r'(?m)^([ \t]*DATAFILE[ \t]+")([^"\r\n]+)"', datafile, text)
+        if updated != text:
+            return updated.encode("utf-8", errors="surrogateescape")
+    return None
+
+
+def _iso_plan(source, target, image, ordinary, reserved, skipped):
+    members = _iso_members(image)
+    unfinished, verifier = members[-2:]
+    image_info = entry(checked(source / image))
+    signatures = {path: _signature(source / path) for path in members if path in ordinary}
+    size, digest = signatures[image]
+    current = entry(checked(source / image))
+    record = _document(source / verifier) if verifier in signatures else None
+    if size != image_info.st_size or _file_stamp(current) != _file_stamp(image_info):
+        raise DataImportError(f"Image changed during import planning: {image}", "import_changed")
+    verified = (not entry(checked(source / unfinished)) and size > 0 and size % 2048 == 0
+                and _matching_verification(record, image_info, (size, digest)))
+    if verifier in signatures and not verified and (not record or record.get("status") != "failed"):
+        del signatures[verifier]
+        skipped.append(verifier.as_posix())
+
+    for number in range(65536):
+        candidate = _suffix(image, number) if number else image
+        counterparts = _iso_members(candidate)
+        if any(os.path.normcase(path) in reserved or (number and path in ordinary) for path in counterparts):
+            continue
+        dest_image = checked(target / candidate)
+        existing_image = _signature(dest_image)
+        if entry(dest_image) is not None and existing_image != (size, digest):
+            continue
+        rows = []
+        for relative, destination in zip(members, counterparts):
+            final = checked(target / destination)
+            existing = existing_image if relative == image else _signature(final)
+            if relative not in signatures:
+                if entry(final) is not None:
+                    break  # a sidecar belonging to another image
+                continue
+            signature = signatures[relative]
+            data, binding = None, None
+            if relative == verifier and verified:
+                info = dest_image.stat() if existing_image else image_info
+                if existing is not None and existing_image and _matching_verification(
+                        _document(final), info, (size, digest)):
+                    signature = existing
+                else:
+                    data = encoded(dict(status="passed", size=size, mtime_ns=info.st_mtime_ns, sha256=digest))
+                    binding = candidate
+            elif relative != image:
+                data = _iso_sidecar(source, relative, image, dest_image)
+            if data is not None:
+                signature = len(data), hashlib.sha256(data).hexdigest()
+            if entry(final) is not None and existing != signature:
+                break
+            rows.append(Copy(relative, destination, *signature,
+                             "skip" if existing else "copy" if candidate == image else "rename",
+                             data, verified_image=binding))
+        else:
+            reserved.update(map(os.path.normcase, counterparts))
+            return rows
+    raise DataImportError(f"No unused name for {image}", "import_conflict")
 
 
 def _preset_data(source, relative, destinations):
@@ -549,8 +702,19 @@ def _plan(source, target, include_iso):
             groups.setdefault(group, []).append(relative)
         else:
             ordinary.append(relative)
-    rows, destinations, reserved = [], {}, set()
+    rows, destinations, reserved, photo_warnings = [], {}, set(), []
     reserved_groups = set()
+    if include_iso:
+        originals = set(ordinary)
+        images = sorted(path for path in ordinary if path.parts[0] == "iso" and path.suffix.lower() == ".iso")
+        members = {member for image in images for member in _iso_members(image)}
+        orphan_receipts = {path for path in ordinary if path.parts[0] == "iso"
+                           and path.name.lower().endswith(".iso.verification.json") and path not in members}
+        skipped.extend(path.as_posix() for path in sorted(orphan_receipts))
+        for image in images:
+            rows.extend(_iso_plan(source, target, image, originals, reserved, skipped))
+        ordinary = [path for path in ordinary if path not in members and path not in orphan_receipts]
+        destinations.update((item.source, item.target) for item in rows)
     # Plan correction sidecars before the preset JSON that references them.
     ordinary.sort(key=lambda p: (not p.stem.endswith("-correction"), p))
     for relative in ordinary:
@@ -559,7 +723,7 @@ def _plan(source, target, include_iso):
         rows.append(item)
         destinations[item.source] = item.target
     for group in sorted(groups, key=lambda group: group.parts[0] == "works"):
-        planned = _group_plan(source, target, group, groups[group], reserved_groups, destinations)
+        planned = _group_plan(source, target, group, groups[group], reserved_groups, destinations, photo_warnings)
         rows.extend(planned)
         destinations.update((item.source, item.target) for item in planned)
     conflicts = []
@@ -568,7 +732,7 @@ def _plan(source, target, include_iso):
         if item:
             rows.append(item)
         conflicts.extend(entries)
-    return rows, conflicts, skipped
+    return rows, conflicts, skipped, photo_warnings
 
 
 def transfer(source, target, *, include_iso=False, dry_run=False, own=None, revision=None):
@@ -581,16 +745,17 @@ def transfer(source, target, *, include_iso=False, dry_run=False, own=None, revi
                for name in (*FOLDERS, "iso") for info in [_directory_info(source / name)]):
         raise DataImportError("The old folder has no disc-probe data folders.")
     with exclusive(source, target, include_iso, own=own):
-        rows, conflicts, skipped = _plan(source, target, include_iso)
+        rows, conflicts, skipped, photo_warnings = _plan(source, target, include_iso)
         changes = [item for item in rows if item.action != "skip"]
         required = sum(item.size for item in changes)
         free = shutil.disk_usage(target).free
         listing = [item.row() for item in rows]
-        fingerprint = hashlib.sha256(encoded([str(source), str(target), include_iso, conflicts, skipped,
+        fingerprint = hashlib.sha256(encoded([str(source), str(target), include_iso, conflicts, skipped, photo_warnings,
                                               [(item.row(), item.digest, item.before) for item in rows]])).hexdigest()
         report = dict(source=str(source), target=str(target), dry_run=dry_run, include_iso=include_iso,
                       files=listing, required_bytes=required, free_bytes=free, enough_space=required <= free,
-                      skipped_paths=skipped, catalogue_conflicts=conflicts, revision=fingerprint,
+                      skipped_paths=skipped, catalogue_conflicts=conflicts, photo_warnings=photo_warnings,
+                      revision=fingerprint,
                       written_files=0, written_bytes=0)
         if dry_run:
             return report
@@ -599,9 +764,28 @@ def transfer(source, target, *, include_iso=False, dry_run=False, own=None, revi
         if required > free:
             raise DataImportError(f"Not enough disk space. Need {required} bytes, have {free} bytes.",
                               "import_space", required_bytes=required, free_bytes=free)
+        images = {item.verified_image for item in changes if item.verified_image is not None}
+        published = {}
         for item in changes:
             try:
-                _stage(source, target, item)
+                if item.verified_image is not None:
+                    data = json.loads(item.data)
+                    image = checked(target / item.verified_image)
+                    info = entry(image)
+                    stamp = _file_stamp(info)
+                    if item.verified_image in published:
+                        unchanged = stamp == published[item.verified_image]
+                    else:
+                        unchanged = (_signature(image) == (data["size"], data["sha256"])
+                                     and _file_stamp(entry(image)) == stamp)
+                    if not unchanged:
+                        raise DataImportError(f"Image changed during import: {item.verified_image}", "import_changed")
+                    data["mtime_ns"] = info.st_mtime_ns
+                    raw = encoded(data)
+                    item = replace(item, data=raw, size=len(raw), digest=hashlib.sha256(raw).hexdigest())
+                info = _stage(source, target, item)
+                if item.target in images:
+                    published[item.target] = info
             except (OSError, DataImportError) as exc:
                 raise DataImportError(f"{item.source}: {exc}", "import_verify", **report) from exc
             report["written_files"] += 1
@@ -640,6 +824,8 @@ def command(args):
             print(f"skip  {path}")
         for row in result["catalogue_conflicts"]:
             print(f"keep  {row['path']}: {row['key']}")
+        for row in result["photo_warnings"]:
+            print(f"{row['batch']} ({row['run']}/{row['file']}) {row['message']} [{row['reason']}]")
         print(f"Need {result['required_bytes']} bytes, have {result['free_bytes']} bytes.")
         if not result["enough_space"]:
             print("Not enough disk space.")

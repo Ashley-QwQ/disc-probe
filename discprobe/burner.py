@@ -56,15 +56,18 @@ def choose_speed(requested, supported, media="dvd"):
     return nearest
 
 
-def imapi_cd_command(drive, iso, speed=8):
+def imapi_cd_command(drive, iso, speed=8, *, root=None):
     """The tested way to burn a CD on Windows (README step 1; KNOWLEDGE, 2026-11-04): this repo's IMAPI2 script at 8x,
     which writes Mode 2 Form 1, the layout our CD images are made for. Windows' own "Burn disc image" picks 40x, and
     that failed on a GH70N with cheap CD-R. The core does not run it itself yet (WindowsDVD refuses CD): it is shown
     to the person, with absolute paths so it works from any folder."""
     from .resources import tool
     script = tool("burn_imapi.ps1")
+    image = Path(iso).resolve()
+    mid = burn_gate.expected_batch(image, root=root)
+    batch = ["-ExpectedMid", mid] if mid and re.fullmatch(r"ATIP [0-9]{2}:[0-9]{2}:[0-9]{2}", mid, re.I) else []
     return ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Drive", drive,
-            "-Iso", str(Path(iso).resolve()), "-Speed", f"{speed:g}", "-Burn", "-Reload"]
+            "-Iso", str(image), "-Speed", f"{speed:g}", "-ExpectedMedia", "cd", *batch, "-Burn", "-Reload"]
 
 
 def cd_sector_type(supported):
@@ -166,7 +169,7 @@ class WindowsDVD:
         # unpacked script carries a "from the internet" mark that RemoteSigned refuses.
         self.base = [tool("powershell.exe"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
                      str(Path(__file__).resolve().parent.parent / "tools" / "burn_imapi.ps1"),
-                     "-Machine", "-Drive", drive]
+                     "-Machine", "-Drive", drive, "-ExpectedMedia", "dvd"]
 
     def burn_provenance(self):
         return dict(burner=self.drive, path="IMAPI", mode=DVD_BURN_MODE)

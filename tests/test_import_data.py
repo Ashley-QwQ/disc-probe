@@ -9,9 +9,11 @@ import threading
 
 import pytest
 
-from discprobe import import_data
+from discprobe import cd, image_output, import_data, photo
 from discprobe.drive_lock import file_lock
 from discprobe.works import Store
+from tests.iso_fixture import write_checked_iso
+from tests.test_photo_l_image import run_files
 
 
 def put(root, relative, data):
@@ -116,6 +118,132 @@ def test_work_and_result_collisions_keep_independent_records(folders):
     assert json.loads(design.read_bytes())["geo"] == works["Old work"]["geo_run"] == run + "_1"
     assert (target / "results/geo-H-20261201-120000_1/targets.csv").read_bytes() == b"old points"
     assert import_data.transfer(source, target)["written_files"] == 0
+
+
+@pytest.mark.parametrize("collision", [False, True])
+def test_imported_photo_keeps_accepted_offset(folders, collision):
+    source, target = folders
+    summary, original, record, _ = run_files(source / "results")
+    assert photo.photo_l(summary)["L_mm"] == 20.0
+    relative = summary.relative_to(source)
+    if collision:
+        put(target, relative, b'{"unrelated": true}')
+    preview = import_data.transfer(source, target, dry_run=True)
+    report = import_data.transfer(source, target, revision=preview["revision"])
+    assert not preview["photo_warnings"] and not report["photo_warnings"]
+    assert report["written_files"] == 2
+    folder = target / relative.parent
+    if collision:
+        folder = folder.with_name(folder.name + "_1")
+        assert (target / relative).read_bytes() == b'{"unrelated": true}'
+    migrated = json.loads((folder / "photo.json").read_bytes())
+    assert migrated["path"] == str(folder) and migrated["source_geo"]["run_id"] == folder.name
+    assert migrated["source_geo"]["drive_identity"] == record["source_geo"]["drive_identity"]
+    assert photo.photo_l(folder / "summary.json")["L_mm"] == 20.0
+    assert json.loads(original.read_bytes()) == record
+    assert import_data.transfer(source, target)["written_files"] == 0
+
+
+@pytest.mark.parametrize("field, reason", [("path", "source_measurement_mismatch"),
+    ("sha256", "source_measurement_mismatch"), ("device_id", "source_drive_mismatch"),
+    ("machine", "different_machine")])
+def test_import_reports_photo_reapplication(folders, field, reason):
+    source, target = folders
+    summary, original, record, _ = run_files(source / "results")
+    document = json.loads(summary.read_bytes())
+    document["identity"]["disc"] = "RITEKF1"
+    summary.write_text(json.dumps(document), encoding="utf-8")
+    record["source_geo"]["sha256"] = import_data._digest(summary)
+    where = (record if field == "path" else record["source_geo"] if field == "sha256"
+             else record["source_geo"]["drive_identity"])
+    where[field] = "unrelated"
+    original.write_text(json.dumps(record), encoding="utf-8")
+    preview = import_data.transfer(source, target, dry_run=True)
+    report = import_data.transfer(source, target, revision=preview["revision"])
+    warning, = report["photo_warnings"]
+    assert preview["photo_warnings"] == report["photo_warnings"]
+    assert warning["batch"] == "RITEKF1" and warning["reason"] == reason
+    assert "这一批需要重新采用或重新拍照" in warning["message"]
+    imported = target / original.relative_to(source)
+    if field == "machine":
+        migrated = json.loads(imported.read_bytes())
+        assert migrated["source_geo"]["drive_identity"]["machine"] == "unrelated"
+    else:
+        assert imported.read_bytes() == original.read_bytes()
+    assert not photo.photo_l(imported.with_name("summary.json"))["written"]
+
+
+def test_import_preserves_manual_photo_offset(folders):
+    source, target = folders
+    summary, _, _, _ = run_files(source / "results")
+    photo.save_manual_l(summary.parent, "dvd", -2.291)
+    assert not import_data.transfer(source, target)["photo_warnings"]
+    decision = photo.photo_l(target / summary.relative_to(source))
+    assert decision["L_mm"] == -2.291 and decision["origin"] == "manual-cli"
+
+
+@pytest.mark.parametrize("collision", [False, True])
+def test_imported_iso_group_keeps_verification(folders, collision):
+    source, target = folders
+    (source / "iso").mkdir()
+    (target / "iso").mkdir()
+    image = source / "iso/picture.iso"
+    image.write_bytes(b"A" * 2048)
+    os.utime(image, (1760000000, 1760000000))
+    image_output.mark_checked(image, [])
+    source_receipt = image.with_suffix(".iso.verification.json")
+    if not collision:
+        # Portable releases originally recorded only the file size and timestamp.
+        legacy = json.loads(source_receipt.read_bytes())
+        del legacy["sha256"]
+        source_receipt.write_text(json.dumps(legacy), encoding="utf-8")
+    image.with_suffix(".image.json").write_bytes(b'{"cd_sector_layout": "mode2form1"}')
+    image.with_suffix(".preview.png").write_bytes(b"preview")
+    cd.write_cdrdao_toc(str(image), "mode2form1")
+    if collision:
+        preserved = write_checked_iso(target / "iso/picture.iso", b"B" * 2048)
+    preview = import_data.transfer(source, target, include_iso=True, dry_run=True)
+    result = import_data.transfer(source, target, include_iso=True, revision=preview["revision"])
+    dest = target / ("iso/picture-imported.iso" if collision else "iso/picture.iso")
+    assert result["written_files"] == 5
+    assert dest.read_bytes() == image.read_bytes()
+    assert dest.with_suffix(".image.json").read_bytes() == image.with_suffix(".image.json").read_bytes()
+    assert dest.with_suffix(".preview.png").read_bytes() == b"preview"
+    assert f'DATAFILE "{dest}"' in dest.with_suffix(".toc").read_text(encoding="utf-8")
+    image_output.require_checked(dest, dest.stat())
+    receipt = json.loads(dest.with_suffix(".iso.verification.json").read_bytes())
+    assert receipt["sha256"] == import_data._digest(image)
+    assert receipt["mtime_ns"] == dest.stat().st_mtime_ns != image.stat().st_mtime_ns
+    if collision:
+        assert preserved.read_bytes() == b"B" * 2048
+        image_output.require_checked(preserved, preserved.stat())
+    assert import_data.transfer(source, target, include_iso=True)["written_files"] == 0
+
+
+def test_import_rejects_receipt_with_wrong_hash_even_when_stat_matches(folders):
+    source, target = folders
+    (source / "iso").mkdir()
+    image = write_checked_iso(source / "iso/picture.iso", b"A" * 2048)
+    info = image.stat()
+    image.write_bytes(b"B" * 2048)
+    os.utime(image, ns=(info.st_atime_ns, info.st_mtime_ns))
+    report = import_data.transfer(source, target, include_iso=True)
+    assert report["skipped_paths"] == ["iso/picture.iso.verification.json"]
+    dest = target / "iso/picture.iso"
+    assert dest.read_bytes() == b"B" * 2048
+    with pytest.raises(ValueError, match="Image verification is missing"):
+        image_output.require_checked(dest, dest.stat())
+
+
+def test_import_does_not_attach_an_orphan_receipt_to_a_target_image(folders):
+    source, target = folders
+    image = put(target, "iso/picture.iso", b"B" * 2048)
+    info = image.stat()
+    receipt = dict(status="passed", size=info.st_size, mtime_ns=info.st_mtime_ns)
+    put(source, "iso/picture.iso.verification.json", json.dumps(receipt).encode())
+    report = import_data.transfer(source, target, include_iso=True)
+    assert report["skipped_paths"] == ["iso/picture.iso.verification.json"]
+    assert not image.with_suffix(".iso.verification.json").exists()
 
 
 def test_same_and_nested_roots_are_rejected(folders):

@@ -483,8 +483,9 @@ def check_run_space(root, action, media, args, drive, files_layout):
             try:
                 document = starter.read(path)[0] if trial else json.loads(path.read_text(encoding="utf-8"))
                 if action == "checkdisc":
-                    from .checkdisc import target_sectors
-                    total = target_sectors(document, args.get("sectors"), trial)
+                    from .checkdisc import cd_target_sectors, target_sectors
+                    total = (cd_target_sectors(document, args.get("sectors")) if media == "cd"
+                             else target_sectors(document, args.get("sectors"), trial))
                 else:
                     from .__main__ import _image_geometry
                     from . import imagedisc
@@ -2391,7 +2392,7 @@ class Handler(BaseHTTPRequestHandler):
                 if query.get("media", ["cd"])[0] != "cd":
                     raise APIError("only CDs are burned outside the core")
                 iso = backend.iso_file(query.get("iso", [""])[0])
-                argv = burner.imapi_cd_command(drive, backend.root / iso["path"])
+                argv = burner.imapi_cd_command(drive, backend.root / iso["path"], root=backend.root)
                 self._json(200, dict(command=subprocess.list2cmdline(argv), argv=argv))
             elif path.startswith("/api/"):
                 raise APIError("not found", 404)

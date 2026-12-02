@@ -81,8 +81,22 @@ def build_cd_design():
     return target, labels, textures
 
 
+def cd_target_sectors(document, requested):
+    from . import cd
+
+    total = requested
+    if total is None:
+        last = (document.get('setup') or {}).get('last_lba')
+        if type(last) is not int or last < 0:
+            raise ValueError('The geo run has no known sector count; give --sectors N.')
+        # The standard 80-minute trial left closure room for Windows IMAPI.
+        total = min(last + 1, CD_IMAPI_TESTED_SECTORS)
+    cd.check_capacity(total)
+    return total
+
+
 def run_cd(args):
-    from . import cd, cdimage, coverage, guide, image_output, imagedisc, starter, tiledisc, ui
+    from . import burn_gate, cd, cdimage, coverage, guide, image_output, imagedisc, job_io, starter, tiledisc, ui
     from .__main__ import _warn_other_run
     from .works_link import check_work, image_completed
 
@@ -104,14 +118,7 @@ def run_cd(args):
         raise ValueError('The CD geometry fit must have positive finite u, v and bit length.')
     if warning := coverage.range_warning(fit, CD_TARGET_MM):
         raise ValueError('The measured geometry must cover the CD photo target from 26.2 to 57.2 mm. ' + warning)
-    total = args.sectors
-    if total is None:
-        last = setup.get('last_lba')
-        if type(last) is not int or last < 0:
-            raise ValueError('The geo run has no known sector count; give --sectors N.')
-        # The standard 80-minute trial left closure room for Windows IMAPI.
-        total = min(last + 1, CD_IMAPI_TESTED_SECTORS)
-    cd.check_capacity(total)
+    total = cd_target_sectors(document, args.sectors)
     if total <= cdimage.sectors_to_radius(*geometry, 57.6):
         raise ValueError('The CD image needs room for the seven target rings and the outer guard at 57.6 mm.')
 
@@ -121,11 +128,14 @@ def run_cd(args):
     if not args.output:
         args.output = 'iso/cd-target-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S') + '.iso'
     check_work(args)
+    job_io.check_space(args.output, job_io.iso_size(total))
     target, design, textures = build_cd_design()
     layout = 'mode2form1'
     meta = dict(check_disc=True, design=target.name, geometry_from=str(path),
                 rings_mm=[r for r, _, _ in target.rings], cd_sector_layout=layout,
                 correction=str(Path(args.correction).resolve()) if args.correction else None, along_track_frames=0)
+    if mid := burn_gate.measurement_mid(path):
+        meta['calibration_mid'] = mid
     previous = cd.sector_layout()
     cd.set_sector_layout(layout)
     try:

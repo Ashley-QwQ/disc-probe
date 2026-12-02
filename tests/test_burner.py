@@ -467,6 +467,14 @@ class BurnerTests(unittest.TestCase):
                 scsi.check_allowed(bytes([opcode]) + bytes(15))
 
     @unittest.skipUnless(os.name == "nt", "Windows compiler-only fake COM test")
+    def test_external_imapi_preflight_with_fake_discs(self):
+        result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                 "-File", str(ROOT / "tests/test_burn_imapi_gate.ps1"), "-Iso", str(self.iso)],
+                                capture_output=True, text=True, errors="replace", timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("IMAPI fixture:"), 8, result.stdout)
+
+    @unittest.skipUnless(os.name == "nt", "Windows compiler-only fake COM test")
     def test_compiled_imapi_with_fake_objects(self):
         # Extract ONLY Add-Type's source; never execute the burn script or create COM objects.
         script = (ROOT / "tools" / "burn_imapi.ps1").read_text(encoding="utf-8")
