@@ -263,7 +263,7 @@ async function burnCheckDisc() {
           onProgress({ status: "failed", errorInfo: error, started: !!jobId }); } })();
         return { cancel() { if (jobId) api.backend.cancel(jobId); } };
       },
-      async photograph() { burnPage.leave(); photograph(api, { item, media: "dvd", geo, burnCheck: iso.burnResult ?? null,
+      async photograph() { burnPage.leave(); photograph(api, { item, media: "dvd", geo, capacitySectors:f.blankSectors, burnCheck: iso.burnResult ?? null,
         starterCheck: f.starterCheck, returnTo: f.starterCheck ? opener : opener ? () => opener(result) : null }); },
       photographSaved() { burnPage.leave(); photographSaved(api, {item, geo, returnTo: () => burnPage.start(api, ctx),
         burnAgain: () => burnPage.start(api, ctx)}); },
@@ -281,15 +281,19 @@ async function burnCheckDisc() {
 // Straight to the photos of a disc just burned with this geometry (the burn page's "Photograph the disc"):
 // the photo page reads them against that geometry's run, the core keeps the result next to it (photo.json),
 // and the next burn file made from that geometry applies the along-track correction. Back or done: returnTo.
-export function photograph(homeApi, { item = null, media = "dvd", geo, burnCheck = null, saved = null, burnAgain = null, starterCheck = null, returnTo: back = null } = {}) {
+export function photograph(homeApi, { item = null, media = "dvd", geo, capacitySectors, burnCheck = null, discId, saved = null, burnAgain = null, starterCheck = null, returnTo: back = null } = {}) {
   api = homeApi; $ = api.$;
   if (flow?.job) return open();                // a measurement still running comes first
   returnTo = back; returnAnim = returnLabel = null;
   flow = newFlow(item ?? { kind: "new", row: media, name: "", mid: "", s: "new" });
   if (!ui) build();
-  flow.detected = { media, mid: item?.mid ?? null, capacity_sectors: item?.capacity_sectors ?? item?.sectors ?? null };
+  const path = geo?.replace(/[\\/](?:summary|starter)\.json$/i, "");
+  const batch = path && (api.catalogue?.(media)?.find(row => row.geo === path) ?? (item?.geo === path ? item : null));
+  flow.detected = { media, mid: item?.mid ?? null, kind: batch?.media_kind,
+    capacity_sectors: manualCapacity(capacitySectors) ?? manualCapacity(batch?.capacity_sectors)
+      ?? (batch?.imported ? manualCapacity(batch.sectors) : undefined) };
   // the burn page's own record of this write: the photo result names how the disc was burned (photo.photo_l)
-  flow.geo = { path: geo?.replace(/[\\/](?:summary|starter)\.json$/i, "") }; flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
+  flow.geo = { path }; flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
   flow.starterCheck = starterCheck;
   if (saved) {
     flow.savedBurn = {id:saved.id || null, confirmed:!!saved.confirmed, burnAgain,
@@ -300,7 +304,7 @@ export function photograph(homeApi, { item = null, media = "dvd", geo, burnCheck
   // than an empty field that, left empty, keeps the photos from ever reaching a picture.
   if (burnCheck?.result === "completed") {
     const d = new Date(), two = (n) => String(n).padStart(2, "0");
-    flow.photoDiscId = burnCheck.disc_id || `C${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+    flow.photoDiscId = discId ?? (burnCheck.disc_id || `C${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`);
   }
   if (starterCheck) {
     flow.photoDiscId = burnCheck?.starter_burn?.disc_id;
@@ -550,12 +554,16 @@ function release() {
 }
 
 let leaving = false;
-// For navigation snapshots: a photo step opened straight on a batch (photograph()) is restored to that batch's
-// photo page after a reload, instead of starting a new calibration. Nothing about a running job is kept.
+// Restore the same measurement and check disc when the photo page is reopened.
 export function navigationState() {
   if (!flow?.photoOnly || flow.realPhase !== 'photo' || !flow.geo?.path) return null;
-  const saved = flow.savedBurn;
+  const saved = flow.savedBurn, burn = flow.burnCheck;
+  const burnCheck = !flow.starterCheck && burn?.result === 'completed'
+    ? {result:burn.result, disc_id:burn.disc_id, burn_record:burn.burn_record,
+      burner:burn.burner, burn_path:burn.burn_path, burn_mode:burn.burn_mode} : null;
   return {media: flow.detected?.media || 'dvd', geo: flow.geo.path, batch: flow.item?.id ?? null,
+    capacitySectors: flow.detected.capacity_sectors,
+    ...(burnCheck ? {burnCheck, discId:flow.photoDiscId} : {}),
     ...(saved ? {saved:{id:saved.id, confirmed:saved.confirmed, discId:flow.photoDiscId,
       ...(saved.manualForm ? {manualForm:true, manual:saved.manual ?? null} : {})}} : {})};
 }
@@ -1319,6 +1327,37 @@ function manualCapacity(value) {
   const sectors = Number(value);
   return Number.isInteger(sectors) && sectors > 0 && sectors <= MAX_SECTORS ? sectors : undefined;
 }
+function discCapacity(disc) {
+  return manualCapacity(disc?.capacity_sectors) ?? (disc?.blank === true ? manualCapacity(disc.sectors) : undefined);
+}
+function capacityHelp(media) {
+  return media === 'dvd'
+    ? liveText('在大厅检测一张同批空白盘，查看总可写扇区数。如果刻录镜像刚好占满空白盘，可用镜像文件的字节数 ÷ 2048。',
+      'Check a blank from this batch in the lobby for its total writable sectors. If the burn image fills the blank, divide its file size in bytes by 2048.')
+    : liveText('在大厅检测一张同批空白盘，查看总可写扇区数。',
+      'Check a blank from this batch in the lobby for its total writable sectors.');
+}
+function capacitySuggestions(input, {media, kind}, className) {
+  // See presets/catalogue.json (MCC 02RG20), rings.py (DVD_PLUS_R_SECTORS) and cd.py (CAPACITY).
+  const dvdR = ['DVD-R', 2297888], dvdPlusR = ['DVD+R', 2295104];
+  let choices = [];
+  if (media === 'cd' && (!kind || kind === 'CD-R')) choices = [[liveText('CD-R 80 分钟', 'CD-R 80 min'), 359849]];
+  if (media === 'dvd') {
+    if (kind === 'DVD-R Sequential' || kind === 'DVD-R') choices = [dvdR];
+    else if (kind === 'DVD+R') choices = [dvdPlusR];
+    else if (!kind || kind === 'DVD-ROM') choices = [dvdR, dvdPlusR];
+  }
+  if (!choices.length) return null;
+  const group = document.createElement('div');
+  for (const [label, sectors] of choices) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = className;
+    button.textContent = `${label} · ${sectors.toLocaleString('en-US')}`;
+    button.onclick = () => { input.value = String(sectors); input.dispatchEvent(new Event('input', {bubbles:true})); };
+    group.append(button, ' ');
+  }
+  return group;
+}
 function realError(error) {
   setTimeout(callBack, 0);
   if (error?.failure) sfx.failure(); else sfx.problem();      // a disc lost, or something to put right
@@ -1404,7 +1443,7 @@ function realPaint() {
             <input id="real-capacity" type="number" inputmode="numeric" min="1" max="${MAX_SECTORS}" step="1"
               aria-describedby="real-capacity-help" value="${esc(flow.manualSectors ?? '')}">
           </label>
-          <p id="real-capacity-help">${liveText('用同批空白盘的 info 读数。常见值仅供参考：DVD-R 2,297,888，DVD+R 2,295,104。', 'Use the info reading from a blank of the same batch. Common values for reference: DVD-R 2,297,888 and DVD+R 2,295,104.')}</p>`;
+          <p id="real-capacity-help">${capacityHelp(flow.detected.media)}</p>`;
         disabled = !manualCapacity(flow.manualSectors);
       }
     } else { text += liveText('。空白状态未知，请重新检测。', '. Blank status is unknown; check again.'); button = liveText('重新检测', 'Check again'); }
@@ -1655,10 +1694,15 @@ function realPaint() {
     flow.measureConfirmed = e.target.checked; paint(); $("measurement-confirm").focus();
   });
   $("real-capacity-check")?.addEventListener("click", () => { flow.error = null; flow.realPhase = "capacityBlank"; paint(); });
-  $("real-capacity")?.addEventListener("input", e => {
-    flow.manualSectors = e.target.value;
-    $("next").disabled = !!flow.error || !manualCapacity(flow.manualSectors);
-  });
+  const capacityInput = $("real-capacity");
+  if (capacityInput) {
+    const suggestions = capacitySuggestions(capacityInput, flow.detected, 'btn');
+    if (suggestions) $("real-capacity-help").before(suggestions);
+    capacityInput.addEventListener("input", e => {
+      flow.manualSectors = e.target.value;
+      $("next").disabled = !!flow.error || !manualCapacity(flow.manualSectors);
+    });
+  }
   $("left-input")?.addEventListener("input", e => { flow.left = e.target.value === "" ? null : Number(e.target.value); });
   $("real-retry")?.addEventListener("click", () => {
     flow.error = null;
@@ -2212,21 +2256,24 @@ function photoDiscId(f, run) {
 }
 // Saving found no blank capacity for this batch (realSave): ask for it here, where the photo result waits.
 function capacityField(u) {
-  const label = document.createElement('label'); label.className = 'pc-disc-id';
+  const field = document.createElement('div'); field.className = 'pc-disc-id';
+  const label = document.createElement('label'); label.htmlFor = 'photo-blank-capacity';
   const title = document.createElement('span'); title.textContent = liveText('空白盘扇区数','Blank disc sector count');
+  label.append(title);
   const input = document.createElement('input'); input.type = 'number'; input.inputMode = 'numeric';
+  input.id = label.htmlFor;
   input.min = '1'; input.max = String(MAX_SECTORS); input.step = '1'; input.autocomplete = 'off';
   input.value = u.flow.manualSectors ?? '';
   input.addEventListener('input', () => { u.flow.manualSectors = input.value; });
   const hint = document.createElement('small');
-  hint.textContent = u.flow.detected?.media === 'dvd'
-    ? liveText('一张同批空白盘能写的总扇区数，不是刻了多少。常见值：DVD-R 2,297,888，DVD+R 2,295,104。',
-      'How many sectors a blank disc of this batch holds, not how much was burned. Common values: DVD-R 2,297,888, DVD+R 2,295,104.')
-    : liveText('一张同批空白盘能写的总扇区数，不是刻了多少。在大厅检测一张同批空白盘就能看到。',
-      'How many sectors a blank disc of this batch holds, not how much was burned. Checking a blank disc of this batch in the lobby shows it.');
-  label.append(title, input, hint);
-  u.capacity = label;
-  return label;
+  hint.id = 'photo-blank-capacity-help'; input.setAttribute('aria-describedby', hint.id);
+  hint.textContent = capacityHelp(u.flow.detected.media);
+  field.append(label, input);
+  const suggestions = capacitySuggestions(input, u.flow.detected, 'pc-text-button');
+  if (suggestions) field.append(suggestions);
+  field.append(hint);
+  u.capacity = field;
+  return field;
 }
 function discField(u) {
   const label = document.createElement('label'); label.className = 'pc-disc-id';
@@ -2722,8 +2769,8 @@ async function realNext() {
     else if (phase === "capacityBlank") {
       const {disc} = await inspectDisc();
       if (disc.blank !== true) throw new Error(liveText('请放入一张同批次的空白盘，再检测。', 'Insert a blank from the same batch, then check again.'));
-      const sectors = disc.capacity_sectors ?? disc.sectors;
-      if (!manualCapacity(sectors)) throw new Error(liveText('没读到空白盘容量。请重新检测，或返回手动输入。', 'Could not read the blank disc capacity. Check again, or go back to enter it by hand.'));
+      const sectors = discCapacity(disc);
+      if (!sectors) throw new Error(liveText('没读到空白盘容量。请重新检测，或返回手动输入。', 'Could not read the blank disc capacity. Check again, or go back to enter it by hand.'));
       flow.blankSectors = sectors;
       flow.realPhase = "capacityWritten";
     } else if (phase === "capacityWritten") {
@@ -2754,7 +2801,7 @@ async function realNext() {
         flow.realPhase='discRejected';paint();return;
       }
       if(result.disc.blank===true)flow.requireBlank=false;
-      if (result.disc.blank === true) flow.blankSectors = result.disc.capacity_sectors ?? result.disc.sectors;
+      if (result.disc.blank === true) flow.blankSectors = discCapacity(result.disc);
     } else if (phase === "prepare") {
       if (flow.starterChoice && flow.detected.blank === true) {
         const selected = await realJob('starter', {source:flow.starterChoice});
@@ -2935,7 +2982,7 @@ async function realBurn() {
   flow.realPhase = "burning"; flow.burnP = 0; flow.stage = checkingText(api.lang()); paint();
   const {args,burn_token}=await confirmBurn(api.backend,measurementBurnRequest(flow),confirmed,api.lang());
   flow.stage = null;
-  if(confirmed)flow.blankSectors=flow.burnInspection?.disc?.capacity_sectors || undefined;
+  if (confirmed) flow.blankSectors = discCapacity(flow.burnInspection?.disc) ?? flow.blankSectors;
   await realCalibrate(args, {burn_token});
 }
 async function realSave() {
