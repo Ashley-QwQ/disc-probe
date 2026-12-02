@@ -2866,10 +2866,12 @@ def _build_parser():
     sp.add_argument('--sectors', type=int, default=2295104, help="DVD mapping end in sectors; default is the random image length, not the blank's writable capacity")
     sp.set_defaults(func=cmd_label)
 
-    sp = sub.add_parser("checkdisc", help="write the experimental DVD photo check disc using measured geometry")
-    sp.add_argument("--geo", required=True, help="DVD geo run folder or summary.json")
-    sp.add_argument("--output", help="ISO output (default: iso/check-<stamp>.iso)")
-    sp.add_argument("--sectors", type=int, help="sector count (default: geo setup.last_lba + 1)")
+    sp = sub.add_parser("checkdisc", help="write a DVD check disc or data CD photo target using measured geometry")
+    sp.add_argument("--media", choices=("dvd", "cd"), default="dvd", help="disc type (default: dvd)")
+    sp.add_argument("--geo", required=True, help="geo run folder or summary.json")
+    sp.add_argument("--output", help="ISO output (default: iso/check-<stamp>.iso or iso/cd-target-<stamp>.iso)")
+    sp.add_argument("--sectors", type=int, help="image sectors (default: recorded sector count, capped at 359600 for CD)")
+    sp.add_argument("--correction", help="CD angle correction file (default: the correction saved by geo, if present)")
     sp.add_argument("--disc-code", dest="disc_id_code", help="disc code for the work ISO record")
     sp.set_defaults(func=cmd_checkdisc)
 

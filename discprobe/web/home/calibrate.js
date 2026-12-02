@@ -213,10 +213,11 @@ export function resumeSaved(homeApi, item, {skip = false} = {}) {
   return shown;
 }
 
-// After a DVD measurement is saved: the PCAL-C check disc (checkdisc.py) is the default next step, as the CD's
-// target photos are. Not when this page is itself the photo step of a check disc burned elsewhere.
+const cdTargetSupported = () => flow?.detected?.media === "cd" && hasCapability("cd-photo-target");
+// Offer a target after saving the timing geometry, before entering the photo step.
 function checkDiscOffered() {
-  return flow?.realPhase === "saved" && flow.detected?.media === "dvd" && !flow.photoOnly && !!flow.geo?.path && !flow.savedPhotoShift?.written;
+  return flow?.realPhase === "saved" && (flow.detected?.media === "dvd" || cdTargetSupported())
+    && !flow.photoOnly && !!flow.geo?.path && !flow.savedPhotoShift?.written;
 }
 // leave the saved page: back to the new-plan form with the new batch in it, else the lobby
 function savedDone() {
@@ -234,22 +235,31 @@ function continueWithBatch() {
 // Make the check disc from this measurement, burn it on the burn page, then photograph it here (as the
 // burn review's "check disc" does, afterburn.js). Whoever opened the calibration gets it back at the end.
 async function burnCheckDisc() {
-  const f = flow, geo = f.geo.path;
+  const f = flow, geo = f.geo.path, media = f.detected.media, cd = media === "cd";
   if (f.checkMaking) return;
   f.checkMaking = -1; f.checkError = null; paint();
   try {
-    const output = `iso/check-${Date.now()}.iso`;
-    await realJob("checkdisc", { geo, output });      // the task bar shows it, as the measurement image's making
+    const output = `iso/${cd ? 'cd-target' : 'check'}-${Date.now()}.iso`;
+    await realJob("checkdisc", { geo, output });
     const iso = await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);
     iso.target = true; iso.geo = geo;
     const burnPage = await import("./burn.js");
-    if (flow !== f) return;                      // the page was left meanwhile: the file is made, nothing is burned
     const id = api.selectedDrive(), drive = { id, name: id, speeds: [] };
-    const request = (speed, erase) => ({ action: "burn", drive: id, media: "dvd", args: { iso: iso.path, ...(speed ? { speed } : {}), ...(erase ? { erase: true } : {}) } });
+    const otherOnly = cd && api.platform?.() === "win32";
+    const otherCommand = otherOnly ? (await api.backend.request(
+      `/api/burn-command?drive=${encodeURIComponent(id || '')}&media=cd&iso=${encodeURIComponent(iso.path)}`)).command : null;
+    if (flow !== f) return;                      // the page was left meanwhile: the file is made, nothing is burned
+    const request = (speed, erase) => ({ action: "burn", drive: id, media, args: { iso: iso.path, ...(speed ? { speed } : {}), ...(erase ? { erase: true } : {}) } });
     const opener = returnTo, result = { done: true, id: f.savedId, batch: f.savedBatch };
     const finish = () => f.starterCheck ? backToMeasurement(f, 'check_not_completed', opener) : opener ? void opener(result) : api.toLobby?.();
     const item = f.item;
-    const ctx = { media: "dvd", item: { name: f.savedBatch?.name ?? f.detected?.mid ?? "" }, iso, drive, preflight: true,
+    const ctx = { media, item: { name: f.savedBatch?.name ?? f.detected?.mid ?? "" }, iso, drive, preflight: !otherOnly,
+      otherOnly, otherCommand,
+      ...(otherOnly ? {
+        otherNote: () => liveText('换一张同批空白盘，在终端运行下面的命令。命令显示写完后，再点右下角去拍照。',
+          'Put in another blank from the same batch and run the command below in Terminal. Once it reports completion, continue to photos.'),
+        otherNext: () => liveText('标靶盘已刻好，去拍照', 'Target burned: take photos'),
+      } : {}),
       back: finish, done: () => ctx.photograph(),
       backText: () => opener ? liveText('回到刚才那一步', 'Back to where you were') : liveText('返回大厅', 'Back to the lobby'),
       async recheck() {
@@ -272,11 +282,15 @@ async function burnCheckDisc() {
           onProgress({ status: "failed", errorInfo: error, started: !!jobId }); } })();
         return { cancel() { if (jobId) api.backend.cancel(jobId); } };
       },
-      async photograph() { burnPage.leave(); photograph(api, { item, media: "dvd", geo, capacitySectors:f.blankSectors, burnCheck: iso.burnResult ?? null,
-        starterCheck: f.starterCheck, fromWork: f.fromWork,
-        returnTo: f.starterCheck ? opener : opener ? () => opener(result) : null }); },
-      photographSaved() { burnPage.leave(); photographSaved(api, {item, geo, returnTo: () => burnPage.start(api, ctx),
-        burnAgain: () => burnPage.start(api, ctx)}); },
+      async photograph() {
+        burnPage.leave();
+        const burnCheck = otherOnly ? {result:'completed', burner:id, burn_path:'IMAPI', burn_mode:'mode2form1; physical interleave unknown'} : iso.burnResult ?? null;
+        photograph(api, { item: cd ? f.savedBatch ?? item : item, media, geo, capacitySectors:f.blankSectors, burnCheck,
+          starterCheck: f.starterCheck, fromWork: f.fromWork,
+          returnTo: f.starterCheck ? opener : opener ? outcome => opener(cd && outcome.done ? outcome : result) : null });
+      },
+      ...(!cd ? {photographSaved() { burnPage.leave(); photographSaved(api, {item, geo, returnTo: () => burnPage.start(api, ctx),
+        burnAgain: () => burnPage.start(api, ctx)}); }} : {}),
     };
     // close this page without handing it back yet: the opener gets it after the photos (or the burn page's back)
     returnTo = returnAnim = returnLabel = null; f.checkMaking = 0;
@@ -306,7 +320,9 @@ export function photograph(homeApi, { item = null, media = "dvd", geo, capacityS
     capacity_sectors: manualCapacity(batch?.capacity_sectors) ?? (batch?.imported ? manualCapacity(batch.sectors) : undefined)
       ?? manualCapacity(capacitySectors) };
   // the burn page's own record of this write: the photo result names how the disc was burned (photo.photo_l)
-  flow.geo = { path }; flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
+  const span = media === 'cd' ? batch?.measured_mm : null;
+  flow.geo = { path, ...(span ? {measurement:{span_mm:[Math.max(24, span[0]), Math.min(58, span[1])]}} : {}) };
+  flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
   flow.starterCheck = starterCheck;
   if (saved) {
     flow.savedBurn = {id:saved.id || null, confirmed:!!saved.confirmed, burnAgain,
@@ -329,6 +345,20 @@ export function photograph(homeApi, { item = null, media = "dvd", geo, capacityS
 
 export function photographSaved(homeApi, options) {
   return photograph(homeApi, {...options, saved:options.saved ?? {}});
+}
+
+export function cdTargetForBatch(homeApi, item, back) {
+  api = homeApi; $ = api.$;
+  if (flow?.job) return open();
+  returnTo = back; returnAnim = returnLabel = null;
+  flow = newFlow(item);
+  flow.realPhase = 'saved';
+  flow.detected = {media:'cd', mid:item.mid, capacity_sectors:item.capacity_sectors};
+  flow.geo = {path:item.geo};
+  flow.savedPath = item.preset || item.geo;
+  flow.savedId = item.id; flow.savedBatch = item;
+  flow.canPhotographTarget = true;
+  return open();
 }
 
 export function restoreWorkReturn(back) {
@@ -1563,7 +1593,7 @@ function realPaint() {
     if (flow.coverageNotice) html += `<div role="alert">${note("warn", [esc(flow.coverageNotice), ""])}</div>`;
     const skipped = flow.detected.media === "cd" && flow.photoSkipped;
     button = ok ? (skipped ? liveText('保存测量（不含照片修正）', 'Save without the photo correction')
-      : flow.detected.media === "cd" ? liveText('查看 CD 标定下一步', 'CD calibration: next step') : returnTo || flow.detected.media === "dvd" ? liveText('保存测量', 'Save the measurement') : T().save) : recovery.label[api.lang()];
+      : flow.detected.media === "cd" && !cdTargetSupported() ? liveText('查看 CD 标定下一步', 'CD calibration: next step') : returnTo || ["dvd", "cd"].includes(flow.detected.media) ? liveText('保存测量', 'Save the measurement') : T().save) : recovery.label[api.lang()];
     if (ok && skipped) html += note("info", [liveText('这一轮跳过了拍照：保存的预设只有计时测得的几何，沿轨常数 L 未知，外圈可能偏。保存后可以导出给 DIS，或之后再拍照补上。',
       'You skipped the photo for this measurement: the saved preset has the timing geometry only, the along-track constant L is unknown and the outer rings may be off. After saving you can export it to DIS, or take the photo later.'), ""]);
     const details = ok
@@ -1597,11 +1627,19 @@ function realPaint() {
     if (flow.detected.media === "cd" || flow.savedPhotoShift?.reason === "invalid_preset")
       html = `<p role="status">${esc(photoSaveWords(flow.savedPhotoShift)[api.lang()])}</p>`;
     if (flow.geo?.measurement?.skipped_mm?.length) html += `<p>${esc(skippedRadiiWords(flow.geo.measurement.skipped_mm)[api.lang()])}</p>`;
-    if (flow.detected.media === "cd" && !flow.savedPhotoShift?.written) html += `<p>${esc(cdPhoto[api.lang()])}</p>`;
+    if (flow.detected.media === "cd" && !flow.savedPhotoShift?.written && !checkDiscOffered()) html += `<p>${esc(cdPhoto[api.lang()])}</p>`;
     if (flow.photoResult && !flow.savedPhotoShift?.origin?.startsWith('manual-')) html += photoStamp(flow.photoResult, flow.savedPhotoShift || {});
     const later = returnLabel?.() ?? (returnTo ? liveText('回到刚才那一步', 'Back to where you were') : liveText('回到大厅', 'Return to lobby'));
     button = later;
-    if (checkDiscOffered()) {
+    if (checkDiscOffered() && cdTargetSupported()) {
+      html += `<p>${liveText('换一张同批空白盘，刻一张标靶盘，再用手机拍 3 张。程序会从照片读出沿轨方向的偏差。',
+        'Use another blank from the same batch to burn a target disc, then take 3 phone photos. The photos show how far positions are off along the track.')}</p>` +
+        (flow.checkError ? note('error', [esc(flow.checkError), '']) : '') +
+        (!flow.checkMaking && flow.canPhotographTarget ? `<button type="button" class="pc-text-button" id="cal-cd-photo">${liveText('标靶盘已刻好？去拍照', 'Already burned a target disc? Take photos')}</button>` : '') +
+        (flow.checkMaking ? '' : `<button type="button" class="pc-text-button" id="cal-check-later">${esc(liveText('先不刻，', 'Not now: ') + later)}</button>`);
+      button = liveText('刻标靶盘', 'Burn the target disc');
+      if (flow.checkMaking) disabled = true;
+    } else if (checkDiscOffered()) {
       const mid = flow.detected?.mid || flow.savedBatch?.mid || "";
       html += `<p>${liveText('下一步刻一张检查盘（8 倍速约 7 分钟），用手机拍 3 张。程序从照片读出位置偏差，之后刻的图都会自动修正。',
         'Next, burn a check disc (about 7 minutes at 8×) and take 3 photos of it with your phone. The photos show how far positions are off, and every picture burned afterwards is corrected.')}</p>` +
@@ -1673,7 +1711,8 @@ function realPaint() {
   const previousAlert = $("cal").querySelector('.note[data-s="warn"], .note[data-s="error"]')?.textContent;
   // what is not known yet and what to do next, for the phase on screen (an error panel has its own words)
   const burnNotice=phase==='burn'&&!cdHere()&&(!flow.burnInspection||flow.burnInspection.gate||flow.burnInspection.error||flow.eraseRequested);
-  const advice = flow.error || badBurn || burnNotice ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: !!flow.photoOnly, cd: flow.detected?.media === "cd",
+  const cd = flow.detected?.media === 'cd';
+  const advice = flow.error || badBurn || burnNotice || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: cd ? !!flow.savedPhotoShift?.written : !!flow.photoOnly, cd,
     external: phase === "burn" && cdHere() });
   $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;
   // Only a measurement that wrote correction.json has a curve to edit; a stopped one has none.
@@ -1745,6 +1784,7 @@ function realPaint() {
   });
   $("cal-check-later")?.addEventListener("click", () => savedDone());
   $("cal-continue-work")?.addEventListener("click", continueWithBatch);
+  $("cal-cd-photo")?.addEventListener("click", () => photograph(api, {item:flow.item, media:'cd', geo:flow.geo.path, returnTo}));
   $("cal-check-photo")?.addEventListener("click", () => {
     const from = flow, opener = returnTo;
     photographSaved(api, {item:from.item, geo:from.geo.path, returnTo:() => {
@@ -2176,7 +2216,7 @@ function photoBurnArgs(f) {
   if (typed) return {burner:typed.burner, burn_path:typed.burn_path, burn_mode:typed.burn_mode};
   const burn = f.burnCheck;
   const saved = f.savedBurn?.record?.id;
-  const edited = burn?.burn_record && f.photoDiscId && f.photoDiscId !== burn.disc_id;
+  const edited = f.detected?.media !== 'cd' && burn?.burn_record && f.photoDiscId && f.photoDiscId !== burn.disc_id;
   if (saved || edited) return {burn_record:saved || burn.burn_record};
   // A displayed external command cannot prove how, or where, a disc was burned.
   return {burner:burn?.result === 'completed' ? burn.burner || null : null,
@@ -2601,7 +2641,8 @@ const STEP_WORDS = {
   checkdisc: ["生成检查盘", "Making the check disc"], reread: ["再读一次", "Reading again"],
   starter: ["检查起步预设", "Checking starter presets"],
 };
-const stepWords = (name) => STEP_WORDS[name] ? liveText(...STEP_WORDS[name]) : name;
+const stepWords = (name) => name === 'checkdisc' && cdTargetSupported() ? liveText('生成标靶盘', 'Making the target disc')
+  : STEP_WORDS[name] ? liveText(...STEP_WORDS[name]) : name;
 const stepEta = (name, flow) => name === "geo" ? (flow.repairingCoverage ? 120 : 300) : name === "timing" ? 90 : null;
 // The disc check reports no progress of its own and takes a second or two: its bar stays empty and says it is
 // reading, then fills when the answer comes. A bar that filled over a guessed time would look like a measurement.
@@ -2897,7 +2938,7 @@ async function realNext() {
         flow.realPhase = "inspect";
         await realNext();
       } else if (recovery.id === 'measure') await retryMeasurement();
-      else if (flow.detected.media === "cd" && !flow.photoSkipped) enterPhoto();
+      else if (flow.detected.media === "cd" && !cdTargetSupported() && !flow.photoSkipped) enterPhoto();
       else await realSave();
     } else if (phase === "photo") {
       if (flow.savedBurn && !flow.savedBurn.confirmed) {
@@ -3075,7 +3116,8 @@ async function realSave() {
   const entry = state.catalogue[flow.detected.media].find(x => x.geo === flow.geo.path);
   if (!entry) throw new Error("The calibration is not in the saved catalogue.");
   // the name the form showed (the maker code, else the disc kind) unless one was typed; never the folder name
-  const saved = await api.backend.request("/api/catalogue", {id:entry.id, name:flow.realName?.trim() || flow.detected?.mid || entry.name, preset:result.path,
+  const saved = await api.backend.request("/api/catalogue", {id:entry.id, name:flow.realName?.trim()
+    || (flow.detected.media === 'cd' && flow.photoOnly ? entry.name : flow.detected?.mid) || entry.name, preset:result.path,
     ...(flow.left == null ? {} : {left:flow.left})});
   flow.savedPhotoShift = saved.photo_shift || result.photo_shift || {written:false, reason:'no_photo'};
   await api.syncState?.();

@@ -692,12 +692,24 @@ page leaves the measurement-disc option selected by default.
 ### Photographing a check disc or target disc
 
 In the disc library, use **Burn a check disc / calibrate with photos** for DVD.
-For a measured data CD, choose **Calibrate with photos** and follow the page's
-instructions to generate and burn the target. Write a number on the inner rim
-with a marker and enter it in **Check disc number** or **Target disc number**.
-If the DVD already has a number, match it to the burn record. Record the
-software and mode used to burn the disc, including the CD sector layout.
-Photo correction needs a number that matches the disc and its burn record.
+For a data CD, choose **Save the measurement** and then **Burn the target disc**
+to generate the image. Take out the measurement disc and insert another blank
+from the same batch. On Windows, copy the command from the burn page and run it
+in Terminal. It uses IMAPI to write Mode 2 Form 1. Once it reports completion,
+choose **Target burned: take photos**. On Linux, confirm the blank and speed on
+the burn page, then choose **Next: take the photos** when the burn completes.
+Write a number on the inner rim with a marker and check that it matches
+**Check disc number** or **Target disc number** and the associated burn.
+
+To continue later, select the CD batch in the disc library and choose photo
+calibration. Choose **Already burned a target disc? Take photos** to use an
+existing target. To generate the same CD target from the command line, run
+`python -m discprobe checkdisc --media cd --geo RUN --output iso/cd-target.iso`.
+The seven PN rings and spokes use the measured span from 26.2 to 57.2 mm.
+The 12 o’clock arrow on the data side follows the recorded trial at radii of
+about 43.5–52.8 mm, within the writable area. The ISO and its `.toc` use Mode 2
+Form 1. After burning, run `photo --media cd --run RUN --photos one.jpg two.jpg
+three.jpg` with the actual `--disc-id`, `--burner`, `--burn-path` and `--burn-mode`.
 
 Scan the code with your phone on the same local network or choose
 **Add a photo from this computer**. Include the whole disc and its centre,

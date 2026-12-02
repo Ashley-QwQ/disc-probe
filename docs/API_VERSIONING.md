@@ -127,6 +127,11 @@ API 1.10 adds optional `photo-reject-stage`. Photo job results and
 `reject_stage` (`geometry`, `visibility`, `votes`, `consistency`, or null
 for a successful read). Saved reads from earlier versions can omit both.
 
+API 1.11 adds optional `cd-photo-target`. `POST /api/run` accepts
+`action:"checkdisc", media:"cd"` with the existing `geo`, `output` and `sectors`
+options. It makes a Mode 2 Form 1 target for the existing CD photo job.
+Requests without a media type still generate the DVD check disc.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

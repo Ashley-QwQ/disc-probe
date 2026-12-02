@@ -39,7 +39,7 @@ import {curveEditor} from '/curve-edit.js';
 import {adviceHTML,budgetHTML,cdPhoto,measurementRecovery,recoveryKind,recoveryAction,recoveryCommands,remeasure,stopReason,photoSaveWords} from '/guidance.mjs';
 import {plannedSkipWords,skippedRadiiWords,skipRadiiRetry} from '/guidance.mjs';
 import {photoReasonWords,adoptionWords,applicationWords,savedBurnWords,sliderWords,seconds as photoSeconds} from '/photowords.mjs';
-const hasCapability=()=>!!window.alignmentEnabled;
+const hasCapability=name=>name==='cd-photo-target'?!!window.cdTargetEnabled:!!window.alignmentEnabled;
 let clockNow=Date.now(); Date.now=()=>clockNow;
 const realTimeout=window.setTimeout.bind(window);
 window.setTimeout=(fn,ms,...args)=>{if(ms===25000){window.helpTimer=fn;window.helpBorn=Date.now();}return realTimeout(fn,ms,...args);};
@@ -392,9 +392,13 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     await run(savedDvd+`document.querySelector('#next').click();`);
     await waitFor("window.jobs.some(j=>j.action==='checkdisc')");
     assert.deepEqual(await run(`const j=window.jobs.find(j=>j.action==='checkdisc');return [j.media,j.args.geo];`),['dvd','results/run-one']);
-    // a CD has its own target photos before saving; a DVD that already has a photo correction is not asked again
+    // Older cores keep the original CD path. A core with the target capability offers it after saving.
     await run(reopen+`wire.init({media:'cd',verdict:'good'});Object.assign(wire.state(),{savedPhotoShift:{written:false}});wire.phase('saved');`);
     assert.equal(await run(`return !!document.querySelector('#cal-check-later');`),false);
+    await run(reopen+`window.cdTargetEnabled=true;wire.init({media:'cd',verdict:'good'});Object.assign(wire.state(),{savedPhotoShift:{written:false}});wire.phase('saved');`);
+    assert.equal(await run(`return document.querySelector('#next-text').textContent;`),'刻标靶盘');
+    await run(`window.cdTargetEnabled=false;`);
+    // A DVD that already has a photo correction is not asked again.
     await run(reopen+`wire.init({verdict:'good'});Object.assign(wire.state(),{savedPhotoShift:{written:true,frames:2}});wire.phase('saved');`);
     assert.equal(await run(`return !!document.querySelector('#cal-check-later');`),false);
     await run(reopen+`wire.init();window.alignmentEnabled=false;`);

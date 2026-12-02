@@ -62,7 +62,7 @@ class HandshakeTests(unittest.TestCase):
     def test_payload_http_and_cli_are_identical(self):
         payload = api.version_payload()
         self.assertEqual(payload['core_version'], __version__)
-        self.assertEqual(payload['api_version'], '1.10')
+        self.assertEqual(payload['api_version'], '1.11')
         self.assertIn('image-job-recovery', payload['capabilities'])
         for capability in ('geo-coverage', 'photo-manual-alignment', 'checkburn', 'burn-preflight', 'colour-flash-offset'):
             with self.subTest(capability=capability):
@@ -88,7 +88,8 @@ class HandshakeTests(unittest.TestCase):
                                         ('library-batch-details', '1.4'),
                                         ('grid-templates', '1.4'),
                                         ('colour-input-icc', '1.5'),
-                                        ('photo-reject-stage', '1.9')):
+                                        ('photo-reject-stage', '1.9'),
+                                        ('cd-photo-target', '1.10')):
             with self.subTest(capability=capability):
                 self.assertIn(capability, payload['capabilities'])
                 self.assertIn(capability, self.manifest['optional_capabilities'])

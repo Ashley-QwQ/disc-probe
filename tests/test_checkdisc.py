@@ -11,6 +11,7 @@ from discprobe import checkdisc, imagedisc, webui
 from discprobe.__main__ import main
 from discprobe.geo import CD_AUDIO_RANGE, Ladder
 from discprobe.sim import SimDrive
+from tools.audit_colour_solver import hash_iso
 
 
 @pytest.fixture(scope='module')
@@ -43,10 +44,10 @@ def geo(tmp_path, media='dvd', intervals=None, last=127):
     return path, fit
 
 
-@pytest.mark.parametrize('media', ['cd', 'bd'])
-def test_refuse_other_media(tmp_path, media):
+@pytest.mark.parametrize('media, message', [('cd', 'add --media cd'), ('bd', 'Use DVD geometry')])
+def test_refuse_other_media(tmp_path, media, message):
     path, _ = geo(tmp_path, media)
-    with pytest.raises(SystemExit, match='DVD only'):
+    with pytest.raises(SystemExit, match=message):
         main(['checkdisc', '--geo', str(path)])
     assert not list(tmp_path.glob('*.iso'))
 
@@ -86,6 +87,7 @@ def test_small_iso_cli(tmp_path, monkeypatch, target, explicit, capsys):
     assert spec['geometry_from'] == str(path.resolve()) and spec['u'] == fit['u']
     assert spec['design'] == 'pcal round2' and spec['lead_lba'] == 0
     assert spec['textures'] == list(checkdisc.TEXTURES)
+    assert hash_iso(output)['without_dates'] == '0663d2c1a55d2f9b538c58f84877b3bb496230acccf19429029ea5142c1f4128'
     assert imagedisc.verify_iso(str(output), target, fit['u'], fit['v'], fit['bit_nm_assumed'],
                                128, textures=checkdisc.TEXTURES, samples=300) == []
     assert 'After burning, photograph it' in capsys.readouterr().out
@@ -114,8 +116,12 @@ def test_webui_whitelist(tmp_path):
         tmp_path.resolve(), [])
     assert drive is None and '--drive' not in argv and '--media' not in argv
     assert argv[argv.index('--disc-code')+1] == 'PCAL-C 4-02'
-    for payload in (dict(action='checkdisc', media='cd'), dict(action='checkdisc', media='bd'),
+    argv, drive = webui.command(dict(action='checkdisc', media='cd', args=dict(geo='geo-run', output='cd.iso')),
+                                 tmp_path.resolve(), [])
+    assert drive is None and argv[argv.index('--media')+1] == 'cd'
+    for payload in (dict(action='checkdisc', media='bd'),
                     dict(action='checkdisc', args={}),
+                    dict(action='checkdisc', media='cd', args=dict(geo='g', correction='elsewhere.json')),
                     dict(action='checkdisc', args=dict(geo='g', no_photo_l=True))):
         with pytest.raises(webui.APIError):
             webui.command(payload, tmp_path.resolve(), [])
