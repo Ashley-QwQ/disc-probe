@@ -365,6 +365,12 @@ def _job_init(job: dict) -> None:
 SHARED_DESIGN_BYTES = 64 << 20     # above this the workers read the design from one file, not a copy each
 
 
+def shared_design_size(sectors, design_bytes, *, count=None):
+    if sectors < PARALLEL_MIN_SECTORS or design_bytes <= SHARED_DESIGN_BYTES:
+        return 0
+    return design_bytes if (workers() if count is None else count) > 1 else 0
+
+
 def _job_chunk(span):
     """The recorded bytes of sectors a .. a+n as written to the file: the design (or random data below
     lead_lba, seeded by the chunk start), scrambled as the drive will scramble it."""
@@ -422,11 +428,11 @@ def _write_chunks(path: str, job: dict, spans, first_lba: int):
         f.truncate(total * dvd.SECTOR_BYTES)
     shared = {**job, "path": path, "first_lba": first_lba}
     design_file = None
-    if job["design"].nbytes > SHARED_DESIGN_BYTES:      # 576 MB at 5 um: once on disk, not once per worker
-        design_file = path + ".design.npy"
-        np.save(design_file, np.ascontiguousarray(job["design"]))
-        shared = {k: v for k, v in shared.items() if k != "design"} | {"design_file": design_file}
     try:
+        if shared_design_size(total, job["design"].nbytes, count=count):
+            design_file = path + ".design.npy"
+            np.save(design_file, np.ascontiguousarray(job["design"]))
+            shared = {k: v for k, v in shared.items() if k != "design"} | {"design_file": design_file}
         with ProcessPoolExecutor(max_workers=count, initializer=_job_init, initargs=(shared,)) as pool:
             for done in as_completed([pool.submit(_job_chunk_to_file, span) for span in spans]):
                 yield done.result()

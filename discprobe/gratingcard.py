@@ -360,7 +360,8 @@ def write_card(args, labels, specs, output, image_args, view):
 
 
 def run(args):
-    from .__main__ import _build_parser, _geo_fit, _require_fit_media
+    from . import imagedisc, job_io
+    from .__main__ import _build_parser, _geo_fit, _image_geometry, _require_fit_media
 
     try:
         if (len(args.angles) not in (2,3) or len(set(args.angles)) != len(args.angles)
@@ -390,8 +391,10 @@ def run(args):
         parser = _build_parser()[0]
         image_args = parser.parse_args(['image',f'--geo={args.geo}','--no-photo-l',
                                        '--r-max',str(args.r_max),'--output',str(output)])
-        fit = _geo_fit(image_args,'dvd')
+        fit = _geo_fit(image_args,'dvd', report_io=True)
         _require_fit_media(image_args,fit)
+        _, _, _, total, _ = _image_geometry(image_args, fit, None, imagedisc)
+        job_io.check_space(output, job_io.iso_size(total) + RECORD_GRID**2)
         checked = checked_textures(read_json(args.channel_checks or DEFAULT_CHECKS))
         cam, flash = args.camera, args.flash
         if args.replay:
@@ -415,7 +418,7 @@ def run(args):
                 raise ValueError(tr('The random orientation arrow did not pass the channel gate.'))
         view = describe(args.axis,args.angles,args.titles or labels_for_views,cam,flash)
         result = write_card(args,labels,specs,output,image_args,view)
-    except (OSError,ValueError,TypeError,KeyError) as exc:
+    except (ValueError,TypeError,KeyError) as exc:
         sys.exit(str(exc))
     if args.json:
         print(json.dumps(result,ensure_ascii=False))

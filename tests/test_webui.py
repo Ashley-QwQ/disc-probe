@@ -772,12 +772,20 @@ with open(p, 'a') as f:
         payload = dict(action="image", args=dict(geo="latest", textures=["A5"]))
         with patch.object(Path, "write_text", side_effect=OSError("no space")):
             status, reply = self.request(server, "POST", "/api/run", payload)
-        self.assertEqual((status, json.loads(reply)), (500, dict(error="job I/O failed")))
+        self.assertEqual(status, 500)
+        self.assertEqual(json.loads(reply)["code"], "job_io_failed")
+        self.assertIn("no space", json.loads(reply)["detail"])
+        self.assertIn("textures.json", json.loads(reply)["detail"])
         with patch.object(webui.subprocess, "Popen", side_effect=OSError("cannot create process")):
             server.backend.runner = webui.Child
             status, reply = self.request(server, "POST", "/api/run", payload)
-        self.assertEqual((status, json.loads(reply)), (500, dict(code="job_start_failed",
-                         error="无法启动任务进程 / Could not start the job process")))
+        self.assertEqual(status, 500)
+        self.assertEqual(json.loads(reply)["code"], "job_start_failed")
+        self.assertIn("Could not start the job process", json.loads(reply)["error"])
+        self.assertIn("cannot create process", json.loads(reply)["detail"])
+        logs = list(server.backend.folder.glob("j-*/output.log"))
+        self.assertEqual(len(logs), 1)
+        self.assertIn("Traceback", logs[0].read_text(encoding="utf-8"))
         self.assertFalse(server.backend.jobs)
 
     def test_lan_every_request_requires_token(self):

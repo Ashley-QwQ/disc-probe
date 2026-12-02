@@ -1,6 +1,20 @@
 // Match messages from the bundled core and older supported cores. Keep the
 // received message intact for Details, including any values and file names.
 export const errorRules = [
+  [/^disk_full$|Not enough disk space/i, '目标磁盘空间不足。', 'Not enough disk space on the target drive.',
+    '清理 iso/ 里旧的刻录文件，或把输出改到有足够空间的磁盘。', 'Remove old burn files from iso/ or choose a drive with enough free space.'],
+  [/^permission_denied$|Permission denied for this path/i, '没有权限访问此路径。', 'Permission denied for this path.',
+    '检查详情里的路径和权限。如果是输出文件，请改用可写的文件夹。', 'Check the path and permissions in Details. For an output file, choose a writable folder.'],
+  [/^file_in_use$|The file is in use/i, '文件正被占用。', 'The file is in use.',
+    '关闭占用文件的程序，或等杀毒扫描结束后再试。', 'Close the program using the file or wait for the antivirus scan to finish, then try again.'],
+  [/^path_not_found$|This path was not found/i, '找不到此路径。', 'This path was not found.',
+    '检查详情里的路径，重新选择文件或文件夹。', 'Check the path in Details and select the file or folder again.'],
+  [/^command_line_too_long$|The job command line is too long/i, '任务命令行太长。', 'The job command line is too long.',
+    '把工作文件移到更短的路径，再重试。', 'Move the work files to a shorter path and try again.'],
+  [/^job_start_failed$|Could not start the job process/i, '无法启动任务进程。', 'Could not start the job process.',
+    '查看详情，确认核心程序仍在原处并有权限运行。', 'Open Details and check that the core executable is still in place and can run.'],
+  [/^job_io_failed$|Job file I\/O failed\./i, '任务文件读写失败。', 'Job file I/O failed.',
+    '查看详情里的系统报错和路径，再处理文件问题。', 'Open Details for the system error and path before retrying.'],
   [/invalid effect|unknown effect/i, '特效设置无效。', 'The effect settings are invalid.',
     '重新选择特效，检查起点和终点是否在 0–150 mm。', 'Choose the effect again and check that its start and end are within 0–150 mm.'],
   [/at most 256 selections and 1024 assignments/i, '选区或填充太多。', 'The design has too many selections or fills.',

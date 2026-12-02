@@ -5,6 +5,13 @@ import {explainBurnFailure} from '../discprobe/web/home/burn-preflight.js';
 
 // Verbatim core messages, with representative substituted values for f-strings.
 const samples = [
+  ['disk_full', 'Not enough disk space on D:.'],
+  ['permission_denied', 'Permission denied for this path.'],
+  ['file_in_use', 'The file is in use.'],
+  ['path_not_found', 'This path was not found.'],
+  ['command_line_too_long', 'The job command line is too long.'],
+  ['job_start_failed', 'Could not start the job process.'],
+  ['job_io_failed', 'Job file I/O failed. [output.iso]'],
   ['invalid effect', 'unknown effect'],
   ['at most 256 selections and 1024 assignments'],
   ['at most 16 layers and 256 materials'],

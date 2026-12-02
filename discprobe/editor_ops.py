@@ -14,7 +14,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import numpy as np
 from . import editor_pattern
-from . import editor_tone
+from . import editor_tone, job_io, ui
 COVERAGE=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])
 
 
@@ -236,7 +236,7 @@ def _picture_values(px, materials, tone):
 
 
 @contextmanager
-def _native_layers(document, scratch):
+def _native_layers(document, scratch, *, reserve=None):
     colour_layers = {a['layer'] for a in document['assignments'] if 'colour' in a}
     with ExitStack() as stack:
         native = {}
@@ -244,7 +244,8 @@ def _native_layers(document, scratch):
             if l.get("gridPng") and l["visible"]:
                 from .template_grid import PNG_DATA_PREFIX, native_raster
                 raw = base64.b64decode(l["gridPng"][len(PNG_DATA_PREFIX):], validate=True)
-                native[l["id"]] = stack.enter_context(native_raster(raw, scratch, manage_icc=l['id'] in colour_layers))
+                native[l["id"]] = stack.enter_context(native_raster(
+                    raw, scratch, manage_icc=l['id'] in colour_layers, reserve=reserve))
                 del raw
         yield native
 
@@ -255,7 +256,7 @@ def compose(data, g=None, out=None, *, colour_table=None, scratch=None):
         return _compose(d, g, out, colour_table, native)
 
 
-def _compose(d, g, out, colour_table, native):
+def _compose(d, g, out, colour_table, native, *, report=False):
     g=g or grid(round(120/d["cell"]))
     w,h=g["width"],g["height"]
     out=np.zeros((h,w),np.uint8) if out is None else out
@@ -321,7 +322,10 @@ def _compose(d, g, out, colour_table, native):
             return slot
         return np.full(w,ids[a["material"]])
     x=q(g["left_mm"]+(np.arange(w)+.5)*g["cell_mm"])
+    report_every = max(1, h // 20)
     for j in range(h):
+        if report and j % report_every == 0:
+            ui.stage("Composing material labels", .10 + .88 * j / h)
         y=float(q(g["top_mm"]+(j+.5)*g["cell_mm"]))
         row=out[j];row[:]=0
         r=q(np.hypot(x,y));writable=(r>=d['annulus_mm'][0])&(r<d['annulus_mm'][1])
@@ -389,18 +393,33 @@ def _compose(d, g, out, colour_table, native):
     return out
 
 
+def label_side(document):
+    if document["cell"] not in (.02, .01, .005):
+        raise ValueError("choose 20, 10 or 5 um cells")
+    return round(120 / document["cell"])
+
+
 def compose_file(source, target, *, table_path=None):
+    ui.stage("Preparing the work for composition", .01)
     d=validate(migrate(json.loads(Path(source).read_text(encoding="utf-8-sig"))))
-    if d["cell"] not in (.02,.01,.005):raise ValueError("choose 20, 10 or 5 um cells")
+    n, target = label_side(d), Path(target)
+    job_io.check_space(target, n**2)
     table = None
     if table_path and any('colour' in a for a in d['assignments']):
         from .editor_colour import active_table
         table = active_table(d, table_path)
-    n=round(120/d["cell"]);target=Path(target);target.parent.mkdir(parents=True,exist_ok=True)
-    with _native_layers(d, target.parent) as native:
-        out=np.lib.format.open_memmap(target,mode="w+",dtype=np.uint8,shape=(n,n))
-        _compose(d, None, out, table, native)
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    def reserve(scratch_bytes):
+        job_io.check_space(target, n**2 + scratch_bytes)
+
+    ui.stage("Preparing artwork and colour tables", .05)
+    with _native_layers(d, target.parent, reserve=reserve) as native:
+        job_io.set_output(target, n**2)
+        out = np.lib.format.open_memmap(target, mode="w+", dtype=np.uint8, shape=(n, n))
+        _compose(d, None, out, table, native, report=ui.events_enabled())
         out.flush()
     manifest=target.with_suffix(".textures.json")
     manifest.write_text(json.dumps(dict(textures=[m["spec"] for m in d["materials"]],document_version=2),indent=2),encoding="utf8")
+    ui.stage("Material labels ready", 1.)
     return d

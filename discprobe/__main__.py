@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 
 try:
-    from . import guide, i18n, info, mmc, qos, timing, ui
+    from . import guide, i18n, info, job_io, mmc, qos, timing, ui
     from .drive_lock import DriveBusy, drive_operation
 except ImportError as e:    # half a copy of this folder: i18n may be what is missing, so it says so in both languages
     if (e.name or "").split(".")[0] != __package__:
@@ -445,7 +445,7 @@ def _geo_clv(args):
         sys.exit(1)
 
 
-def _geo_fit(args, media=None) -> dict:
+def _geo_fit(args, media=None, *, report_io=False) -> dict:
     """Load --geo, which may be a summary.json, a geo result folder or `latest`."""
     try:
         if args.geo.lower() == "pick":
@@ -484,6 +484,8 @@ def _geo_fit(args, media=None) -> dict:
                 args.correction = linked
         return fit
     except FileNotFoundError:
+        if report_io and ui.events_enabled():
+            raise
         latest = guide.latest_geo(media)
         _fail(f"no such geo result: {path}",
               [f"Your last measurement is {guide.describe_chosen(os.path.join(latest.path, 'summary.json'))}.",
@@ -1219,7 +1221,7 @@ def cmd_compose(args):
     from .editor_ops import compose_file
     try:
         doc = compose_file(args.work, args.out, table_path=args.table)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         sys.exit(str(exc))
     print(f"{args.out}: uint8 material labels; {len(doc['materials'])} textures")
     print(f"Texture order: {os.path.splitext(args.out)[0]}.textures.json")
@@ -1267,7 +1269,38 @@ def cmd_checkdisc(args):
     command(args)
 
 
+def _image_geometry(args, fit, trial_document, writer):
+    """Resolve the actual picture origin and length, also used by the web preflight."""
+    u, v, bit = fit['u'], fit['v'], fit['bit_nm_assumed']
+    from .photo import image_photo_l, shifted_u
+    photo_decision = image_photo_l(args.geo, args.output, media=args.media,
+                                  disabled=getattr(args, "no_photo_l", False),
+                                  device_id=getattr(args, "reading_drive", None))
+    if args.along_track_frames:
+        from .cd import FRAME_BITS
+        if args.media != 'cd':
+            raise ValueError('--along-track-frames is for CD')
+        squared = u * u - v * args.along_track_frames * FRAME_BITS / math.pi
+        if not math.isfinite(squared) or squared <= 0:
+            raise ValueError(f'--along-track-frames {args.along_track_frames:g} moves the geometry origin outside the '
+                             'measured spiral. Check the number: measured CD shifts so far are a few hundred frames.')
+        u = math.sqrt(squared)
+        photo_decision = dict(written=False, reason="manual_along_track_frames")
+    else:
+        u = shifted_u(fit, photo_decision)
+    total = writer.sectors_to_radius(u, v, bit, args.r_max + 0.6)
+    if fit.get('model') == 'dis_import' and fit.get('capacity_sectors'):
+        total = min(total, fit['capacity_sectors'])
+    if args.media == "dvd":
+        total = min(total, 2295104)
+        if trial_document:
+            total = min(total, trial_document['capacity_sectors'])
+    return u, v, bit, total, photo_decision
+
+
 def cmd_image(args, *, show_next=True):
+    job_io.set_output(args.output)
+    ui.stage("Preparing the image design", .01)
     # Resolve the library link before doing image work; completion is recorded only after verification.
     from .works_link import check_work, image_completed
     check_work(args)
@@ -1278,7 +1311,7 @@ def cmd_image(args, *, show_next=True):
     if trial:
         try:
             trial_document, trial_sha = starter.read(args.geo)
-        except (ValueError, OSError, AttributeError) as error:
+        except (ValueError, AttributeError) as error:
             sys.exit(f'{starter.REFUSAL} ({error})')
         if (args.media != 'dvd' or args.correction or args.start_lba or args.random_below_mm
                 or getattr(args, 'no_photo_l', False)):
@@ -1292,13 +1325,14 @@ def cmd_image(args, *, show_next=True):
     # a design. Resolve `latest` after the drawing span is known, so a partial run
     # can still be selected for a small picture inside its measured interval.
     fit = None
+    if args.design and (args.design_npy or args.picture):
+        sys.exit("--design replaces --picture and --design-npy: give one of them")
     if args.geo.lower() != 'latest':
-        fit = trial_document['fit'] if trial else _geo_fit(args, args.media)
+        fit = trial_document['fit'] if trial else _geo_fit(args, args.media, report_io=True)
         _require_fit_media(args, fit)
         _refuse_audio_fit(fit)
         _require_validated_correction(args, fit)
-    if args.design and (args.design_npy or args.picture):
-        sys.exit("--design replaces --picture and --design-npy: give one of them")
+    ui.stage("Loading the artwork and labels", .03)
     if args.design_npy:
         import numpy as np
         design = np.load(args.design_npy)
@@ -1336,38 +1370,19 @@ def cmd_image(args, *, show_next=True):
                                       size=imagedisc.CELL_SIDES[args.cell_um or 20])
         kind = f"grid, {args.line_mm} mm lines"
     args._radius_range = imagedisc.drawing_span(design)
-    fit = fit or _geo_fit(args, args.media)
+    ui.stage("Resolving the measurement geometry", .05)
+    fit = fit or _geo_fit(args, args.media, report_io=True)
     _require_fit_media(args, fit)
     _refuse_audio_fit(fit)
     _warn_other_run(args, fit)
-    u, v, bit = fit['u'], fit['v'], fit['bit_nm_assumed']
-    from .photo import image_photo_l, shifted_u
-    photo_decision = image_photo_l(args.geo, args.output, media=args.media,
-                                  disabled=getattr(args, "no_photo_l", False),
-                                  device_id=getattr(args, "reading_drive", None))
+    try:
+        u, v, bit, total, photo_decision = _image_geometry(args, fit, trial_document, writer)
+    except ValueError as exc:
+        sys.exit(str(exc))
     if trial and (not photo_decision['written'] or photo_decision['provenance']['starter_sha256'] != trial_sha):
         sys.exit(f"{starter.REFUSAL} ({photo_decision.get('reason', 'starter_changed')})")
-    if args.along_track_frames:
-        from .cd import FRAME_BITS
-        if args.media != 'cd':
-            sys.exit('--along-track-frames is for CD')
-        squared = u * u - v * args.along_track_frames * FRAME_BITS / math.pi
-        if not math.isfinite(squared) or squared <= 0:
-            sys.exit(f'--along-track-frames {args.along_track_frames:g} moves the geometry origin outside the '
-                     'measured spiral. Check the number: measured CD shifts so far are a few hundred frames.')
-        u = math.sqrt(squared)
-        photo_decision = dict(written=False, reason="manual_along_track_frames")
-    else:
-        u = shifted_u(fit, photo_decision)
     _say_photo_l(photo_decision)
-    total = writer.sectors_to_radius(u, v, bit, args.r_max + 0.6)
-    if fit.get('model') == 'dis_import' and fit.get('capacity_sectors'):
-        total = min(total, fit['capacity_sectors'])
-    if args.media == "dvd":
-        total = min(total, 2295104)
-        if trial:
-            total = min(total, trial_document['capacity_sectors'])
-    else:
+    if args.media == "cd":
         from .cd import check_capacity, CAPACITY
         # As on DVD, a drawing out to the rim stops where the disc does. IMAPI refused 359849 and 359800 sectors
         # on an 80-minute CD-R and burned 359600 (KNOWLEDGE, 2026-11-04): closing the disc needs room.
@@ -1395,6 +1410,7 @@ def cmd_image(args, *, show_next=True):
     extra = {**({"first_lba": first} if first else {}), **({"lead_lba": lead} if lead else {})}
     from . import discid
     file_layout = None
+    ui.stage("Checking the output space and image layout", .07)
     if getattr(args, 'files', None):
         from . import discfiles
         writable = args.writable_sectors or fit.get('capacity_sectors') or total
@@ -1403,12 +1419,14 @@ def cmd_image(args, *, show_next=True):
                                          geometry={**fit, 'u': u}, identity=discid.requested(**discid.options(args)))
             if args.files_plan_sha256 and file_layout.fingerprint() != args.files_plan_sha256:
                 raise ValueError('文件或几何已改变，请重新检查随盘文件布局 / files layout changed; check the layout again')
-        except (ValueError, OSError) as e:
+        except ValueError as e:
             sys.exit(str(e))
         total = file_layout.total_sectors
         extra['file_layout'] = file_layout
         design = discfiles.clip_design(design, file_layout)
         args._radius_range = imagedisc.drawing_span(design)
+    scratch = imagedisc.shared_design_size(total - first, design.nbytes) if args.media == "dvd" else 0
+    job_io.check_space(args.output, job_io.iso_size(total - first) + scratch)
     identity_meta = {}
     if discid.requested(**discid.options(args)):
         origin = fit.get("completion_source") or {"origin": "legacy_default"}
@@ -1441,7 +1459,8 @@ def cmd_image(args, *, show_next=True):
     corr = starter.correction(trial_document) if trial else imagedisc.load_correction(args.correction) if args.correction else None
     calibration_mid = trial_document['mid'] if trial else burn_gate.measurement_mid(args.geo)
     try:
-        with ui.writing(args.output, total - first) as log:
+        ui.stage("Preparing the sector writer", .10)
+        with ui.writing(args.output, total - first, progress_span=(.10, .96)) as log:
             spec = writer.write_iso(args.output, design, u, v, bit, total, args.dark, args.light,
                                     meta={"geometry_from": os.path.abspath(args.geo), "design": kind,
                                           # Keep the legacy manual option unchanged when no photo qualifies,
@@ -1453,12 +1472,14 @@ def cmd_image(args, *, show_next=True):
                                           **identity_meta,
                                           **({"calibration_mid": calibration_mid} if calibration_mid else {})},
                                     correction=corr, textures=args.textures, log=log, **extra, **discid.options(args))
+            ui.stage("Checking what was written...", .97)
             with ui.busy("Checking what was written..."):
                 problems = image_output.verify_generated(args.output, writer.verify_iso, design, u, v, bit, total,
                     args.dark, args.light, correction=corr, textures=args.textures, **extra)
     except ValueError as e:
         sys.exit(str(e))
     print("Verified: sampled sectors match the design" if not problems else "VERIFY FAILED: " + "; ".join(problems[:5]))
+    ui.stage("Saving the preview", .99)
     prev = os.path.splitext(args.output)[0] + ".preview.png"
     if design.dtype == bool:
         imagedisc.preview(design, prev)
@@ -1470,6 +1491,7 @@ def cmd_image(args, *, show_next=True):
         print(files)
         sys.exit(1)
     image_completed(args)
+    ui.stage("Image ready", 1.)
     if show_next:
         _image_ready(args, prev, design, files)
     else:
@@ -1940,6 +1962,7 @@ def cmd_random(args):
     if getattr(args, 'label', None) and not getattr(args, 'geo', None):
         from .randomlabel import STOP_SECTORS
         written_sectors = STOP_SECTORS
+    job_io.check_space(args.output, job_io.iso_size(written_sectors))
     print(f"Writing {os.path.abspath(args.output)}: {written_sectors} sectors of seeded random data")
     print(f'Random-mirror length: {written_sectors} sectors; random --sectors controls this file, not the geometric total or blank writable capacity.')
     try:
@@ -3103,6 +3126,7 @@ def cmd_version(args):
         print("Supported older API majors: " + (", ".join(map(str, payload["supported_older_api_majors"])) or "none"))
 
 
+@job_io.output_scope()
 def main(argv=None):
     qos.keep_full_speed()       # jobs started from the web page have no window; Windows must not park them
     try:
@@ -3142,6 +3166,18 @@ def main(argv=None):
         sys.exit(f"this command needs {'Pillow' if package == 'PIL' else package}. "
                  f"Install what disc-probe uses with: {guide.INSTALL}")
     except OSError as e:
+        if rest[:1] and (ui.events_enabled() or rest[0] in {"image", "random", "checkdisc", "gratingcard", "compose"}):
+            failure = job_io.describe(e)
+            i18n._prepare(sys.stderr)
+            if ui.events_enabled():
+                job_io.log_traceback(e)
+                try:
+                    ui.event("error", **failure, message=f"{failure['error']}\n{failure['detail']}")
+                except OSError:
+                    print(job_io.ERROR_LOG_PREFIX + json.dumps(failure), file=sys.stderr)
+            print(failure["error"], file=sys.stderr)
+            print(failure["detail"], file=sys.stderr)
+            sys.exit(1)
         sys.exit(_os_error(e))
     finally:
         if before:

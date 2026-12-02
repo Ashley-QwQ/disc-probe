@@ -24,11 +24,12 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import api, burn_gate, disc_identity, guide, i18n, image_output, mmc, webui_catalog
+from . import api, burn_gate, disc_identity, guide, i18n, image_output, job_io, mmc, webui_catalog
 from .drive_lock import DriveBusy, drive_locks, require_available
 from .web_instance import DEFAULT_PORT, _task_text
 
@@ -107,11 +108,12 @@ NOT_SGR = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-ln-
 
 
 class APIError(ValueError):
-    def __init__(self, message, status=400, *, code=None, gate=None):
+    def __init__(self, message, status=400, *, code=None, gate=None, detail=None):
         super().__init__(message)
         self.status = status
         self.code = code
         self.gate = gate
+        self.detail = detail
 
 
 def burn_refusal(gate):
@@ -446,6 +448,84 @@ def grating_argv(args, root: Path) -> list[str]:
     return argv + ["--json"]
 
 
+def check_run_space(root, action, media, args, drive, files_layout):
+    """Refuse writes that already cannot fit, before creating or launching a job."""
+    if action not in {"random", "image", "checkdisc", "gratingcard"}:
+        return
+    from . import starter
+    from .coverage import IMAGE_OUTER_MM
+
+    defaults = {
+        "random": "iso/cd-random.iso" if media == "cd" else "iso/bd-random.iso" if media == "bd" else "iso/random.iso",
+        "image": "iso/cd-grid.iso" if media == "cd" else "iso/grid.iso",
+        "checkdisc": "iso/check.iso",  # the child chooses the timestamp in this directory
+    }
+    output = local_path(root, args.get("output") or defaults.get(action))
+    if action == "random":
+        total = args.get("sectors") or {"cd": 359600, "dvd": 2295104, "bd": 12_219_392}[media]
+    elif files_layout:
+        total = files_layout["total_sectors"]
+    else:
+        geo = args["geo"]
+        if geo == "latest":
+            if action != "image":
+                return  # checkdisc expects an explicit run
+            # The artwork's span determines which run the child can use. Only
+            # refuse here if even the smallest possible image will not fit.
+            paths = [Path(run.path) / "summary.json" for run in guide.scan(str(root / "results"))
+                     if run.kind == "geo" and run.media == media and not run.simulated and "u" in run.fit]
+        else:
+            path = Path(local_path(root, geo))
+            paths = [path / "summary.json" if path.is_dir() else path]
+        totals = []
+        for path in paths:
+            trial = starter.is_record(path)
+            try:
+                document = starter.read(path)[0] if trial else json.loads(path.read_text(encoding="utf-8"))
+                if action == "checkdisc":
+                    from .checkdisc import target_sectors
+                    total = target_sectors(document, args.get("sectors"), trial)
+                else:
+                    from .__main__ import _image_geometry
+                    from . import imagedisc
+                    writer = imagedisc
+                    if media == "cd":
+                        from . import cdimage as writer
+                    image = SimpleNamespace(media=media, geo=str(path), output=output,
+                        no_photo_l=action == "gratingcard" or args.get("no_photo_l"),
+                        reading_drive=args.get("reading_drive") or drive,
+                        along_track_frames=args.get("along_track_frames") or 0,
+                        r_max=args.get("r_max") or (54. if action == "gratingcard" else IMAGE_OUTER_MM))
+                    _, _, _, total, _ = _image_geometry(image, document["fit"], document if trial else None, writer)
+                    if media == "cd":
+                        from .cd import CAPACITY
+                        total = min(total, CAPACITY - 249)
+                totals.append(total)
+            except (FileNotFoundError, KeyError, ValueError, TypeError, AttributeError):
+                # Leave invalid or missing geometry to the command's own input validation.
+                continue
+        if not totals:
+            if action != "checkdisc" or args.get("sectors") is None:
+                return
+            totals.append(args["sectors"])
+        total = min(totals)
+    additional = 0
+    if action == "gratingcard":
+        from .gratingcard import RECORD_GRID
+        additional = RECORD_GRID**2
+    elif action == "image" and media == "dvd" and args.get("design_npy"):
+        from .imagedisc import CELL_SIDES, shared_design_size
+        design = Path(local_path(root, args["design_npy"]))
+        try:
+            size = design.stat().st_size
+        except FileNotFoundError:
+            size = 0
+        # The web editor's boolean and uint8 NumPy arrays use one byte per cell.
+        label_bytes = next((side**2 for side in CELL_SIDES.values() if 0 < size - side**2 <= 4096), 0)
+        additional = shared_design_size(total, label_bytes)
+    job_io.check_space(output, job_io.iso_size(total) + additional)
+
+
 class Child:
     """Own one process tree: a Windows job object or a POSIX session."""
     def __init__(self, argv, *, env, cwd, stdout):
@@ -559,13 +639,14 @@ class Job:
             try:
                 self.cancellation = json.loads((self.folder / 'user-cancel.json').read_text(encoding='utf-8'))
                 self.history.append(self.cancellation)
-            except FileNotFoundError:
+            except OSError:
                 pass
         # Only consume complete lines; the child may still be appending one. A job folder that is gone
         # (cleaned up by hand) has nothing more to say; it must not stop the event stream for every page.
         try:
             stream = self.events.open("rb")
-        except FileNotFoundError:
+        except OSError:
+            self.read_output()
             return
         with stream:
             stream.seek(self.offset)
@@ -630,6 +711,14 @@ class Job:
                 coloured = NOT_SGR.sub("", raw)
                 text = SGR.sub("", coloured)
                 if text.strip():
+                    if text.startswith(job_io.ERROR_LOG_PREFIX):
+                        try:
+                            failure = json.loads(text[len(job_io.ERROR_LOG_PREFIX):])
+                            self.history.append(dict(type="error", job=self.id, **failure,
+                                                     message=f"{failure['error']}\n{failure['detail']}"))
+                            continue
+                        except (ValueError, KeyError, TypeError):
+                            pass
                     # n keeps two identical lines apart (the page drops events it has already seen)
                     event = dict(type="log", job=self.id, text=text, n=len(self.history),
                                  level=self.levels.pop(text.strip(), "info"))
@@ -991,7 +1080,11 @@ class Backend:
                 return dict(phase="making", job=job.id, fraction=(job.progress or {}).get("fraction"),
                             started_at=job.started_at)
             if job.exit != 0 or job.cancellation:
-                return dict(phase="cancelled" if job.cancellation else "failed")
+                state = dict(phase="cancelled" if job.cancellation else "failed")
+                result = job.result or {}
+                if not job.cancellation and {"error", "code", "detail"} <= result.keys():
+                    state["error"] = dict(code=result["code"], message=f"{result['error']}\n{result['detail']}")
+                return state
             output = (job.result or {}).get("path")
         try:
             iso = self.iso_file(output)
@@ -1115,6 +1208,7 @@ class Backend:
             raise APIError(str(exc)) from exc
         if files_binding(layout) != approved or args.get("files_plan_sha256") != layout["layout_sha256"]:
             raise APIError("files changed; review and confirm the files list again", 409)
+        return layout
 
     def start(self, payload):
         is_photo = isinstance(payload, dict) and payload.get("action") == "photo"
@@ -1137,8 +1231,10 @@ class Backend:
         if payload["action"] in {"info", "timing", "geo", "calibrate", "starter"}:
             argv += ["--out", self.out]
         args = payload.get("args", {})
+        files_layout = None
         if payload["action"] == "image" and args.get("files"):
-            self._check_files_permit(args, payload.get("files_token"))
+            files_layout = self._check_files_permit(args, payload.get("files_token"))
+        check_run_space(self.root, payload["action"], payload.get("media", "dvd"), args, drive, files_layout)
         writes = burn_action(payload) is not None
         if writes:
             with self.lock:
@@ -1198,6 +1294,7 @@ class Backend:
                     del self.tokens[token]
             if not self.folder.resolve().is_relative_to(self.root):
                 raise APIError("job directory must stay inside the workspace")
+            job_io.set_output(self.folder)
             self.folder.mkdir(exist_ok=True)
             ident = "j-" + secrets.token_hex(8)
             folder = Path(tempfile.mkdtemp(prefix=ident + "-", dir=self.folder))
@@ -1205,6 +1302,7 @@ class Backend:
             job.action, job.media, job.args = payload["action"], payload.get("media", "dvd"), payload.get("args", {})
             if job.action == "image" and (textures := job.args.get("textures")) is not None:
                 manifest = folder / "textures.json"
+                job_io.set_output(manifest)
                 manifest.write_text(json.dumps({"textures": textures}), encoding="utf-8")
                 argv.append(f"--textures-file={manifest}")
             job.argv = argv
@@ -1233,6 +1331,7 @@ class Backend:
             env["DISCPROBE_PLAIN"] = "1"
             env["DISCPROBE_HOME"] = str(self.works.root.parent)
             env["PYTHONUNBUFFERED"] = "1"     # each line reaches output.log, and so the page, as it is printed
+            env["PYTHONIOENCODING"] = "utf-8"  # the console log and failure messages are read as UTF-8
             env["FORCE_COLOR"] = "3"          # the core's colours (true colour) in its lines, for the page's terminal
             # The child runs `-m discprobe` from the workspace, which may hold another copy of the package (an
             # older checkout without event output). Put this server's own copy first so both run the same code.
@@ -1243,8 +1342,10 @@ class Backend:
                 try:
                     job.child = runner(argv, env=env, cwd=str(self.root), stdout=output)
                 except OSError as exc:
-                    raise APIError("无法启动任务进程 / Could not start the job process", 500,
-                                   code="job_start_failed") from exc
+                    output.close()
+                    failure = job_io.describe(exc, path=argv[0], starting=True)
+                    job_io.log_traceback(exc, job.output, root=self.root)
+                    raise APIError(failure["error"], 500, code=failure["code"], detail=failure["detail"]) from exc
             self.jobs[ident] = job
             threading.Thread(target=self._watch, args=(job,), daemon=True).start()
             return dict(job=ident)
@@ -1402,15 +1503,17 @@ class Backend:
 
     def compose_document(self, document: dict) -> dict:
         """Save the portable work and compose with the same pure core as the CLI."""
-        from .editor_ops import compose_file, validate, migrate
+        from .editor_ops import compose_file, label_side, validate, migrate
         try:
             document = validate(migrate(document))
             folder = self.root / "designs"
             if not folder.resolve().is_relative_to(self.root):
                 raise ValueError("design directory must stay inside the workspace")
-            folder.mkdir(exist_ok=True)
             path = folder / ("work-" + secrets.token_hex(8) + ".json")
-            path.write_text(json.dumps(document), encoding="utf8")
+            packed = json.dumps(document)
+            job_io.check_space(path, label_side(document)**2 + len(packed))
+            folder.mkdir(exist_ok=True)
+            path.write_text(packed, encoding="utf8")
             target = path.with_suffix(".npy")
             compose_file(path, target)
             textures = [m["spec"] for m in document["materials"]]
@@ -1577,6 +1680,11 @@ class Backend:
                         except (OSError, ValueError, AttributeError):
                             job.result["photo_shift"] = dict(written=False, reason="invalid_preset")
                     job.history.append(dict(type="result", job=job.id, step=job.action, **job.result))
+            if code and not job.cancellation:
+                failure = next((e for e in reversed(job.history) if e["type"] == "error" and
+                                {"error", "code", "detail"} <= e.keys()), None)
+                if failure:
+                    job.result = {**(job.result or {}), **{k: failure[k] for k in ("error", "code", "detail")}}
             job.asks.clear()
             job.history += [dict(type="done", job=job.id, exit=code), dict(type="state")]
             job.finished.set()
@@ -1666,6 +1774,10 @@ class Backend:
                     if not summary:
                         result += ([job.progress] if job.progress else []) + list(job.asks.values())
                     if job.exit is not None:
+                        if not summary and job.result and {"error", "code", "detail"} <= job.result.keys():
+                            failure = next(e for e in reversed(job.history)
+                                           if e["type"] == "error" and e.get("code") == job.result["code"])
+                            result.append(failure)
                         result.append(dict(type="done", job=job.id, exit=job.exit))
                 else:
                     new = job.history[cursors.get(job.id, 0):]
@@ -1917,6 +2029,8 @@ class Handler(BaseHTTPRequestHandler):
             data["code"] = exc.code
         if exc.gate:
             data["burn_gate"] = exc.gate
+        if exc.detail is not None:
+            data["detail"] = exc.detail
         self._json(exc.status, data)
 
     def _allowed(self):
@@ -2348,6 +2462,7 @@ class Handler(BaseHTTPRequestHandler):
             left -= len(chunk)
         return b"".join(chunks)
 
+    @job_io.output_scope()
     def do_POST(self):
         try:
             self._allowed()
@@ -2604,8 +2719,16 @@ class Handler(BaseHTTPRequestHandler):
             self._error(exc)
         except (ValueError, UnicodeError, RecursionError):
             self._json(400, dict(error=i18n.tr("invalid JSON request")))
-        except OSError:
-            self._json(500, dict(error=i18n.tr("job I/O failed")))
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        except OSError as exc:
+            backend = self.server.backend
+            failure = job_io.describe(exc, path=backend.root)
+            if isinstance(exc, job_io.SpaceError):
+                self._json(507, failure)
+            else:
+                job_io.log_traceback(exc, backend.folder / "server-errors.log", root=backend.root)
+                self._json(500, failure)
 
 
 def result_signature(run):
