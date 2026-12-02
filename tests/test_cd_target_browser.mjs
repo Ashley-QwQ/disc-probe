@@ -188,9 +188,10 @@ try {
   });
   const [inner, outer] = catalogue.cd[0].measured_mm;
   await until(`document.querySelector('.pc-range text')`, 'photo page after returning to Chinese');
-  const labels = await js(`Array.from(document.querySelectorAll('.pc-range text'), node => Number(node.textContent))`);
+  // The measured ends are written once on their own line under the axis (walk 2 #18), not as axis ticks.
+  const labels = await js(`Array.from(document.querySelectorAll('.pc-range text'), node => node.textContent)`);
   const measured = [Math.max(24, inner), Math.min(58, outer)].map(radius => Number(radius.toFixed(3)));
-  assert.ok(measured.every(radius => labels.includes(radius)), JSON.stringify({measured, labels}));
+  assert.ok(labels.includes(`${measured[0]}–${measured[1]} mm`), JSON.stringify({measured, labels}));
   assert.deepEqual(await js('window.cdErrors'), []);
   console.log(JSON.stringify({measurement:measurementBurn.verification, target:targetBurn.verification,
     measurementDisc:box.discs[0], targetDisc:box.discs[1], targetImage:target.args.output}));
