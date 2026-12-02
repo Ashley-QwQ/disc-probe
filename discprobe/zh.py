@@ -266,6 +266,9 @@ TEXT = {
         "配合 --avoid-mm 只读重测；跳过段两侧都测到时允许插值",
     "skip an interior unreadable radius band (repeatable); interpolate only when bracketed":
         "跳过盘中间一段读不出的半径带（可给多次）；只在两侧都测到时插值",
+    "one name per angle; repeat in picture order": "每个角度一个名字；按图片顺序重复给出",
+    "read textures in label order from a JSON manifest, such as compose's .textures.json":
+        "从 JSON 清单按标签顺序读取纹理，例如 compose 生成的 .textures.json",
     "read and check a public disc identity record": "读取公开的光盘身份记录并校验哈希",
     "DVD: read completion offset in sectors after the ECC block end (geo default: drive registry or 0; export default: stored value)": "DVD：读取完成点超出 ECC 块末尾的扇区数（默认查光驱登记表，未登记用 0；导出时默认沿用测量值）",
     "reapply the completion offset to an existing geo folder or summary without drive access; --out is a new folder": "不访问光驱，给已有 geo 文件夹或 summary 重新应用完成偏移；--out 指定新文件夹",
