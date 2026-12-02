@@ -1,3 +1,4 @@
+import {explain, showNotice} from './kit/errors.mjs';
 // Operate: inspect a saved burn. Opening this page never sends a drive command.
 import { worksFor } from './pastworks/works.mjs';
 import { afterChecks, leave as leaveBurn, start as startBurn } from './burn.js';
@@ -31,8 +32,8 @@ const button = (zh,en,run) => {
     try{await run(b);}finally{b.disabled=false;b.removeAttribute('aria-busy');}};
   return b;
 };
-function message(text) { const p=page.querySelector('.ab-message');p.textContent=text;p.hidden=!text; }
-async function attempt(run) {try {await run();}catch(e){message(L('没有完成：','Could not complete: ')+(e?.message ?? e));}}
+function message(text) { const p=page.querySelector('.ab-message');showNotice(p,text,api.lang());p.hidden=!text; }
+async function attempt(run) {try {await run();}catch(e){message(explain(e,api.lang()));}}
 function basePath() {return `/api/works/${encodeURIComponent(data.work_id)}/after-burn`;}
 
 export async function fromBurn(homeApi,context) {
@@ -138,7 +139,7 @@ async function observe(choice) {
     data=await client.observeBurn(data.work_id,data.record.burn_id,choice);
     // W13 extension point: a future listener may celebrate a user-confirmed picture. No animation here.
     if(choice==='correct')dispatchEvent(new CustomEvent('dp-after-burn-confirmed',{detail:{workId:data.work_id,burnId:data.record.burn_id}}));
-  }catch(e){saving=false;render();message(L('没有保存，请重试：','Not saved; retry: ')+(e?.message??e));return;}
+  }catch(e){saving=false;render();message(explain(e,api.lang()));return;}
   saving=false;render();
 }
 async function edit() {

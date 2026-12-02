@@ -1,3 +1,4 @@
+import {explain, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
 // The archive and the fall share one background, one camera coordinate, and one clock.
 // Pure helpers stay importable by plain Node; no DOM or design module is loaded here.
@@ -297,7 +298,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   function notice(message, { action = null, run = null, time = 6000 } = {}) {
     clearTimeout(statusTimer);
     const [text, button] = status.children;
-    text.textContent = message; button.hidden = !action; button.textContent = action ?? "";
+    showNotice(text,message,lang()); button.hidden = !action; button.textContent = action ?? "";
     undoing = run ? () => { undoing = null; status.hidden = true; run(); } : null;
     button.onclick = undoing;
     if (action && run) button.title = `${action} (Ctrl+Z)`;
@@ -335,7 +336,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     page.setAttribute("aria-busy", "true"); q(".pw-open").disabled = true; q(".pw-open").textContent = say().opening;
     status.hidden = true;
     try { await action(); release(); }
-    catch { error(say().openFailed); }
+    catch (cause) { error(explain(cause,lang(),{fallback:{text:say().openFailed}})); }
     finally { page.removeAttribute("aria-busy"); q(".pw-open").disabled = false; q(".pw-open").textContent = say().open; }
   }
 
@@ -379,10 +380,10 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     const [noteText, noteButton] = q(".pw-note").children;
     noteButton.hidden = true;
     let note = "";
-    if (works && loadError) { note = s.loadFailed(loadError); noteButton.hidden = false; noteButton.textContent = s.retry; noteButton.onclick = () => load(); }
+    if (works && loadError) { note = explain(loadError,lang()); noteButton.hidden = false; noteButton.textContent = s.retry; noteButton.onclick = () => load(); }
     else if (!works) note = s.noCore;
     else if (mock) note = s.mock;
-    noteText.textContent = note; q(".pw-note").hidden = !note;
+    showNotice(noteText,note,lang()); q(".pw-note").hidden = !note;
     q(".pw-note").classList.toggle("pw-warn", !!(works && loadError) || !works);
   }
   function cellFor(e, n) {
@@ -452,7 +453,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
       library = list; loadError = null;
     } catch (e) {
       if (serial !== loadSerial) return;
-      library = null; loadError = e?.status ? `HTTP ${e.status}` : String(e?.message ?? e);
+      library = null; loadError = e;
     }
     if (selected) unfocus();
     render();
@@ -473,7 +474,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   }
   async function act(run) {
     try { return await run(); }
-    catch (e) { error(say().failed(e?.message ?? String(e))); return undefined; }
+    catch (e) { error(explain(e,lang())); return undefined; }
   }
 
   // ------------------------------------------------------------ one work, up close
@@ -497,7 +498,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
         selected = { work: { ...e.work, ...full } }; replaceWork(full);
         // a name or a reason being typed is not swept away; the record shows on the next paint
         if (!details.querySelector(".pw-rename-input, .pw-fail:not([hidden])")) paintDetails({ keepFocus: true });
-      }, (err) => { if (selected?.work?.id === id) paintDetails({ keepFocus: true, logError: err?.message ?? String(err) }); });
+      }, (err) => { if (selected?.work?.id === id) paintDetails({ keepFocus: true, logError: err }); });
     }
   }
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -528,7 +529,11 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
       details.append(action(lang() === 'en' ? 'Review burn and preview' : '查看刻后结果和预览', () =>
         leaveFor(async () => (await import('./afterburn.js')).open(api, w.id))));
     }
-    if (w.status === "failed" && w.note) details.append(el("p", "pw-d-reason", `${s.reason}：${w.note}`));
+    if (w.status === "failed" && w.note) {
+      const reason = el("div", "pw-d-reason");
+      showNotice(reason,explain(w.note,lang()),lang());
+      details.append(reason);
+    }
     const acts = el("div", "pw-d-actions");
     acts.append(
       action(s.copy, () => duplicate(w)), action(s.exportZip, () => exportWork(w)),
@@ -574,7 +579,11 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     }
     details.append(el("h3", null, s.log));
     const events = timeline(w, lang());
-    if (!Array.isArray(w.history)) details.append(el("p", "pw-d-quiet", logError ? s.failed(logError) : s.logLoading));
+    if (!Array.isArray(w.history)) {
+      const log = el("div", "pw-d-quiet");
+      showNotice(log,logError ? explain(logError,lang()) : s.logLoading,lang());
+      details.append(log);
+    }
     else if (!events.length) details.append(el("p", "pw-d-quiet", s.noLog));
     else {
       const log = el("ol", "pw-d-log");
@@ -690,7 +699,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     let last = null;
     for (const f of files) {
       try { last = await works.importFile(f); notice(say().imported(last?.name ?? f.name)); }
-      catch (e) { error(e?.status === 409 ? say().importExists(f.name) : say().importFailed(f.name, e?.message ?? String(e))); }
+      catch (e) { error(explain(e,lang(),{fallback:{text:e?.status === 409 ? say().importExists(f.name) : undefined}})); }
     }
     if (last) await load({ focusId: last.id });
   }
@@ -897,7 +906,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
       // the list is read while the textures decode; the fall does not wait for it
       library = null; loadError = null; filter = { ...filter, q: "" }; search.value = "";
       const listed = works ? works.list({ sort: sortBy }).then((l) => { library = l; loadError = null; },
-        (e) => { library = null; loadError = e?.status ? `HTTP ${e.status}` : String(e?.message ?? e); }) : Promise.resolve();
+        (e) => { library = null; loadError = e; }) : Promise.resolve();
       await stylesheet();
       previous = { mode: root.dataset.mode || "", backHidden: $("back")?.hidden ?? true };
       plans = [...nextPlans]; selected = null; focus.hidden = true; page.classList.remove("pw-focused");

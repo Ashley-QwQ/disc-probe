@@ -70,7 +70,11 @@
     .finder .hub { width: min(22cqw, 24cqh); }
   }
   .finder .chip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px;
-    background: var(--chip); color: #1a1a18; font-size: 15px; white-space: nowrap; }
+    width: max-content; max-width: calc(100% - 24px); text-align: center; background: var(--chip); color: #1a1a18; font-size: 15px; }
+  main[data-transferring] .finder { height: clamp(120px, calc(100vh - 530px), min(400px, 46vh)); min-height: 0; }
+  @media (orientation: portrait) {
+    main[data-transferring] .finder :is(.guide, .disc, .hub) { top: 42%; }
+  }
   /* one hand: album, shutter, what the shutter does. It stays at the bottom while the list scrolls. */
   .controls { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 28px;
     margin: 0 -24px; padding: 20px 24px max(16px, env(safe-area-inset-bottom)); background: var(--paper); }
@@ -105,18 +109,21 @@
   .photos-head { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 16px; }
   .photos-head h2 { margin: 0; font-size: 18px; }
   .photos-head span { color: var(--muted); font-size: 15px; }
-  #sent { list-style: none; padding: 0; margin: 4px 0 0; display: grid; }
-  #sent li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); transition: background-color 200ms var(--ease); }
+  .photo-list { list-style: none; padding: 0; margin: 4px 0 0; display: grid; }
+  #transfers { margin: 0 0 8px; }
+  #transfers:empty { display: none; }
+  .photo-list li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); transition: background-color 200ms var(--ease); }
+  #transfers li:last-child { border-bottom: 0; }
   #sent li.fresh { background: var(--paper-2); }
-  #sent li > :not(.thumb) { grid-column: 2; min-width: 0; }
-  #sent .thumb { grid-column: 1; grid-row: 1 / span 4; width: 64px; height: 64px; border-radius: 2px; object-fit: cover; background: #37332f; display: block; }
-  #sent .name { font-size: 13px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #sent .act { font-weight: 700; }
+  .photo-list li > :not(.thumb) { grid-column: 2; min-width: 0; }
+  .photo-list .thumb { grid-column: 1; grid-row: 1 / span 4; width: 64px; height: 64px; border-radius: 2px; object-fit: cover; background: #37332f; display: block; }
+  .photo-list .name { font-size: 13px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .photo-list .act { font-weight: 700; }
   #sent [data-stage="ok"] .act { color: var(--good); }
-  #sent [data-stage="retake"] .act, #sent [data-stage="failed"] .act, #sent [data-stage="outlier"] .act, #sent [data-stage="error"] .act { color: var(--warn); }
-  #sent .why { margin: 0; font-size: 15px; }
+  #sent [data-stage="retake"] .act, #sent [data-stage="failed"] .act, #sent [data-stage="outlier"] .act, #transfers [data-stage="error"] .act { color: var(--warn); }
+  .photo-list .why { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
   #sent .when { margin: 0; font-size: 13px; color: var(--muted); }
-  #sent .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .photo-list .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   progress { width: 100%; height: 6px; accent-color: var(--copper); }
   .empty { color: var(--muted); margin: 8px 0 0; }
   button { min-height: 44px; min-width: 44px; padding: 8px 14px; font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--ink); border-radius: 4px; cursor: pointer; transition: background-color 150ms var(--ease); }
@@ -127,7 +134,16 @@
   ::selection { background: var(--ink); color: var(--paper); }
   footer { margin-top: 14px; color: var(--muted); font-size: 14px; line-height: 20px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
-  @media (max-height: 500px) and (min-width: 600px) { main { max-width: 720px; } .finder { height: 60vh; } }
+  @media (max-height: 700px) and (orientation: portrait) {
+    .finder { height: min(46vh, max(145px, calc(100vh - 365px))); min-height: 0; }
+  }
+  @media (max-height: 500px) {
+    .finder { height: clamp(108px, calc(100vh - 277px), 240px); min-height: 0; }
+  }
+  @media (max-height: 500px) and (min-width: 600px) {
+    main { max-width: 720px; }
+    .finder .chip { left: auto; right: 14px; bottom: 50%; transform: translateY(50%); max-width: calc(50% - 100px); }
+  }
 </style>
 <link rel="stylesheet" href="/fonts/titles.css">
 
@@ -144,6 +160,7 @@
     <label class="pick shutter"><input id="camera" type="file" accept="image/*" capture="environment"></label>
     <span class="shutter-label" id="shutter-text" aria-hidden="true"></span>
   </div>
+  <ul class="photo-list" id="transfers" aria-live="polite"></ul>
   <section id="overall" role="status" aria-live="polite" data-state="none"><b></b><span class="sub"></span></section>
   <details class="tips" id="tips" open>
     <summary id="tips-title"></summary>
@@ -163,7 +180,7 @@
   </details>
   <div class="photos-head"><h2 id="photos-title"></h2><span id="count"></span></div>
   <p class="empty" id="empty"></p>
-  <ul id="sent" aria-live="polite"></ul>
+  <ul class="photo-list" id="sent" aria-live="polite"></ul>
   <footer id="foot"></footer>
 </main>
 <script type="application/json" id="config">__PHOTO_CONFIG__</script>
@@ -182,6 +199,7 @@
   const line = w;
   const say = (id, zh, en) => { const node = $(id); if (node) node.textContent = lang === 'zh' ? zh : en; };
   say('title', '拍标靶盘', 'Photograph the target disc');
+  document.title = $('title').textContent + ' · disc-probe';
   say('lede', '拍完自动发到电脑上的网页。', 'Each photo goes straight to the page on your computer.');
   say('chip', '把整张盘放进圈里', 'Fit the whole disc in the circle');
   say('gallery-text', '相册', 'Photos');
@@ -221,7 +239,10 @@
     gone: {words: {zh: '这次标定在电脑上找不到了（被删除或换了文件夹）。', en: 'This calibration is no longer on the computer (deleted or moved).'},
       steps: [{zh: '在电脑上重新打开标定，扫新的二维码。', en: 'Open the calibration on the computer again and scan the new code.'}]},
   };
+  let shownProblem;
   function showProblem(kind) {
+    if (kind === shownProblem) return;
+    shownProblem = kind;
     const box = $('problem');
     if (!kind) { box.hidden = true; box.replaceChildren(); return; }
     const p = PROBLEMS[kind];
@@ -253,11 +274,13 @@
   let leaving = false;
   async function poll() {
     clearTimeout(timer);
-    if (polling || leaving || document.hidden) return;
+    if (polling || leaving || document.hidden || blocked) return;
     polling = true;
     try {
-      listing = await getJSON(endpoint);
-      failures = 0; blocked = null; link = 'ok'; connected = true;
+      const next = await getJSON(endpoint);
+      if (blocked) return;
+      listing = next;
+      failures = 0; link = 'ok'; connected = true;
       render();
     } catch (error) {
       failures++;
@@ -301,15 +324,13 @@
     if (listing.disc_id && disc.dataset.value !== listing.disc_id) { disc.dataset.value = listing.disc_id; disc.textContent = (lang === 'zh' ? '标靶盘：' : 'Target disc: ') + listing.disc_id; }
     const overall = $('overall');
     overall.dataset.state = adoption.state;
-    overall.hidden = !!blocked;
+    overall.hidden = !!blocked || (!photos.length && pending.length > 0);
     const sub = desk.state !== 'open' ? desk.words : adoption.body;
     const sig = JSON.stringify([adoption.title, sub, link]);
     if (sig !== lastSig) { lastSig = sig; const detail = both(sub, 'span'); detail.className = 'sub'; overall.replaceChildren(both(adoption.title, 'b'), detail); }
-    const list = $('sent'), items = [];
-    for (const p of pending) items.push(pendingItem(p));
-    for (const photo of [...photos].reverse()) items.push(photoItem(photo));
-    list.replaceChildren(...items);
-    $('empty').hidden = items.length > 0;
+    $('sent').replaceChildren(...[...photos].reverse().map(photoItem));
+    $('empty').hidden = photos.length > 0 || pending.length > 0;
+    renderTransfers();
   }
   function photoItem(photo) {
     const s = photoStage(photo, listing), li = document.createElement('li');
@@ -334,26 +355,56 @@
     }
     return li;
   }
+  let transfersVisible = false;
+  const transferOrder = {failed: 0, uploading: 1, duplicate: 2, preparing: 3};
+  function renderTransfers() {
+    if (!transfersVisible && !pending.length) return;
+    const list = $('transfers');
+    const rows = [...pending].sort((a, b) => transferOrder[a.state] - transferOrder[b.state]).map(pendingItem);
+    if (rows.length !== list.children.length || rows.some((row, i) => row !== list.children[i])) {
+      list.replaceChildren(...rows);
+    }
+    transfersVisible = rows.length > 0;
+    list.closest('main').toggleAttribute('data-transferring', transfersVisible);
+  }
   function pendingItem(p) {
-    const li = document.createElement('li'); li.dataset.stage = p.state === 'failed' ? 'error' : p.state;
+    const stage = p.state === 'failed' ? 'error' : p.state;
+    if (p.row?.dataset.stage === stage) {
+      if (p.state === 'uploading') updateUpload(p);
+      if (p.state === 'failed') p.row.querySelector('button').disabled = !!blocked;
+      return p.row;
+    }
+    const li = document.createElement('li'); li.dataset.stage = stage;
+    p.row = li;
     const img = document.createElement('img'); img.className = 'thumb'; img.alt = ''; if (p.preview) img.src = p.preview;
     const name = document.createElement('span'); name.className = 'name'; name.textContent = p.name;
     const words = {
       preparing: [{zh: '准备中', en: 'Preparing'}, {zh: '正在把照片转成 JPEG。', en: 'Converting the photo to JPEG.'}],
-      uploading: [{zh: '上传中', en: 'Uploading'}, {zh: `已发送 ${Math.round(p.progress * 100)}%${p.started ? '，用时 ' + seconds((Date.now() - p.started) / 1000).zh : ''}。`, en: `${Math.round(p.progress * 100)}% sent${p.started ? ', ' + seconds((Date.now() - p.started) / 1000).en : ''}.`}],
+      uploading: [{zh: '上传中', en: 'Uploading'}, null],
       failed: [{zh: '没发出去', en: 'Not sent'}, p.error],
       duplicate: [{zh: '已经发过', en: 'Already sent'}, {zh: '这张和之前发的一模一样，不用再发。转一下盘，拍一张新的。', en: 'This is identical to one already sent. Turn the disc and take a new one.'}],
     }[p.state];
     li.append(img, name, both(words[0], 'span'), both(words[1], 'p'));
     li.children[2].className = 'act'; li.children[3].className = 'why';
-    if (p.state === 'uploading') { const bar = document.createElement('progress'); bar.max = 1; bar.value = p.progress; bar.setAttribute('aria-label', lang === 'zh' ? '上传进度' : 'Upload progress'); bar.style.gridColumn = '2'; li.append(bar); }
+    if (p.state === 'uploading') {
+      const bar = document.createElement('progress'); bar.max = 1;
+      bar.setAttribute('aria-label', lang === 'zh' ? '上传进度' : 'Upload progress'); li.append(bar);
+      updateUpload(p);
+    }
     if (p.state === 'failed' || p.state === 'duplicate') {
       const row = document.createElement('div'); row.className = 'row';
-      if (p.state === 'failed') { const again = document.createElement('button'); again.type = 'button'; again.textContent = lang === 'zh' ? '重新发送' : 'Send again'; again.disabled = !!blocked || busy; again.onclick = () => send([p]); row.append(again); }
+      if (p.state === 'failed') { const again = document.createElement('button'); again.type = 'button'; again.textContent = lang === 'zh' ? '重新发送' : 'Send again'; again.disabled = !!blocked; again.onclick = () => enqueue([p]); row.append(again); }
       const drop = document.createElement('button'); drop.type = 'button'; drop.textContent = lang === 'zh' ? (p.state === 'failed' ? '不发了' : '知道了') : (p.state === 'failed' ? 'Discard' : 'OK');
       drop.onclick = () => { forget(p); render(); }; row.append(drop); li.append(row);
     }
     return li;
+  }
+  function updateUpload(p) {
+    const elapsed = seconds((Date.now() - p.started) / 1000), percent = Math.round(p.progress * 100);
+    const why = p.row.querySelector('.why');
+    const text = lang === 'zh' ? `已发送 ${percent}%，用时 ${elapsed.zh}。` : `${percent}% sent, ${elapsed.en}.`;
+    if (why.textContent !== text) why.textContent = text;
+    p.row.querySelector('progress').value = p.progress;
   }
   function forget(p) { pending = pending.filter(x => x !== p); if (p.preview) URL.revokeObjectURL(p.preview); }
 
@@ -408,7 +459,7 @@
       xhr.setRequestHeader('Content-Type', p.type);
       xhr.setRequestHeader('X-Filename', encodeURIComponent(p.name));
       xhr.timeout = 120000;
-      xhr.upload.onprogress = e => { if (e.lengthComputable) { p.progress = e.loaded / e.total; render(); } };
+      xhr.upload.onprogress = e => { if (e.lengthComputable && e.total > 0) { p.progress = e.loaded / e.total; renderTransfers(); } };
       xhr.onload = () => {
         let data = {}; try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
         if (xhr.status >= 200 && xhr.status < 300) resolve(data);
@@ -426,13 +477,31 @@
     if (error.status === 403) return {zh: '链接已失效。在电脑上重新扫码后再发。', en: 'The link has expired. Scan the computer’s code again, then send.'};
     return {zh: '电脑没收下这张：' + error.message, en: 'The computer did not accept it: ' + error.message};
   }
+  const queue = [];
   let busy = false;
-  async function send(items) {
+  function enqueue(items) {
+    if (blocked) return;
+    for (const p of items) p.state = 'preparing';
+    queue.push(...items);
+    render();
+    void send();
+  }
+  async function send() {
     if (busy) return;
     busy = true;
     try {
-      for (const p of items) {
-        if (p.state === 'duplicate') continue;
+      while (queue.length && !blocked) {
+        const p = queue.shift();
+        if (p.file) {
+          Object.assign(p, await jpegPhoto(p.file));
+          delete p.file;
+          try { p.preview = URL.createObjectURL(p.body); } catch { /* no preview */ }
+        }
+        if (blocked || !['image/jpeg', 'image/png', 'image/heic', 'image/webp'].includes(p.type)) {
+          p.state = 'failed'; p.error = blocked ? PROBLEMS[blocked].words : sendError({status: 415});
+          render();
+          continue;
+        }
         p.state = 'uploading'; p.progress = 0; p.started = Date.now(); render();
         try {
           const uploaded = await upload(p);
@@ -446,29 +515,26 @@
           render();
         }
       }
-    } finally { busy = false; render(); }
+    } finally {
+      if (blocked) for (const p of queue.splice(0)) { p.state = 'failed'; p.error = PROBLEMS[blocked].words; }
+      busy = false; render();
+    }
   }
-  for (const input of inputs) input.addEventListener('change', async () => {
+  for (const input of inputs) input.addEventListener('change', () => {
     const files = [...input.files]; input.value = '';
     if (!files.length || blocked) return;
-    const batch = files.map(file => ({name: file.name || 'photo.jpg', state: 'preparing', progress: 0}));
-    pending.unshift(...batch.slice().reverse()); render();
-    for (const [i, file] of files.entries()) {
-      const prepared = await jpegPhoto(file), p = batch[i];
-      Object.assign(p, prepared);
-      try { p.preview = URL.createObjectURL(prepared.body); } catch { /* no preview */ }
-      if (!['image/jpeg', 'image/png', 'image/heic', 'image/webp'].includes(p.type)) { p.state = 'failed'; p.error = sendError({status: 415}); }
-    }
-    render();
-    await send(batch.filter(p => p.state === 'preparing'));
+    const batch = files.map(file => ({name: file.name || 'photo.jpg', file}));
+    pending.unshift(...batch.slice().reverse());
+    enqueue(batch);
   });
   let uploadTimer;
   function syncUploadTimer() {
     clearInterval(uploadTimer);
-    if (!document.hidden) uploadTimer = setInterval(() => { if (pending.some(p => p.state === 'uploading')) render(); }, 1000);
+    if (!document.hidden) uploadTimer = setInterval(() => { if (pending.some(p => p.state === 'uploading')) renderTransfers(); }, 1000);
   }
   document.addEventListener('visibilitychange', syncUploadTimer);
   syncUploadTimer();
+  render();
   poll();
 </script>
 </html>

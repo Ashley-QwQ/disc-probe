@@ -1,3 +1,4 @@
+import {errorHTML, errorToast, explain} from "./kit/errors.mjs";
 import { observeActivity } from "./kit/shared.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { drawFileGuides } from "./design/disc-files.mjs";
@@ -211,7 +212,10 @@ function buildRight() {
       `<p class="note">${t.carryOn}</p>` +
       `<button class="sbtn wide" type="button" data-a="cancel">${t.cancel}</button>`
     : s.checkIso ? `<p class="note">${t.checkReady}</p><button class="sbtn wide" type="button" data-a="checkburn">${t.checkBurn}</button>`
-    : `<p class="note">${s.phase === "failed" ? `<span class="pv-err">${esc(s.error || t.failed)}</span>` : s.phase === "unverified" ? t.unverified : s.phase === "restoring" ? t.checkingFile : s.phase === "cancelled" ? t.cancelled : t.fileNote}</p>` +
+    : (s.phase === "failed" ? `<div class="note pv-err" role="alert">${errorHTML(explain(s.error, api.lang(), {fallback: {
+        text: s.code === "nogeo" ? s.error?.message ?? s.error : t.failed,
+        next: api.lang() === "en" ? "Open Details, then return to Design to check this work." : "展开详情，再回设计页检查这件作品。",
+      }}), api.lang())}</div>` : `<p class="note">${s.phase === "unverified" ? t.unverified : s.phase === "restoring" ? t.checkingFile : s.phase === "cancelled" ? t.cancelled : t.fileNote}</p>`) +
       // no geometry yet: the way on is calibrating, not making the file again
       (s.code === "nogeo" && ctx.calibrate ? `<button class="sbtn wide pv-make" type="button" data-a="calibrate">${t.calibrate}</button>`
         : "")) + "</section>");
@@ -323,7 +327,7 @@ async function make() {
     finish(jobCtx, job, { phase: "ready", iso });
     if (!isOn()) toast(T().doneAway);
   } catch (e) {
-    const end = { phase: e?.name === "AbortError" ? "cancelled" : "failed", error: e?.message, code: e?.code };
+    const end = imageFailure(e);
     finish(jobCtx, job, end);
     if (end.phase === "failed") sfx.problem();
   }
@@ -345,13 +349,18 @@ function carried(c) {
 }
 async function imageStatus(query, signal) {
   const response = await fetch(`/api/image-job?${new URLSearchParams(query)}`, { signal });
-  if (!response.ok) throw Error(T().checkingFile);
-  return response.json();
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || response.statusText);
+  return data;
+}
+function imageFailure(error) {
+  const {name, message, original, display, code} = error ?? {};
+  return {phase:name === "AbortError" ? "cancelled" : "failed", error:{message,original,display,code}, code};
 }
 async function restoreImage(work, signal) {
   let status;
   try { status = await imageStatus({ work }, signal); }
-  catch { status = { phase: "failed" }; }
+  catch (error) { status = { phase: "failed", error }; }
   if (signal.aborted) return;
   if (status.phase !== "making") {
     state = ctx.state = status;
@@ -407,7 +416,7 @@ async function makeCheck() {
     if (state === job && isOn()) { finish(jobCtx, job, { phase: "idle" }); leave(false); jobCtx.next?.(iso); }
     else { finish(jobCtx, job, { phase: "idle", checkIso: iso }); toast(T().checkReady); }     // made while away
   } catch (e) {
-    const end = { phase: e?.name === "AbortError" ? "cancelled" : "failed", error: e?.message, code: e?.code };
+    const end = imageFailure(e);
     finish(jobCtx, job, end);
     if (end.phase === "failed") sfx.problem();
   }
@@ -628,8 +637,9 @@ function bind(signal) {
 let toastEl = null, toastT = 0;
 function toast(text) {
   if (!toastEl) { toastEl = document.createElement("div"); toastEl.className = "toast"; toastEl.setAttribute("role", "status"); document.body.append(toastEl); }
-  toastEl.textContent = text; toastEl.classList.add("on");
-  clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("on"), 2600);
+  toastEl.classList.add("on");
+  clearTimeout(toastT);
+  if (errorToast(toastEl, text, api.lang(), () => toastEl.classList.remove("on"))) toastT = setTimeout(() => toastEl.classList.remove("on"), 2600);
 }
 
 async function detour() {
@@ -638,7 +648,7 @@ async function detour() {
   active.calibrating = true;
   paintNext();
   try { await active.calibrate(() => !signal.aborted); }
-  catch (error) { toast(error.message); }
+  catch (error) { toast(explain(error, api.lang())); }
   finally {
     active.calibrating = false;
     if (ctx === active && isOn()) paintNext();

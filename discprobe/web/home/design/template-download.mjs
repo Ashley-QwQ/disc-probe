@@ -77,7 +77,7 @@ export async function requestTemplate(work, grid, lang, fetcher = fetch) {
     const matches = row.filter(item => item.id === work.item.id);
     const fresh = matches.find(item => sourceOf(item) === sourceOf(work.item)) ??
       (matches.length === 1 ? matches[0] : null);
-    if (!sourceOf(fresh)) throw new Error(t.changed(batch));
+    if (!sourceOf(fresh)) throw Object.assign(new Error(t.changed(batch)), {display:t.changed(batch)});
     work = {...work, item:fresh};
   } else if (Array.isArray(row) && work.geo) {
     const fresh = row.find(item => sourceOf(item) === work.geo);
@@ -88,12 +88,12 @@ export async function requestTemplate(work, grid, lang, fetcher = fetch) {
   if (response.ok) return response;
   const error = await response.json().catch(() => ({}));
   if (error.code !== 'template_capacity' && !/sectors exceed this batch capacity/i.test(error.error ?? '')) {
-    throw new Error(error.error || t.failed);
+    throw new Error(error.error || response.statusText || t.failed);
   }
   const requested = error.requested_sectors ?? payload.sectors;
   const limit = error.capacity_sectors ?? await geometryCapacity(fetcher, payload).catch(() => null);
   const display = value => value?.toLocaleString(lang === 'en' ? 'en' : 'zh-CN');
-  throw new Error(t.capacity(work.item?.name || batch || payload.geo, display(requested) ?? '—', display(limit)));
+  throw Object.assign(new Error(t.capacity(work.item?.name || batch || payload.geo, display(requested) ?? '—', display(limit))), {original:error.error, code:'template_capacity'});
 }
 
 export async function downloadTemplate(work, button, notify, grid, lang) {
@@ -112,7 +112,7 @@ export async function downloadTemplate(work, button, notify, grid, lang) {
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   } catch (error) {
-    notify(String(error.message || error));
+    notify(Object.assign(error, {display:error.display || (error.code === "template_capacity" ? error.message : undefined)}));
   } finally {
     button.disabled = false; button.removeAttribute('aria-busy'); button.textContent = label;
   }

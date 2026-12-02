@@ -1,7 +1,8 @@
+import {detailHTML, errorHTML, explain, showError, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
 import { expandBurnStop, closeBurnStop, paintStopButton, shortDiscWords, interruptedBurn } from './burn-stop.js';
 import { calibratedBatch, discDisplayKind, discProfileKind, localDay, sameMaker } from "./batches.mjs";
-import { checkBurn, confirmBurn, checkingText, discText, failureText, keepDiscForReview, measurementGateText, readBackText, recheckText } from './burn-preflight.js';
+import { checkBurn, confirmBurn, checkingText, discText, explainBurnFailure, keepDiscForReview, measurementGateText, readBackText, recheckText } from './burn-preflight.js';
 import { nextConfirm } from "./kit/nextconfirm.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { flipNumber, flipValue } from "./kit/flipnum.js";
@@ -10,7 +11,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // becomes the step panel, the bar shows the job, the back button takes the top-left corner.
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
-import { adviceHTML, budgetHTML, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
+import { adviceHTML, budgetHTML, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, photoSaveWords } from "./guidance.mjs";
 import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, seconds as photoSeconds } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
@@ -283,7 +284,7 @@ async function burnCheckDisc() {
     flow = null; release();
     burnPage.start(api, ctx);
   } catch (error) {
-    f.checkMaking = 0; f.checkError = error?.message || String(error);
+    f.checkMaking = 0; f.checkError = error;
     if (flow === f) paint();
   }
 }
@@ -834,7 +835,7 @@ function cancelJob(confirmed = false) {
   if (!api.backend.mock) { if (current.id && !current.stopping) {
     current.stopping=true;$("job-cancel").disabled=true;
     api.backend.cancel(current.id).catch(error=>{current.stopping=false;$("job-cancel").disabled=false;
-      flow.error=api.backend.errorText(error,api.lang());paint();});
+      flow.error=error;paint();});
   } return; }
   const kind = flow.job?.kind;
   if(kind==='burn'){
@@ -1076,7 +1077,8 @@ function cycleState() {
 // ---------------------------------------------------------------- drawing
 const ICON = { good: "i-good", warn: "i-warn", error: "i-error", unknown: "i-none", info: "i-drive" };
 function note(kind, [title, why]) {
-  return `<div class="note" data-s="${kind}"><svg class="icon"><use href="#${ICON[kind] || "i-none"}"/></svg><p>${title}${why ? `<small>${why}</small>` : ""}</p></div>`;
+  const tag = title.includes('<details') ? 'div' : 'p';
+  return `<div class="note" data-s="${kind}"><svg class="icon"><use href="#${ICON[kind] || "i-none"}"/></svg><${tag}>${title}${why ? `<small>${why}</small>` : ""}</${tag}></div>`;
 }
 
 function chart(n, done) {
@@ -1286,7 +1288,7 @@ function diagnosticWords() {
   const part = flow.geo || flow.timing;
   const details = flow.retryDiagnostics;
   const reason = part?.measurement?.stopped || flow.calibrationReason || flow.burnCheck?.reason
-    || flow.coverageNotice || flow.error || measurementRecovery(flow)[api.lang()];
+    || (flow.coverageNotice && explain(flow.coverageNotice, api.lang()).text) || (flow.error && explain(flow.error, api.lang()).text) || measurementRecovery(flow)[api.lang()];
   const powershell = api.platform?.() === 'win32';
   const argv = (details?.argv || []).map(word => /^[\w.:/\\-]+$/.test(word) ? word
     : "'" + word.replaceAll("'", powershell ? "''" : "'\\''") + "'");
@@ -1383,9 +1385,7 @@ function realError(error) {
   if (error?.failure) sfx.failure(); else sfx.problem();      // a disc lost, or something to put right
   const burnPhase = ['burn','burning','erasing','checking'].includes(flow.realPhase) && flow.iso;
   if(burnPhase)flow.burnFailureGate=error.burnGate;
-  flow.error = burnPhase ? measurementGateText(error.burnGate,api.lang()) ||
-    failureText(error,api.lang(),{started:!!flow.burnStarted,readBack:!!flow.burnCheck?.verification})
-    : api.backend.errorText(error, api.lang());
+  flow.error = error;
   if (flow.realPhase === "saving") flow.realPhase = "review";
   if(interruptedBurn(flow,api.lang()) || flow.burnStarted && flow.realPhase==='burning'){
     flow.burnInterrupted=true;flow.realPhase='burnStopped';
@@ -1489,11 +1489,12 @@ function realPaint() {
     if(flow.eraseRequested)text=liveText('盘上的内容会被清掉。滑动右下角确认擦除后重刻；擦除完成后才开始刻录。','The disc contents will be cleared. Slide to confirm erasing and burning again; burning starts only after erasing succeeds.');
     const lang=api.lang(), report=flow.burnInspection, gate=report?.gate;
     const mismatch=gate?.code==='other_batch', blocked=!report || !!(gate&&!mismatch) || !!report.error;
-    const status=discText(report?.disc,lang), message=measurementGateText(gate,lang,report?.disc)||(report?.error&&failureText(report.error,lang));
+    const status=discText(report?.disc,lang), message=measurementGateText(gate,lang,report?.disc);
+    const failure=report?.error || (gate?.detail && {burnGate:gate});
     const discLine='<p role="status">'+esc(flow.burnInspecting?checkingText(lang):status)+'</p>'+profileDetails(report?.disc?.kind);
     if(blocked){
-      text=message || (flow.burnInspecting?checkingText(lang):liveText('先检查光驱里的盘。','Check the disc in the drive first.'));
-      html=discLine;
+      text=failure ? '' : message || (flow.burnInspecting?checkingText(lang):liveText('先检查光驱里的盘。','Check the disc in the drive first.'));
+      html=discLine+(failure ? `<div role="alert">${errorHTML(explainBurnFailure(failure,lang),lang)}</div>` : '');
       if(gate?.code==='recorded_rw')html+=`<button id="real-burn-erase" type="button" class="btn">${liveText('准备擦除后重刻','Prepare to erase and burn')}</button>`;
       button=recheckText(lang);disabled=!!flow.burnInspecting;
     } else {
@@ -1560,7 +1561,7 @@ function realPaint() {
         'To continue, use the same disc, drive and read speed. Picking a different speed checks rotation and starts a new measurement.')}</p>`;
       html += diagnosticOptions();
     }
-    if (flow.coverageNotice) html += `<div role="alert">${note("warn", [esc(flow.coverageNotice), ""])}</div>`;
+    if (flow.coverageNotice) html += `<div role="alert">${note("warn", [errorHTML(explain(flow.coverageNotice,api.lang()),api.lang()), ""])}</div>`;
     const skipped = flow.detected.media === "cd" && flow.photoSkipped;
     button = ok ? (skipped ? liveText('保存测量（不含照片修正）', 'Save without the photo correction')
       : flow.detected.media === "cd" ? liveText('查看 CD 标定下一步', 'CD calibration: next step') : returnTo || flow.detected.media === "dvd" ? liveText('保存测量', 'Save the measurement') : T().save) : recovery.label[api.lang()];
@@ -1606,7 +1607,7 @@ function realPaint() {
       html += `<p>${liveText('下一步刻一张检查盘（8 倍速约 7 分钟），用手机拍 3 张。程序从照片读出位置偏差，之后刻的图都会自动修正。',
         'Next, burn a check disc (about 7 minutes at 8×) and take 3 photos of it with your phone. The photos show how far positions are off, and every picture burned afterwards is corrected.')}</p>` +
         (/RITEKF1/i.test(mid) ? "" : `<p class="cal-aside">${liveText('检查盘的纹理是按 RITEKF1 挑的，这批盘还没试过，照片可能读不出来。', 'The check disc’s textures were chosen for RITEKF1; this batch is untried and the photos may not read.')}</p>`) +
-        (flow.checkError ? note("error", [esc(flow.checkError), ""]) : '') +
+        (flow.checkError ? note("error", [errorHTML(explain(flow.checkError,api.lang()),api.lang()), ""]) : '') +
         (flow.checkMaking ? '' : (hasCapability("photo-burn-recovery")
           ? `<button type="button" class="pc-text-button" id="cal-check-photo">${savedBurnWords.entry[api.lang()]}</button>` : '') +
           `<button type="button" class="pc-text-button" id="cal-check-later">${esc(liveText('先不刻，', 'Not now: ') + later)}</button>`);
@@ -1619,7 +1620,7 @@ function realPaint() {
     title = liveText('刻检查盘', 'Burn the check disc');
     text = liveText('这批盘还没确认。请刻一张检查盘，再用手机拍照。', 'This batch is unconfirmed. Burn a check disc and take photos with your phone.');
     button = liveText('刻检查盘', 'Burn the check disc');
-    if (flow.checkError) html = note('error', [esc(flow.checkError), '']);
+    if (flow.checkError) html = note('error', [errorHTML(explain(flow.checkError,api.lang()),api.lang()), '']);
     disabled ||= !!flow.checkMaking;
   }
   if (["prepare", "burn"].includes(phase)) html = (flow.detected.rewritable
@@ -1631,26 +1632,34 @@ function realPaint() {
   }
   if (flow.error) {
     if (!flow.job && ["timing", "geo", "random", "saving", "burning", "erasing", "checking"].includes(phase)) { title = liveText('这一步没有完成', 'This step did not finish'); text = ""; }
-    const errorText=measurementGateText(flow.burnFailureGate,api.lang(),flow.burnInspection?.disc)||flow.error;
-    html += `<div role="alert">${note("error", [esc(errorText), ""])}</div><button id="real-retry">${liveText('重新检测', 'Check again')}</button>`; disabled = true;
+    const lang = api.lang();
+    const notice = ['burn','burning','checking','erasing','burnStopped'].includes(phase)
+      ? explainBurnFailure(flow.error,lang,{started:!!flow.burnStarted,readBack:!!flow.burnCheck?.verification})
+      : explain(flow.error,lang);
+    html += `<div role="alert">${note("error", [errorHTML(notice,lang), ""])}</div><button id="real-retry">${liveText('重新检测', 'Check again')}</button>`; disabled = true;
   }
   const badBurn = burnCheckFailed(flow.burnCheck);
   if (badBurn && !flow.job && !['inspect', 'prepare', 'random', 'burn'].includes(phase)) {
     title = liveText('刻录检查未通过', 'Burn check failed');
-    text = readBackText(flow.burnCheck.verification, api.lang()) || flow.burnCheck.reason || liveText('请重新读取这张盘，查看保存的日志，再决定是否重刻。', 'Re-read this disc and inspect the saved logs before another burn.');
+    const reason = flow.burnCheck.reason;
+    text = readBackText(flow.burnCheck.verification, api.lang()) || liveText('请重新读取这张盘，查看保存的日志，再决定是否重刻。', 'Re-read this disc and inspect the saved logs before another burn.');
     html = `<button id="real-retry">${liveText('重新检测', 'Check again')}</button>`;
+    if (reason) html += detailHTML(explainBurnFailure(reason,api.lang(),{readBack:true}),api.lang());
     disabled = true;
   }
-  const burnStop=!flow.job && interruptedBurn(flow,api.lang());
+  const burnStop=!flow.job && interruptedBurn(flow,api.lang(),{includeReason:false});
   if(burnStop){
     // written, but the sample after it did not read back: say so plainly, and offer to read the same disc again
     const rereadable=!flow.cancelledByUser&&flow.burnCheck?.rereadable===true&&!!flow.iso;
     title=rereadable?liveText('刻录检查未通过','Burn check failed')
       :liveText(flow.cancelledByUser?.phase==='burn'?'刻录已停止':'刻录没有完成',flow.cancelledByUser?.phase==='burn'?'Burn stopped':'Burn did not finish');
-    text=(rereadable&&readBackText(flow.burnCheck.verification,api.lang()))||measurementGateText(flow.burnFailureGate,api.lang())||burnStop;
+    const lang=api.lang(), gate=flow.burnFailureGate;
+    text=(rereadable&&readBackText(flow.burnCheck.verification,lang))||measurementGateText(gate && {...gate,detail:null},lang)||burnStop;
     html=(keepDiscForReview(flow.burnFailureGate) ? checkMeasurementDisc() : `<p>${liveText(
       '换盘或擦除后，可以从新盘支持的档位里选一个较低的刻录速度。测量盘可以用低速刻。',
       'After replacing or erasing the disc, choose a lower write speed from the speeds the drive reports. A measurement disc can be burned at low speed.')}</p>`);
+    const reason=flow.burnCheck?.reason || flow.error || (gate && {burnGate:gate});
+    if (reason) html += detailHTML(explainBurnFailure(reason,lang,{started:true,readBack:rereadable}),lang);
     html += diagnosticOptions();
     button=rereadable?liveText('再读一次这张盘','Read this disc again'):keepDiscForReview(flow.burnFailureGate)?recheckText(api.lang())
       :flow.detected?.rewritable?liveText('擦除后重新刻','Erase and burn again'):liveText('换一张空白盘重新刻','Replace with a blank and burn again');
@@ -1801,7 +1810,7 @@ function paintSavedBurn() {
   const f = flow, saved = f.savedBurn, esc = api.backend.escapeHTML;
   const paper = $('cal');
   paper.innerHTML = `<h2>${burnWords(saved.manualForm ? 'manualTitle' : 'title')}</h2>`;
-  const status = text => { const node = document.createElement('p'); node.setAttribute('role','status'); node.textContent = text; paper.append(node); };
+  const status = text => { const node = document.createElement('p'); node.setAttribute('role','status'); showNotice(node,text,api.lang()); paper.append(node); };
   const action = (key, fn) => {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'placed'; button.id = 'photo-burn-' + key;
@@ -1809,7 +1818,7 @@ function paintSavedBurn() {
   };
   if (!saved.listing) {
     if (saved.error) {
-      status(api.backend.errorText(saved.error,api.lang()));
+      status(explain(saved.error,api.lang()));
       action('retry', () => { saved.error = null; paint(); });
       return;
     }
@@ -1844,7 +1853,7 @@ function paintSavedBurn() {
   if (!burns.length) {
     const unavailable = saved.listing.unavailable;
     status(burnWords(unavailable.includes('legacy_burn') ? 'legacy' : unavailable.includes('unknown_burn') ? 'unknown' : 'empty'));
-    if (f.checkError) status(f.checkError);
+    if (f.checkError) status(explain(f.checkError,api.lang()));
     action('again', () => {
       if (!saved.burnAgain) { burnCheckDisc(); return; }
       returnTo = returnAnim = returnLabel = null;
@@ -1965,8 +1974,17 @@ function photoStamp(result, saved = null) {
   // Adopted by a majority: say how many agreed, and which photos were left out as outliers (never on a tie).
   const majority = ok && adoption.source === 'core' ? adoptionWords(adoption, result.per_photo || []) : null;
   // One line per kind of problem, with how many photos it applies to; the same advice is not repeated.
-  const kinds = new Map();
-  for (const p of result.per_photo || []) if (p.verdict !== 'ok') { const w = photoReasonWords(p)[api.lang()]; if (w) kinds.set(w, (kinds.get(w) || 0) + 1); }
+  const kinds = new Map(), details = new Set(), lang = api.lang();
+  for (const p of result.per_photo || []) {
+    if (p.verdict === 'ok') continue;
+    const why = reasonOf(p).why;
+    const raw = p.reason || p.status;
+    const words = raw && why.zh === raw && why.en === raw ? explain(raw,lang,{fallback:{
+      text:liveText('这张照片没读出来。','This photo could not be read.'),
+    }}).text : photoReasonWords(p)[lang];
+    if (raw) details.add(raw);
+    if (words) kinds.set(words, (kinds.get(words) || 0) + 1);
+  }
   const reasons = [...kinds].map(([w, n]) => (n > 1 ? liveText(`${n} 张 · `, `${n} photos · `) : '') + w).join('\n');
   const value = Number.isFinite(result.L_frames) ? `L = ${result.L_frames} frames` : '';
   const row = (zh, en, text, act = false) => `<div><dt>${liveText(zh,en)}</dt><dd${act ? ' class="act"' : ''}>${esc(text)}</dd></div>`;
@@ -1977,7 +1995,8 @@ function photoStamp(result, saved = null) {
     (held ? row('沿轨常数','Along-track constant', held.body[api.lang()], true) : '') +
     (majority ? row('沿轨常数','Along-track constant', majority.body[api.lang()], !!adoption.outliers?.length) : '') +
     (applied ? row('出图','Pictures', applied.words[api.lang()], !applied.applied) : '') +
-    row('现在','Now', saved ? photoSaveWords(saved)[api.lang()] : ok ? (value ? `${value} · ${liveText('已保留，尚未写入预设','retained, not yet written into the preset')}` : liveText('保存现有测量和照片结果。','Save the existing measurement and retain the photo result.')) : liveText('再拍一张，或跳过，就用现在的结果。','Take another photo, or skip and keep the current result.'), !ok) + '</dl></div>';
+    row('现在','Now', saved ? photoSaveWords(saved)[api.lang()] : ok ? (value ? `${value} · ${liveText('已保留，尚未写入预设','retained, not yet written into the preset')}` : liveText('保存现有测量和照片结果。','Save the existing measurement and retain the photo result.')) : liveText('再拍一张，或跳过，就用现在的结果。','Take another photo, or skip and keep the current result.'), !ok) + '</dl>' +
+    (details.size ? detailHTML({detail:[...details].join('\n')},lang) : '') + '</div>';
 }
 function photoNavigation(u) {
   if (!photoLive(u)) return;
@@ -2000,7 +2019,7 @@ function photoFallback(u, error) {
   if (u.page) u.flow.photoSnapshot = u.page.state();
   u.page?.destroy(); u.page = null; u.host.replaceChildren();
   const esc = api.backend.escapeHTML;
-  $('cal').innerHTML = `<h2>${liveText('照片暂不可用','Photos not available')}</h2><p role="status">${esc(error ? api.backend.errorText(error,api.lang()) : liveText('照片服务暂不可用；可以返回测量结果。','The photo service is not available; you can return to the measurement result.'))}</p>` +
+  $('cal').innerHTML = `<h2>${liveText('照片暂不可用','Photos not available')}</h2><div role="status">${error ? errorHTML(explain(error,api.lang()),api.lang()) : liveText('照片服务暂不可用；可以返回测量结果。','The photo service is not available; you can return to the measurement result.')}</div>` +
     (flow.detected.media === 'cd' ? `<h2>${liveText('CD：接着在 DIS 标定','CD: continue calibration in DIS')}</h2><p>${esc(cdPhoto[api.lang()])}</p>` : '') +
     `<button id="photo-back" class="placed" type="button">${liveText('返回测量结果','Back to measurement result')}</button>`;
   $('photo-back').onclick = photoReview;
@@ -2017,12 +2036,12 @@ async function pollPhotos(u) {
     if (!photoLive(u)) return;
     u.listing = result; u.page.setListing?.(result); paintReadState(u);
     u.page.setReasons(u.flow.photoResult?.per_photo || []);
-    u.notice.textContent = u.flow.photoNotice || '';
+    showNotice(u.notice,u.flow.photoNotice && explain(u.flow.photoNotice,api.lang()),api.lang());
     await pollDevices(u);
   } catch (error) {
     if (!photoLive(u)) return;
-    if (photoUnavailable(error)) { photoFallback(u); return; }
-    u.notice.textContent = api.backend.errorText(error,api.lang());
+    if (photoUnavailable(error)) { photoFallback(u,error); return; }
+    showError(u.notice,explain(error,api.lang()),api.lang());
   }
   if (photoLive(u) && u.status === 'ready') u.timer = setTimeout(() => pollPhotos(u), 2000);
 }
@@ -2120,7 +2139,7 @@ async function pollDevices(u) {
   } catch (error) {
     if (!photoLive(u)) return;
     if (photoUnavailable(error)) { u.devicesUnavailable = true; u.page.setDevices?.(null); }
-    else u.notice.textContent = api.backend.errorText(error,api.lang());
+    else showError(u.notice,explain(error,api.lang()),api.lang());
   }
 }
 async function disconnectPhone(u, id) {
@@ -2142,7 +2161,7 @@ async function disconnectPhone(u, id) {
   } catch (error) {
     if (!photoLive(u)) return;
     u.page.setPhoneLink?.({url:null,qr_svg:null});
-    u.notice.textContent = api.backend.errorText(error,api.lang());
+    showError(u.notice,explain(error,api.lang()),api.lang());
   }
 }
 function showPhotoResult(u, result) {
@@ -2200,7 +2219,7 @@ async function usePhotoResult(u) {
 }
 async function savePhotoPreset(u) {
   try { await realSave(); if (isCal()) paint(); }
-  catch (error) { if (isCal() && flow === u.flow) { u.flow.photoNotice = api.backend.errorText(error,api.lang()); u.flow.realPhase = 'photo'; paint(); if (photoUI?.notice) photoUI.notice.textContent = u.flow.photoNotice; } }
+  catch (error) { if (isCal() && flow === u.flow) { u.flow.photoNotice = error; u.flow.realPhase = 'photo'; paint(); if (photoUI?.notice) showError(photoUI.notice,explain(u.flow.photoNotice,api.lang()),api.lang()); } }
   if (u.flow.capacityNeeded && photoLive(u) && !u.capacity && u.notice?.isConnected) u.notice.before(capacityField(u));
 }
 async function readPhoto(u) {
@@ -2221,8 +2240,12 @@ async function readPhoto(u) {
         if (!id) {
           const token = new URLSearchParams(location.search).get('token');
           const response = await fetch(`/api/photos?${photoQuery(u)}`, {method:'POST', headers:{'Content-Type':photo.file.type || 'image/jpeg', 'X-Filename':encodeURIComponent(photo.name), ...(token ? {'X-Discprobe-Token':token} : {})}, body:photo.file});
-          if (response.status === 409) throw new Error(liveText('这张照片已经加过了。转一下盘，拍一张新的。','This photo was already added. Turn the disc and take a new one.'));
-          if (!response.ok) throw Object.assign(new Error(response.statusText),{status:response.status});
+          if (!response.ok) {
+            const failure = await response.json().catch(() => ({}));
+            throw Object.assign(new Error(failure.error || response.statusText), {
+              status:response.status, code:failure.code || (response.status === 409 ? 'duplicate_photo' : undefined),
+            });
+          }
           const uploaded = await response.json(); id = uploaded.id;
           f.photoUploads.set(photo.file,id); u.seen.add(id);
         }
@@ -2260,9 +2283,9 @@ async function readPhoto(u) {
     return result;
   } catch (error) {
     if (photoLive(u)) {
-      if (photoUnavailable(error)) photoFallback(u);
+      if (photoUnavailable(error)) photoFallback(u,error);
       // Kept in the flow: the 2-second poll repaints the notice from it, and must not wipe a read's failure.
-      else u.notice.textContent = f.photoNotice = api.backend.errorText(error,api.lang());
+      else { f.photoNotice = error; showError(u.notice,explain(error,api.lang()),api.lang()); }
     }
     return null;
   } finally {
@@ -2356,7 +2379,7 @@ function paintPhoto() {
       ]);
       if (!photoLive(u)) return;
       const failed = results.find(r => r.status === 'rejected');
-      if (failed) { photoFallback(u,photoUnavailable(failed.reason) ? null : failed.reason); return; }
+      if (failed) { photoFallback(u,failed.reason); return; }
       const [phone,list] = results.map(r => r.value);
       const photos = [...(u.flow.photoSnapshot?.photos || [])];
       for (const p of list.photos || []) if (!photos.some(x => x.id === p.id)) photos.push(p);
@@ -2397,7 +2420,7 @@ function paintPhoto() {
       });
       const paper = $('cal').querySelector('.pc-paper');
       u.notice = document.createElement('p'); u.notice.setAttribute('role','status');
-      u.notice.textContent = u.flow.photoNotice || '';
+      showNotice(u.notice,u.flow.photoNotice && explain(u.flow.photoNotice,api.lang()),api.lang());
       u.result = document.createElement('div'); u.result.hidden = true;
       u.readState = document.createElement('p'); u.readState.className = 'pc-read-state'; u.readState.setAttribute('aria-live','polite');
       u.listing = list;
@@ -2450,7 +2473,7 @@ function paintPhoto() {
       u.skip.className = 'pc-text-button pc-skip-link';   // secondary: the one primary action is "Use the result", bottom right
       u.page.ready?.then(() => { if (!photoLive(u)) return; u.page.setListing?.(u.listing); paintReadState(u); if (u.flow.photoResult) showPhotoResult(u,u.flow.photoResult); });
       pollPhotos(u);
-    } catch (error) { photoFallback(u,photoUnavailable(error) ? null : error); }
+    } catch (error) { photoFallback(u,error); }
   })();
 }
 // a CD on a Windows machine: the core has no CD writer there (burner.WindowsDVD), so the disc is burned elsewhere
@@ -2690,7 +2713,7 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       if (event.type === "progress") flog.progress(event.fraction, event.stage, event.eta_s);
       if (event.type === "ask") { f.ask = event; paint(); }
       if (event.type === "answer") { f.ask = null; paint(); }
-      if (event.type === "stopped") f.error = liveText('提前停止：', 'Stopped early: ') + event.reason;
+      if (event.type === "stopped") f.error = event.reason;
       if (event.type === "progress" && action !== "info") {
         current.p = Math.max(0, Math.min(1, event.fraction || 0)); f.plateP = current.p;
         current.fraction = Number.isFinite(event.fraction) ? current.p : null;
@@ -2931,7 +2954,7 @@ async function retryCoverage(bands) {
     await realCalibrate(bands ? {skip_unreadable:true, avoid_mm:bands.map(([a, b]) => `${a}-${b}`)} : {resume:flow.geo.path});
   } catch (error) {
     flow.realPhase = 'review';
-    flow.coverageNotice = api.backend.errorText(error, api.lang());
+    flow.coverageNotice = error;
   } finally {
     flow.repairingCoverage = false;
     paint();
@@ -2965,7 +2988,7 @@ async function realCalibrate(args = {}, extra = {}) {
       throw Object.assign(new Error(flow.burnCheck.reason), {failure:true});
     if (!error.result?.timing && !error.result?.geo) {
       // the core said why it stopped: in words, with the next step (a half-written disc is not used again)
-      if (error.result?.reason) throw Object.assign(new Error(stopText(error.result.reason)),
+      if (error.result?.reason) throw Object.assign(new Error(error.result.reason),
         { failure: /the burn did not finish/.test(error.result.reason) && ["failed", "cancelled"].includes(flow.burnCheck?.result) });
       throw error;
     }
@@ -2974,7 +2997,6 @@ async function realCalibrate(args = {}, extra = {}) {
   flow.error = null;
   finishCalibrate(result);
 }
-const stopText = (reason) => stopReason(reason, {burnStarted: ["failed", "cancelled"].includes(flow?.burnCheck?.result)})[api.lang()];
 // The person went to place the picture meanwhile: a note on whatever page is open, with the way back.
 function callBack() {
   if (!flow?.callMe || isCal()) return;
@@ -2991,7 +3013,7 @@ function callBack() {
   n.querySelector("button").onclick = () => { n.hidden = true; start(api, { keep: true }); };
 }
 function finishCalibrate(result) {
-  if (!result?.ok && !result?.geo && !result?.timing) throw new Error(result?.reason ? stopText(result.reason) : liveText('标定没有完成。', 'The calibration did not finish.'));
+  if (!result?.ok && !result?.geo && !result?.timing) throw new Error(result?.reason || liveText('标定没有完成。', 'The calibration did not finish.'));
   flow.timing = flow.repairingCoverage ? result.timing ?? flow.timing : result.timing;
   flow.geo = result.geo; flow.preset = result.preset;
   flow.calibratedOk = result.ok;

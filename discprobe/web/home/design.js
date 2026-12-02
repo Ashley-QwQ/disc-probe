@@ -1,3 +1,4 @@
+import {errorToast, explain, showNotice} from "./kit/errors.mjs";
 import { isActionEnter, observeActivity, dataURLBlob } from "./kit/shared.js";
 // The design page: put pictures on the disc and set the tone. A mode of the home page, like
 // calibrate.js. Brief: docs/goals/gui-pages/design.md.
@@ -596,7 +597,7 @@ async function importFiles(files, explicitGrid = false) {
             toast(message ? `${imported} · ${message}` : imported, message ? 6500 : 2600);
           }
         } catch (error) {
-          toast(error.message || words.badArtwork);
+          toast(explain(error, api.lang()));
         } finally {
           preview?.close();
         }
@@ -1614,7 +1615,7 @@ function leftClick(e) {
   if (a === "template" && hasCapability('templates')) {
     const grid = b.closest('.template-picker')?.querySelector('[data-template-grid]')?.value;
     const work = grid ? { ...S, geo: geoChoice(S, api.catalogue?.(S.media) ?? []).path } : S;
-    return downloadTemplate(work, b, toast, grid ? Number(grid) : undefined, api.lang());
+    return downloadTemplate(work, b, error => toast(explain(error, api.lang())), grid ? Number(grid) : undefined, api.lang());
   }
   const um = Number(e.target.closest("[data-um]")?.dataset.um);
   if (CELLS[um] && um !== Math.round(S.cell * 1000)) { checkpoint(); S.cell = um / 1000; changed(); buildLeft(); buildRight(); return; }
@@ -1950,11 +1951,11 @@ async function projectText() {
 const baseName = (n) => n.replace(/\.discdesign$/i, "").replace(/\.json$/i, "");
 // Ctrl+S files the design in the core's works library (pastworks/save.mjs: made on the first save, a 409
 // asks overwrite or keep both). Undefined when this core keeps no works: the file picker below saves it.
-async function saveToWorks(plan = S) {
+async function saveToWorks(plan = S, reportError = error => toast(explain(error, api.lang()))) {
   if (plan.importIssues?.length) { toast(limitWords(api.lang()).repair); return false; }
   const client = await (await import("./pastworks/works.mjs")).worksFor(api, { capable: hasCapability("works") });
   if (!client) return undefined;
-  const { saveToLibrary, sayings } = await import("./pastworks/save.mjs");
+  const { saveToLibrary } = await import("./pastworks/save.mjs");
   if (plan !== S) return false;
   const name = plan.name ?? T().untitled;
   try {
@@ -1965,7 +1966,7 @@ async function saveToWorks(plan = S) {
     if (plan === S && W) { W.dirty.classList.remove("on"); W.pname.textContent = S.name; }
     toast(r.note);
     return true;
-  } catch (e) { toast(sayings(api.lang()).failed + (e?.message ?? e)); return false; }
+  } catch (e) { reportError(e); return false; }
 }
 // An ISO belongs to a library work: the plan is saved first (made on its first save; unsaved edits filed) so
 // the work's design is what the disc carries; the image job then takes its id and the core records the ISO
@@ -1975,7 +1976,7 @@ async function workForISO() {
   if (!client || client.mock) return null;                  // the demo's library cannot hear the core's job
   const plan = S;
   if (!plan.work?.id || plan.dirty) {
-    if (!await saveToWorks()) throw new Error(T().failed);
+    if (!await saveToWorks(plan, error => { throw error; })) throw new Error(T().failed);
     document.dispatchEvent(new Event("dp-image-work-saved"));
   }
   return plan.work?.id ? { id: plan.work.id, before: plan.work.updated_at, plan } : null;
@@ -2000,7 +2001,7 @@ async function saveProject(as = false) {
       const w = await S.handle.createWritable();
       await w.write(text); await w.close();
       name = S.handle.name;
-    } catch (e) { if (e?.name !== "AbortError") toast(String(e?.message ?? e)); return false; }
+    } catch (e) { if (e?.name !== "AbortError") toast(explain(e, api.lang())); return false; }
   } else {                                   // no file handles: download a copy
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: name });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -2125,7 +2126,7 @@ async function pickProject() {
     try {
       const [h] = await showOpenFilePicker({ types: [{ description: "disc-probe", accept: { "application/json": [FILE_EXT, ".json"] } }] });
       await openProject(await h.getFile(), h);
-    } catch (e) { if (e?.name !== "AbortError") toast(String(e?.message ?? e)); }
+    } catch (e) { if (e?.name !== "AbortError") toast(explain(e, api.lang())); }
   } else W.proj.click();
 }
 
@@ -2199,8 +2200,11 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   let files = plan.files;
   if (files?.folder && !files.token) throw Error(api.lang() === "en" ? "Check and confirm the files list before exporting." : "请先检查并确认随盘文件清单。");
   let state;
-  try { const r = await fetch(`/api/state?media=${S.media}`, { signal }); if (!r.ok) throw 0; state = await r.json(); }
-  catch (e) { if (e?.name === "AbortError") throw e; throw new Error(t.noBackend); }
+  try {
+    const r = await fetch(`/api/state?media=${S.media}`, { signal });
+    state = await r.json();
+    if (!r.ok) throw new Error(state.error || r.statusText);
+  } catch (e) { if (e?.name === "AbortError") throw e; throw Object.assign(e,{display:t.noBackend}); }
   if (S !== plan) throw new DOMException("cancelled", "AbortError");
   const geo = planGeo(state), geoPath = geo.path;
   if (!geoPath) throw Object.assign(new Error(t.noGeo), { code: "nogeo" });
@@ -2234,7 +2238,7 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
     const body = JSON.stringify(burn.doc);
     if (body.length > COMPOSE_LIMIT) throw new Error(t2.bigWork(Math.round(body.length / 2 ** 20)));
     const response=await fetch("/api/compose",{method:"POST",headers:{"Content-Type":"application/json"},body,signal});
-    saved=await response.json().catch(()=>({}));if(!response.ok)throw Error(localImageError(saved.error)||t.failed);rMax=pictureRange()[1];
+    saved=await response.json().catch(()=>({}));if(!response.ok)throw Error(saved.error || response.statusText);rMax=pictureRange()[1];
     // what the composed array really holds: in black and white, nothing but the two textures
     const extra = checkTextures(saved.textures_used ?? saved.textures, S.media, burn.mode);
     if (extra.length) throw new Error(t2.exp2.bwOnly(extra.join(" ")));
@@ -2266,7 +2270,7 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
     body: JSON.stringify({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(saved.textures?{textures:saved.textures}:{}), ...fileArguments(files), output, r_max: rMax } }),
   });
   const job = await run.json().catch(() => ({}));
-  if (!run.ok) throw new Error(localImageError(job.error) || t.failed);
+  if (!run.ok) throw new Error(job.error || run.statusText);
   onProgress({ stage: t.making, fraction: 0, jobId: job.job });
   let why = "", lastLine = "";
   const exit = await new Promise((resolve, reject) => {
@@ -2285,15 +2289,11 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   });
   if (exit !== 0) {
     const said = why || lastLine || (await jobWords(job.job)).why;
-    // the core's coverage gate, said in the page's words (it should not happen: the ring is cut to the measurement)
-    if (/EXTRAPOLATION|outside measured intervals|外推/.test(said ?? "")) throw new Error(api.lang() === "zh"
-      ? "图有一部分超出这批盘实测到的范围，那里的位置不可信。把图缩进圈内，或者重测这张盘、把范围测宽；不用重刻。"
-      : "Part of the picture is outside the range this batch was measured over, where positions are a guess. Shrink it inside the ring, or measure this disc again over a wider range; no new burn is needed.");
-    throw new Error([t.failed, localImageError(said)].filter(Boolean).join(" "));
+    throw new Error(said);
   }
   stop();
   const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
-  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(t.failed);
+  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
   plan.geo = geoPath;                                  // the project keeps the geometry it was made with
   if (link) await afterWorkISO(link, geoPath);
   return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath,
@@ -2328,8 +2328,8 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
     const response = await fetch("/api/grating-picture", { method: "POST", signal, body: await canvasBlob(c),
       headers: { "Content-Type": "image/png", ...(token ? { "X-Discprobe-Token": token } : {}) } });
     const saved = await response.json().catch(() => ({}));
-    if (response.status === 404) throw new Error(g.oldCore);
-    if (!response.ok || !saved.id) throw new Error(localImageError(saved.error) || t.failed);
+    if (response.status === 404) throw Object.assign(new Error(saved.error || response.statusText), { display: g.oldCore });
+    if (!response.ok || !saved.id) throw new Error(saved.error || response.statusText);
     ids.push(saved.id);
     stop();
   }
@@ -2346,7 +2346,7 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
       centre: [(i0 + i1) / 2 * GRATING_PITCH - 60, 60 - (j0 + j1) / 2 * GRATING_PITCH], lang: api.lang() === "en" ? "en" : "zh" } }),
   });
   const job = await run.json().catch(() => ({}));
-  if (!run.ok) throw new Error(/not allowed|unknown action/i.test(job.error ?? "") ? g.oldCore : localImageError(job.error) || t.failed);
+  if (!run.ok) throw new Error(job.error || run.statusText);
   onProgress({ stage: g.making, fraction: 0, jobId: job.job });
   let why = "", lastLine = "";
   const exit = await new Promise((resolve, reject) => {
@@ -2362,19 +2362,13 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
     es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
     es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
   });
-  if (exit !== 0) throw new Error([t.failed, localImageError(why || lastLine || (await jobWords(job.job)).why)].filter(Boolean).join(" "));
+  if (exit !== 0) throw new Error(why || lastLine || (await jobWords(job.job)).why);
   stop();
   const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
-  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(t.failed);
+  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
   plan.geo = geo.path;
   return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geo.path,
     geoSource: geo.source, geoName: geo.name, cellUm: 20, effects: "grating", experimental: false, textures: null, grating: true };
-}
-function localImageError(message) {
-  if (!message) return "";
-  const bilingual = String(message).split(" / ");
-  if (bilingual.length === 2 && /[\u3400-\u9fff]/.test(bilingual[0])) return bilingual[api.lang() === "en" ? 1 : 0];
-  return api.lang() === "en" || /^\s*[\u3400-\u9fff]/.test(message) ? message : "";
 }
 // The check disc (checkdisc.py): the photo target, laid out with this plan's measured geometry and without any
 // photo correction, since its photos are what measure it. Burned, photographed, then the picture's own file is
@@ -2406,9 +2400,9 @@ async function makeCheckFile(onProgress, { signal, plan = S } = {}) {
     es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
     es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
   });
-  if (exit !== 0) throw new Error([t.failed, why || lastLine || (await jobWords(job.job)).why].filter(Boolean).join(" "));
+  if (exit !== 0) throw new Error(why || lastLine || (await jobWords(job.job)).why);
   const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
-  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(t.failed);
+  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
   return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath,
     geoSource: geo.source, geoName: geo.name, target: true, effects: "bw" };
 }
@@ -2449,10 +2443,10 @@ function viewNote(){
   }
   if(colour&&(lamp||S.view==='burn')){
     const preview=editor.colourRenderer,ready=preview?.phase==='ready'&&preview.frame?.view===S.view&&preview.frame.rev===editor.revision;
-    note.textContent=preview?.phase==='error'?(lamp?(zh?'预览未完成。再点“灯下”重试。':'Preview failed. Click Under the lamp to retry.'):
-      (zh?'预览未完成：':'Preview failed: ')+preview.error):
+    showNotice(note,preview?.phase==='error'?explain(preview.error,api.lang(),{fallback:{text:zh?'预览未完成。':'Preview failed.',
+      next:lamp?(zh?'再点“灯下”重试。':'Click Under the lamp to retry.'):undefined}}):
       ready?(lamp?(editor.panelState().compare?compare.title:editor.poseNote()):(zh?'刻出来 · 纹理分布':'As burned · texture placement')):
-        lamp?(zh?'正在按机位预测颜色…':'Predicting colours for this shooting position…'):(zh?'正在合成刻录纹理…':'Composing burn textures…');
+        lamp?(zh?'正在按机位预测颜色…':'Predicting colours for this shooting position…'):(zh?'正在合成刻录纹理…':'Composing burn textures…'),api.lang());
     note.setAttribute('aria-busy',String(!ready&&preview?.phase!=='error'));
     return;
   }
@@ -2461,7 +2455,7 @@ function viewNote(){
     note.textContent=zh?'设计 · 原图；到“灯下”看机位预测':'Design · original picture. See Under the lamp for the prediction.';
     note.setAttribute('aria-busy','false');return;
   }
-  if(exact&&exact!=='off'){note.textContent=exact==='computing'?(zh?'正在算刻录格子…':'Working out the burn cells…'):exact==='error'?(zh?'刻录格子没算出来：':'Burn cells failed: ')+(editor.exact.error??''):(zh?'刻录格子 · 这里就是刻进去的格子':'Burn cells · these are the cells that are burned');note.setAttribute('aria-busy',String(exact==='computing'));return;}
+  if(exact&&exact!=='off'){showNotice(note,exact==='computing'?(zh?'正在算刻录格子…':'Working out the burn cells…'):exact==='error'?explain(editor.exact.error,api.lang(),{fallback:{text:zh?'刻录格子没算出来。':'Burn cells could not be calculated.'}}):(zh?'刻录格子 · 这里就是刻进去的格子':'Burn cells · these are the cells that are burned'),api.lang());note.setAttribute('aria-busy',String(exact==='computing'));return;}
   note.textContent=lamp?(phase==='ready'?(editor?.poseNote?.()??(zh?'模型预测':'Model prediction')):phase==='error'?(zh?'预览未完成 · 再点“灯下”重试':'Preview failed · click Under the lamp to retry'):phase==='refining'?(zh?'低清预览 · 正在计算细采样…':'Quick preview · rendering fine samples…'):(zh?'正在计算灯下预览…':'Rendering under the lamp…')):S.view==='burn'?(zh?'刻出来 · 哪里刻哪种纹理，细格子按肉眼混合；放大看刻录格子，真实颜色看“灯下”':'As burned · which texture goes where, fine cells mixed as the eye sees them; zoom in for the cells, Under the lamp for the colours'):(zh?'设计 · 原图（灰度），刻录区外压暗；看刻出来的样子点“刻出来”':'Design · the picture itself (grey); outside the burnable ring dimmed. See the burned result under As burned');
   if(lamp&&editor?.lampMode()==='bw')note.textContent=`${bwModeLabel(api.lang())} · ${note.textContent}`;
   note.setAttribute('aria-busy',String(lamp&&!['ready','error'].includes(phase)));
@@ -2750,8 +2744,9 @@ function words() {
 let toastT = 0, toastEl = null;
 function toast(text, ms = 2600) {
   if (!toastEl) { toastEl = document.createElement("div"); toastEl.className = "toast"; toastEl.setAttribute("role", "status"); document.body.append(toastEl); }
-  toastEl.textContent = text; toastEl.classList.add("on");
-  clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("on"), ms);
+  toastEl.classList.add("on");
+  clearTimeout(toastT);
+  if (errorToast(toastEl, text, api.lang(), () => toastEl.classList.remove("on"))) toastT = setTimeout(() => toastEl.classList.remove("on"), ms);
 }
 
 // ---------------------------------------------------------------- coming in, going out

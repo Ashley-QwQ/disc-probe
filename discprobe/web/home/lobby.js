@@ -242,8 +242,10 @@ function lightScreen(on) {
   paintTheme();
 }
 function toast(text) {
-  L.toast.textContent = text; L.toast.classList.add("on");
-  clearTimeout(L.toastT); L.toastT = setTimeout(() => L.toast.classList.remove("on"), 2200);
+  L.toast.classList.add("on");
+  clearTimeout(L.toastT);
+  if (errorToast(L.toast,text,api.lang(),() => L.toast.classList.remove("on")))
+    L.toastT = setTimeout(() => L.toast.classList.remove("on"), 2200);
 }
 function paintTheme() {
   if (!M) return;
@@ -399,7 +401,7 @@ export async function init(homeApi) {
     if (root.dataset.mode === "pastworks") return;
     const button = $("lobby-open"); button.setAttribute("aria-busy", "true");
     try { await (await import("./pastworks.js")).start(api, { from: button }); }
-    catch (error) { console.error("past works", error); toast(api.lang() === "en" ? "Could not open past works. Try again." : "没能打开往期作品，请重试。"); }
+    catch (error) { console.error("past works", error); toast(explain(error,api.lang(),{fallback:{text:api.lang() === "en" ? "Could not open past works." : "没能打开往期作品。"}})); }
     finally { button.removeAttribute("aria-busy"); }
   }, { capture: true });
   paintHello();
@@ -443,3 +445,4 @@ export async function init(homeApi) {
   $("next")?.addEventListener("focus", prepareNew);
 }
 export const relabel = () => words();
+import {errorToast, explain} from './kit/errors.mjs';

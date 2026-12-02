@@ -1,4 +1,5 @@
 import {discProfileKind} from './batches.mjs';
+import {explain} from './kit/errors.mjs';
 
 const pickLanguage = (lang, zh, en) => lang === 'en' ? en : zh;
 
@@ -82,24 +83,18 @@ export async function confirmBurn(backend, request, confirmed, lang) {
   return {...payload, burn_token:token};
 }
 
-export function failureText(error, lang, {started = false, readBack = false} = {}) {
-  const gate = gateText(error?.burnGate, lang, error?.disc);
-  if (gate) return gate;
-  if (error?.code === 'disc_changed')
-    return pickLanguage(lang, '光驱里的盘变了。重新检查光盘，再确认刻录。', 'The disc in the drive changed. Check it and confirm again.');
-  if (error?.code === 'drive_busy')
-    return pickLanguage(lang, '光驱正忙或光盘状态已改变。等当前操作结束，再检查光盘。',
-      'The drive is busy or the disc state changed. Wait for the current operation, then check again.');
-  if (error?.status === 404)
-    return pickLanguage(lang, '找不到光驱、镜像或刻录检查服务。检查光驱连接，确认镜像仍在，并使用最新版核心。',
-      'The drive, image, or burn check is unavailable. Check the drive connection, verify the image is still present, and use the current core.');
-  if (error instanceof TypeError)
-    return pickLanguage(lang, '连接不到本机服务。恢复连接后重新检查光盘。', 'Cannot reach the local service. Reconnect, then check the disc again.');
-  const reason = error?.message?.trim();
+export function explainBurnFailure(error, lang, {started = false, readBack = false} = {}) {
+  if (error?.status === 404 && !started) return explain(error,lang,{fallback:{
+    text:pickLanguage(lang, '找不到光驱、镜像或刻录检查服务。', 'The drive, image, or burn check is unavailable.'),
+    next:pickLanguage(lang, '检查光驱连接，确认刻录文件仍在，再重新检查。', 'Check the drive connection and make sure the burn file is still there, then check again.'),
+  }});
   const next = readBack
     ? pickLanguage(lang, '先重新读取这张盘，再决定是否重刻。', 'Re-read this disc before deciding whether to burn another.')
     : started
       ? pickLanguage(lang, '检查光驱连接和这张盘的状态，再决定是否换盘重刻。', 'Check the drive connection and the state of this disc before deciding whether to burn another.')
       : pickLanguage(lang, '检查光驱连接和光盘，再重新确认。', 'Check the drive connection and the disc, then confirm again.');
-  return [reason || pickLanguage(lang, '这次刻录没有完成。', 'This burn did not finish.'), next].join(' ');
+  const text = started
+    ? pickLanguage(lang, '这次刻录没有完成。', 'This burn did not finish.')
+    : pickLanguage(lang, '刻录前检查没有完成。', 'The burn check could not be completed.');
+  return explain(error, lang, {fallback:{text,next}});
 }

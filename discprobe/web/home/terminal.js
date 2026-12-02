@@ -1,3 +1,4 @@
+import {explain, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
 // The terminal: what opens when the monitor in the lobby is clicked. The screen lights up (a baked layer,
 // lobby.js), then a console slides down from the top, dressed as the shell of the machine the core runs
@@ -99,7 +100,7 @@ function words() {
 function print(text, cls = "", ansi = null) {
   const line = document.createElement("div");
   line.className = "term-row" + (cls ? " " + cls : "");
-  if (ansi) line.append(painted(ansi, PALETTE[kind()])); else line.textContent = text;
+  if (ansi) line.append(painted(ansi, PALETTE[kind()])); else showNotice(line,text,api.lang());
   W.out.append(line);
   while (W.out.childElementCount > 2000) W.out.firstElementChild.remove();
   W.screen.scrollTop = W.screen.scrollHeight;
@@ -145,7 +146,7 @@ async function enter(line) {
     const yes = /^\s*y(es)?\s*$/i.test(line) || (!line.trim() && ask.default === true);
     print(`${ask.question} ${t.ask} ${line}`, "echo");
     const a = ask; ask = null; words();
-    try { await api.backend.answer(a.job, a.id, yes); } catch (err) { print(api.backend.errorText(err, api.lang()), "error"); }
+    try { await api.backend.answer(a.job, a.id, yes); } catch (err) { print(explain(err,api.lang()),"error"); }
     return;
   }
   print(prompt() + line, "echo");
@@ -190,7 +191,7 @@ async function status() {
     const s = await api.backend.state();
     print(t.drives((s.drives ?? []).map((d) => (d.name && d.name !== d.id ? `${d.id} ${d.name}` : d.id)).join(", ")));
     print(t.jobs((s.jobs ?? []).filter((j) => j.exit === null).length));
-  } catch (err) { print(api.backend.errorText(err, api.lang()), "error"); }
+  } catch (err) { print(explain(err,api.lang()),"error"); }
 }
 async function run(payload) {
   const t = T();
@@ -225,16 +226,14 @@ async function run(payload) {
     });
     print(t.done, "ok");
   } catch (err) {
-    // 400: the server's whitelist said no (an action or option it does not take); 422: the command ran and failed
-    print(err.status === 400 ? t.refused(err.message) : err.status === 422 ? t.failed(String(err.message).match(/\((-?\d+)\)/)?.[1] ?? "?")
-      : api.backend.errorText(err, api.lang()), "error");
+    print(explain(err,api.lang(),{fallback:{text:err.status === 422 ? t.failed(String(err.message).match(/\((-?\d+)\)/)?.[1] ?? "?") : undefined}}),"error");
   } finally {
     job = null; ask = null; words();
   }
 }
 async function stop() {
   if (!job?.id) return;
-  try { await api.backend.cancel(job.id); } catch (err) { print(api.backend.errorText(err, api.lang()), "error"); }
+  try { await api.backend.cancel(job.id); } catch (err) { print(explain(err,api.lang()),"error"); }
 }
 
 // ---------------------------------------------------------------- in and out

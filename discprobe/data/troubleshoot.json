@@ -37,7 +37,7 @@
     "steps": {"zh": ["重新打开服务打印的地址，查看已有刻录任务和结果；也可用 webui status 确认服务和活动任务。让光驱保持连接，等写入结束。"], "en": ["Reopen the printed service address and check the existing burn task and result. You can also use webui status to check the service and active tasks. Keep the drive connected until the write finishes."]},
     "commands": ["python -m discprobe webui status"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/web/home/burn.js", "line": 40, "keyword": "Burning; the page can be closed"}, {"path": "discprobe/web/home/burn.js", "line": 40, "keyword": "Keep the drive connected"}, {"path": "discprobe/web/home/api.js", "line": 46, "keyword": "A job already running"}, {"path": "README.en.md", "line": 83, "keyword": "Closing the console"}]
+    "sources": [{"path": "discprobe/web/home/burn.js", "line": 41, "keyword": "Burning; the page can be closed"}, {"path": "discprobe/web/home/burn.js", "line": 41, "keyword": "Keep the drive connected"}, {"path": "discprobe/web/home/api.js", "line": 35, "keyword": "A job already running"}, {"path": "README.en.md", "line": 83, "keyword": "Closing the console"}]
   },
   {
     "id": "burn-erase-media",
@@ -47,7 +47,7 @@
     "steps": {"zh": ["核对盘上的类型标记。如果是 RW 盘，把盘放好后重新检查光驱里的盘，确认它被识别成可擦写。"], "en": ["Check the media marking. For an RW disc, insert it and recheck the disc in the drive to confirm it is detected as rewritable."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/disc_identity.py", "line": 101, "keyword": "if erasing and identity[\"rewritable\"] is not True:"}, {"path": "README.en.md", "line": 171, "keyword": "only RW discs can"}, {"path": "discprobe/web/home/burn.js", "line": 40, "keyword": "Check the disc in the drive again"}]
+    "sources": [{"path": "discprobe/disc_identity.py", "line": 101, "keyword": "if erasing and identity[\"rewritable\"] is not True:"}, {"path": "README.en.md", "line": 171, "keyword": "only RW discs can"}, {"path": "discprobe/web/home/burn.js", "line": 41, "keyword": "Check the disc in the drive again"}]
   },
   {
     "id": "burn-interrupted",
@@ -57,7 +57,7 @@
     "steps": {"zh": ["先看刻录记录，区分“还没有开始刻”和已经写入后失败。若光驱掉线，检查连接。确认已部分写入时，按盘种换同批空白盘或擦除可擦写盘。"], "en": ["Check the burn result to tell whether writing never started or failed after it began. Check the connection if the drive disconnected. If it was partly written, use a blank from the same batch or erase the rewritable disc."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/web/home/burn.js", "line": 36, "keyword": "还没有开始刻，盘没有动过"}, {"path": "discprobe/web/home/burn.js", "line": 36, "keyword": "请检查光驱连接"}, {"path": "discprobe/web/home/burn-stop.js", "line": 71, "keyword": "erase this rewritable disc before burning again"}, {"path": "discprobe/web/home/burn-stop.js", "line": 76, "keyword": "blank disc from the same batch"}]
+    "sources": [{"path": "discprobe/web/home/burn.js", "line": 37, "keyword": "还没有开始刻，盘没有动过"}, {"path": "discprobe/web/home/burn.js", "line": 37, "keyword": "请检查光驱连接"}, {"path": "discprobe/web/home/burn-stop.js", "line": 75, "keyword": "erase this rewritable disc before burning again"}, {"path": "discprobe/web/home/burn-stop.js", "line": 80, "keyword": "blank disc from the same batch"}]
   },
   {
     "id": "burn-iso-mount",
@@ -1157,7 +1157,7 @@
     "steps": {"zh": ["在运行服务的电脑上打开它打印的本机地址。"], "en": ["Open the printed loopback address on the computer running the server."]},
     "commands": ["python -m discprobe webui --local-only"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 1798, "keyword": "localhost:"}, {"path": "discprobe/webui.py", "line": 1921, "keyword": "invalid Host"}, {"path": "README.en.md", "line": 84, "keyword": "keep the service on this computer"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 1798, "keyword": "localhost:"}, {"path": "discprobe/webui.py", "line": 1933, "keyword": "invalid Host"}, {"path": "README.en.md", "line": 84, "keyword": "keep the service on this computer"}]
   },
   {
     "id": "web-multiple-windows",
@@ -1177,7 +1177,7 @@
     "steps": {"zh": ["先用 webui status 查看服务。若未运行，用完整包启动器，或在源码目录运行 webui --open。打开这次打印的地址，并保持服务的终端窗口打开。"], "en": ["Check webui status first. If the service is stopped, use the full-package launcher or run webui --open from the source checkout. Open the newly printed address and leave the service console open."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui --open"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "README.en.md", "line": 83, "keyword": "Closing the console that started the service also stops it"}, {"path": "discprobe/web_instance.py", "line": 265, "keyword": "Service is not running"}, {"path": "discprobe/web/home/api.js", "line": 16, "keyword": "Start the local webui service"}]
+    "sources": [{"path": "README.en.md", "line": 83, "keyword": "Closing the console that started the service also stops it"}, {"path": "discprobe/web_instance.py", "line": 265, "keyword": "Service is not running"}, {"path": "discprobe/web/home/kit/errors.mjs", "line": 176, "keyword": "Start the local webui service"}]
   },
   {
     "id": "web-phone-lan",
@@ -1187,7 +1187,7 @@
     "steps": {"zh": ["把手机和电脑接到同一 Wi-Fi，避开访客网络。用 webui status 确认服务在 LAN 模式，重新扫当前页面的码。", "如果页面提供另一个上传地址，可试那个地址。Windows 上先看当前网络是“专用”还是“公用”：是“公用”时，要在防火墙的允许应用里给 Python 勾上“公用”，或者把网络改成“专用”；只允许专用网络不够。"], "en": ["Connect the phone and computer to the same Wi-Fi and avoid guest networks. Check for LAN mode with webui status, then scan the code on the current page.", "If another upload address is shown, try it. On Windows, first check whether the network is Private or Public: on a Public network, tick Public for Python in the firewall's allowed apps or switch the network to Private; allowing private networks alone is not enough."]},
     "commands": ["python -m discprobe webui status"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/web/home/photocal.js", "line": 111, "keyword": "Phone can't open the link?"}, {"path": "discprobe/web/home/photocal.js", "line": 112, "keyword": "not a guest network"}, {"path": "discprobe/web/home/photocal.js", "line": 113, "keyword": "tick Public for Python"}, {"path": "discprobe/web/home/photocal.js", "line": 114, "keyword": "Try the other address above"}, {"path": "README.en.md", "line": 84, "keyword": "keep the service on this computer"}]
+    "sources": [{"path": "discprobe/web/home/photocal.js", "line": 112, "keyword": "Phone can't open the link?"}, {"path": "discprobe/web/home/photocal.js", "line": 113, "keyword": "not a guest network"}, {"path": "discprobe/web/home/photocal.js", "line": 114, "keyword": "tick Public for Python"}, {"path": "discprobe/web/home/photocal.js", "line": 115, "keyword": "Try the other address above"}, {"path": "README.en.md", "line": 84, "keyword": "keep the service on this computer"}]
   },
   {
     "id": "web-port",
