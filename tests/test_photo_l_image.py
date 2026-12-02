@@ -448,7 +448,7 @@ def test_web_image_result_contains_server_decision(tmp_path):
     class FinishedChild:
         def __init__(self, argv, **kwargs):
             assert '--along-track-frames' not in argv
-            assert argv[argv.index('--reading-drive') + 1] == 'H:'
+            assert '--reading-drive=H:' in argv
         def wait(self):
             return 0
         def close(self):

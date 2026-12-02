@@ -2325,6 +2325,20 @@ Reads the results folder, shows which steps are done and prints the next command
 }
 
 
+def _texture_manifest(path):
+    """Read the ordered texture list emitted by compose or a web image job."""
+    try:
+        with open(path, encoding="utf-8-sig") as stream:
+            manifest = json.load(stream)
+    except (OSError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(f"could not read texture manifest {path!r}: {exc}") from exc
+    textures = manifest.get("textures") if isinstance(manifest, dict) else None
+    if (not isinstance(textures, list) or not 1 <= len(textures) <= 256
+            or not all(isinstance(spec, str) and spec for spec in textures)):
+        raise argparse.ArgumentTypeError("texture manifest needs a 'textures' array with 1–256 nonempty strings")
+    return textures
+
+
 def _build_parser():
     p = _Parser(prog=guide.PROG, usage=f"{guide.PROG} <command> [options]", epilog=WORKFLOW,
                 description="Measure a burned disc's spiral from read timing, then put pictures on discs. "
@@ -2731,8 +2745,11 @@ def _build_parser():
                     help="CD: frames the read completion lies beyond the timing model, measured on a burned grid")
     sp.add_argument("--dark", default="A5")
     sp.add_argument("--light", default="B9", help="light texture (B9 scanned brightest on Ritek F1)")
-    sp.add_argument("--textures", nargs="+", help="for a label design (uint8): one texture per label, "
-                    "e.g. A5 92 8B00 RND MIX:92,4F")
+    textures = sp.add_mutually_exclusive_group()
+    textures.add_argument("--textures", nargs="+", help="for a label design (uint8): one texture per label, "
+                                                        "e.g. A5 92 8B00 RND MIX:92,4F")
+    textures.add_argument("--textures-file", dest="textures", type=_texture_manifest, metavar="PATH",
+                          help="read textures in label order from a JSON manifest, such as compose's .textures.json")
     sp.set_defaults(func=cmd_image)
 
     sp = sub.add_parser("tiles", help="write a self-locating texture palette target (IDs + swatches in every tile)")
