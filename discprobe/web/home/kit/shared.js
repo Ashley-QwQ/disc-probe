@@ -24,10 +24,20 @@ export function observeActivity(element, changed) {
   return () => { observer?.disconnect(); doc.removeEventListener('visibilitychange', update); };
 }
 
+export function base64Bytes(value) {
+  if (typeof value === 'string' && Uint8Array.fromBase64) {
+    try { return Uint8Array.fromBase64(value); }
+    catch { /* Keep atob's error for invalid project data. */ }
+  }
+  const decoded = atob(value), result = new Uint8Array(decoded.length);
+  for (let i = 0; i < result.length; i++) result[i] = decoded.charCodeAt(i);
+  return result;
+}
+
 // Decode our embedded project images locally; fetch(data:) would needlessly widen connect-src.
 export function dataURLBlob(value) {
   const comma = value.indexOf(','), header = value.slice(5, comma);
-  const bytes = /;base64$/i.test(header) ? Uint8Array.from(atob(value.slice(comma + 1)), c => c.charCodeAt(0))
+  const bytes = /;base64$/i.test(header) ? base64Bytes(value.slice(comma + 1))
     : new TextEncoder().encode(decodeURIComponent(value.slice(comma + 1)));
   return new Blob([bytes], { type: header.split(';')[0] || 'text/plain' });
 }

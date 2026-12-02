@@ -85,9 +85,9 @@ export function gridStep(index, key, count, columns) {
   return to < 0 || to >= count ? index : to;
 }
 
-// The page's words. The title keeps both languages (the archive's printed heading); the rest follows the page's language.
 const SAY = {
   zh: {
+    title: "往期作品",
     search: "搜名字", searchLabel: "按名字搜作品", all: "全部", status: "状态", media: "盘种", sortLabel: "排序", newest: "最近", byName: "名称",
     import: "导入作品", importHint: "导入 .zip 或 .discdesign", drop: "松手导入作品", count: (n, shown) => shown === n ? `共 ${n} 件` : `共 ${n} 件 · 显示 ${shown} 件`,
     loading: "正在读作品库…", newWork: "新作品", open: "打开作品", opening: "正在打开…",
@@ -110,8 +110,9 @@ const SAY = {
     failed: (m) => `没做成：${m}`, emptyName: "名字不能是空的。", openFailed: "没能打开作品，请重试。",
   },
   en: {
+    title: "Past works",
     search: "Search names", searchLabel: "Search works by name", all: "All", status: "Status", media: "Disc", sortLabel: "Sort", newest: "Newest", byName: "Name",
-    import: "Import works", importHint: "Import a .zip or .discdesign", drop: "Drop to import", count: (n, shown) => shown === n ? `${n} works` : `${shown} of ${n} works`,
+    import: "Import works", importHint: "Import a .zip or .discdesign", drop: "Drop to import", count: (n, shown) => shown === n ? (n === 1 ? "1 work" : `${n} works`) : `${shown} of ${n} works`,
     loading: "Reading the library…", newWork: "New work", open: "Open work", opening: "Opening…",
     rename: "Rename", renameHint: "Rename (F2)", copy: "Duplicate", exportZip: "Export zip", markDone: "Mark finished", markFailed: "Mark failed…", bin: "Delete",
     binTitle: n => `Delete “${n}”?`, binBody: "The design, assets, thumbnail and work records move to the bin and can be restored. External source files and disc images stay in place.",
@@ -156,11 +157,11 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   const root = document.documentElement, $ = api.$ || ((id) => document.getElementById(id));
   const lang = () => api.lang?.() === "en" ? "en" : "zh", say = () => SAY[lang()];
   const page = document.createElement("section");
-  page.className = "pw"; page.hidden = true; page.setAttribute("aria-label", "往期作品 / Past works");
+  page.className = "pw"; page.hidden = true; page.setAttribute("aria-label", say().title);
   // .pw-hole: the dark of the box carried into the fall (light below, where the paper waits); under the envelopes
   page.innerHTML = `<div class="pw-background" aria-hidden="true"><div class="pw-hole"></div></div>
     <article class="pw-paper"><div class="pw-scroll" tabindex="-1"><div class="pw-content">
-      <header class="pw-heading"><h1>往期作品 <small lang="en">Past works</small></h1><p class="pw-count"></p>
+      <header class="pw-heading"><h1><span></span><small lang="en" hidden>${SAY.en.title}</small></h1><p class="pw-count"></p>
         <div class="pw-sort" role="radiogroup">
           <button type="button" role="radio" aria-checked="true" data-sort="time"></button>
           <button type="button" role="radio" aria-checked="false" data-sort="name"></button></div></header>
@@ -355,6 +356,9 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   }
   function words() {
     const s = say();
+    page.setAttribute("aria-label", s.title);
+    q(".pw-heading h1 span").textContent = s.title;
+    q(".pw-heading h1 small").hidden = lang() === "en";
     q(".pw-sort").setAttribute("aria-label", s.sortLabel);
     q('.pw-sort [data-sort="time"]').textContent = s.newest; q('.pw-sort [data-sort="name"]').textContent = s.byName;
     search.placeholder = s.search; search.setAttribute("aria-label", s.searchLabel);

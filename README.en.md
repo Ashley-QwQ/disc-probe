@@ -84,7 +84,9 @@ Since 1.0.0.0-alpha most steps can be done in a local web page, with no commands
 - **Startup options**: use `--local-only` to keep the service on this computer. For offline design, use `--no-drives` or set `DISC_PROBE_NO_DRIVES=1`. If you start it again with different settings, the command prints the existing address and tells you to run `webui stop` first.
 - **Beginner's guide**: in the lobby, open the guide. It looks at the steps you have already done and tells you what to do next.
 - **Design**: import a picture, place it, use layers, adjust light and dark, and see roughly how it will look once burned. Works are kept in a library on your computer and survive closing the page.
-- **Checking with phone photos (DVD)**: burn a check disc, scan the code with a phone on the same local network, and the photos go straight to the computer. The program says which photos it cannot use and why, for example the whole disc is not in the frame or the lighting is wrong. Only when several photos agree is their reading used to correct the image.
+- **Calibrate with photos**: burn a check disc for DVD or a target disc for data CD. Scan the code with a phone on the same local network or add photos from the computer. Rotate the disc between shots. The program points out photos to retake. See the [manual](docs/MANUAL.en.md#photographing-a-check-disc-or-target-disc) for shooting, disc numbers and how readings are adopted.
+- **Grating groups**: group two or three picture layers and set their tilt angles in the DVD editor. The finished disc changes pictures as you tilt it. See the [grating card guide](docs/grating-card.md).
+- **News fax**: fetch the paper and browse community calibration hints. See the [manual](docs/MANUAL.en.md#news-fax-and-community-hints).
 - **Works with DiscImageStudio**: import and export its presets and keep designing and burning there.
 
 This is an alpha. The check disc's pattern has only been chosen for RITEKF1 DVD-R so far; which phones, systems and steps were actually tested is in this release's notes. Colours and effects in the lamp view are a preview, not the colours you will get on the disc.
@@ -234,7 +236,7 @@ We've tried this on DVD. A flatbed scanner also works, since a scan isn't affect
 
 ### CD route
 
-CD has one more constant that timing can't see, so it takes one more disc for calibration. This is the route we recommend: measure, export a preset, then run fine calibration in [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio). Grid discs, texture rings and the other ways are in the [manual](docs/MANUAL.en.md#cd-r纹理计时与刻图), which is in Chinese for now.
+A data CD needs a target disc to find the along-track constant that timing cannot measure. The web page can [calibrate with photos](docs/MANUAL.en.md#photographing-a-check-disc-or-target-disc). The steps below show another route. Measure, export a preset, then run fine calibration in [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio). See the [manual](docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures) for grid discs and texture rings.
 
 1. Burn the measuring disc on your first blank. At 8x this took about 11 minutes on a GH70N. The tray opens when the burn ends, and `-Reload` only pulls it back in, without opening it first; on a slim drive, push it in yourself.
 
@@ -425,7 +427,7 @@ The progress line and the games have no background thread, because one could del
 
 `timing` and `geo` raise the process to high priority while measuring. Before 2026-11-06 this always failed on 64-bit Python, so earlier real measurements on 64-bit Python ran at normal priority, including the comparison above. Reports made with this tool on Windows probably did too; ports and other probes may differ. The effect of high priority on jitter hasn't been compared yet. On Linux it uses `SCHED_FIFO` real-time scheduling pinned to one CPU, falling back to `nice -20`.
 
-The opening screen of `guide` is a disc catching the light. Windows Terminal, Ghostty, WezTerm, kitty and the Claude desktop app's terminal draw block characters themselves, so there it's a disc of half-block pixels, dyed further out as the steps get done, with a line-style progress bar (UTF-8 needed). It falls back from that to true colour to 16 colours to plain text, and a small window gets the title alone. The turning disc on the progress line is decoration, not the real speed. Other terminals, such as Windows' old console window, get 7-bit ASCII by default, so no code page or font can break it; `DISCPROBE_UNICODE=1` asks for finer glyphs by hand. `NO_COLOR` turns off colour only; `--no-animation`, `DISCPROBE_NO_ANIMATION=1` and `CI` turn off animation. Details are in the [manual](docs/MANUAL.en.md#手动使用) (in Chinese).
+The opening screen of `guide` is a disc catching the light. Windows Terminal, Ghostty, WezTerm, kitty and the Claude desktop app's terminal draw block characters themselves, so there it's a disc of half-block pixels, dyed further out as the steps get done, with a line-style progress bar (UTF-8 needed). It falls back from that to true colour to 16 colours to plain text, and a small window gets the title alone. The turning disc on the progress line is decoration, not the real speed. Other terminals, such as Windows' old console window, get 7-bit ASCII by default, so no code page or font can break it; `DISCPROBE_UNICODE=1` asks for finer glyphs by hand. `NO_COLOR` turns off colour only; `--no-animation`, `DISCPROBE_NO_ANIMATION=1` and `CI` turn off animation. Details are in the [manual](docs/MANUAL.en.md#using-it-by-hand).
 
 </details>
 
@@ -455,7 +457,7 @@ On CD, the along-track constant has to come from a grid disc, and 206 frames onl
 
 ## Safety
 
-The drive code only sends read commands. A whitelist in [`discprobe/scsi.py`](discprobe/scsi.py) rejects any other opcode before it reaches the device, and the self-test confirms that WRITE, CLOSE TRACK and FORMAT UNIT are refused. The one command that changes drive state is `SET CD SPEED`, sent only if you pass `--speed` or `--cav`. The tool itself never burns: on Windows that is left to Windows' own burning components, and [`tools/burn_imapi.ps1`](tools/burn_imapi.ps1) only writes when given `-Burn`; on Linux it is the burner you run yourself.
+The measurement path allows only the commands on the [SCSI allowlist](discprobe/scsi.py), including read-speed adjustment. Burning and erasing use separate write paths. `burn` requires explicit `--yes-write` confirmation, and the web flow asks for confirmation before burning. See the [installation guide](INSTALL-linux.md) for the Linux burning tools.
 
 ## Documentation
 

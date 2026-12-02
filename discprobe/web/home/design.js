@@ -1014,6 +1014,45 @@ function ruler(g, rings, ink) {
   }
   g.restore();
 }
+// The disc and layers below the selection can be reused while its transform changes.
+// Cache the composite at backing-store resolution, with the disc underneath it so the
+// original source-over order and alpha rounding are preserved.
+function paintPictures(g, face, face2) {
+  const layers = imageLayers(), projection = S.view === "proj";
+  const split = projection ? layers.findIndex(L => L.id === S.selected) : -1;
+  const coloured = L => projection && S.assignments?.some(a => a.colour && a.layer === L.id);
+  const below = split > 0 ? layers.slice(0, split) : [];
+  const sources = below.map(L => L.src ?? L.px);
+  const key = split > 0 ? JSON.stringify([V, g.canvas.width, g.canvas.height, face, face2,
+    below.map(L => [L.visible, L.version, L.x, L.y, L.rot, L.width, L.w, L.h, L.opacity, coloured(L)])]) : "";
+  const base = W.pictureBase;
+  const reuse = key && base?.plan === S && base.key === key && sources.every((source, i) => source === base.sources[i]);
+  if (reuse) {
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(base.canvas, 0, 0); g.restore();
+  } else {
+    g.fillStyle = face; g.beginPath(); g.arc(V.cx, V.cy, 60 * V.s, 0, Math.PI * 2); g.fill();
+    g.fillStyle = face2; annulus(g, 7.5, 17); g.fill("evenodd");
+    if (!key) W.pictureBase = null;
+  }
+  // What falls outside the disc stays visible until the final desk mask is drawn.
+  for (let i = reuse ? split : 0; i < layers.length; i++) {
+    const L = layers[i];
+    if (i === split && key && !reuse) {
+      const canvas = base?.canvas ?? document.createElement("canvas");
+      canvas.width = g.canvas.width; canvas.height = g.canvas.height;
+      canvas.getContext("2d").drawImage(g.canvas, 0, 0);
+      W.pictureBase = {plan:S, key, sources:below.map(L => L.src ?? L.px), canvas};
+    }
+    if (!L.visible || S.view === "lamp") continue;
+    g.save();
+    g.globalAlpha = L.opacity;
+    if (S.view !== "orig" && !coloured(L)) g.filter = "grayscale(1)";
+    g.translate(V.cx + L.x * V.s, V.cy + L.y * V.s); g.rotate(L.rot * Math.PI / 180);
+    const hh = heightOf(L) * V.s;
+    g.drawImage(rasterSource(L), -L.width * V.s / 2, -hh / 2, L.width * V.s, hh);
+    g.restore();
+  }
+}
 function paintCanvas() {
   if (!W || !S) return;
   W.zoom.textContent = followFit ? T().fit : `${zoomPct()}%`;
@@ -1030,22 +1069,8 @@ function paintCanvas() {
   const face = cssVar("--face"), face2 = cssVar("--face-2"), dim = cssVar("--dim"), paper = cssVar("--paper");
   const [r0, r1] = range(), [p0, p1] = pictureRange(), fr = filesRing();
   const gaps = ringGaps();
-  // the disc, data side up
-  g.fillStyle = face; g.beginPath(); g.arc(V.cx, V.cy, 60 * V.s, 0, Math.PI * 2); g.fill();
-  g.fillStyle = face2; annulus(g, 7.5, 17); g.fill("evenodd");
-  // the pictures as they are (grey in the projection), everywhere, so what falls outside still shows
+  paintPictures(g, face, face2);
   const grey = S.view !== "orig";
-  for (const L of imageLayers()) {
-    if (!L.visible) continue;
-    if (S.view === "lamp") continue;       // this view shows only the core's disc image
-    g.save();
-    g.globalAlpha = L.opacity;
-    if (grey && !(S.view === "proj" && S.assignments?.some(a => a.colour && a.layer === L.id))) g.filter = "grayscale(1)";
-    g.translate(V.cx + L.x * V.s, V.cy + L.y * V.s); g.rotate(L.rot * Math.PI / 180);
-    const hh = heightOf(L) * V.s;
-    g.drawImage(rasterSource(L), -L.width * V.s / 2, -hh / 2, L.width * V.s, hh);
-    g.restore();
-  }
   // the projection (after tone and dithering) inside the burnable ring
   if (grey && comp) {
     g.save(); annulus(g, p0, p1); g.clip("evenodd");

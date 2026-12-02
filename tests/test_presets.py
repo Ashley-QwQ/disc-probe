@@ -219,6 +219,18 @@ def test_api_parity_paths_and_isolated_http(tmp_path):
             response = connection.getresponse(); preview = json.loads(response.read())
             assert response.status == 200 and not (tmp_path / 'presets').exists()
             assert 'L 未知' in ' '.join(preview['entries'][0]['issues_zh'])
+            padded = {**payload, 'text': payload['text'].ljust(2 * 1024 * 1024, '\t')}
+            body = json.dumps(padded).encode('utf-8')
+            assert 3 * 1024 * 1024 < len(body) < 5 * 1024 * 1024
+            connection.request('POST', '/api/presets', body, {'Content-Type': 'application/json'})
+            response = connection.getresponse()
+            assert response.status == 200
+            assert json.loads(response.read()) == preview
+            rejected = {**padded, 'text': padded['text'] + '\t'}
+            connection.request('POST', '/api/presets', json.dumps(rejected), {'Content-Type': 'application/json'})
+            response = connection.getresponse()
+            assert response.status == 400
+            assert json.loads(response.read())['error'] == 'preset file must be UTF-8 text <= 2 MiB'
             payload.update(operation='import', selected=[0])
             connection.request('POST', '/api/presets', json.dumps(payload), {'Content-Type': 'application/json'})
             response = connection.getresponse(); result = json.loads(response.read())

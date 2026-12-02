@@ -115,3 +115,17 @@ def test_guided_save_needs_a_trusted_reading(monkeypatch, tmp_path):
     fake.last = {"status": "ok", "trusted": False, "index": 0, "L_mm": 33.4}
     with pytest.raises(ValueError, match="cannot be used"):
         call(action="save_read", token="t")
+
+
+def test_guided_save_stamps_the_reader_that_ran(monkeypatch, tmp_path):
+    from discprobe import photo
+
+    fake = _Fake()
+    fake.record = {**fake.record, "reader_version": "v1", "reader_sha256": photo.READER_SHA256}
+    fake.last = {"status": "ok", "trusted": True, "index": 0, "L_mm": 33.4}
+    call = _store(monkeypatch, tmp_path, fake)
+    monkeypatch.setattr(pcal, "reader_version", lambda: "v2")
+    monkeypatch.setattr(photo, "save_manual_l", lambda *args, evidence, **kw: evidence)
+    evidence = call(action="save_read", token="t")
+    assert evidence["reader_version"] == "v2"
+    assert evidence["reader_sha256"] == photo.READER_SHA256_BY_VERSION["v2"]

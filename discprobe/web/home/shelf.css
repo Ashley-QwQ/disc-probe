@@ -129,6 +129,8 @@
 }
 
 @media (max-width: 620px) {
+  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > .back { flex: none; gap: 4px;
+    padding-inline: 8px; margin-left: -8px; white-space: nowrap; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools { margin-right: 0; gap: 0; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools #library { display: none; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools .btn-icon { width: 38px; }

@@ -2058,9 +2058,9 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET":
                 result = presetio_api.listing(backend.root)
             else:
-                # Consume the bounded body before replying: closing an HTTP/1.0
-                # socket with unread request bytes can reset the 415 response on Windows.
-                body = self._body(3 * 1024 * 1024)
+                # JSON string escaping can double a valid 2 MiB preset file. Leave room for
+                # the filename and selected indexes, then enforce the file limit in presets.parse.
+                body = self._body(4 * 1024 * 1024 + 256 * 1024)
                 if self.headers.get_content_type() != "application/json":
                     raise APIError("application/json required", 415)
                 payload = json.loads(body)
@@ -2249,7 +2249,11 @@ class Handler(BaseHTTPRequestHandler):
                         # Windows' registry calls .mjs text/plain, and a browser refuses to run a module
                         # typed that way: the page stays blank while the server reports nothing wrong.
                         ctype = "text/javascript; charset=utf-8"
-                    self._send(200, target.read_bytes(), ctype)
+                    body = target.read_bytes()
+                    if root == api.BUNDLED_GUI:
+                        self._bundled_static(body, ctype)
+                    else:
+                        self._send(200, body, ctype)
         except APIError as exc:
             self._error(exc)
         except ValueError as exc:
@@ -2258,6 +2262,27 @@ class Handler(BaseHTTPRequestHandler):
             pass
         except OSError:
             self._json(500, dict(error="photo I/O failed"))
+
+    def _bundled_static(self, body, content_type):
+        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+        condition = ','.join(self.headers.get_all('If-None-Match', []))
+        # GET uses weak comparison. Quoted validators may contain commas.
+        validators = re.findall(r'(?:W/)?("[!#-~\x80-\xff]*")', condition)
+        unchanged = condition.strip() == '*' or etag in validators
+        self.send_response(304 if unchanged else 200)
+        self.send_header('Cache-Control', 'private, no-cache')
+        self.send_header('ETag', etag)
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        if content_type.split(';', 1)[0] == 'text/html':
+            from .web_security import content_security_policy
+            self.send_header('Content-Security-Policy', content_security_policy(body, fax=True))
+        if not unchanged:
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        if not unchanged:
+            self.wfile.write(body)
 
     def _events(self):
         self.send_response(200)
