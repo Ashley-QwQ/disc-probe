@@ -365,8 +365,10 @@ def main(argv=None):
                          and p.name.startswith('test_') and p.suffix in ('.js', '.mjs', '.cjs'))
         if not scripts:
             raise RuntimeError('no Node tests found')
-        # Two Disc Lab browser tests burn and read whole virtual discs: about 11 and 4 minutes on this machine.
-        slow = {'test_reshoot_browser.mjs': 1500, 'test_running_job_browser.mjs': 900}
+        # Disc Lab browser tests that burn, read or make whole virtual discs: reshoot about 11 minutes, running job
+        # about 4; the grating group writes a 4 GB image and ran past 180 s on a busy machine.
+        slow = {'test_reshoot_browser.mjs': 1500, 'test_running_job_browser.mjs': 900,
+                'test_grating_group_browser.mjs': 900}
         for script in scripts:
             run_check([node, str(script)], snapshot, logs / (script.name + '.log'), test_env, checks,
                       slow.get(script.name, 180))
