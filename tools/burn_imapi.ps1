@@ -517,8 +517,11 @@ if ($Append) {
 if (-not $Burn) { "Dry run: nothing written (add -Burn to write)."; return }
 if ($ExpectedMid) {
     $actualMid = if ($isCd) { Get-CdBatch $recorder }
-    if (-not $actualMid) { throw "Could not read the CD batch. Insert a blank CD from $ExpectedMid and check again." }
-    if ($actualMid -ne $ExpectedMid) { throw "Wrong CD batch: the drive holds $actualMid. Insert a blank CD from $ExpectedMid." }
+    # The disc kind was checked above from IMAPI's own media type. Reading the ATIP batch needs a raw
+    # MMC command that not every drive or account allows; a batch that cannot be read only warns, so
+    # CD burns that worked before keep working. A batch that is read and differs still refuses.
+    if (-not $actualMid) { Write-Warning "Could not read the CD batch; make sure this blank is from $ExpectedMid." }
+    elseif ($actualMid -ne $ExpectedMid) { throw "Wrong CD batch: the drive holds $actualMid. Insert a blank CD from $ExpectedMid." }
 }
 
 if ($Speed -gt 0) {

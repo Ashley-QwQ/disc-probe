@@ -61,6 +61,6 @@ Check-Gate 8 'cd' '' '' 'the drive holds DVD+R DL. Insert a blank CD'
 Check-Gate 2 'cd' '' '' ''
 Check-Gate 2 'cd' 'ATIP 97:26:66' 'ATIP 97:26:66' ''
 Check-Gate 2 'cd' 'ATIP 97:26:66' 'ATIP 97:27:00' 'Wrong CD batch'
-Check-Gate 2 'cd' 'ATIP 97:26:66' '' 'Could not read the CD batch'
+Check-Gate 2 'cd' 'ATIP 97:26:66' '' ''   # an unreadable batch only warns
 Check-Gate 2 'dvd' '' '' 'the drive holds CD-R. Insert a blank DVD'
 Check-Gate 9 'dvd' '' '' ''
