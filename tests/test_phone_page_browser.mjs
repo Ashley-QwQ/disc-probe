@@ -339,7 +339,7 @@ try {
       const response = await fetch(path);
       assert.equal(response.status, 403);
       await cdp('Page.navigate', {url: path});
-      await waitFor(() => js('/invalid or expired photo token/.test(document.body?.innerText)'), name);
+      await waitFor(() => js("['拍照链接已失效', 'no longer works'].every(t => document.body?.innerText.includes(t))"), name);
       await shot(lang, name);
     }
     await desktop.cdp('Page.navigate', {url: 'about:blank'});
