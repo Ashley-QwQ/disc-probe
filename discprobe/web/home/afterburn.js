@@ -1,15 +1,11 @@
 // Operate: inspect a saved burn. Opening this page never sends a drive command.
-import { isMeasurementWork, worksFor } from './pastworks/works.mjs';
+import { worksFor } from './pastworks/works.mjs';
 import { afterChecks, leave as leaveBurn, start as startBurn } from './burn.js';
 import { checkBurn, confirmBurn } from './burn-preflight.js';
 import { afterBurn, troubleChecks, cdPhoto } from './guidance.mjs';
 import { burnChecklist } from './checkburn.js';
 import { colourShootGuide, mountColourShootStyles } from './design/colour-shoot-guide.mjs';
 
-export function latestBurn(works) {
-  return works.filter(work => !isMeasurementWork(work)).map(work => ({work, record:[...(work.discs ?? [])].reverse().find(r => r.type === 'burn' && !r.measurement)}))
-    .filter(x => x.record).sort((a,b) => Date.parse(b.record.time) - Date.parse(a.record.time))[0]?.work ?? null;
-}
 export function closedFromReport(report) {
   const disc = report?.disc_state?.disc;
   return disc?.disc_status === 'complete' && disc.last_session_state === 3 ? true

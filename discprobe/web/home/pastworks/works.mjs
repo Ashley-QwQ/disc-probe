@@ -35,6 +35,12 @@ export const burnedDiscs = (work) => (Array.isArray(work?.discs) ? work.discs : 
 export const isMeasurementWork = (work) => work.source_design_missing === true &&
   /^(cd|dvd|bd)-measurement-\d{13}$/i.test(work.name) &&
   burnedDiscs(work).some(d => String(d.iso_path ?? "").split(/[\\/]/).pop() === `${work.name}.iso`);
+export function latestBurn(works) {
+  return works.filter(work => !isMeasurementWork(work))
+    .map(work => ({work, record: work.discs?.findLast(r => r.type === "burn" && !r.measurement)}))
+    .filter(({record}) => record)
+    .sort((a, b) => Date.parse(b.record.time) - Date.parse(a.record.time))[0]?.work ?? null;
+}
 export const discCount = (work) => Array.isArray(work?.discs) ? burnedDiscs(work).length : Number(work?.disc_count) || 0;
 export const discCode = (d) => d?.disc_code ?? d?.code ?? (typeof d?.disc === "string" ? d.disc : d?.disc?.code) ?? d?.label ?? null;
 export const discTime = (d) => d?.time ?? d?.burned_at ?? d?.at ?? null;
