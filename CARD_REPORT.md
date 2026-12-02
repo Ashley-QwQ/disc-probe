@@ -132,3 +132,60 @@ CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 
 现有测量记录和盘库 API 已提供所需容量，修复通过网页完成。真实光驱未测。手填入口用浏览器 API 夹具验证。没有待决定事项。
 
 STATUS: DONE
+
+---
+
+# 黑白填充、灯下视图与窄屏编辑器（editor-bw-1201）
+
+工作分支 `codex/editor-bw-1201`，基点 `a58ee13`。
+
+## 按提交交付
+
+`a0a22d3` 完成三项改动及回归测试。
+
+- 黑白作品有有效选区时，在选区工具条显示「填深色」「填浅色」。没有选区时，在所选可编辑图层的属性条提供相同按钮。两处都复用手动填充的材质槽位、历史记录及保存路径，手机和拍摄高度可以留空。「高级 · 手动配色」仍开放，并可从全部材质选到浅色背景。
+- 生成文件前，网页调用 `burnDocument` 将材质映射为实际深浅纹理。原来的灯下 worker 收的是未转换的作品，所以同一处会继续按彩色纹理显示。黑白的编辑器灯下视图和生成前预览现在都传入转换后的作品，CPU 和 WebGPU 共用这份输入。在生成前切换实验纹理时，会重建灯下渲染器并更新模式标注。核心生成和光学表均沿用原实现。
+- 窄屏工具列从画布顶部开始，可在矮窗口内纵向滚动。390 × 844 的英文界面实点验证了整个手形按钮、图层填充和选区填充，并核对页面无横向溢出。桌面上的工具列仍沿用原定位。
+
+## 截图
+
+截图使用同一张剪影和同一套本地浏览器夹具。中文灯下两张均在生成前拍摄，同一选区保留了手动彩色填充，以检查黑白映射。
+
+| 场景 | 改前 | 改后 |
+| --- | --- | --- |
+| 中文 1440 × 900，选区入口 | [手动配色](<C:/dp-rel/tmp/editor-bw-1201/shots/before-zh-1440-selection.png>) | [深浅按钮](<C:/dp-rel/tmp/editor-bw-1201/shots/after-zh-1440-selection.png>) |
+| 中文 1440 × 900，灯下视图 | [彩色材质](<C:/dp-rel/tmp/editor-bw-1201/shots/before-zh-1440-lamp.png>) | [实际深浅纹理及黑白标注](<C:/dp-rel/tmp/editor-bw-1201/shots/after-zh-1440-lamp.png>) |
+| 英文 390 × 844，选中图层 | [手形按钮露出一部分](<C:/dp-rel/tmp/editor-bw-1201/shots/before-en-390-editor.png>) | [手形按钮完整及图层填充](<C:/dp-rel/tmp/editor-bw-1201/shots/after-en-390-editor.png>) |
+
+英文窄屏还留了一张选区填充截图。[选区工具条](<C:/dp-rel/tmp/editor-bw-1201/shots/after-en-390-selection.png>)
+
+## 逐字节对照
+
+`node tests/test_design_export.mjs` 从同一份作品分别走直达和手动填充，给图层填深色、给环形选区填浅色。将两路随机生成的填充 ID 固定后，对比作品 JSON 以及发送至 `/api/compose` 的 UTF-8 请求体。两份 JSON 均逐字节相同。另断言成图中图层和选区分别使用深、浅纹理。
+
+| 盘种 | 核心请求体 | 两路共同的 SHA-256 | 实际纹理（浅 / 深） |
+| --- | ---: | --- | --- |
+| DVD | 5,504 字节 | `d70d22f3a968af3f421664f6ed6b1831d0df278c0250c2ca1515d08caf2efa2e` | `B9` / `A5` |
+| CD | 5,503 字节 | `32dfef80b847838cb01f542a59f88132ec2214cba379060d8e6d8ab7630b035b` | `AA` / `0D` |
+| BD | 5,503 字节 | `11f83063512a7d8d9159773c887c91151ab58a6eb0555d34d80317824f964f15` | `B9` / `A5` |
+
+## 测试
+
+`TEMP`、`TMP` 和 pytest 临时目录均在 `C:/dp-rel/tmp/editor-bw-1201/` 下。检查时 C、D 盘最低分别有 14.48、3.64 GiB 空闲。浏览器测试使用 `chrome-headless-shell`。
+
+| 命令 | 结果 |
+| --- | --- |
+| `python -X utf8 -B -m pytest -n 2 -p no:cacheprovider --basetemp=C:/dp-rel/tmp/editor-bw-1201/pytest "--ignore-glob=*b[l]ind*" tests/test_editor_ops.py tests/test_troubleshoot.py tests/test_lamp_optics.py` | 122 项通过。故障排查数据没有引用本卡修改的文件，无须迁移引用行号。 |
+| 分别用 `node` 运行 `tests/test_editor.mjs`、`tests/test_editor_materials.mjs`、`tests/test_design_export.mjs`、`tests/test_web_limits.mjs` | 4 个文件退出 0，网页限制套件 13 项通过。 |
+| 分别用 `node` 运行 `tests/test_editor_w245_browser.mjs`、`tests/test_editor_desk_browser.mjs`、`tests/test_editor_fit_browser.mjs`、`tests/test_editor_texlib_browser.mjs`、`tests/test_narrow_en_browser.mjs` | 5 个文件退出 0。W245 通过 18 项，桌面通过 35 项，Fit 记录 224 次测量，材质库及彩色图无运行时错误，3 个英文窄屏流程的主操作可达。 |
+| `node tests/test_editor_bw_browser.mjs` | 退出 0。实点手形和深浅按钮，验证无机位填充、手动浅色材质、撤销、CPU 细采样及实验纹理来回切换。 |
+| 分别用 `node` 运行 `tests/test_editor_lamp.mjs`、`tests/test_lamp_gpu.mjs`、`tests/test_lamp_gpu_browser.mjs` | 3 个文件退出 0。SwiftShader 和 CPU 的 10 个渲染对照均通过。黑白环带对照每通道最大差 1，99.9% 分位差 0，透明度与曝光一致。另收到 16 个 WebGPU worker 帧，覆盖预览和细采样。 |
+| `git diff --check`、UTF-8 中文检查 | 通过。应含中文的改动文件均有汉字，未发现连续四个问号。 |
+
+## 待人工判断与未测
+
+- 窄屏选区条会在长英文按钮名下折行并占用部分画布。已核对画布、手形和填充按钮可用。按钮分组、折行和默认右栏是否需要调整，请网页会话结合截图判断。
+- A5/B9 下的盘面仍会在斜照时出现衍射彩虹，黑白标注描述刻入的纹理模式。CD 缺少灯下光学模型，在编辑器和预览中提示暂不可用。
+- 实盘颜色、硬件 GPU 和整盘 ISO 未测。本轮使用本地夹具，未连接光驱、刻盘或上传。提交只在本卡分支，未推送、合并或切换分支。
+
+STATUS: DONE
