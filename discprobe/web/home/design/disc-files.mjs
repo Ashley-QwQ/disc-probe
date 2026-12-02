@@ -48,7 +48,7 @@ export function mountFilesStep(parent, {getFiles, setFiles, context, onChange, l
   section.innerHTML = `<h3>${zh?'随盘文件':'Files on the disc'}</h3>`+
     `<p class="note">${zh?'任何电脑都能直接读这些文件；图案在剩下的地方。':'Computers can read these files directly; the picture uses the remaining area.'}</p>`+
     (!allowed ? `<p class="note quiet">${why}</p>${files?`<button class="sbtn" type="button" data-files="clear">${zh?'清除文件':'Clear files'}</button>`:''}` :
-    `<label>${zh?'本机文件夹路径':'Local folder path'}<input data-files="folder" type="text" spellcheck="false" value="${escape(files?.folder)}" placeholder="D:\\作品\\随盘文件"></label>`+
+    `<label>${zh?'本机文件夹路径':'Local folder path'}<input data-files="folder" type="text" spellcheck="false" value="${escape(files?.folder)}" placeholder="${zh?'D:\\作品\\随盘文件':'D:\\Work\\Disc files'}"></label>`+
     `<label>${zh?'放置位置':'Placement'}<select data-files="where"><option value="inner" ${files?.where==='outer'?'':'selected'}>${zh?'内圈':'Inner'}</option><option value="outer" ${files?.where==='outer'?'selected':''}>${zh?'外圈':'Outer'}</option></select></label>`+
     `<details><summary>${zh?'容量与安全余量':'Capacity and safety margin'}</summary>`+
     `<label>${zh?'可写扇区数（可留空，使用实测几何）':'Writable sectors (optional with geometry)'}<input data-files="writable" type="number" min="32" max="2295104" step="1" value="${escape(files?.writable)}"></label>`+

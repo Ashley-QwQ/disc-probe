@@ -5,6 +5,7 @@ export const GRID_PNG_LIMIT = 256 * 2 ** 20;
 export const templateWords = lang => lang === 'en' ? {
   download: 'Download template', pitch: 'Grid pitch', prepare: 'Preparing…',
   import: 'Import template artwork', importing: 'Reading template artwork…',
+  noGeometry: 'Choose a batch with geometry first.', badPitch: 'Choose 5, 10 or 20 µm.',
   failed: 'Template download failed.', badArtwork: 'Use a full-size template PNG (6,000, 12,000 or 24,000 px square).',
   tooBig: 'Template PNGs can be up to 256 MiB. Try higher PNG compression at the same size.',
   files: 'Blank PNG and separate guide', large: size => `One open layer uses ${size} GiB before app overhead.`,
@@ -13,6 +14,7 @@ export const templateWords = lang => lang === 'en' ? {
 } : {
   download: '下载模板', pitch: '格距', prepare: '正在准备…',
   import: '导入模板作品', importing: '正在读取模板作品…',
+  noGeometry: '请先为这件作品选择有几何的盘批次', badPitch: '请选择 5、10 或 20 µm。',
   failed: '模板下载失败。', badArtwork: '请选择完整的模板 PNG（6000、12000 或 24000 像素见方）。',
   tooBig: '单张模板 PNG 最大 256 MiB。可保持尺寸，提高 PNG 压缩级别后再试。',
   files: '透明底稿 + 独立引导层', large: size => `打开一层约占 ${size} GiB，另计软件开销。`,
@@ -20,14 +22,15 @@ export const templateWords = lang => lang === 'en' ? {
   capacity: (batch, requested, limit) => `「${batch}」请求 ${requested} 扇区。${limit == null ? '这条几何记录无法使用这个扇区数。' : `这条几何记录的容量是 ${limit} 扇区。`}请在盘库把这条记录换为对应批次的测量记录或预设，再试一次。`,
 };
 
-export function templateRequest(work, grid) {
+export function templateRequest(work, grid, lang = 'en') {
+  const t = templateWords(lang);
   const geo = work.item?.geo || work.item?.preset || work.geo;
-  if (!geo) throw new Error('请先为这件作品选择有几何的盘批次 / Choose a batch with geometry first.');
+  if (!geo) throw Object.assign(new Error(t.noGeometry), {display:t.noGeometry});
   const request = { geo, media: work.media,
     ...(work.item?.sectors ? { sectors: work.item.sectors } : {}),
     ...(work.item?.id?.startsWith('preset:') ? { preset_id: work.item.id.slice(7) } : {}) };
   if (grid === undefined) return request;
-  if (!Object.hasOwn(CELLS, grid)) throw new Error('Choose 5, 10 or 20 µm.');
+  if (!Object.hasOwn(CELLS, grid)) throw Object.assign(new Error(t.badPitch), {display:t.badPitch});
   const {camera, flash, rotate, delta_scale} = lampPose(work);
   const batch = work.item?.mid || work.item?.name;
   return { ...request, grid, pose: [...camera, ...flash].join(','), rotate,
@@ -83,7 +86,7 @@ export async function requestTemplate(work, grid, lang, fetcher = fetch) {
     const fresh = row.find(item => sourceOf(item) === work.geo);
     if (fresh) work = {...work, item:fresh};
   }
-  const payload = templateRequest(work, grid);
+  const payload = templateRequest(work, grid, lang);
   const response = await postTemplate(fetcher, payload);
   if (response.ok) return response;
   const error = await response.json().catch(() => ({}));

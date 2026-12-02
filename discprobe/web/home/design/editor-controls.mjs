@@ -74,7 +74,7 @@ export const controls={
     if(tool==='pan')options+=`<button class="sbtn" data-ed-fit>${this.h.lang()==='zh'?'适应整盘':'Fit disc'}</button>`;
     if(['ring','sector'].includes(tool))options+=`<button class="ib" data-ed-action="select" aria-label="${t.apply}" title="${t.apply}">${icon('save')}</button>`;
     if(this.s.activeMask){const zh=this.h.lang()==='zh',l=this.s.layers.find(l=>l.id===this.s.selected),off=!l?.px||l.locked;
-      const actions=[['copy',zh?'拷贝到新图层':'Copy to new layer','Ctrl+J'],['cut',zh?'剪切到新图层':'Cut to new layer','Ctrl+Shift+J'],['delete',zh?'删掉选区里的内容':'Delete selected contents','Delete'],['keep',zh?'只留选区里的内容':'Keep selected contents','']];
+      const actions=[['copy',zh?'拷贝到新图层':'Copy to new layer','Ctrl+J'],['cut',zh?'剪切到新图层':'Cut to new layer','Ctrl+Shift+J'],['delete',zh?'删掉选区里的内容':'Delete contents','Delete'],['keep',zh?'只留选区里的内容':'Keep contents','']];
       options=`<div class="ed-selection-actions">${actions.map(([a,label,key])=>`<button class="sbtn" type="button" data-ed-action="${a}" title="${label}${key?' ('+key+')':''}" ${off||(['copy','cut'].includes(a)&&this.s.layers.length>=16)?'disabled':''}>${label}</button>`).join('')}<button class="sbtn" data-ed-action="clear">${t.clear}</button></div>`+options+this.n('feather',zh?'柔化 mm':'Feather mm',0,4,.2)+`<span class="ed-option-hint">${t.hint}</span>`;
     }
     if(this.bwFillTarget()?.selection)options+=this.bwFillHTML(t.mask);

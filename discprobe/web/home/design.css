@@ -226,6 +226,12 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 
 .toast { position: fixed; left: 50%; bottom: calc(var(--foot) + 16px); transform: translateX(-50%); z-index: 5; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--paper); font-size: 15px; opacity: 0; transition: opacity 200ms; pointer-events: none; }
 .toast.on { opacity: 1; }
+:root[data-mode="design"][data-lang="en"] .toast {
+  inline-size: max-content;
+  max-inline-size: min(420px, calc(100% - 2 * var(--edge)));
+  overflow-wrap: anywhere;
+}
+:root[data-mode="design"][data-lang="en"] .toast[data-error-toast] > .sbtn { color: inherit; }
 
 :root[data-motion="off"] .ws, :root[data-motion="off"] .ws-title .dirty, :root[data-motion="off"] .dflyer, :root[data-motion="off"] .stage { transition: none; }
 
@@ -447,6 +453,25 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .ws .ed-bw-fill:not([hidden]) { display:flex;flex-wrap:wrap;gap:6px; }
 .ws .tools-v .tb:disabled { opacity:.35; cursor:default; }
 
+:root[data-lang="en"] .ws:not(.pv) .lampctl { left:calc(var(--edge) + var(--colL) + 76px); }
+@media (max-width:760px) {
+  :root[data-lang="en"] .ws:not(.pv) .lampctl {
+    left:calc(var(--edge) + 56px);
+    bottom:calc(var(--foot) + 28px + var(--ed-view-dock-height, 100px));
+  }
+}
+
+/* At this height the phone toolbar fits, so its tooltips can extend beside it. */
+@media (max-width:760px) and (min-height:830px) {
+  :root[data-lang="en"] .ws:not(.pv) .tools-v { overflow:visible; }
+  :root[data-lang="en"] .ws:not(.pv) .tools-v:has(.tb:hover, .tb:focus-visible) { z-index:4; }
+  :root[data-lang="en"] .ws:not(.pv) .ed-tip {
+    inline-size:max-content;
+    max-inline-size:calc(100vw - 2 * var(--edge) - 46px);
+    white-space:normal;
+  }
+}
+
 /* layer groups (design.js groupedRows): a run of layers in one box, headed by its name and effect */
 .ws .grp { list-style:none; display:grid; gap:6px; padding:6px 6px 4px; border:1px solid var(--rule); border-radius:6px; }
 .ws .grp.grating { border-color:var(--rule-strong); }
@@ -457,6 +482,8 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .ws .grp-set { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px; }
 .ws .grp-label { font-size:13px; color:var(--ink-2); white-space:nowrap; }
 .ws .grp-set .seg button { min-height:32px; padding:0 8px; font-size:14px; }
+:root[data-lang="en"] .ws .grp-set .seg:has([data-g="axis-x"]) { grid-auto-columns:minmax(0,1fr); }
+:root[data-lang="en"] .ws .grp-set [data-g^="axis-"] { white-space:normal; overflow-wrap:anywhere; }
 .ws .grp .note { margin:0; font-size:13px; line-height:1.45; }
 .ws .grp .note.warn { color:var(--warn); }
 .ws .grp-lays { list-style:none; margin:0; padding:0; display:grid; gap:2px; }
