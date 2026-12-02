@@ -290,8 +290,10 @@ export function photograph(homeApi, { item = null, media = "dvd", geo, capacityS
   const path = geo?.replace(/[\\/](?:summary|starter)\.json$/i, "");
   const batch = path && (api.catalogue?.(media)?.find(row => row.geo === path) ?? (item?.geo === path ? item : null));
   flow.detected = { media, mid: item?.mid ?? null, kind: batch?.media_kind,
-    capacity_sectors: manualCapacity(capacitySectors) ?? manualCapacity(batch?.capacity_sectors)
-      ?? (batch?.imported ? manualCapacity(batch.sectors) : undefined) };
+    // The core keeps the blank's capacity with the measurement (calibrate.py: read before the check disc was
+    // burned; catalogue row via webui_catalog._capacity). The page's own copy is only a fallback.
+    capacity_sectors: manualCapacity(batch?.capacity_sectors) ?? (batch?.imported ? manualCapacity(batch.sectors) : undefined)
+      ?? manualCapacity(capacitySectors) };
   // the burn page's own record of this write: the photo result names how the disc was burned (photo.photo_l)
   flow.geo = { path }; flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
   flow.starterCheck = starterCheck;
