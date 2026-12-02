@@ -1,11 +1,20 @@
 // Deterministic editor raster operations. Cell centres, mm, x right/y down.
+import {base64Bytes as bytes} from '../kit/shared.js';
 import {render as pattern} from './pattern.mjs';
 import {tone,table,luminance,Diffusion,matrixDark} from './tone.mjs';
 export const q = v => Math.floor(v * 1e6 + .5) / 1e6;
 const COVERAGE=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 export const grid = (size=600) => ({width:size,height:size,left_mm:-60,top_mm:-60,cell_mm:120/size,annulus_mm:[24,58]});
-export const bytes = s => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
-export function base64(a) { let s=''; for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s); }
+export {bytes};
+export function base64(a) {
+  if (Uint8Array.prototype.toBase64) {
+    // ImageData is clamped. A byte view shares its buffer and honours subarray offsets.
+    return new Uint8Array(a.buffer, a.byteOffset, a.byteLength).toBase64();
+  }
+  let s = '';
+  for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192));
+  return btoa(s);
+}
 export function polygon(x,y,ps) {
   let inside=false;
   for(let i=0,j=ps.length-1;i<ps.length;j=i++) {
