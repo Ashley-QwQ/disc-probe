@@ -77,12 +77,30 @@ function select(v, k, from = 0) {
   return v[k];
 }
 
+// np.quantile(v, .98): linear between the two order statistics around .98 * (count - 1).
+export function exposureLevel(v) {
+  if (!v.length) return 1;
+  const at = .98 * (v.length - 1), lo = Math.floor(at), t = at - lo;
+  const a = select(v, lo), b = lo + 1 < v.length ? select(v, lo + 1, lo + 1) : a;
+  return a * (1 - t) + b * t;
+}
+
+export function writeLampPixel(out, i, r, R, G, B, gain, hub, edge, fill) {
+  const o = i * 4;
+  if (r >= 60 || r < 7.5) { out[o + 3] = 0; return; }
+  out[o + 3] = 255;
+  if (r < hub || r >= edge) { out[o] = out[o + 1] = out[o + 2] = fill; return; }
+  out[o] = SRGB[Math.round(Math.min(1, Math.max(0, R * gain)) * 65536)];
+  out[o + 1] = SRGB[Math.round(Math.min(1, Math.max(0, G * gain)) * 65536)];
+  out[o + 2] = SRGB[Math.round(Math.min(1, Math.max(0, B * gain)) * 65536)];
+}
+
 // One render: new LampFrame(...), rows(y0, y1) for every band (in any order), then finish() for RGBA bytes.
 // pose: { camera, flash, rotate (deg), delta_scale }; opts: { size, k (samples per pixel side), annulus, edge, paper,
 // exposure (stops over the model's own) }.
 export class LampFrame {
   constructor(T, cov, materials, pose, { size = 400, k = 1, annulus = null, edge = null, paper = false, exposure = 0,
-    diffractionOnly = false, traceDelta = false } = {}) {
+    diffractionOnly = false, traceDelta = false, singlePixel = false } = {}) {
     Object.assign(this, { T, cov, size, k, annulus, paper, exposure, diffractionOnly, edge: edge ?? T.c.EDGE_MM });
     this.delta = traceDelta ? new Float64Array((size * k) ** 2) : null;
     this.mats = materials.map(m => materialCurve(T, m));
@@ -97,11 +115,12 @@ export class LampFrame {
     let ref = 0;
     for (const s of [A5, B9]) for (let j = 0; j < T.dn; j++) ref = Math.max(ref, xyz[(s * T.dn + j) * 3 + 1]);
     this.ref = T.meta.reference_y ?? ref;
-    this.rgb = new Float32Array(size * size * 3);
-    this.rs = new Float32Array(size * size);
-    this.clear = new Uint8Array(size * size);
+    const pixels = singlePixel ? 1 : size * size;
+    this.rgb = new Float32Array(pixels * 3);
+    this.rs = new Float32Array(pixels);
+    this.clear = new Uint8Array(pixels);
   }
-  rows(y0, y1) {
+  rows(y0, y1, x0 = 0, x1 = this.size, offset = y0 * this.size + x0) {
     const { T, cov, size, k, cam, fl, mats, cos, sin, dscale, lampAng, rgb, rs, clear, diffractionOnly, delta } = this;
     const c = T.c, m = T.m, n = size * k, cn = cov.n, step = 120 / n;
     const [ax, ay, az] = cam, [lx0, ly0, lz] = fl, az2 = az * az, lz2 = lz * lz;
@@ -112,7 +131,7 @@ export class LampFrame {
     const rainGain = c.RAINBOW_GAIN, glareGain = c.GLARE_GAIN, zod = c.ZERO_ORDER_DARK, pitch = c.PITCH_UM * 1000;
     const glareW = .12 * lampAng, ca = cov.a, cb = cov.b, cw = cov.w;
     for (let py = y0; py < y1; py++) {
-      for (let px = 0; px < size; px++) {
+      for (let px = x0; px < x1; px++) {
         let R = 0, G = 0, B = 0, rsum = 0, gmax = 0;
         for (let sy = 0; sy < k; sy++) {
           const y = 60 - (py * k + sy + .5) * step;
@@ -185,7 +204,7 @@ export class LampFrame {
             if (wg > gmax) gmax = wg;
           }
         }
-        const o = py * size + px;
+        const o = offset + (py - y0) * size + px - x0;
         rgb[o * 3] = R / kk; rgb[o * 3 + 1] = G / kk; rgb[o * 3 + 2] = B / kk;
         rs[o] = rsum / kk; clear[o] = gmax < .01 ? 1 : 0;
       }
@@ -202,22 +221,11 @@ export class LampFrame {
       const v = new Float32Array(count);
       let j = 0;
       for (let i = 0; i < size * size; i++) if (clear[i] && rs[i] > 24 && rs[i] < 58) v[j++] = (rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 3;
-      // np.quantile(v, .98): linear between the two order statistics around .98 * (count - 1)
-      const at = .98 * (count - 1), lo = Math.floor(at), t = at - lo;
-      const a = select(v, lo), b = lo + 1 < count ? select(v, lo + 1, lo + 1) : a;
-      level = a * (1 - t) + b * t;
+      level = exposureLevel(v);
     }
     const gain = .85 / Math.max(level, 1e-6) * 2 ** (this.exposure || 0), fill = paper ? 255 : 0;   // exposure: stops
     for (let i = 0; i < size * size; i++) {
-      const r = rs[i];
-      if (r >= 60 || r < 7.5) { out[i * 4 + 3] = 0; continue; }
-      out[i * 4 + 3] = 255;
-      if (r < hub || r >= edge) { out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = fill; continue; }
-      for (let ch = 0; ch < 3; ch++) {
-        let v = rgb[i * 3 + ch] * gain;
-        v = v < 0 ? 0 : v > 1 ? 1 : v;
-        out[i * 4 + ch] = SRGB[Math.round(v * 65536)];
-      }
+      writeLampPixel(out, i, rs[i], rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], gain, hub, edge, fill);
     }
     this.level = level;
     return out;

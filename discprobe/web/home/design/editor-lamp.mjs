@@ -8,17 +8,28 @@ export const DRAG_SIZE = 384;            // px of a frame while the pose moves
 export const FINE_SAMPLES = 2000;        // samples across the disc a still frame averages (simulate.FINE_SAMPLES)
 export const MAX_SAMPLES = 6e6;          // per frame: about a third of a second in the worker
 
-export function target(screen, interacting) {
+export function lampGpuEnabled(location = globalThis.location) {
+  if (!location) return false;
+  const flag = new URLSearchParams(location.search).get("lampGpu");
+  if (flag !== null) return flag === "1";
+  try { return globalThis.localStorage?.getItem("dp-lamp-gpu") === "1"; }
+  catch { return false; }
+}
+
+let reportedGpuFallback = false;
+
+export function target(screen, interacting, gpu = false) {
   screen = Math.max(200, Math.min(2048, Math.round(screen)));
-  if (interacting) return { size: Math.min(screen, DRAG_SIZE), k: 1, n: 512 };
+  const n = screen > 1100 ? 2048 : 1024;
+  if (interacting) return gpu ? { size: screen, k: 1, n } : { size: Math.min(screen, DRAG_SIZE), k: 1, n: 512 };
   const k = Math.max(1, Math.min(Math.ceil(FINE_SAMPLES / screen), Math.floor(Math.sqrt(MAX_SAMPLES) / screen)));
-  return { size: screen, k, n: screen > 1100 ? 2048 : 1024 };
+  return { size: screen, k, n };
 }
 
 export class LampPreview {
   constructor({ onChange = () => {}, worker = () => new Worker(new URL("./lamp-worker.mjs", import.meta.url), { type: "module" }),
-    bitmap = image => createImageBitmap(image), settle = 160, now = () => performance.now() } = {}) {
-    Object.assign(this, { onChange, makeWorker: worker, bitmap, settle, now });
+    bitmap = image => createImageBitmap(image), settle = 160, now = () => performance.now(), gpu = lampGpuEnabled() } = {}) {
+    Object.assign(this, { onChange, makeWorker: worker, bitmap, settle, now, gpu });
     this.phase = "idle"; this.cache = new Map(); this.id = 0; this.shown = null; this.stats = [];
   }
   start() {
@@ -44,13 +55,14 @@ export class LampPreview {
     const poseKey = JSON.stringify(pose), moveKey = poseKey + exposure;
     if (moveKey !== this.moveKey) { this.moveKey = moveKey; this.moved = now; }
     const interacting = now - (this.moved ?? -1e9) < this.settle;
-    const quick = interacting || !this.shown || this.shown.rev !== rev, t = target(screen, quick), key = JSON.stringify([rev, poseKey, t.size, t.k, t.n, paper, exposure]);
+    const quick = interacting || !this.shown || this.shown.rev !== rev, t = target(screen, quick, this.gpu), key = JSON.stringify([rev, poseKey, t.size, t.k, t.n, paper, exposure]);
     // a still frame of this very pose, even mid-drag (back to where the hand was), beats any quick one
     const still = target(screen, false), done = this.cache.get(key) ?? this.cache.get(JSON.stringify([rev, poseKey, still.size, still.k, still.n, paper, exposure]));
     if (done) { this.cache.delete(done.key); this.cache.set(done.key, done); this.shown = done; this.phase = "ready"; this.sentKey = null; return done.image; }
     if (key !== this.sentKey) {
       this.sentKey = key;
-      this.request({ type: "render", id: ++this.id, rev, pose, paper, exposure, ...t, fine: !quick });
+      this.request({ type: "render", id: ++this.id, rev, pose, paper, exposure, ...t,
+        fine: !quick || (this.gpu && t.k === still.k), ...(this.gpu && { gpu: true }) });
     }
     clearTimeout(this.timer);
     if (interacting) this.timer = setTimeout(() => this.onChange(), this.settle - (now - this.moved) + 5);
@@ -61,7 +73,7 @@ export class LampPreview {
   // newest request waits for the one in progress, replacing any request that was waiting. A still frame in progress
   // is not waited for: the worker stops it at its next band when a newer request arrives.
   request(message) {
-    if (this.inflight && !this.inflight.fine) { this.queued = message; return; }
+    if (this.inflight && (!this.inflight.fine || (message.gpu && message.k === this.inflight.k))) { this.queued = message; return; }
     this.queued = null; this.inflight = message;
     this.worker.postMessage(message);
   }
@@ -72,6 +84,17 @@ export class LampPreview {
   }
   async message(data) {
     const generation = this.generation;
+    if (data.type === "gpu-fallback") {
+      this.gpu = false;
+      this.sentKey = null;
+      this.inflight = this.queued = null;
+      if (!reportedGpuFallback) {
+        reportedGpuFallback = true;
+        console.warn("灯下 WebGPU 已回退到 CPU / Under the lamp is using CPU:", data.error);
+      }
+      this.onChange();
+      return;
+    }
     if (data.type === "error") { if (data.rev === this.rev || data.rev === undefined) this.fail(data.error); return; }
     if (data.type === "doc") { this.composeMs = data.ms; return; }
     if (data.type === "dropped") { this.settled(data.id); return; }
@@ -82,7 +105,7 @@ export class LampPreview {
     const image = await this.bitmap(data.image);
     if (data.rev !== this.rev || generation !== this.generation) { image.close?.(); return; }
     const frame = { image, key, rev: data.rev, size: data.size, k: data.k, ms: data.ms };
-    this.stats.push({ rev: data.rev, size: data.size, k: data.k, fine: data.fine, ms: Math.round(data.ms), at: Math.round(this.now()) });
+    this.stats.push({ rev: data.rev, size: data.size, k: data.k, fine: data.fine, backend: data.backend ?? "cpu", ms: Math.round(data.ms), at: Math.round(this.now()) });
     if (this.stats.length > 200) this.stats.shift();
     // a newer frame is already up: keep it (frames can only arrive in order, but a bitmap decode may not)
     if (this.shown && this.shown.id > data.id) { image.close?.(); return; }
@@ -106,5 +129,11 @@ export class LampPreview {
     if (this.phase !== "error") this.phase = "paused";
   }
   retry() { this.worker?.terminate(); this.worker = null; this.inflight = this.queued = null; this.error = null; this.phase = "idle"; this.rev = undefined; this.onChange(); }
-  dispose() { this.pause(); this.worker?.terminate(); this.worker = null; this.inflight = null; for (const f of this.cache.values()) f.image.close?.(); this.cache.clear(); this.shown = null; this.rev = undefined; }
+  dispose() {
+    this.pause();
+    if (this.shown && this.cache.get(this.shown.key) !== this.shown) this.shown.image.close?.();
+    for (const f of this.cache.values()) f.image.close?.();
+    this.cache.clear();
+    this.shown = null;
+  }
 }

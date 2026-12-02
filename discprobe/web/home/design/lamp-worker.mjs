@@ -8,6 +8,7 @@ import { compose, grid } from "./editor-ops.mjs";
 import { loadTables, coverageFrom, LampFrame } from "./lamp-optics.mjs";
 
 let tables = null, doc = null, newest = 0;
+let gpu = null, gpuFailed = false;
 const covers = new Map();                 // n -> coverage of doc
 const queue = [];
 let running = false;
@@ -45,18 +46,41 @@ const yieldNow = () => new Promise(r => { waiting.push(r); channel.port2.postMes
 async function render(job) {
   const T = await load();
   if (!doc || job.rev !== doc.rev) return dropped(job);     // a newer work is on its way
+  if (job.gpu && gpuFailed) return dropped(job);
   const t0 = performance.now(), d = doc.document;
-  const cov = coverage(job.n);
-  const f = new LampFrame(T, cov, d.materials, job.pose, { size: job.size, k: job.k, annulus: d.annulus_mm, paper: job.paper, exposure: job.exposure });
+  const opts = { size: job.size, k: job.k, annulus: d.annulus_mm, paper: job.paper, exposure: job.exposure };
+  if (job.gpu) {
+    let frame;
+    try {
+      if (!gpu) {
+        const { LampGpu } = await import("./lamp-gpu.mjs");
+        gpu = await LampGpu.create(T);
+      }
+      if (newest > job.id || queue.some(j => j.type === "doc")) return dropped(job);
+      frame = await gpu.render(coverage(job.n), d.materials, job.pose, opts);
+    } catch (error) {
+      gpuFailed = true;
+      gpu?.device.destroy();
+      gpu = null;
+      self.postMessage({ type: "gpu-fallback", error: String(error?.message ?? error) });
+      return dropped(job);
+    }
+    if ((job.k > 1 && newest > job.id) || queue.some(j => j.type === "doc")) return dropped(job);
+    return sendFrame(job, frame, t0, "webgpu");
+  }
+  const f = new LampFrame(T, coverage(job.n), d.materials, job.pose, opts);
   const band = Math.max(8, Math.floor(160000 / (job.size * job.k * job.k)));
   for (let y = 0; y < job.size; y += band) {
     f.rows(y, Math.min(job.size, y + band));
     if (y + band < job.size && job.k * job.size > 500) { await yieldNow(); if (newest > job.id || queue.some(j => j.type === "doc")) return dropped(job); }
   }
-  const rgba = f.finish();
+  sendFrame(job, { rgba: f.finish(), level: f.level, unknown: f.unknown }, t0, "cpu");
+}
+
+function sendFrame(job, { rgba, level, unknown }, t0, backend) {
   const image = new ImageData(rgba, job.size, job.size);
   self.postMessage({ type: "frame", id: job.id, rev: job.rev, n: job.n, size: job.size, k: job.k, pose: job.pose, paper: job.paper ?? false, exposure: job.exposure ?? 0, fine: !!job.fine, image,
-    level: f.level, unknown: f.unknown, ms: performance.now() - t0 }, [rgba.buffer]);
+    level, unknown, backend, ms: performance.now() - t0 }, [rgba.buffer]);
 }
 
 async function pump() {
@@ -68,7 +92,7 @@ async function pump() {
       try {
         if (job.type === "doc") {
           const t0 = performance.now();
-          doc = { rev: job.rev, document: job.document }; covers.clear();
+          doc = { rev: job.rev, document: job.document }; covers.clear(); gpu?.resetCoverage();
           await load();
           if (job.n) coverage(job.n);
           self.postMessage({ type: "doc", rev: job.rev, n: job.n, ms: performance.now() - t0 });
