@@ -127,6 +127,15 @@ API 1.10 adds optional `photo-reject-stage`. Photo job results and
 `reject_stage` (`geometry`, `visibility`, `votes`, `consistency`, or null
 for a successful read). Saved reads from earlier versions can omit both.
 
+API 1.11 adds optional `data-import` for portable workspaces. Local
+`GET /api/import-data` reports whether the workspace is empty and lists nearby
+candidates with path, version, modification time (Unix seconds) and bytes.
+`POST /api/import-data` accepts `{operation:"preview", source}` for a
+file-by-file plan, or `{operation:"import", source, revision}` to apply the
+same plan and return verified file and byte counts. A changed plan returns
+409. `{operation:"dismiss"}` suppresses the first-run prompt for the workspace.
+The web route excludes the ISO folder.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

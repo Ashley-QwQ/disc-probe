@@ -2411,6 +2411,8 @@ def _build_parser():
     # Works library adapters are separate to keep this shared parser easy to merge.
     from . import works_cli
     works_cli.add_parser(sub)
+    from . import import_data
+    import_data.add_parser(sub)
     from . import library
     library.add_parser(sub)
 
@@ -3029,7 +3031,8 @@ def _main(argv=None):
         args.cd_clv_pitch_explicit = any("--pitch-um".startswith(a.split("=")[0])
                                         for a in raw_args if a.startswith("--"))
     if raw_args[:1] == ["burn"]:
-        return args.func(args)  # Write speeds have their own units and safety checks.
+        # Write speeds have their own units and safety checks.
+        return _workspace_command(args, "burn", args.func)
     if getattr(args, "rings", None) and isinstance(args.rings, str):
         try:
             args.rings_list = [float(x) for x in args.rings.replace(",", " ").split()]
@@ -3079,10 +3082,12 @@ def _main(argv=None):
                     setattr(args,key,','.join(resolve(v) for v in value.split(',')) if isinstance(value,str) else [resolve(v) for v in value])
         if raw_args[0] in ('calibrate', 'timing', 'geo') and not args.sim and not getattr(args, 'geo', None):
             from .measurement_jobs import track
-            with track(args.out, media):
-                args.func(args)
+            def measure(args):
+                with track(args.out, media):
+                    args.func(args)
+            _workspace_command(args, raw_args[0], measure)
         else:
-            args.func(args)
+            _workspace_command(args, raw_args[0], args.func)
     except ValueError as exc:
         p.error(str(exc))
     except SystemExit as exc:
@@ -3090,6 +3095,35 @@ def _main(argv=None):
             from .diagnostics import save_failure
             save_failure(os.path.dirname(os.path.abspath(args.geo)), str(exc.code), args)
         raise
+
+
+_DATA_WRITERS = {
+    "beacons", "burn", "calib", "calibdisc", "calibrate", "cdprobe", "checkburn", "checkdisc",
+    "community", "curve-edit", "disexport", "geo", "image", "info", "label", "library",
+    "photo", "presets", "random", "reread", "rings", "starter", "tiles", "timing", "works",
+}
+
+
+def _workspace_command(args, name, operation):
+    if name not in _DATA_WRITERS:
+        return operation(args)
+    from contextlib import ExitStack
+    from pathlib import Path
+    from .import_data import DataImportError, workspace_use
+    from .works import data_root
+
+    results = getattr(args, "out", None)
+    roots = {Path.cwd().resolve(), data_root()}
+    if results:
+        roots.add(Path(results).resolve().parent)
+        roots.add(data_root(results))
+    try:
+        with ExitStack() as stack:
+            for root in sorted(roots):
+                stack.enter_context(workspace_use(root))
+            return operation(args)
+    except DataImportError as exc:
+        sys.exit(str(exc))
 
 
 def cmd_version(args):

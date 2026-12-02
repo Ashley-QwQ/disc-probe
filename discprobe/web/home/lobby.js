@@ -394,6 +394,7 @@ export async function init(homeApi) {
   L = { root: sec, art: $("lobby-art"), hello: $("lobby-hello"), recent: $("lobby-recent"), toast: document.createElement("div") };
   L.toast.className = "lb-toast"; L.toast.setAttribute("role", "status");
   sec.append(L.toast);
+  import("./import-data.js").then(module => module.init(api, sec)).catch(() => {});
   // Own this entry in capture phase: index.html's old file-picker listener stays dormant.
   // The same native button answers the printed label/hotspot and the lobby keyboard path.
   $("lobby-open").addEventListener("click", async (e) => {

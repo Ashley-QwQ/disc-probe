@@ -5,7 +5,7 @@ infers that a saved info report proves the disc currently in a drive is blank.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 import hashlib
 import hmac
@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import api, burn_gate, disc_identity, guide, i18n, image_output, mmc, webui_catalog
+from . import api, burn_gate, disc_identity, guide, i18n, image_output, import_data, mmc, webui_catalog
 from .drive_lock import DriveBusy, drive_locks, require_available
 from .web_instance import DEFAULT_PORT, _task_text
 
@@ -1753,7 +1753,22 @@ class Server(ThreadingHTTPServer):
         self.header_lock = threading.Lock()
         self.header_pending = set()
         self.header_remote = set()
-        super().__init__(("0.0.0.0" if lan else "127.0.0.1", port), Handler)
+        self.import_gate = import_data.RequestGate()
+        self.import_leases = ExitStack()
+        roots = {backend.root}
+        if works := getattr(backend, "works", None):
+            roots.add(works.root.parent)
+        if out := getattr(backend, "out", None):
+            roots.add(Path(out).parent)
+        try:
+            for root in sorted(roots):
+                lease = self.import_leases.enter_context(import_data.workspace_use(root))
+                if root == backend.root:
+                    self.import_lease = lease
+            super().__init__(("0.0.0.0" if lan else "127.0.0.1", port), Handler)
+        except BaseException:
+            self.import_leases.close()
+            raise
 
     def server_bind(self):
         if os.name == "nt":
@@ -1761,8 +1776,11 @@ class Server(ThreadingHTTPServer):
         super().server_bind()
 
     def server_close(self):
-        super().server_close()
-        self.backend.close()
+        try:
+            super().server_close()
+            self.backend.close()
+        finally:
+            self.import_leases.close()
 
     def process_request(self, request, client_address):
         local = ipaddress.ip_address(client_address[0]).is_loopback
@@ -2097,8 +2115,11 @@ class Handler(BaseHTTPRequestHandler):
     def _works_mutation(self, method):
         try:
             self._allowed()
-            if not self._works(method):
-                raise APIError("not found", 404)
+            with self.server.import_gate.use():
+                if not self._works(method):
+                    raise APIError("not found", 404)
+        except import_data.DataImportError as exc:
+            self._json(409, dict(error=str(exc), code=exc.code))
         except APIError as exc:
             self._json(exc.status, dict(error=i18n.tr(str(exc))))
         except (ConnectionError, TimeoutError):
@@ -2116,8 +2137,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             self._allowed()
-            if self._works("GET"):
-                return
+            path = unquote(urlsplit(self.path).path)
+            if path == "/api/import-data":
+                return import_data.handle_http(self)
+            if path == "/api/works" or path.startswith("/api/works/"):
+                with self.server.import_gate.use():
+                    if self._works("GET"):
+                        return
             if self._presetio("GET"):
                 return
             if self._community('GET'):
@@ -2272,6 +2298,8 @@ class Handler(BaseHTTPRequestHandler):
                         self._bundled_static(body, ctype)
                     else:
                         self._send(200, body, ctype)
+        except import_data.DataImportError as exc:
+            self._json(409, dict(error=str(exc), code=exc.code))
         except APIError as exc:
             if exc.code == "phone_link":
                 self._send(exc.status, PHONE_LINK_PAGE, "text/html; charset=utf-8")
@@ -2349,8 +2377,15 @@ class Handler(BaseHTTPRequestHandler):
         return b"".join(chunks)
 
     def do_POST(self):
+        with ExitStack() as stack:
+            self._post(stack)
+
+    def _post(self, stack):
         try:
             self._allowed()
+            if urlsplit(self.path).path == "/api/import-data":
+                return import_data.handle_http(self, post=True)
+            stack.enter_context(self.server.import_gate.use())
             if unquote(urlsplit(self.path).path) == "/api/quit":
                 payload = {}
                 if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
@@ -2587,6 +2622,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     result = backend.cancel(match[1]) if match["action"] == "cancel" else backend.answer(match[1], payload)
             self._json(200, result)
+        except import_data.DataImportError as exc:
+            self._json(409, dict(error=str(exc), code=exc.code))
         except APIError as exc:
             route = urlsplit(self.path).path
             if ((route == '/api/photos' and not getattr(self, '_photo_body_read', False)) or
