@@ -1177,7 +1177,7 @@
     "steps": {"zh": ["先用 webui status 查看服务。若未运行，用完整包启动器，或在源码目录运行 webui --open。打开这次打印的地址，并保持服务的终端窗口打开。"], "en": ["Check webui status first. If the service is stopped, use the full-package launcher or run webui --open from the source checkout. Open the newly printed address and leave the service console open."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui --open"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "README.en.md", "line": 83, "keyword": "Closing the console that started the service also stops it"}, {"path": "discprobe/web_instance.py", "line": 265, "keyword": "Service is not running"}, {"path": "discprobe/web/home/kit/errors.mjs", "line": 190, "keyword": "Start the local webui service"}]
+    "sources": [{"path": "README.en.md", "line": 83, "keyword": "Closing the console that started the service also stops it"}, {"path": "discprobe/web_instance.py", "line": 265, "keyword": "Service is not running"}, {"path": "discprobe/web/home/kit/errors.mjs", "line": 194, "keyword": "Start the local webui service"}]
   },
   {
     "id": "web-phone-lan",
