@@ -49,6 +49,7 @@
 
 /* The state line stays in the scene's empty top left. */
 .lobby-greet { position: absolute; left: var(--edge); top: calc(var(--edge) + 52px + 2.4vh); margin: 0; max-width: min(46vw, 640px); pointer-events: none; }
+@media (max-width: 480px) { .lobby-greet { max-width: min(70vw, 32ch); } }
 .lobby-greet p { margin: 0; }
 .lobby-disc-actions:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; font-size: 13px; }
 .lobby-disc-actions button { pointer-events: auto; border: 0; background: none; color: var(--ink);

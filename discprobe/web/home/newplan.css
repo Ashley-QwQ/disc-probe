@@ -138,4 +138,8 @@
 .np-toast { position: absolute; left: 50%; bottom: calc(var(--foot) + 16px); transform: translate(-50%, 8px); padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--paper); opacity: 0; transition: opacity 200ms, transform 200ms; pointer-events: none; }
 .np-toast.on { opacity: 1; transform: translate(-50%, 0); }
 @media (max-width: 860px) { .np { --wp: 92vw; } .np-sheet { right: calc(4vw - var(--m)); top: calc(84px - var(--m)); } .np-title { display: none; } }
+@media (max-width: 480px) {
+  .np-head { flex-direction: column; align-items: flex-start; gap: 0; }
+  .np-ver { padding-bottom: 0; }
+}
 :root[data-motion="off"] .np-env-back, :root[data-motion="off"] .np-env-front, :root[data-motion="off"] .np-sheet, :root[data-motion="off"] .np-face { transition: none !important; animation: none !important; }
