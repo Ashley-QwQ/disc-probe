@@ -24,7 +24,8 @@ def output_scope():
 
 
 def set_output(path, size=None):
-    if (output := _output.get()) is not None:
+    # a command called without an output (the selftest's partial arguments) has nothing to name
+    if path is not None and (output := _output.get()) is not None:
         output.update(path=Path(path).absolute(), size=size)
 
 

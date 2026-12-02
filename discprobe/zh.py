@@ -267,6 +267,20 @@ TEXT = {
     "skip an interior unreadable radius band (repeatable); interpolate only when bracketed":
         "跳过盘中间一段读不出的半径带（可给多次）；只在两侧都测到时插值",
     "one name per angle; repeat in picture order": "每个角度一个名字；按图片顺序重复给出",
+    "copy data from an older portable folder": "从旧版本的程序文件夹拷入数据",
+    "old program folder (omit to list nearby folders)": "旧的程序文件夹（不给就列出附近的文件夹）",
+    "also copy the iso folder": "连 iso 文件夹也一起拷",
+    "preview the files, space and conflicts": "只预览要拷的文件、所需空间和冲突",
+    "write a machine-readable report": "输出机器可读的报告",
+    "disc type (default: dvd)": "盘种（默认 dvd）",
+    "geo run folder or summary.json": "geo 测量文件夹或其中的 summary.json",
+    "ISO output (default: iso/check-<stamp>.iso or iso/cd-target-<stamp>.iso)":
+        "ISO 输出路径（默认 iso/check-<时间>.iso 或 iso/cd-target-<时间>.iso）",
+    "image sectors (default: recorded sector count, capped at 359600 for CD)":
+        "镜像扇区数（默认取已刻长度，CD 最多 359600）",
+    "CD angle correction file (default: the correction saved by geo, if present)":
+        "CD 角度修正文件（默认用 geo 保存的修正，有的话）",
+    "write a DVD check disc or data CD photo target using measured geometry": "用实测几何生成 DVD 检查盘或数据 CD 拍照标靶",
     "read textures in label order from a JSON manifest, such as compose's .textures.json":
         "从 JSON 清单按标签顺序读取纹理，例如 compose 生成的 .textures.json",
     "read and check a public disc identity record": "读取公开的光盘身份记录并校验哈希",

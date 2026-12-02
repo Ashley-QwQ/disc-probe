@@ -1299,7 +1299,7 @@ def _image_geometry(args, fit, trial_document, writer):
 
 
 def cmd_image(args, *, show_next=True):
-    job_io.set_output(args.output)
+    job_io.set_output(getattr(args, "output", None))
     ui.stage("Preparing the image design", .01)
     # Resolve the library link before doing image work; completion is recorded only after verification.
     from .works_link import check_work, image_completed
@@ -1325,13 +1325,13 @@ def cmd_image(args, *, show_next=True):
     # a design. Resolve `latest` after the drawing span is known, so a partial run
     # can still be selected for a small picture inside its measured interval.
     fit = None
-    if args.design and (args.design_npy or args.picture):
-        sys.exit("--design replaces --picture and --design-npy: give one of them")
     if args.geo.lower() != 'latest':
         fit = trial_document['fit'] if trial else _geo_fit(args, args.media, report_io=True)
         _require_fit_media(args, fit)
         _refuse_audio_fit(fit)
         _require_validated_correction(args, fit)
+    if args.design and (args.design_npy or args.picture):
+        sys.exit("--design replaces --picture and --design-npy: give one of them")
     ui.stage("Loading the artwork and labels", .03)
     if args.design_npy:
         import numpy as np
