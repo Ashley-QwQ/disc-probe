@@ -87,7 +87,7 @@ export function darkShare(mode,strength,grey){
   if(mode==='threshold'||strength===0)return grey<128?1:0;
   return Math.max(0,Math.min(1,(127.5+1.275*strength-grey)/(2.55*strength)));
 }
-export function compose(input,g=grid(600),{rows=null,share=null}={}) {
+export function compose(input,g=grid(600),{rows=null,share=null,rasterPixels=null}={}) {
   const d=migrate(input),w=g.width,h=g.height,[r0,r1]=rows??[0,h],out=new Uint8Array(w*(r1-r0)),mats=new Map(d.materials.map((m,i)=>[m.id,i]));
   if(d.materials.length>256)throw Error('at most 256 material slots');
   const masks=new Map(d.selections.map(s=>[s.id,bytes(s.bits)]));
@@ -99,7 +99,8 @@ export function compose(input,g=grid(600),{rows=null,share=null}={}) {
     if(a.effect){const pose=effectPose(a.effect,u,v,(i+j)%2);if(!Number.isFinite(pose))return -1;const dt=delta(x,y,pose),wave=a.effect.wavelength_um??.53;let best=Infinity,slot=-1;d.materials.forEach((m,k)=>{if(m.period_um){const err=Math.abs(m.period_um*dt-wave);if(err<best){best=err;slot=k;}}});return slot;}
     if(!mats.has(a.material))throw Error('unknown material');return mats.get(a.material);
   };
-  const decoded=new Map(d.layers.filter(l=>l.raster).map(l=>[l,bytes(l.raster.rgba)]));
+  // Local previews can read the editor's immutable ImageData without a Base64 round trip.
+  const decoded=rasterPixels?null:new Map(d.layers.filter(l=>l.raster).map(l=>[l,bytes(l.raster.rgba)]));
   const key=(r,gg,b)=>(r<<16)|(gg<<8)|b;
   // a template's colours only (editor_ops.compose): the palette's import colours repeat across swatches
   const colourSlots=new Map();d.materials.forEach((m,i)=>{if(m.template_name&&m.rgb&&!colourSlots.has(key(...m.rgb)))colourSlots.set(key(...m.rgb),i);});
@@ -111,7 +112,7 @@ export function compose(input,g=grid(600),{rows=null,share=null}={}) {
     const at=(mm,o)=>Math.floor((mm-o)/g.cell_mm);
     return [Math.max(0,at(Math.min(...xs),g.left_mm)-2),Math.min(w-1,at(Math.max(...xs),g.left_mm)+2),Math.max(0,at(Math.min(...ys),g.top_mm)-2),Math.min(h-1,at(Math.max(...ys),g.top_mm)+2)];};
   const P=new Int32Array(w),M=new Int16Array(w),G=new Int32Array(w),T=new Uint8Array(w),D=new Uint8Array(w),U=new Float64Array(w),V=new Float64Array(w);
-  for(const l of d.layers){if(!l.visible)continue;const r=l.raster,px=decoded.get(l),assign=d.assignments.filter(a=>a.layer===l.id);if(!r&&!l.shape)continue;
+  for(const l of d.layers){if(!l.visible)continue;const r=l.raster,px=rasterPixels?rasterPixels.get(l.id):decoded.get(l),assign=d.assignments.filter(a=>a.layer===l.id);if(!r&&!l.shape)continue;
     const [i0,i1,j0,j1]=span(l);
     if(r){
       // a picture: template colours where they match, else its toned grey dithered on this grid (tone.mjs)

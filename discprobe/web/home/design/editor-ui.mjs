@@ -18,6 +18,13 @@ const WORDS={
 // a picture's pixels as base64, once per ImageData (an edit makes a new one): document() runs once per revision
 let RASTER=new WeakMap();
 const raster64=px=>{let b=RASTER.get(px);if(b===undefined){b=O.base64(px.data);RASTER.set(px,b);}return b;};
+function layerRaster(layer, rasterPixels) {
+  if (!layer.px || layer.shape) return undefined;
+  const {width, height, data} = layer.px;
+  if (!rasterPixels) return {width, height, rgba: raster64(layer.px)};
+  rasterPixels.set(layer.id, data);
+  return {width, height};
+}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COLOUR_WORDS={
   zh:{label:'彩色图',note:'预览是模型估计，混色还没实刻验证。',about:'说明',
@@ -119,8 +126,8 @@ export class Editor {
   // During layer manipulation, show the last burn bitmap and the moving source; compose after idle.
   deferPreview(){this.motionPreview??=this.previewCache?.canvas;clearTimeout(this.motionTimer);this.motionTimer=setTimeout(()=>{this.motionPreview=null;this.h.draw();},150);}
   mutate(fn){this.h.checkpoint();fn();this.invalidate();this.h.changed();this.panels();}
-  document(){this.init();const s=this.s;return O.migrate({format:'disc-probe design',version:2,media:s.media,cell:s.cell,annulus_mm:this.ring(),maskGrid:s.maskGrid,selections:s.selections,activeMask:s.activeMask,assignments:s.assignments,materials:s.materials,...(this.hasColour()?{scene:s.scene}:{}),
-      layers:s.layers.map(l=>({id:l.id,kind:l.kind,name:l.name,visible:l.visible,locked:l.locked,opacity:l.opacity,x:l.x,y:l.y,width:l.width,height:l.kind==='fx'?l.height:l.width*l.h/l.w,rot:l.rot,w:l.w,h:l.h,sourceKind:l.sourceKind??(l.kind==='fx'?'shape':'bitmap'),fxKind:l.fxKind,y1:l.y1,y2:l.y2,shape:l.shape,svg:l.svg,raster:l.px&&!l.shape?{width:l.px.width,height:l.px.height,rgba:raster64(l.px)}:undefined,tone:l.px&&!l.shape&&l.tone?l.tone:undefined}))});}
+  document({rasterPixels=null}={}){this.init();const s=this.s;return O.migrate({format:'disc-probe design',version:2,media:s.media,cell:s.cell,annulus_mm:this.ring(),maskGrid:s.maskGrid,selections:s.selections,activeMask:s.activeMask,assignments:s.assignments,materials:s.materials,...(this.hasColour()?{scene:s.scene}:{}),
+      layers:s.layers.map(l=>({id:l.id,kind:l.kind,name:l.name,visible:l.visible,locked:l.locked,opacity:l.opacity,x:l.x,y:l.y,width:l.width,height:l.kind==='fx'?l.height:l.width*l.h/l.w,rot:l.rot,w:l.w,h:l.h,sourceKind:l.sourceKind??(l.kind==='fx'?'shape':'bitmap'),fxKind:l.fxKind,y1:l.y1,y2:l.y2,shape:l.shape,svg:l.svg,raster:layerRaster(l,rasterPixels),tone:l.px&&!l.shape&&l.tone?l.tone:undefined}))});}
   panels(){if(!this.s)return;this.init();this.left();this.right();}
   n(key,label,min,max,step=1){return `<label>${label}<input data-ed="${key}" type="number" min="${min}" max="${max}" step="${step}" value="${this.options[key]}" class="num"></label>`;}
   input(e){const el=e.target;
@@ -284,7 +291,11 @@ export class Editor {
     if(this.motionPreview&&this.s.view==='burn'&&!identityOnly)return this.motionPreview;
     if(lamp)return this.lampFrame(size);else if(!identityOnly)this.lamp?.pause();
     if(this.previewCache?.key===key)return this.previewCache.canvas;
-    const labelKey=`${size}:${this.revision}`;if(this.labelCache?.key!==labelKey){const d=this.document(),share=new Float32Array(size*size).fill(NaN);this.labelCache={key:labelKey,materials:d.materials,labels:O.compose(d,O.grid(size),{share}),share};}
+    const labelKey=`${size}:${this.revision}`;
+    if(this.labelCache?.key!==labelKey){
+      const rasterPixels=new Map(),d=this.document({rasterPixels}),share=new Float32Array(size*size).fill(NaN);
+      this.labelCache={key:labelKey,materials:d.materials,labels:O.compose(d,O.grid(size),{share,rasterPixels}),share};
+    }
     const {labels,materials,share}=this.labelCache,canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d'),im=ctx.createImageData(size,size);
     // As burned: the eye cannot see 20 um cells, so a dithered picture is the share of the two textures in each
     // screen pixel, mixed in linear light. A map, not the look: light/ink for the black-and-white burn, and for
