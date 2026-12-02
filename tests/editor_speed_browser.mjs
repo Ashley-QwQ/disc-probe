@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
+import {createWriteStream} from 'node:fs';
 import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {extname, join, resolve, sep} from 'node:path';
+import {pipeline} from 'node:stream/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {devToolsPortFile, launchBrowser, removeProfile, selectBrowser, stopBrowser} from './browser.mjs';
 
@@ -174,6 +176,10 @@ async function fixture() {
       const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer());
       return {bytes: data.size, sha256: Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')};
     },
+    async writeArtifact() {
+      const response = await fetch('/artifact', {method: 'POST', body: new Blob([saved])});
+      if (!response.ok) throw Error('Could not write local project artifact');
+    },
     async open() {
       state().past.length = state().future.length = 0;
       const source = new File([saved], 'Editor speed.discdesign', {type: 'application/json'});
@@ -197,6 +203,7 @@ async function fixture() {
     projection: () => actions.editor.preview(1200, true).toDataURL('image/png').split(',')[1],
     makeFile() {
       state().item.s = 'good';
+      api.backend = {mock: true};
       return design.makeBurnFile();
     },
   };
@@ -216,6 +223,10 @@ const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     if (path === '/') return res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'}).end(html);
     if (path === '/api/state') return json(res, {});
+    if (verifyExport && path === '/artifact' && req.method === 'POST') {
+      await pipeline(req, createWriteStream(join(out, 'work.discdesign')));
+      return res.writeHead(204).end();
+    }
     if (verifyExport && path === '/api/compose') {
       const hash = createHash('sha256');
       let bytes = 0;
@@ -322,7 +333,11 @@ try {
     await run('speed.fixtures()');
     if (verifyExport) {
       await run('speed.imports()');
+      await modeShot('design');
       await writeFile(join(out, 'projection.png'), Buffer.from(await run('speed.projection()'), 'base64'));
+      await run('speed.save()');
+      await run('speed.writeArtifact()');
+      exportEvidence.project = await run('speed.digest()');
       const result = await run('speed.makeFile()');
       assert.ok(exportEvidence.compose.bytes > 100000000);
       assert.match(exportEvidence.run.args.output, /^iso\/[^/]+-20um-\d{14}-[0-9a-f]{8}\.iso$/);
