@@ -1,95 +1,84 @@
-# 社区提示卡交付报告
+# 照片读取器 v2（reader-v2-1201）
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+## 提交
 
-## 按提交交付
+- `2b00f12` 增加进程启动选项 `DISCPROBE_PCAL_READER=v1` 或 `v2`，默认选择 v1。正式 v2 只把 `SUBSAMPLE_SIGN` 改为 −1。起步预设、照片读数和网页的套用判定都认可两个正式版本及各自的指纹。启用 `DISCPROBE_PCAL_CANDIDATE=1` 会得到所选版本的 `-candidate` 读数。候选、未知版本和指纹不符继续返回 `unknown_reader`。手动引导保存记录实际执行读数的版本。附中英文手册、回归测试和故障排查引用行号修正。
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+每次分析用一个读取器重读整批照片。已存照片没有单张版本或指纹时，沿用批次的标记。任何单张显式标记与批次不一致时，套用返回现有的 `unknown_reader`，先用一个版本重读整批再判断一致性。
 
-## 数据及出处
+指纹沿用冻结源码原始字节的 SHA-256。对 `pcal_frozen_d6375fae.py` 的唯一一处 `+ float(frac_shift[idx].mean())` 替换成 `- float(frac_shift[idx].mean())`，即可复算 v2 的指纹。两版的值已独立复算。
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+| 读取器 | SHA-256 |
+|---|---|
+| v1 | `d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f` |
+| v2 | `7a097162b8d7cfa94bb05ea4c4deba9529abf1fc5f4679260f62f48fb33a6db5` |
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+按 `docs/API_VERSIONING.md`，核心发布版本和 GUI API 版本继续使用项目原有版本。读取器由进程环境选择，网页通过已有的 `reader_version` 字符串显示读数来源，沿用原有字段、单位和套用流程，GUI 无需新能力开关。API 仍为 1.10。
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+## 字节级验收
 
-新增 id：
+- 清除两项读取器环境变量后，与基点 `616d2e8` 逐字节对比，**23/23** 份 JSON 相同。包括两组实拍的 **17/17** 份原始 `read_photo` 结果、两份整批照片记录、两份整批套用结果，以及另取两张一致的 DVD 照片生成的记录和套用结果。
+- 两组实拍在默认 v1 下都因 `photos_disagree` 而未套用，整批套用 JSON 均返回 `verdict_not_ok`。成功套用的 provenance 用 DVD 的 `IMG_7909`、`IMG_7911` 验证。原始读数来自本轮实拍，重放这两张得到相同的 +0.168834 mm，provenance SHA-256 均为 `91ca748a6c19a5fe8288d383bdc8786f05622c0389d4d725d09f4e70fa44cef0`。
+- 在 v2 进程中，重新套用和重放上述已存 v1 证据均成功，网页判定也返回 v1。v2 的整批 DVD 记录在默认 v1 进程同样能套用及重放，网页判定返回 v2。
+- 验收脚本读取原图，使用 PCAL-C 原记录中的环半径和 CD 的 `pcal.design_burn()`。套用验证使用临时目录中的几何摘要和测试盘号。归档的 CD 摘要缺少光驱身份，临时副本补了测试身份和刻录路径。
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
+## 实拍对照
 
-修改 id（含仅补充来源/复用报告的记录）：
+极差和样本标准差只统计 `status=ok`。表内被拒照片的 L 是读取器诊断值。空值记作 —。
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+| 照片组 | 版本 | 读通 | L 极差（mm） | L 标准差（mm） | L 极差（CD 帧） | L 标准差（CD 帧） |
+|---|---|---:|---:|---:|---:|---:|
+| PCAL-C DVD | v1 | 6/11 | 0.3350 | 0.1264 | — | — |
+| PCAL-C DVD | v2 | 6/11 | 0.1434 | 0.0541 | — | — |
+| CD | v1 | 2/6 | 0.1557 | 0.1101 | 0.9534 | 0.6741 |
+| CD | v2 | 2/6 | 0.1657 | 0.1172 | 1.0148 | 0.7176 |
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+DVD 整批在 v1 下有 3/6 张读通照片落在同一个沿轨偏移区间内，套用要求至少 4 张。v2 有 5/6 张一致，套用 +0.127240 mm。两版 CD 的读通照片各有 2 张，最大一致组均为 1 张，整批未套用。
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+### PCAL-C DVD
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+| 照片 | v1 status | v1 L（mm） | v1 ring RMS（mm） | v2 status | v2 L（mm） | v2 ring RMS（mm） |
+|---|---|---:|---:|---|---:|---:|
+| IMG_7909 | `ok` | 0.2114 | 0.1026 | `ok` | 0.1741 | 0.1026 |
+| IMG_7910 | `too_few_votes` | — | 0.1658 | `too_few_votes` | — | 0.1658 |
+| IMG_7911 | `ok` | 0.1262 | 0.0405 | `ok` | 0.1084 | 0.0405 |
+| IMG_7912 | `ok` | 0.3175 | 0.0490 | `ok` | 0.1272 | 0.0490 |
+| IMG_7913 | `too_few_votes` | — | 0.1671 | `too_few_votes` | — | 0.1671 |
+| IMG_7914 | `ok` | 0.2700 | 0.0364 | `ok` | 0.2518 | 0.0364 |
+| IMG_7915 | `too_few_votes` | — | 0.1652 | `too_few_votes` | — | 0.1652 |
+| IMG_7916 | `too_few_votes` | — | 0.1658 | `too_few_votes` | — | 0.1658 |
+| IMG_7917 | `ok` | -0.0175 | 0.0619 | `ok` | 0.1538 | 0.0619 |
+| IMG_7918 | `poor_angle_coverage` | 0.2032 | 0.1016 | `poor_angle_coverage` | 0.2760 | 0.1016 |
+| IMG_7919 | `ok` | 0.0718 | 0.0418 | `ok` | 0.1108 | 0.0418 |
 
-## 下发与程序行为
+### CD
 
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
+照片用存储 ID 的前八位标识。L 按 `pcal.CD_FRAME_MM` 换算为 CD 帧。
 
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
+| 照片 | v1 status | v1 L（帧） | v1 ring RMS（mm） | v2 status | v2 L（帧） | v2 ring RMS（mm） |
+|---|---|---:|---:|---|---:|---:|
+| 5b069a20 | `too_few_votes` | — | 0.1619 | `too_few_votes` | — | 0.1619 |
+| 605f2ac0 | `no_rim` | — | — | `no_rim` | — | — |
+| 6a31c6bf | `poor_radius_coverage` | 203.9501 | 0.1174 | `poor_radius_coverage` | 203.9427 | 0.1174 |
+| 8ce39f04 | `ok` | 203.8448 | 0.1282 | `ok` | 204.0396 | 0.1282 |
+| cb26b419 | `no_rim` | — | — | `no_rim` | — | — |
+| d3f4066d | `ok` | 204.7981 | 0.1133 | `ok` | 205.0543 | 0.1133 |
 
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
+## 命令和回归结果
 
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
+- 从本 worktree 运行 `python -X utf8 -B C:/dp-rel/tmp/reader-v2/verify_readers.py <模式>`，模式依次为 `baseline`、`default`、`v2-concurrent`。基线由 `git show 616d2e8:discprobe/<模块>` 提取到临时目录。运行 `python -X utf8 -B C:/dp-rel/tmp/reader-v2/verify_saved_readers.py <模式>`，模式依次为 `baseline`、`default`、`replay-v1-under-v2`。最后用 `python -X utf8 -B C:/dp-rel/tmp/reader-v2/summarize.py` 检查 23 份 JSON 及两版指纹，生成逐张结果和校验值。[对照数据](<C:/dp-rel/tmp/reader-v2/comparison.json>)
+- `python -X utf8 -B C:/dp-rel/tmp/reader-v2/run_pytest.py` 运行下列命令，覆盖两个正式版本、两个候选标签、未知版本、指纹互换、混合批次、起步预设、网页套用、旧证据重放和故障排查引用。**276 通过、45 个子测试通过、1 跳过**。已有封存读数和已存证据的重放通过。[Python 日志](<C:/dp-rel/tmp/reader-v2/pytest.log>)
 
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
+  ```powershell
+  python -X utf8 -B -m pytest -n 2 -q -rs "--ignore-glob=*b[l]ind*" --basetemp C:/dp-rel/tmp/reader-v2/pytest -o cache_dir=C:/dp-rel/tmp/reader-v2/pytest-cache tests/test_pcal_candidate.py tests/test_pcal_subsample.py tests/test_pcal_assist.py tests/test_photo.py tests/test_photo_l_image.py tests/test_starter.py tests/test_along_track_grid.py tests/test_along_track_preset.py tests/test_webui.py tests/test_webui_catalog.py tests/test_webui_recovery.py tests/test_troubleshoot.py
+  ```
 
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
+- `node --test --test-concurrency=1 tests/test_photo_wire.mjs tests/test_photo_wire_browser.mjs tests/test_photocal.mjs tests/test_phone_page.mjs tests/test_along_track_stamp.mjs`，**5 通过、0 失败、0 跳过**。浏览器用 `tests/browser.mjs` 启动 chrome-headless-shell，关闭 GPU。[Node 日志](<C:/dp-rel/tmp/reader-v2/node.log>)
 
-## 网页位置和需要人工审查的选择
+## 未测和待决定
 
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
+- `tests/test_photo.py` 的可选封存原图 CLI 重跑因 JPEG 缺失而跳过。光驱、刻录和擦除未测。12-01 CD 视频使用卡片提供的既有统计，本次实拍表来自指定的两组静态照片。
+- 建议发布负责人优先审定只含符号修正的 v2。本次 DVD 极差缩小约 57%，CD 的极差增加约 0.061 帧，且只有两张读通。建议补充独立 CD 姿态的样本后决定切换时间。焦距初猜继续使用候选开关。
+- 若决定切换，在 `discprobe/pcal.py` 第 31 行把 `DEFAULT_READER = 'v1'` 改为 `DEFAULT_READER = 'v2'`，并同步更新手册的默认值描述。已合格的 v1 读数可继续套用、重放。想采用 v2 数值时，可以用同一批原照片整批重读，已有原图即可。需要保留旧的起步预设证据时，先保留该次 `photo.json`，因为该路径重放仍核对原记录。
 
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
-| --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
-
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
-
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
-
-## 未测及边界
-
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+STATUS: DONE
