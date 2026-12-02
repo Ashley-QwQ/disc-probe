@@ -3,7 +3,7 @@ import { nextConfirm } from "./kit/nextconfirm.js";
 import { expandBurnStop, closeBurnStop, stopWords, interruptedBurn } from './burn-stop.js';
 import { checkingText, discText, explainBurnFailure, gateText, keepDiscForReview, otherBatchConsent, readBackText } from './burn-preflight.js';
 import { hasCapability } from './handshake.mjs';
-import { savedBurnWords } from './photowords.mjs';
+import { photoCountAdvice, savedBurnWords } from './photowords.mjs';
 import { discProfileKind } from './batches.mjs';
 /**
  * BURN · Operate. Arrive with a finished ISO; review, consent, slide, then read back.
@@ -240,8 +240,8 @@ function paint() {
   const failedAfterStart=['failed','cancelled'].includes(status)&&!task?.notStarted;
   advice.hidden=reviewDisc||status!=='success'&&!failedAfterStart;
   const checkNext=ctx.media==='cd'
-    ? {zh:'接下来给这张标靶盘拍 3 张照片，下一页会说怎么拍。',en:'Next, take 3 photos of this target disc; the next page shows how.'}
-    : {zh:'接下来给这张检查盘拍 3 张照片，下一页会说怎么拍。',en:'Next, take 3 photos of this check disc; the next page shows how.'};
+    ? {zh:'接下来给这张标靶盘拍照。' + photoCountAdvice.zh,en:'Next, photograph this target disc. ' + photoCountAdvice.en}
+    : {zh:'接下来给这张检查盘拍照。' + photoCountAdvice.zh,en:'Next, photograph this check disc. ' + photoCountAdvice.en};
   advice.replaceChildren(...(status==='success'?(ctx.iso?.target&&ctx.done?[checkNext]:afterBurn.slice(0,2)):afterBurn.slice(2)).map(words=>el('p','',words[api.lang()==='en'?'en':'zh'])));
   q('.burn-intro').hidden=status==='success'||!!ctx.otherOnly||!!blocked;
   // burned with a command: what to do and the command come first, under the title; nothing to hold here

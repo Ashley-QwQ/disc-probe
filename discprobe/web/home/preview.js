@@ -3,6 +3,7 @@ import { observeActivity } from "./kit/shared.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { drawFileGuides } from "./design/disc-files.mjs";
 import { skippedRadiiWords } from "./guidance.mjs";
+import { photoCountAdvice } from "./photowords.mjs";
 import { geometryId, importedPresetWords } from "./batches.mjs";
 import { editorActions, projectGeo } from "./design.js";
 ﻿// The preview page: look at the disc as it will be written, then make the burn file. A mode of the
@@ -64,7 +65,7 @@ const STR = {
     v: { design: "设计稿", off: "几何偏一点会怎样", look: "灯下的样子" },
     say: { design: "设计稿：压暗的内圈和外圈不刻图。", off: "几何偏一点会怎样：标定差一点时，图会一圈一圈拧开，离中间越远拧得越多。",
       look: "灯下的样子：模拟一盏灯照在盘上，颜色随角度变。这是模型，不是照片。" },
-    checkH: "刻之前", checkDiscH: "先刻一张检查盘", checkDiscNote: "第一次用这台光驱配这批盘时：先刻一张检查盘，用手机拍 3 张以上，程序读出沿轨方向的偏差。之后再生成的刻录文件会自动修正它。检查盘的纹理是按 RITEKF1 DVD-R 挑的，别的盘还没试过。", checkDiscGo: "生成检查盘并去刻录", checkDiscMaking: "正在生成检查盘…", nextMake: "下一步：生成并去刻录", nextCal: "下一步：先标定这批盘", making2: (p) => `正在生成${p == null ? "…" : ` ${p}%`}`,
+    checkH: "刻之前", checkDiscH: "先刻一张检查盘", checkDiscNote: "第一次用这台光驱配这批盘时，先刻一张检查盘，再用手机拍照。" + photoCountAdvice.zh + "程序会从照片读出沿轨方向的偏差，再生成的刻录文件会自动修正它。检查盘的纹理是按 RITEKF1 DVD-R 挑的，别的盘还没试过。", checkDiscGo: "生成检查盘并去刻录", checkDiscMaking: "正在生成检查盘…", nextMake: "下一步：生成并去刻录", nextCal: "下一步：先标定这批盘", making2: (p) => `正在生成${p == null ? "…" : ` ${p}%`}`,
     checkDiscDone: "检查完成", checkDiscApplied: "已采用这批盘的沿轨修正。", checkDiscAgain: "重新生成检查盘",
     whyMaking: "生成中：可以先回大厅，不会中断",
     carryOn: "生成在后台继续。重新打开这件作品的预览，可以查看进度或继续去刻录。",
@@ -111,7 +112,7 @@ const STR = {
     say: { design: "Design: the dimmed inner and outer rings aren't drawn.",
       off: "If the geometry is a little off: the picture twists ring by ring, more the further from the middle.",
       look: "Under a lamp: one light on the disc; the colours change with the angle. A model, not a photo." },
-    checkH: "Before burning", checkDiscH: "Burn a check disc first", checkDiscNote: "The first time with this drive and this batch: burn a check disc and take 3 or more phone photos of it. The program reads the offset along the track from them and applies it when making the burn file. Its textures were chosen for RITEKF1 DVD-R. Other discs are untried.", checkDiscGo: "Make the check disc and burn it", checkDiscMaking: "Making the check disc…", nextMake: "Next: make the file and burn", nextCal: "Next: calibrate this batch first", making2: (p) => `Making the file${p == null ? "…" : ` ${p}%`}`,
+    checkH: "Before burning", checkDiscH: "Burn a check disc first", checkDiscNote: "The first time with this drive and batch, burn a check disc and photograph it with your phone. " + photoCountAdvice.en + " The program reads the offset along the track from the photos and applies it when making the burn file. Its textures were chosen for RITEKF1 DVD-R. Other discs are untried.", checkDiscGo: "Make the check disc and burn it", checkDiscMaking: "Making the check disc…", nextMake: "Next: make the file and burn", nextCal: "Next: calibrate this batch first", making2: (p) => `Making the file${p == null ? "…" : ` ${p}%`}`,
     checkDiscDone: "Check complete", checkDiscApplied: "The along-track correction for this batch has been adopted.", checkDiscAgain: "Make another check disc",
     whyMaking: "Making it: you can go back to the lobby, it carries on",
     carryOn: "Making the file continues in the background. Reopen this work's preview to check progress or continue to burning.",

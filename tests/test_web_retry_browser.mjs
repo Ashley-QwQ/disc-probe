@@ -120,7 +120,8 @@ const server = createServer(async (req, res) => {
     if (!job) return json({});
     if (job.args.skip_unreadable) return json({exit:0, result:{ok:true, disc:discForCase(), geo:skippedGeo,
       preset:job.args.preset, sectors:140000}, events:[]});
-    const result = job.action === 'info' ? {disc:discForCase()} : job.action === 'random' ? {path:job.args.output} : job.action === 'timing'
+    // disexport: saving a preset (a CD measurement always exports one; API 1.11 cd-photo-target)
+    const result = job.action === 'info' ? {disc:discForCase()} : ['random', 'disexport'].includes(job.action) ? {path:job.args.output} : job.action === 'timing'
       ? timing({rotation:'CAV'}, 'good') : job.action === 'geo' ? geo({}, 'good')
       : {ok:true, disc, geo:geo({}, 'good')};
     return json({exit:0, result, events:[]});
@@ -266,10 +267,11 @@ async function verifySkippedRadii() {
     assert.equal(await evaluate('document.querySelector("#next-text").textContent'), label[lang]);
     if (shots) await shot(`library-skip-${media}-${lang}`);
     await assertJob('#library-skip-radii');
-    assert.equal(await evaluate('document.querySelector("#next-text").textContent'), media === 'cd' ? '查看 CD 标定下一步' : 'Save the measurement');
+    // With the CD photo target (API 1.11 cd-photo-target) a CD measurement is saved first, as a DVD's is.
+    assert.equal(await evaluate('document.querySelector("#next-text").textContent'), media === 'cd' ? '保存测量' : 'Save the measurement');
     if (shots) await shot(`result-skip-${media}-${lang}`);
     await click('#next');
-    await until(() => evaluate(media === 'cd' ? 'document.querySelector("#cal")?.textContent.includes("拍照，读出沿轨常数")'
+    await until(() => evaluate(media === 'cd' ? 'document.querySelector("#cal h2")?.textContent === "预设已保存"'
       : 'document.querySelector("#cal h2")?.textContent === "Preset saved"'), 'next step accepts skipped result');
     if (media === 'dvd') assert.equal(await evaluate('document.querySelector("#next-text").textContent'), 'Burn the check disc');
     started.length = 0;

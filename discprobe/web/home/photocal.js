@@ -80,6 +80,7 @@ const words = {
     skip: '跳过，就用现在的结果', phone: '用手机扫，直接拍', phoneSmall: '手机扫码，直接拍',
     phoneOffline: '手机上传尚未接入，请从这台电脑添加照片。', openPhone: '打开手机拍照链接',
     phoneSteps: ['手机和电脑连同一个 Wi-Fi', '扫码，在手机上按“拍照”', '拍好后回到这里继续'],
+    phoneLinkStep: '用手机打开链接，再按“拍照”',
     computerAddress: '电脑地址', phoneHelp: '手机打不开链接？',
     sharedWifi: '手机和电脑连同一个 Wi-Fi，不要用访客网络。',
     allowPrivateNetwork: 'Windows 可能拦住了连接：在 Windows 安全中心 → 防火墙和网络保护里看当前网络是“专用”还是“公用”。是“公用”时，在“允许应用通过防火墙”里给 Python 勾上“公用”（列表里没有就点“允许其他应用”添加 python.exe），或者把这个网络改成“专用”。',
@@ -109,6 +110,7 @@ const words = {
     skip: 'Skip, use the current results', phone: 'Scan with your phone to take a photo', phoneSmall: 'Scan to take a photo',
     phoneOffline: 'Phone upload is not connected yet. Add a photo from this computer.', openPhone: 'Open the phone camera link',
     phoneSteps: ['Connect phone and computer to the same Wi-Fi', 'Scan, then tap “Take photo” on your phone', 'Return here after taking the photo'],
+    phoneLinkStep: 'Open the link on your phone, then tap “Take photo”',
     computerAddress: 'Computer address', phoneHelp: "Phone can't open the link?",
     sharedWifi: 'Use the same Wi-Fi as this computer, not a guest network.',
     allowPrivateNetwork: 'Windows may have blocked the connection: in Windows Security → Firewall & network protection, check whether this network is Private or Public. If it is Public, tick Public for Python under “Allow an app through firewall” (if Python is not listed, use “Allow another app” to add python.exe), or switch the network to Private.',
@@ -187,8 +189,8 @@ export function photoPage(host, opts = {}) {
     t.local = en ? 'Photos are sent to this computer on your local network.' : '照片通过局域网发到这台电脑。';
     if (typeof opts.autoAlign === 'function') t.reader = en ? 'Auto-align reads the photo. If it is unclear, the reason is shown below.' : '自动对齐会读取照片；读不准时，会在下面说明原因。';
     if (cd) {
-      t.title = en ? 'Read the along-track constant from a photo' : '拍照，读出沿轨常数';
-      t.why = () => en ? 'This drive and disc batch need a photo to read the along-track constant. Keep the whole target disc in frame.' : '这台光驱和这批盘还需要靠照片读出沿轨常数。把整张标靶盘拍进画面。';
+      t.title = en ? 'Read the along-track constant from photos' : '拍照，读出沿轨常数';
+      t.why = () => en ? 'This drive and disc batch need photos to read the along-track constant. Keep the whole target disc in frame.' : '这台光驱和这批盘还需要靠照片读出沿轨常数。把整张标靶盘拍进画面。';
     } else if (opts.purpose === 'check') {
       // DVD: the drive's timing already gives a usable geometry; the photo checks it, and corrects it when it is off.
       t.title = en ? 'Check the measurement with photos' : '拍照检查测量结果';
@@ -341,6 +343,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
     try { const url = new URL(value, doc.baseURI); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
   };
   let phoneUrl = safePhoneUrl(opts.phoneUrl);
+  const phoneRoute = () => !phoneUrl ? 'local' : /<svg[\s>]/i.test(opts.phoneQrSvg ?? '') ? 'qr' : 'link';
   let phoneShown = Date.now(), phoneOpened = false, helpTimer;
   const deviceHosts = [];
   function updatePhoneHelp() {
@@ -354,18 +357,20 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
     helpTimer = win.setTimeout(() => { if (!destroyed) updatePhoneHelp(); }, 25000);
   }
   function phoneBlock(node, small) {
-    if (!phoneUrl) {
+    const route = phoneRoute();
+    if (route === 'local') {
       const p = doc.createElement('p'); p.className = 'pc-phone-offline'; p.textContent = t.phoneOffline;
       const link = doc.createElement('button'); link.type = 'button'; link.className = 'pc-text-button'; link.dataset.pc = 'add'; link.textContent = t.add;
       node.append(p, link); return;
     }
     const block = doc.createElement('div'); block.className = 'pc-phone-block';
-    if (typeof opts.phoneQrSvg === 'string' && /<svg[\s>]/i.test(opts.phoneQrSvg)) {
+    if (route === 'qr') {
       const qr = doc.createElement('img'); qr.className = 'pc-qr'; qr.alt = t.openPhone;
       qr.src = objectUrl(new win.Blob([opts.phoneQrSvg], {type: 'image/svg+xml'})); block.append(qr);
     }
     const text = doc.createElement('div'), heading = doc.createElement('h2'), link = doc.createElement('a');
-    heading.textContent = small ? t.phoneSmall : t.phone; link.textContent = phoneUrl; link.href = phoneUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.title = t.openPhone;
+    heading.textContent = route === 'link' ? t.openPhone : small ? t.phoneSmall : t.phone;
+    link.textContent = phoneUrl; link.href = phoneUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.title = t.openPhone;
     text.append(heading, link);
     const addresses = opts.addresses || [];
     if (addresses.length > 1) {
@@ -386,7 +391,12 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
     if (addresses.length > 1) advice.push(t.otherAddress);
     for (const line of advice) { const p = doc.createElement('p'); p.textContent = line; help.append(p); }
     text.append(help);
-    if (!small) { const steps = doc.createElement('ol'); for (const line of t.phoneSteps) { const li = doc.createElement('li'); li.textContent = line; steps.append(li); } text.append(steps); }
+    if (!small) {
+      const steps = doc.createElement('ol'), lines = [...t.phoneSteps];
+      if (route === 'link') lines[1] = t.phoneLinkStep;
+      for (const line of lines) { const li = doc.createElement('li'); li.textContent = line; steps.append(li); }
+      text.append(steps);
+    }
     block.append(text); node.append(block);
   }
   phoneBlock($('.pc-phone-empty'), false); phoneBlock($('.pc-phone-small'), true);
@@ -405,14 +415,15 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
       host.hidden = !phones?.length;
     }
     const small = $('.pc-phone-small');
-    small.classList.toggle('pc-phone-connected', !!phones?.length);
+    const showToggle = !!phones?.length && phoneRoute() === 'qr';
+    small.classList.toggle('pc-phone-connected', showToggle);
     let toggle = small.querySelector('.pc-phone-toggle');
-    if (phones?.length && !toggle) {
+    if (showToggle && !toggle) {
       toggle = doc.createElement('button'); toggle.type = 'button'; toggle.className = 'pc-text-button pc-phone-toggle';
       toggle.textContent = en ? 'Show the QR code' : '显示二维码';
       on(toggle, 'click', () => { const open = small.classList.toggle('pc-phone-show'); toggle.textContent = open ? (en ? 'Hide the QR code' : '收起二维码') : (en ? 'Show the QR code' : '显示二维码'); });
       small.append(toggle);
-    } else if (!phones?.length && toggle) { toggle.remove(); small.classList.remove('pc-phone-show'); }
+    } else if (!showToggle && toggle) { toggle.remove(); small.classList.remove('pc-phone-show'); }
   }
   function setPhoneLink(link) {
     if (destroyed) return;
@@ -1144,6 +1155,7 @@ ${p.stage.why[lang]}` : number;
       if (selected()) paint();
     },
     privacy: () => privacy,
+    phoneRoute,
     setPhoneLink,
     addPhotos,
     photosForRead: () => photosForRead(photos, pickedForRead).map(descriptor),

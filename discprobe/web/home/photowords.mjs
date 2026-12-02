@@ -2,6 +2,7 @@
 // Retake advice uses the core's reject stage and status. Older records only have status.
 // Every state is something that already happened on the computer (received, queued, read), never a live camera check.
 const pair = (zh, en) => ({zh, en});
+export const photoCountAdvice = pair('至少拍 2 张，建议拍 3 张。', 'Take at least 2 photos. We recommend 3.');
 
 export const savedBurnWords = {
   entry: pair('检查盘已经刻好？去拍照', 'Check disc burned already? Photograph it'),
@@ -277,19 +278,20 @@ export const applicationReasons = {
   no_accepted_photos: pair('还没有能用的照片。', 'No usable photos yet.'),
 };
 // The value in the run's own units: CD frames, or DVD sectors; never CD frames for a DVD.
-function lUnits(app, media) {
+function lUnits(app, media, lang) {
   const parts = [mm(app.L_mm)];
   if (media === 'cd' && Number.isFinite(app.frames)) parts.push(`${app.frames.toFixed(2)} frames`);
-  else if (Number.isFinite(app.sectors)) parts.push(`${app.sectors.toFixed(3)} sectors`);
+  else if (Number.isFinite(app.sectors)) parts.push(`${app.sectors.toFixed(3)} ${lang === 'zh' ? '扇区' : 'sectors'}`);
   return parts.filter(Boolean).join(' · ');
 }
 export function applicationWords(app = {}, media = 'cd') {
   if (app.written) {
     const dvd = media !== 'cd';
-    const v = lUnits(app, media), disc = app.disc_id ? `（${dvd ? '检查盘' : '标靶盘'} ${app.disc_id}）` : '', discEn = app.disc_id ? ` (${dvd ? 'check' : 'target'} disc ${app.disc_id})` : '';
+    const zh = lUnits(app, media, 'zh'), en = lUnits(app, media, 'en');
+    const disc = app.disc_id ? `（${dvd ? '检查盘' : '标靶盘'} ${app.disc_id}）` : '', discEn = app.disc_id ? ` (${dvd ? 'check' : 'target'} disc ${app.disc_id})` : '';
     const source = manualSourceWords(app.origin);
-    if (source) return {applied: true, words: pair(`出图会用 L ${v}（${source.zh}）。`, `Pictures will use L ${v} (${source.en}).`)};
-    return {applied: true, words: pair(`出图会用 L ${v}${disc}。`, `Pictures will use L ${v}${discEn}.`)};
+    if (source) return {applied: true, words: pair(`出图会用 L ${zh}（${source.zh}）。`, `Pictures will use L ${en} (${source.en}).`)};
+    return {applied: true, words: pair(`出图会用 L ${zh}${disc}。`, `Pictures will use L ${en}${discEn}.`)};
   }
   const why = applicationReasons[app.reason] || pair('出图不会用这次的照片 L。', 'Pictures will not use this photo L.');
   // DVD calls its photographed disc the check disc
@@ -299,11 +301,12 @@ export function applicationWords(app = {}, media = 'cd') {
 // A picture ISO's own record (image job result.photo_l). `reopened`: the ISO was opened again, not just made.
 export function photoLWords(photoL = {}, media = 'cd', {reopened = false} = {}) {
   if (photoL?.written) {
-    const v = lUnits(photoL, media), version = photoL.reader_version ? ` · reader ${photoL.reader_version}` : '';
+    const zh = lUnits(photoL, media, 'zh'), en = lUnits(photoL, media, 'en');
+    const version = photoL.reader_version ? ` · reader ${photoL.reader_version}` : '';
     const source = manualSourceWords(photoL.origin);
-    if (source) return pair(`这张 ISO 使用 L ${v}（${source.zh}）。`, `This ISO uses L ${v} (${source.en}).`);
-    return reopened ? pair(`沿用此 ISO 已保存的 L ${v}${version}。`, `Reusing the L saved with this ISO: ${v}${version}.`)
-      : pair(`这张 ISO 用了照片 L ${v}${version}。`, `This ISO uses photo L ${v}${version}.`);
+    if (source) return pair(`这张 ISO 使用 L ${zh}（${source.zh}）。`, `This ISO uses L ${en} (${source.en}).`);
+    return reopened ? pair(`沿用此 ISO 已保存的 L ${zh}${version}。`, `Reusing the L saved with this ISO: ${en}${version}.`)
+      : pair(`这张 ISO 用了照片 L ${zh}${version}。`, `This ISO uses photo L ${en}${version}.`);
   }
   const why = applicationReasons[photoL?.reason] || pair('这张 ISO 没有用照片修正。', 'This ISO has no photo correction.');
   return pair(`这张 ISO 没有用照片 L：${why.zh}`, `This ISO has no photo L: ${why.en}`);
@@ -319,7 +322,7 @@ export const shootingTips = [
   pair('盘数据面朝上，朝自己转 20–30°，让彩色条纹出来。', 'Data side up, tilt the disc 20–30° towards you until the colour bands show.'),
   pair('盘上出现吸顶灯的白色圆形反光，就微调角度避开它。', 'If the lamp makes a round white glare on the disc, tilt a little to move it off.'),
   wholeDisc,
-  pair('每拍一张都转一下盘，换个角度；至少两张。', 'Turn the disc between shots; at least two photos.'),
+  pair('每拍一张都转一下盘，换个角度。' + photoCountAdvice.zh, 'Turn the disc between shots. ' + photoCountAdvice.en),
   sameDisc,
 ];
 
@@ -328,6 +331,6 @@ export const cdShootingTips = [
   pair('房间有吸顶灯：背对它站，让灯在你身后。', 'With a ceiling lamp: stand with your back to it, so it is behind you.'),
   pair('标靶盘数据面朝上，朝自己转 20–30°，让彩色条纹出来；盘上有灯的白色圆形反光就微调避开。', 'Target disc data side up, tilted 20–30° towards you until the colour bands show; nudge it so no round white glare sits on the disc.'),
   wholeDisc,
-  pair('每张之间把盘转 60–120°，至少拍两张。', 'Rotate the disc 60–120° between shots and take at least two photos.'),
+  pair('每张之间把盘转 60–120°。' + photoCountAdvice.zh, 'Rotate the disc 60–120° between shots. ' + photoCountAdvice.en),
   sameDisc,
 ];

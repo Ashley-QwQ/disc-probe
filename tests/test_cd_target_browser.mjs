@@ -183,7 +183,7 @@ try {
     await until(`document.querySelector('.pc-paper')?.textContent.includes('拍照，读出沿轨常数')`, 'CD photo page');
     assert.match(await text('#cal'), /标靶盘号/);
   }, async () => {
-    await until(`document.querySelector('.pc-paper')?.textContent.includes('Read the along-track constant from a photo')`, 'English CD photo page');
+    await until(`document.querySelector('.pc-paper')?.textContent.includes('Read the along-track constant from photos')`, 'English CD photo page');
     assert.match(await text('#cal'), /Target disc number/);
   });
   const [inner, outer] = catalogue.cd[0].measured_mm;

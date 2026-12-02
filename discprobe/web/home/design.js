@@ -59,7 +59,7 @@ const STR = {
       noGeo: "这种盘还没有测好的盘面几何，先校准。",
       failed: "生成失败。", empty: "盘上还没有图。", four: "4 级灰阶还不能导出：先用 2 级。",
     },
-    layers: "图层", undo: "撤销（Ctrl+Z）", redo: "重做（Ctrl+Shift+Z）", import: "导入图片", noLayers: "还没有图层。",
+    layers: "图层", selectLayers: "多选", undo: "撤销（Ctrl+Z）", redo: "重做（Ctrl+Shift+Z）", import: "导入图片", noLayers: "还没有图层。",
     show: "显示", hide: "隐藏", lock: "锁定", unlock: "解锁", remove: "删除",
     files: "随盘文件", pickFolder: "选择文件夹", inner: "内圈", outer: "外圈", clear: "清除",
     filesN: (n, size) => `${n} 个文件 · ${size}`, filesRing: (a, b) => `占半径 ${a}–${b} mm，这一圈放文件，不刻图。`,
@@ -151,7 +151,7 @@ const STR = {
       noGeo: "No measured disc geometry for this disc type yet. Calibrate first.",
       failed: "Making the file failed.", empty: "There's no picture on the disc yet.", four: "4 grey levels can't be exported yet: use 2 for now.",
     },
-    layers: "Layers", undo: "Undo (Ctrl+Z)", redo: "Redo (Ctrl+Shift+Z)", import: "Import picture", noLayers: "No layers yet.",
+    layers: "Layers", selectLayers: "Select", undo: "Undo (Ctrl+Z)", redo: "Redo (Ctrl+Shift+Z)", import: "Import picture", noLayers: "No layers yet.",
     show: "Show", hide: "Hide", lock: "Lock", unlock: "Unlock", remove: "Delete",
     files: "Files on the disc", pickFolder: "Choose folder", inner: "Inner", outer: "Outer", clear: "Clear",
     filesN: (n, size) => `${n} files · ${size}`, filesRing: (a, b) => `Radius ${a}–${b} mm holds the files; no picture there.`,
@@ -223,7 +223,7 @@ const T = () => STR[api.lang()] ?? STR.zh;
 const GSTR = {
   zh: {
     name: (n) => `组 ${n}`, group: "编组", groupKeys: "编组（Ctrl+G）", ungroup: "取消编组（Ctrl+Shift+G）",
-    pickHint: "按住 Ctrl 点几个图层，就能编组。", effect: "组效果", none: "无", grating: "光栅",
+    pickHint: "按住 Ctrl 点几个图层，就能编组。", selectHint: "用“多选”点几个图层，就能编组。", effect: "组效果", none: "无", grating: "光栅",
     axisX: "上下倾斜", axisY: "左右倾斜", axis: "倾斜方向",
     angle: (name) => `${name} 的倾角`, tilt: "倾角", how: "怎么看", see: "在画布上看这一张",
     about: "数据面朝向你，倾斜盘面，每个角度看到组里的一张图。绕 X 轴向正角转，抬高 12 点。绕 Y 轴向正角转，压低 3 点。",
@@ -237,7 +237,7 @@ const GSTR = {
   },
   en: {
     name: (n) => `Group ${n}`, group: "Group", groupKeys: "Group (Ctrl+G)", ungroup: "Ungroup (Ctrl+Shift+G)",
-    pickHint: "Hold Ctrl and click a few layers to group them.", effect: "Group effect", none: "None", grating: "Grating",
+    pickHint: "Hold Ctrl and click a few layers to group them.", selectHint: "Use Select to pick layers to group.", effect: "Group effect", none: "None", grating: "Grating",
     axisX: "Up/down", axisY: "Left/right", axis: "Tilt direction",
     angle: (name) => `Tilt for ${name}`, tilt: "Tilt", how: "How to view", see: "Show this one on the canvas",
     about: "Face the data side and tilt the disc: each angle shows one picture of the group. Positive X tilt raises 12 o’clock. Positive Y tilt lowers 3 o’clock.",
@@ -294,6 +294,7 @@ const projects = new Map();                  // the shelf's old way in: one plan
 export const recentPlans = () => plans.filter((P) => P.layers.length || P.name);
 let W = null;                                // the workspace's DOM
 let parkedWorkspace = null;
+const layerSelectMedia = matchMedia("(pointer: coarse), (max-width: 850px)");
 const V = { s: 5, cx: 0, cy: 0, w: 0, h: 0, dpr: 1 };   // canvas view: px per mm and the disc centre
 let followFit = true;
 let focus = { x: 0, y: 0, w: 0, h: 0, dock: 0 };
@@ -305,7 +306,7 @@ function newProject(item, media) {
     tone: { ...DEFAULT_TONE }, files: null, dirty: false, name: null, handle: null,
     pro: false, cell: 0.02, loupe: false, lookColour: false, lookY: 70, playing: 0,
     scene: { preset: "design", cam: [0, -70, 330], lamp: [0, 0, 0], follows: true },
-    past: [], future: [], groups: [], picked: [],
+    past: [], future: [], groups: [], picked: [], selectLayers: false,
   };
 }
 const unsetBatch = () => ({ kind: "unset", name: T().noDiscYet, mid: "", s: "none" });
@@ -424,6 +425,7 @@ function groupPicked() {
   while (S.groups.some((G) => G.name === GT().name(n))) n++;
   S.groups.push({ id, name: GT().name(n), mode: "none", axis: "x" });
   S.picked = [];
+  S.selectLayers = false;
   changed(); buildLeft(); buildRight();
   return true;
 }
@@ -1512,9 +1514,12 @@ function groupedRows(rows, layerLi) {
 // under the list: group what is picked, or say how to pick
 function groupControls() {
   const g = GT(), picked = S.layers.filter((L) => S.picked?.includes(L.id) && L.group == null);
-  if (picked.length >= 2) return `<button class="sbtn wide grp-make" type="button" data-a="group">${g.groupKeys}</button>`;
-  if (S.layers.filter((L) => L.group == null).length >= 2 && !groupsOf().length) return `<p class="note quiet grp-hint">${g.pickHint}</p>`;
+  if (picked.length >= 2) return `<button class="sbtn wide grp-make" type="button" data-a="group">${S.selectLayers ? g.group : g.groupKeys}</button>`;
+  if (S.layers.filter((L) => L.group == null).length >= 2 && !groupsOf().length) return `<p class="note quiet grp-hint">${layerSelectMedia.matches ? g.selectHint : g.pickHint}</p>`;
   return "";
+}
+function layerRowSelected(L, picked) {
+  return picked || (!S.selectLayers && L.id === S.selected);
 }
 function buildLeft() {
   if (!W) return;
@@ -1524,8 +1529,8 @@ function buildLeft() {
   if(panel?.layerActions!=null&&!S.layers.some(L=>L.id===panel.layerActions))panel.layerActions=null;
   const layerActions = panel?.layerActions;
   const layerLi = (L) => {
-    const id = esc(L.id), grating = groupOf(L)?.mode === "grating";
-    return `<li class="lay${L.visible || grating ? "" : " hid"}${grating ? " grating" : ""}${S.picked?.includes(L.id) ? " picked" : ""}" role="option" draggable="true" data-id="${id}" aria-selected="${L.id === S.selected || !!S.picked?.includes(L.id)}">` +
+    const id = esc(L.id), grating = groupOf(L)?.mode === "grating", picked = !!S.picked?.includes(L.id);
+    return `<li class="lay${L.visible || grating ? "" : " hid"}${grating ? " grating" : ""}${picked ? " picked" : ""}" role="option" draggable="true" data-id="${id}" aria-selected="${layerRowSelected(L, picked)}">` +
     (L.kind === "fx" ? `<span class="fxmark">${I.fx}</span>` : `<span class="th"></span>`) +
     `<span class="nm"><span class="ed-layer-label">${esc(L.name)}${L.kind === "fx" ? `<small>${t.fxY(L.y1, L.y2)}</small>` : ""}</span>${L.locked?`<span class="ed-lock-mark" role="img" aria-label="${api.lang()==="zh"?"已锁定":"Locked"}" title="${api.lang()==="zh"?"已锁定":"Locked"}">${I.lock}</span>`:""}</span>` +
     (grating ? `<label class="grp-angle" title="${esc(GT().angle(L.name))}"><span>${GT().tilt}</span><input class="num" type="number" data-a="angle" min="-15" max="15" step="0.5" value="${Number.isFinite(L.angle) ? L.angle : ""}" aria-label="${esc(GT().angle(L.name))}" ${L.locked?"disabled":""}><span aria-hidden="true">°</span></label>` +
@@ -1536,7 +1541,7 @@ function buildLeft() {
     `<button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}">${L.locked ? I.lock : I.unlock}</button><button class="ib" data-a="up" aria-label="${api.lang()==="zh"?"上移图层":"Raise layer"}" title="Alt+↑" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6M12 8v12"/></svg></button><button class="ib" data-a="down" aria-label="${api.lang()==="zh"?"下移图层":"Lower layer"}" title="Alt+↓" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6M12 4v12"/></svg></button><button class="ib" data-a="del" aria-label="${t.remove}" title="Delete" ${L.locked?"disabled":""}>${I.trash}</button></div></li>`;
   };
   W.leftContent.innerHTML = `<section><h3><span class="grow">${t.layers}</span>` +
-    `</h3>` +
+    `<button class="ib layer-select" type="button" data-a="select-layers" aria-pressed="${!!S.selectLayers}" ${layerSelectMedia.matches ? "" : "hidden"}>${t.selectLayers}</button></h3>` +
     (rows.length ? `<ul class="lays" role="listbox" aria-multiselectable="true" aria-label="${t.layers}">${groupedRows(rows, layerLi)}</ul>`
       : `<p class="empty-l">${t.noLayers}</p>`) +
     `<div class="grp-ctl">${groupControls()}</div>` +
@@ -1593,8 +1598,9 @@ function refreshLayerRows() {
   for (const li of W?.left.querySelectorAll(".lay") ?? []) {
     const L = layerRow(li);
     if (!L) continue;
-    li.setAttribute("aria-selected", String(L.id === S.selected || !!S.picked?.includes(L.id)));
-    li.classList.toggle("picked", !!S.picked?.includes(L.id));
+    const picked = !!S.picked?.includes(L.id);
+    li.setAttribute("aria-selected", String(layerRowSelected(L, picked)));
+    li.classList.toggle("picked", picked);
     const small = li.querySelector("small");
     if (small && L.kind === "fx") small.textContent = T().fxY(L.y1, L.y2);
   }
@@ -1612,6 +1618,7 @@ function leftClick(e) {
   const a = b?.dataset.a;
   if (a === "undo") return undo();
   if (a === "redo") return redo();
+  if (a === "select-layers" && layerSelectMedia.matches) return setLayerSelectionMode(!S.selectLayers);
   if (a === "import") return W.file.click();
   if (a === "template-import") return W.gridFile.click();
   if (a === "template" && hasCapability('templates')) {
@@ -1639,6 +1646,10 @@ function leftClick(e) {
   if (a === "inner" || a === "outer") { S.files.where = a; changed(); buildLeft(); return; }
   if (L && a === "vis") { checkpoint(); L.visible = !L.visible; changed(); buildLeft(); return; }
   if (L && a === "lock") { checkpoint(); L.locked = !L.locked; if (W.bar) W.bar.dataset.mode = ""; changed(); buildLeft(); return; }
+  if (L && S.selectLayers) {
+    if (!e.target.closest("label, input")) pickRows(L, false, false);
+    return;
+  }
   if (L && a !== "angle" && (e.ctrlKey || e.metaKey || e.shiftKey)) { pickRows(L, e.shiftKey); return; }
   if (L) {
     S.selected = L.id; S.picked = [];
@@ -1647,10 +1658,10 @@ function leftClick(e) {
     refreshLayerRows(); refreshGroupControls(); buildRight(); draw();
   }
 }
-// Ctrl-click picks rows one by one, Shift-click a run of them, to group them
-function pickRows(L, run) {
+// Ctrl-click starts from the current layer; the Select button starts from an empty set.
+function pickRows(L, run, fromSelected = true) {
   const order = [...S.layers].reverse();
-  let picked = S.picked?.length ? [...S.picked] : S.selected != null ? [S.selected] : [];
+  let picked = S.picked?.length ? [...S.picked] : fromSelected && S.selected != null ? [S.selected] : [];
   if (run && S.selected != null) {
     const a = order.findIndex((x) => x.id === S.selected), b = order.indexOf(L);
     picked = a < 0 ? [L.id] : order.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id);
@@ -1658,9 +1669,19 @@ function pickRows(L, run) {
   S.picked = picked;
   refreshLayerRows(); refreshGroupControls();
 }
+function setLayerSelectionMode(enabled) {
+  S.selectLayers = enabled;
+  S.picked = [];
+  refreshLayerRows(); refreshGroupControls();
+}
 function refreshGroupControls() {
   const box = W?.left.querySelector(".grp-ctl");
   if (box) box.innerHTML = groupControls();
+  const toggle = W?.left.querySelector('[data-a="select-layers"]');
+  if (toggle) {
+    toggle.hidden = !layerSelectMedia.matches;
+    toggle.setAttribute("aria-pressed", String(!!S.selectLayers));
+  }
 }
 function angleInput(e) {
   const input = e.target.closest?.('[data-a="angle"]'), L = input && layerRow(input.closest(".lay"));
@@ -2594,6 +2615,10 @@ function build() {
   W.bar.addEventListener("click", barClick);
   W.bar.addEventListener("keydown", (e) => e.stopPropagation());
   W.left.addEventListener("click", leftClick);
+  layerSelectMedia.addEventListener("change", () => {
+    if (!layerSelectMedia.matches && S.selectLayers) setLayerSelectionMode(false);
+    else refreshGroupControls();
+  }, {signal});
   W.left.addEventListener("change", e => {
     if (e.target.matches('[data-template-grid]')) {
       S.templateGrid = Number(e.target.value);
@@ -2601,7 +2626,7 @@ function build() {
     }
   });
   W.left.addEventListener("input", angleInput);
-  W.left.addEventListener("dblclick", leftDbl);
+  W.left.addEventListener("dblclick", (e) => { if (!S.selectLayers) leftDbl(e); });
   for (const ev of ["dragstart", "dragover", "drop", "dragend"]) W.left.addEventListener(ev, leftDrag);
   W.right.addEventListener("input", rightInput);
   W.right.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") rightInput(e); });
@@ -2845,6 +2870,7 @@ export function start(homeApi, { fly = true, plan = null, newPlan = false, file 
     S = projects.get(item);
     if (!S) { S = newProject(item, col); projects.set(item, S); }
   }
+  if (!layerSelectMedia.matches && S.selectLayers) setLayerSelectionMode(false);
   plans.splice(0, plans.length, S, ...plans.filter((P) => P !== S));
   if (!fromWork) api.rememberBatch?.(S.item);
   useMeasured(geoChoice(S, api.catalogue?.(S.media) ?? [], null));
