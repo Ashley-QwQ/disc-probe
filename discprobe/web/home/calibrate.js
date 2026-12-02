@@ -11,7 +11,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // becomes the step panel, the bar shows the job, the back button takes the top-left corner.
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
-import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, photoSaveWords } from "./guidance.mjs";
+import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
 import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, seconds as photoSeconds } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
@@ -3058,6 +3058,8 @@ async function realCalibrate(args = {}, extra = {}) {
   flow.error = null;
   finishCalibrate(result);
 }
+// Why the measurement stopped, in the page's words (the result page's reason line; W10 dropped it by mistake).
+const stopText = (reason) => stopReason(reason, {burnStarted: ["failed", "cancelled"].includes(flow?.burnCheck?.result)})[api.lang()];
 // The person went to place the picture meanwhile: a note on whatever page is open, with the way back.
 function callBack() {
   if (!flow?.callMe || isCal()) return;
