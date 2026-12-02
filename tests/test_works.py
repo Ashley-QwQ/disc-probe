@@ -411,7 +411,7 @@ def test_image_work_cli_completion(store, tmp_path, monkeypatch, capsys):
     ident = store.new("出图")["id"]
     iso = tmp_path / "中文 ISO.iso"
     fit = dict(u=180000, v=5.5, bit_nm_assumed=133.3)
-    monkeypatch.setattr(cli, "_geo_fit", lambda *a: fit)
+    monkeypatch.setattr(cli, "_geo_fit", lambda *a, **kw: fit)
     for name in ("_require_fit_media", "_refuse_audio_fit", "_warn_other_run", "_image_ready"):
         monkeypatch.setattr(cli, name, lambda *a: None)
     monkeypatch.setattr(imagedisc, "grid_design", lambda **kw: np.zeros((32, 32), bool))
