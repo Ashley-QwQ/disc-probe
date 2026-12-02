@@ -2058,9 +2058,9 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET":
                 result = presetio_api.listing(backend.root)
             else:
-                # Consume the bounded body before replying: closing an HTTP/1.0
-                # socket with unread request bytes can reset the 415 response on Windows.
-                body = self._body(3 * 1024 * 1024)
+                # JSON string escaping can double a valid 2 MiB preset file. Leave room for
+                # the filename and selected indexes, then enforce the file limit in presets.parse.
+                body = self._body(4 * 1024 * 1024 + 256 * 1024)
                 if self.headers.get_content_type() != "application/json":
                     raise APIError("application/json required", 415)
                 payload = json.loads(body)

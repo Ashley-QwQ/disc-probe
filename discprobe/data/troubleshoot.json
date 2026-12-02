@@ -457,7 +457,7 @@
     "steps": {"zh": ["选择 DVD 图片层，抖动用 ordered 或 nearest，选择不同且存在的材料。"], "en": ["Use a DVD picture layer with ordered or nearest dithering and choose distinct materials from the available list."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/editor_ops.py", "line": 182, "keyword": "DVD picture layer"}, {"path": "discprobe/editor_ops.py", "line": 185, "keyword": "ordered or nearest dithering"}, {"path": "discprobe/editor_ops.py", "line": 191, "keyword": "distinct known material IDs"}]
+    "sources": [{"path": "discprobe/editor_ops.py", "line": 178, "keyword": "DVD picture layer"}, {"path": "discprobe/editor_ops.py", "line": 181, "keyword": "ordered or nearest dithering"}, {"path": "discprobe/editor_ops.py", "line": 187, "keyword": "distinct known material IDs"}]
   },
   {
     "id": "editor-raster-fallback",
@@ -467,7 +467,7 @@
     "steps": {"zh": ["SVG 保留页面生成的光栅副本；旧的以路径表示图层的 edit 文档走 image --design。"], "en": ["Keep the page’s raster fallback with its SVG. For old path-based edit documents, use image --design."]},
     "commands": ["python -m discprobe image --geo <run> --design <design> --output iso/picture.iso"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/editor_ops.py", "line": 145, "keyword": "SVG requires the page raster fallback"}, {"path": "discprobe/editor_ops.py", "line": 147, "keyword": "use image --design"}]
+    "sources": [{"path": "discprobe/editor_ops.py", "line": 141, "keyword": "SVG requires the page raster fallback"}, {"path": "discprobe/editor_ops.py", "line": 143, "keyword": "use image --design"}]
   },
   {
     "id": "fax-connection",

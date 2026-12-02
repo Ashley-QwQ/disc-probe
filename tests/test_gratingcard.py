@@ -63,6 +63,33 @@ def test_channel_limits(change, allowed):
     assert '92' not in G.checked_textures({'92':row})
 
 
+@pytest.mark.parametrize('columns,centre', [(1, '39.03'), (G.GRID, '0')])
+def test_card_accepts_canvas_widths(tmp_path, monkeypatch, columns, centre):
+    from discprobe import __main__ as cli_main
+
+    lookup, checks = optical_fixture(tmp_path)
+    geo = tmp_path / 'geometry.json'
+    small_geometry(geo)
+    images = [tmp_path / f'{i}.png' for i in range(2)]
+    for image in images:
+        Image.new('RGB', (columns, 1), 'white').save(image)
+
+    # Run the solver and orientation check, without writing a disc image for each width.
+    written = []
+    def capture(args, labels, specs, output, image_args, view):
+        written.append(labels[3000].tobytes())
+        return {}
+
+    monkeypatch.setattr(G, 'write_card', capture)
+    args = cli_main._build_parser()[0].parse_args([
+        'gratingcard', *map(str, images), '--geo', str(geo), '--lookup', str(lookup),
+        '--channel-checks', str(checks), '--angles', '0', '6', '--centre', centre, '0',
+        '--width', str(columns * (120 / G.GRID)), '--output', str(tmp_path / 'card.iso'), '--json',
+    ])
+    G.run(args)
+    assert len(written) == 1 and any(written[0])
+
+
 def test_card_cli_and_virtual_readback(lab):
     root = lab.root.parent
     lookup, gates = optical_fixture(root)

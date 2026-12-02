@@ -367,7 +367,7 @@ def run(args):
                 or not all(math.isfinite(a) and abs(a) <= 15 for a in args.angles)):
             raise ValueError(tr('Choose two or three distinct target angles between −15° and +15°.'))
         if (not math.isfinite(args.r_max) or not 25. <= args.r_max <= 58.
-                or not math.isfinite(args.width) or not .12 <= args.width <= 116.
+                or not math.isfinite(args.width) or not 120 / GRID <= args.width <= 120
                 or not all(math.isfinite(v) for v in args.centre)):
             raise ValueError(tr('Invalid card dimensions.'))
         if args.geo.lower() in ('latest','pick'):
