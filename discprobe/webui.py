@@ -1801,6 +1801,18 @@ class Server(ThreadingHTTPServer):
                     and host == f"{local}:{port}")
 
 
+# A phone that opens an old or wrong photo link (a QR code scanned again later) gets words, not JSON.
+PHONE_LINK_PAGE = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Disc Probe</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;margin:0;padding:32px 20px;background:#ece7e0;color:#1d1b19}
+h1{font-size:22px;margin:0 0 12px}p{margin:0 0 10px}.en{margin-top:24px;color:#55504a}</style></head><body>
+<h1>这个拍照链接已失效</h1>
+<p>在电脑上的拍照页重新显示二维码，再用手机扫一次。</p>
+<div class="en" lang="en"><h1>This photo link no longer works</h1>
+<p>Show the QR code again on the photo page on your computer, then scan it with your phone.</p></div>
+</body></html>""".encode("utf-8")
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -1953,7 +1965,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._phone_run = self.server.backend.photos.token_run(path.removeprefix("/phone/"))
                 self._use_phone(path.removeprefix('/phone/'))
             except ValueError as exc:
-                raise APIError(str(exc), 403) from exc
+                raise APIError(str(exc), 403, code="phone_link") from exc
             return
         if path == "/api/photos" or path.startswith("/api/photos/"):
             token = (self.headers.get("X-Photo-Token") or self.headers.get("X-Discprobe-Token")
@@ -2257,7 +2269,10 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         self._send(200, body, ctype)
         except APIError as exc:
-            self._error(exc)
+            if exc.code == "phone_link":
+                self._send(exc.status, PHONE_LINK_PAGE, "text/html; charset=utf-8")
+            else:
+                self._error(exc)
         except ValueError as exc:
             self._json(404, dict(error=str(exc)))
         except (ConnectionError, TimeoutError):

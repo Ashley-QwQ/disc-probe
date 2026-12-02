@@ -192,6 +192,17 @@ def test_local_page_with_launch_token_is_not_a_phone(tmp_path):
         assert request(s, "GET", "/api/photos?run=geo-test", headers={"X-Discprobe-Token": "wrong"})[0] == 403
 
 
+def test_old_phone_link_shows_words_not_json(tmp_path):
+    """Phone walk: scanning an expired or wrong QR link opened raw 403 JSON on the phone."""
+    with serving(tmp_path, lan=True) as s:
+        code, body, headers = request(s, "GET", "/phone/wrong")
+        assert code == 403 and headers["Content-Type"].startswith("text/html")
+        assert "这个拍照链接已失效".encode() in body and b"Show the QR code again" in body
+        assert "Content-Security-Policy" in headers
+        # the photo API itself still answers in JSON
+        assert request(s, "GET", "/api/photos?run=geo-test", headers={"X-Photo-Token": "wrong"})[2]["Content-Type"].startswith("application/json")
+
+
 def test_phone_tokens_are_scoped_and_do_not_grant_main_session(tmp_path):
     with serving(tmp_path, lan=True) as s, patch.object(photo, "lan_ips", return_value=["192.168.1.10"]):
         session = {"X-Discprobe-Token": s.token}
