@@ -102,6 +102,22 @@ export function devToolsPortFile(child) {
   return join(launches.get(child).profile, 'DevToolsActivePort');
 }
 
+// The browser writes DevToolsActivePort after creating it; reading it too early gives EBUSY on Windows
+// or a half-written file. Wait for a whole port line.
+export async function devToolsPort(child, timeoutMs = 15000) {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const port = readFileSync(devToolsPortFile(child), 'utf8').split(/\r?\n/)[0];
+      if (/^\d+$/.test(port)) return port;
+    } catch (error) {
+      if (!['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+    }
+    if (Date.now() > end) throw Error('Browser did not report its DevTools port');
+    await delay(100);
+  }
+}
+
 export function runBrowser(browser, profile, args, {disableGpu, ...options} = {}) {
   const launch = prepare(browser, profile, args, {disableGpu});
   try {
