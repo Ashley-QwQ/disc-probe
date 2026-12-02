@@ -5,6 +5,7 @@ import {EFFECT_MAX_MM, MAX_FILLS, MAX_PATTERN_ANGLE, MAX_PATTERN_PITCH, MAX_SELE
 import {bwFillWords,colourWord} from './editor-materials.mjs';
 import {curated,held,warning,visible} from './editor-texlib.mjs';
 import {tone as toneOf} from './tone.mjs';
+import {hasColourPicture} from './export-rules.mjs';
 import {colourIntro,colourPictureWords,colourRigSteps,offsetMM,rigReady,rigSteps,rigWords,rigLabel} from './editor-rig.mjs';
 import {colourShootGuide,mountColourShootStyles} from './colour-shoot-guide.mjs';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -247,7 +248,11 @@ export const controls={
     const steps=colourRigSteps(rig,this.rigData,lang,{
       offsetDraft:state.offsetDraft,state:this.rigState,error:this.rigError,
     });
-    return intro+steps+`<section class="ed-rig-step">
+    // Black-and-white burns need none of this (novice walk 1, #5): say so before the phone setup.
+    const skip=hasColourPicture(s)?'':`<p class="note quiet ed-bw-skip">${lang==='zh'
+      ?'只刻黑白图不用这一步：在画布上选区后点“填深色 / 填浅色”，或到“影调”里调灰度。'
+      :'Burning black and white only? Skip this: select an area and choose Fill dark / Fill light, or adjust the greys under Tone.'}</p>`;
+    return skip+intro+steps+`<section class="ed-rig-step">
       <h3>${w.preview}</h3>
       ${reason?`<p id="ed-colour-action-help" class="note" role="status">${reason}</p>`:''}
       <button class="sbtn ed-apply" type="button" data-ed-action="fill" data-ed-colour-preview
@@ -311,7 +316,7 @@ export const controls={
     this.h.dom().right.querySelector('.ed-material-scroll').scrollTop=0;
   },
   // UI preferences belong to a work without changing its saved document or undo history.
-  panelState(){this.panelStates??=new WeakMap();let state=this.panelStates.get(this.s);if(!state){state={tab:this.s.media==='dvd'?'colour-picture':'tone',rigExpanded:false,directionArrow:true};this.panelStates.set(this.s,state);}return state;},
+  panelState(){this.panelStates??=new WeakMap();let state=this.panelStates.get(this.s);if(!state){state={tab:this.s.media==='dvd'&&(hasColourPicture(this.s)||!this.s.layers.some(l=>l.kind==='image'))?'colour-picture':'tone',rigExpanded:false,directionArrow:true};this.panelStates.set(this.s,state);}return state;},
   hasFillSelection(){const mask=this.s.selections.find(m=>m.id===this.s.activeMask);return !!mask&&O.bytes(mask.bits).some(v=>v!==0);},
   // The selected picture's tone and dither (tone.mjs): what its greys become on the burn grid.
   pictureLayer(){const l=this.s.layers.find(l=>l.id===this.s.selected);return l&&l.kind==='image'&&l.px&&!l.shape?l:null;},
