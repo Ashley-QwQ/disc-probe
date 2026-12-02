@@ -15,7 +15,8 @@ const index = readFileSync(new URL('index.html', home), 'utf8');
 const source = readFileSync(new URL('curve-edit.js', home), 'utf8');
 // Test the display scale without adding exports to the shipped module's API.
 const {curveTicks} = await import('data:text/javascript;base64,' + Buffer.from(
-  source.replace("'./kit/shared.js'", JSON.stringify(new URL('kit/shared.js', home).href)) + '\nexport {curveTicks};'
+  source.replace("'./kit/shared.js'", JSON.stringify(new URL('kit/shared.js', home).href))
+    .replace("'./kit/errors.mjs'", JSON.stringify(new URL('kit/errors.mjs', home).href)) + '\nexport {curveTicks};'
 ).toString('base64'));
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
