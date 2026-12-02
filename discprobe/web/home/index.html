@@ -312,7 +312,11 @@
     letter-spacing: .02em; color: var(--ink-3); transform: translateY(-50%); translate: 0 .12em; opacity: 0; pointer-events: none; }
   .wm-ver:empty { display: none; }
   :root[data-mode]:not([data-mode=""]) .top .wm-ver { opacity: 1; }
-  @media (max-width: 480px) { :root[data-mode]:not([data-mode=""]) .top > .wordmark { display: none; } }   /* no room beside back and the tools */
+  @media (max-width: 480px) {
+    :root[data-mode]:not([data-mode=""], [data-mode="newplan"]) .top > .wordmark { display: none; }
+    /* The letterhead copy references the original SVG paint servers. Keep them available off the header row. */
+    :root[data-mode="newplan"] .top > .wordmark { position: absolute; clip-path: inset(50%); pointer-events: none; }
+  }
   /* timing. Folding: the letters go (0-200 ms), then the P slides (120-500), the version comes in
      (420-620). Unfolding: the version first, the slide back (60-420), then the letters (300-560). */
   :root[data-motion="on"] .wordmark { transition: width 360ms var(--ease) 60ms; }
