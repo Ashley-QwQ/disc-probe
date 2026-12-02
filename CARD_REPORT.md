@@ -93,3 +93,42 @@ CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 
 没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
 
 附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+
+---
+
+# 标定空白盘容量（blank-capacity-1201）
+
+工作分支 `codex/blank-capacity-1201`，基点 `1e23c85`。
+
+## 复现与根因
+
+- Disc Lab 的 X: 虚拟光驱检测到这批空白盘有 **2,298,496** 扇区。网页确认并刻出 **2,252,512** 扇区的测量盘，完成标定，换一张同批空白盘刻检查盘。进入拍照后分别直接上传和重开页面再上传。旧网页两条路径都得到两张一致的照片，点“采用结果”都出现手填容量框。重开对照把基点的 `calibrate.js` 和 `flow-navigation.js` 按原路径提供给同一个测试，核心和 Disc Lab 保持相同。
+- 测量任务的 `args.sectors` 已经携带空白盘容量。核心将它连同 `capacity_source` 写入该次测量的 `calibration.json`，盘库 API 返回 `capacity_sectors`。检查盘刻完后，网页用进标定时的盘库条目新建拍照流程，漏带当次容量。重开时的快照也缺这项，恢复只按旧条目 ID 找盘，未按测量路径找容量。
+- 换批预检的浏览器复现中，盘报告只有 `sectors`，旧代码传给测量任务的容量变为 `undefined`。若报告两项都缺，旧赋值也会清掉已知值。容量读取步骤中按“上一步”清空的是本次取消的换盘读取，与页面重开无关。
+
+## 按提交交付
+
+- `393f09d` 保存检查盘转入拍照时的空白盘容量，按同一次测量的几何路径匹配盘库容量。导航快照保留容量、检查盘号与刻录来源，重开时恢复。换批预检按有效的 `capacity_sectors`、空白盘的 `sectors`、已知容量依次回退。
+- 同一提交为测量前和拍照后的手填入口加了盘种常见值按钮与中英说明。DVD-R 的 2,297,888 来源于 `presets/catalogue.json` 的 MCC 02RG20，DVD+R 的 2,295,104 来源于 `discprobe/rings.py` 的 `DVD_PLUS_R_SECTORS`，80 分钟 CD-R 的 359,849 来源于 `discprobe/cd.py` 的 `CAPACITY`。说明优先读同批空白盘。DVD 镜像确实占满盘时，可用文件字节数除以 2048。
+- 同一提交新增端到端采用及换批、手填按钮的浏览器回归。测试对本地只读轮询连接中断加一次重试。初跑超时后，Windows 子进程持有镜像，旧 Lab 目录曾短暂滞留到下一场景启动。已清理自己的目录，并让测试先结束服务进程树再清理。最终的 Lab 验收逐场景顺序执行。
+
+## 验收
+
+浏览器使用 `chrome-headless-shell`。临时目录和日志位于 `C:/dp-rel/tmp/blank-capacity-1201/`。
+
+| 命令 | 结果 |
+| --- | --- |
+| 基点网页的 `node tests/test_reshoot_browser.mjs --capacity --same-page`，以及 `node C:/dp-rel/tmp/blank-capacity-1201/baseline-run/test_reshoot_browser.mjs --capacity --reopen` | 两条路径各有 2 张照片一致，各触发手填框，均按预期失败。见 `red-lab/capacity-same-page.log` 与 `red-reopen-proof/capacity-reopen.log`。 |
+| `node tests/test_reshoot_browser.mjs --capacity` | 2 个场景通过。保存的 `preset.totalSectors` 均为 2,298,496，未出现手填框，照片记录的检查盘号与刻录号一致。见 `verified-lab/capacity-same-page.log` 与 `verified-lab/capacity-reopen.log`。 |
+| `node tests/test_reshoot_browser.mjs --reshoot-only` | 原有 2 个场景通过，共 8 张界面截图、1 张对齐箭头预览。两次后续出图都采用了 DVD 照片修正，见 `verified-lab/reshoot-evidence.json`。 |
+| `node --test` 运行 `tests/test_photo_wire_browser.mjs`、`tests/test_shelf_nav_browser.mjs`、`tests/test_flow_navigation_browser.mjs`、`tests/test_web_retry_browser.mjs` | 4 个文件均通过。换批覆盖只报 `sectors` 和容量两项都缺两种响应。手填按钮覆盖 DVD-R、DVD+R 和 CD-R。 |
+| 分别用 `node` 运行 `tests/test_burn_cancel_browser.mjs`、`tests/test_reread_browser.mjs`、`tests/test_rw_discs_browser.mjs`、`tests/test_running_job_browser.mjs` | 全部退出 0。前三个分别通过 32、7、18 项检查。任务恢复通过重开、打开新标签页、回到几何及完成测量的检查。 |
+| `python -X utf8 -B -m pytest -n 2 "--ignore-glob=*b[l]ind*" --basetemp C:/dp-rel/tmp/blank-capacity-1201/pytest-final -o cache_dir=C:/dp-rel/tmp/blank-capacity-1201/pytest-cache tests/test_webui.py tests/test_troubleshoot.py` | 44 项通过。受改动影响的故障排查引用行号为 0。 |
+
+已有核心在导出 DIS 预设时校验自动 DVD 照片证据，并返回 `not_cd`。原有重拍测试单独验证后续出图采用了该证据。新增测试按这两个步骤各自的结果做断言。
+
+## 核心配合、未测与待决定事项
+
+现有测量记录和盘库 API 已提供所需容量，修复通过网页完成。真实光驱未测。手填入口用浏览器 API 夹具验证。没有待决定事项。
+
+STATUS: DONE
