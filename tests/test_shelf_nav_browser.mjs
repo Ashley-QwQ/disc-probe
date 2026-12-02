@@ -196,6 +196,9 @@ try {
   assert.deepEqual(calls.find(r=>r.path==='/api/presets' && r.body)?.body,
     {operation:'export', path:`${cdPath}/summary.json`, name:'Imported CD renamed', sectors:359849});
   await click('#next');
+  await until(`document.querySelector('#next-text').textContent==='Burn the target disc' && document.querySelector('#cal-cd-photo')`);
+  assert.match(await evaluate(`document.querySelector('#cal').textContent`), /another blank from the same batch/);
+  await click('#cal-cd-photo');
   await until(`document.documentElement.classList.contains('cal-photo') && document.querySelector('.pc-paper')`);
   assert.ok(calls.some(({path,query})=>path==='/api/photos' && query.run==='geo-H-20261104-140801'));
   await click('#back');

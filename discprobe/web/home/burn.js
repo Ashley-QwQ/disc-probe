@@ -18,6 +18,8 @@ import { discProfileKind } from './batches.mjs';
  * @property {()=>void} back
  * @property {()=>void} [readBack]
  * @property {()=>void} [photograph]
+ * @property {()=>string} [otherNote] Instructions for an external burner.
+ * @property {()=>string} [otherNext] Confirmation label after an external burn.
  * Callback progress is 0–1. Report success only after finalizing. cancel() must eventually
  * report cancelled or failed; the UI keeps the task active until that acknowledgement.
  * Host calls leave() before navigating. Tasks survive leave(); start() restores them.
@@ -183,7 +185,7 @@ function paint() {
   if(ctx.otherOnly)q('.burn-other').open=true;
   q('.burn-result').hidden=ready&&!!ctx.preflight;
   q('.burn-result h2').textContent=status==='failed'?(task?.notStarted?t.notStarted:t.failed):t[key];
-  showNotice(q('.burn-result p'), failure || (!hasInput?(ctx.driveProblem||t.missingNote):active?(task.stopping?t.stopping:t.running):t[`${key}Note`]||''), lang);
+  showNotice(q('.burn-result p'), failure || (!hasInput?(ctx.otherNote?.()||ctx.driveProblem||t.missingNote):active?(task.stopping?t.stopping:t.running):t[`${key}Note`]||''), lang);
   if(active&&task?.erasing){q('.burn-result h2').textContent=api.lang()==='en'?'Erasing the disc':'正在擦除光盘';q('.burn-result p').textContent=api.lang()==='en'?'The disc contents are being cleared. Keep the drive connected. Stopping waits for the drive to finish; inspect and erase again before burning.':'正在清掉盘上的内容，请保持光驱连接。停止后需等待光驱收尾，重新检测并擦除后才能刻录。';}
   if(active&&task?.verifying)q('.burn-result p').textContent=task.rereading?(api.lang()==='en'?'Reading the same sample from this disc again; drive retries may take time…':'正在把同样的抽样再读一次；光驱重试可能需要一些时间…')
     :api.lang()==='en'?'Write complete. Reading back a sample; drive retries may take time…':'写入完成，正在抽样回读；光驱重试可能需要一些时间…';
@@ -237,7 +239,9 @@ function paint() {
   // how to look and what each symptom means after a write; what to do next after a failed one
   const failedAfterStart=['failed','cancelled'].includes(status)&&!task?.notStarted;
   advice.hidden=reviewDisc||status!=='success'&&!failedAfterStart;
-  const checkNext={zh:'接下来给这张检查盘拍 3 张照片，下一页会说怎么拍。',en:'Next, take 3 photos of this check disc; the next page shows how.'};
+  const checkNext=ctx.media==='cd'
+    ? {zh:'接下来给这张标靶盘拍 3 张照片，下一页会说怎么拍。',en:'Next, take 3 photos of this target disc; the next page shows how.'}
+    : {zh:'接下来给这张检查盘拍 3 张照片，下一页会说怎么拍。',en:'Next, take 3 photos of this check disc; the next page shows how.'};
   advice.replaceChildren(...(status==='success'?(ctx.iso?.target&&ctx.done?[checkNext]:afterBurn.slice(0,2)):afterBurn.slice(2)).map(words=>el('p','',words[api.lang()==='en'?'en':'zh'])));
   q('.burn-intro').hidden=status==='success'||!!ctx.otherOnly||!!blocked;
   // burned with a command: what to do and the command come first, under the title; nothing to hold here
@@ -251,7 +255,7 @@ function paint() {
   W.next.disabled=!ctx.otherOnly && status!=='success' && (status!=='ready'||!hasInput||!W.consent.checked||mismatch&&!W.batchConsent.checked);
   api.nextWhy?.(status==='burning'?t.whyBurning:status==='failed'||status==='cancelled'?t.whyAgain
     :!hasInput?(swapping||ctx.needSwap||waitingForBlank(gate)?t.whySwap:t.whyMissing):consentHint(t,lang));
-  const text=api.$('next-text');if(text)text.textContent=ctx.otherOnly?(ctx.done?t.finish:t.back):status==='success'&&!ctx.iso?.target?(api.lang()==='en'?'Next: how did it look?':'下一步：结果怎么样？'):status==='success'?(ctx.readBack?t.read:ctx.iso?.target&&ctx.done?(api.lang()==='en'?'Next: take the photos':'下一步：拍照'):ctx.done?t.finish:t.back):status==='burning'?t.writing:t.hold;
+  const text=api.$('next-text');if(text)text.textContent=ctx.otherOnly?(ctx.otherNext?.()??(ctx.done?t.finish:t.back)):status==='success'&&!ctx.iso?.target?(api.lang()==='en'?'Next: how did it look?':'下一步：结果怎么样？'):status==='success'?(ctx.readBack?t.read:ctx.iso?.target&&ctx.done?(api.lang()==='en'?'Next: take the photos':'下一步：拍照'):ctx.done?t.finish:t.back):status==='burning'?t.writing:t.hold;
   nextConfirm(W.next, {active:status==='ready' && !ctx.otherOnly && !blocked, disabled:W.next.disabled,
     lang:api.lang(), label:t.hold, done:beginBurn});
   if(ready&&blocked)W.next.hidden=true;

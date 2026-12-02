@@ -200,8 +200,8 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         raise APIError("action is not allowed")
     if media not in ("dvd", "cd", "bd"):
         raise APIError("invalid media")
-    if action == "checkdisc" and media != "dvd":
-        raise APIError("The check disc is for DVD only; CD and Blu-ray are not supported yet.")
+    if action == "checkdisc" and media == "bd":
+        raise APIError("The check disc supports DVD and data CD only.")
     if action == "starter" and media != "dvd":
         raise APIError("Starter presets are for DVD only.")
     if action in ("image", "cdprobe") and media == "bd":
@@ -242,7 +242,7 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         raise APIError("curve-edit needs a run, no drive, and an edit when saving")
     if action in DRIVE_ACTIONS:
         argv += ["--drive", drive]
-    if action in {"timing", "geo", "random", "image", "disexport", "calibrate", "reread"}:
+    if action in {"timing", "geo", "random", "image", "disexport", "calibrate", "reread"} or (action == "checkdisc" and media == "cd"):
         argv += ["--media", media]
     for name, value in args.items():
         if value is None:

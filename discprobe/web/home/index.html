@@ -2264,17 +2264,18 @@
     col = c; idx = Math.max(0, DATA[c].indexOf(item));
     (await import("./design.js")).start(api, { newPlan: true, fly: false, pick: true });
   }
-  // A CD batch whose geometry is measured still needs photos for its along-track constant. The library and the
-  // lobby's reminder both open the same photo page.
+  // A CD batch whose geometry is measured still needs a target and photos for its along-track constant.
   async function photographBatch(item) {
     const cal = await import("./calibrate.js");
     // the library's place follows, so a reload (navigation snapshot) and Back both find this batch
     const at = DATA.cd.indexOf(item); if (at >= 0) { col = "cd"; idx = at; }
     if (DATA.drive.some(d => d.id === item.drive_id)) chosenDrive = item.drive_id;
-    cal.photograph(api, {item, media:"cd", geo:item.geo, returnTo: () => {
+    const back = () => {
       api.goTo(...api.locate(item));
       setHome("library");
-    }});
+    };
+    if (hasCapability('cd-photo-target')) return cal.cdTargetForBatch(api, item, back);
+    return cal.photograph(api, {item, media:'cd', geo:item.geo, returnTo:back});
   }
   // The lobby says when a batch was left one step short, so someone who closed the page after the geometry
   // finds the photo step again without knowing it sits in the library.

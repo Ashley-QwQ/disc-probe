@@ -29,6 +29,7 @@ CAPABILITIES = (
     "colour-flash-offset",
     "geo-skip-bands",
     "photo-reject-stage",
+    "cd-photo-target",
     "data-import",
     "job-io-errors",
 )

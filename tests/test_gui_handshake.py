@@ -89,7 +89,8 @@ class HandshakeTests(unittest.TestCase):
                                         ('library-batch-details', '1.4'),
                                         ('grid-templates', '1.4'),
                                         ('colour-input-icc', '1.5'),
-                                        ('photo-reject-stage', '1.9')):
+                                        ('photo-reject-stage', '1.9'),
+                                        ('cd-photo-target', '1.10')):
             with self.subTest(capability=capability):
                 self.assertIn(capability, payload['capabilities'])
                 self.assertIn(capability, self.manifest['optional_capabilities'])

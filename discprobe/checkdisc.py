@@ -1,4 +1,4 @@
-"""Experimental PCAL-C round-two photo target; offline DVD image construction."""
+"""Build offline DVD check discs and CD photo targets from measured geometry."""
 from __future__ import annotations
 
 import datetime
@@ -20,6 +20,8 @@ TEXTURES = (
     '8D91858EC8859195D18B92', 'RND',
 )
 RANDOM = ((24.6, 26.0), (57.85, 58.198))
+CD_TARGET_MM = (26.2, 57.2)
+CD_IMAPI_TESTED_SECTORS = 359_600
 DIS_PRESET_REFUSAL = ('导入的 DiscImageStudio 预设不能用来做检查盘：照片要对照 disc-probe 的 geo 测量来量，'
                       '结果也存进那次测量。请用这批盘的 geo 测量（在别的文件夹就把旧的 results 拷过来）。 / '
                       'A check disc cannot be made from an imported DiscImageStudio preset: the photos are '
@@ -60,6 +62,92 @@ def build_design() -> np.ndarray:
     return labels
 
 
+def build_cd_design():
+    """Use the reader's PN code at the same 20 um cell centres as the recorded trial."""
+    from . import gratingcard, imagedisc, pcal
+
+    target = pcal.design_burn()
+    axis = (np.arange(imagedisc.SIZE) + .5) * imagedisc.CELL_MM - imagedisc.HALF_MM
+    labels = np.empty((len(axis), len(axis)), np.uint8)
+    lo, hi = CD_TARGET_MM
+    for row in range(0, len(axis), 256):
+        x, y = axis[None, :], -axis[row:row + 256, None]
+        r = np.hypot(x, y)
+        labels[row:row + len(y)] = (target.value(r, np.arctan2(y, x)) > .5) & (r >= lo) & (r <= hi)
+    textures = ['AA', '0D']
+    # The CARDB arrow (r=43.51–52.77 mm) fits inside the measured CD annulus.
+    # Its distinct MIX texture replaces the PN code only inside the arrow.
+    gratingcard.add_arrow(labels, textures, CD_TARGET_MM)
+    return target, labels, textures
+
+
+def run_cd(args):
+    from . import cd, cdimage, coverage, guide, image_output, imagedisc, starter, tiledisc, ui
+    from .__main__ import _warn_other_run
+    from .works_link import check_work, image_completed
+
+    path = Path(args.geo).resolve()
+    if path.is_dir():
+        path /= 'summary.json'
+    try:
+        document = json.loads(path.read_text(encoding='utf-8'))
+        fit = document['fit']
+        setup = document.get('setup') or {}
+        if document.get('format') == starter.FORMAT or fit.get('media') != 'cd' or setup.get('first_track_audio'):
+            raise ValueError('Use the geo run for a data CD to make its photo target.')
+        if fit.get('model') == 'dis_import':
+            raise ValueError(DIS_PRESET_REFUSAL)
+        geometry = tuple(float(fit[k]) for k in ('u', 'v', 'bit_nm_assumed'))
+    except (KeyError, TypeError, AttributeError, json.JSONDecodeError):
+        raise ValueError('Use the geo run folder or its summary.json with a data CD geometry fit.') from None
+    if not all(np.isfinite(x) and x > 0 for x in geometry):
+        raise ValueError('The CD geometry fit must have positive finite u, v and bit length.')
+    if warning := coverage.range_warning(fit, CD_TARGET_MM):
+        raise ValueError('The measured geometry must cover the CD photo target from 26.2 to 57.2 mm. ' + warning)
+    total = args.sectors
+    if total is None:
+        last = setup.get('last_lba')
+        if type(last) is not int or last < 0:
+            raise ValueError('The geo run has no known sector count; give --sectors N.')
+        # The standard 80-minute trial left closure room for Windows IMAPI.
+        total = min(last + 1, CD_IMAPI_TESTED_SECTORS)
+    cd.check_capacity(total)
+    if total <= cdimage.sectors_to_radius(*geometry, 57.6):
+        raise ValueError('The CD image needs room for the seven target rings and the outer guard at 57.6 mm.')
+
+    args.geo = str(path)
+    _warn_other_run(args, fit)
+    correction = imagedisc.load_correction(args.correction) if args.correction else None
+    if not args.output:
+        args.output = 'iso/cd-target-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S') + '.iso'
+    check_work(args)
+    target, design, textures = build_cd_design()
+    layout = 'mode2form1'
+    meta = dict(check_disc=True, design=target.name, geometry_from=str(path),
+                rings_mm=[r for r, _, _ in target.rings], cd_sector_layout=layout,
+                correction=str(Path(args.correction).resolve()) if args.correction else None, along_track_frames=0)
+    previous = cd.sector_layout()
+    cd.set_sector_layout(layout)
+    try:
+        with ui.writing(args.output, total) as log:
+            spec = cdimage.write_iso(args.output, design, *geometry, total, textures=textures,
+                                     correction=correction, meta=meta, log=log)
+            problems = image_output.verify_generated(args.output, cdimage.verify_iso, design, *geometry, total,
+                                                     textures=textures, correction=correction, samples=300)
+    finally:
+        cd.set_sector_layout(previous)
+    if problems:
+        raise ValueError('CD target verification failed: ' + '; '.join(problems[:5]))
+    print(f'Verified: 300 sampled sectors match the design. Spec: {spec}')
+    tiledisc.preview(design, textures, str(Path(args.output).with_suffix('.preview.png')))
+    print(f'CD Mode 2 Form 1 cdrdao TOC: {cd.write_cdrdao_toc(args.output, layout)}')
+    image_completed(args)
+    ui.iso_ready(args.output)
+    print('Use another blank data CD from the same batch. Use the burn page or a Mode 2 Form 1 burner.')
+    print(f'After burning, photograph it from the page (or photo --media cd --run {guide.quote(str(path.parent))} '
+          '--photos <files> --disc-id <code>).')
+
+
 def target_sectors(document, requested, trial):
     total = requested
     if trial:
@@ -90,8 +178,10 @@ def run(args):
         if not trial and document.get('format') == starter.FORMAT:
             raise ValueError('Use the original starter.json with its check-disc records.')
         fit = document['fit']
+        if fit.get('media') == 'cd':
+            raise ValueError('This geometry was measured on a CD; add --media cd.')
         if fit.get('media', 'dvd') != 'dvd':
-            raise ValueError('The check disc is for DVD only; CD and Blu-ray are not supported yet.')
+            raise ValueError('Use DVD geometry or a data CD run with --media cd.')
         if fit.get('model') == 'dis_import':
             # Its photos are read against a geo run and their result is saved there; an imported preset is
             # neither, and laying the target out from u and v alone would also drop the preset's pitch terms.
@@ -146,6 +236,12 @@ def run(args):
 
 def command(args):
     try:
-        run(args)
+        if args.media == 'cd':
+            run_cd(args)
+        elif args.correction:
+            raise ValueError('--correction applies to the CD photo target. DVD check discs use the original layout.')
+        else:
+            run(args)
+    # OSError (disk full, no permission, ...) goes on to the CLI's job I/O handler, which names the cause.
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
