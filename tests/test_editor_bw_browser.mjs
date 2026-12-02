@@ -52,6 +52,8 @@ async function run(expression) {
 const ready = expression => waitFor(() => run(expression), expression);
 const click = selector => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
 async function touch(selector) {
+  // On a busy machine the bar may still be drawing when the previous step returns.
+  await ready(`!!document.querySelector(${JSON.stringify(selector)})`);
   const hit = await run(`(() => {
     const element=document.querySelector(${JSON.stringify(selector)}), r=element.getBoundingClientRect();
     return {x:r.x+r.width/2,y:r.y+r.height/2,full:[r.top+1,r.bottom-1].every(y=>element.contains(document.elementFromPoint(r.x+r.width/2,y)))};
