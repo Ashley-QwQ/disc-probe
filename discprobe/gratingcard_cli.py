@@ -4,7 +4,11 @@ from pathlib import Path
 
 def _run(args):
     from . import gratingcard
-    return gratingcard.run(args)
+    from .works_link import check_work, image_completed
+
+    check_work(args)
+    gratingcard.run(args)
+    image_completed(args)
 
 
 def add_parser(sub):

@@ -3,6 +3,23 @@ import {test} from 'node:test';
 import {errorHTML, errorRules, explain} from '../discprobe/web/home/kit/errors.mjs';
 import {explainBurnFailure} from '../discprobe/web/home/burn-preflight.js';
 
+test('a failed job start keeps the HTTP status, code and diagnostic', async () => {
+  globalThis.location = {search:''};
+  const {request} = await import('../discprobe/web/home/api.js');
+  const fetch = globalThis.fetch;
+  const data = {error:'Could not start the job process.', code:'job_start_failed', detail:'executable diagnostic'};
+  globalThis.fetch = async () => Response.json(data, {status:500});
+  try {
+    await assert.rejects(request('/api/run', {}), error => {
+      assert.equal(error.status, 500);
+      assert.equal(error.code, data.code);
+      assert.equal(error.detail, data.detail);
+      assert.equal(explain(error, 'en').detail, `${data.error}\n${data.detail}`);
+      return true;
+    });
+  } finally { globalThis.fetch = fetch; delete globalThis.location; }
+});
+
 // Verbatim core messages, with representative substituted values for f-strings.
 const samples = [
   ['disk_full', 'Not enough disk space on D:.'],

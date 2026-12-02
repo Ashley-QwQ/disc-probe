@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 import pytest
 
-from discprobe import dvd, gratingcard as G, iso9660
+from discprobe import dvd, gratingcard as G, iso9660, works
 from discprobe.image_output import require_checked
 from test_checkburn import cli, lab, report, virtual_write
 
@@ -90,7 +90,8 @@ def test_card_accepts_canvas_widths(tmp_path, monkeypatch, columns, centre):
     assert len(written) == 1 and any(written[0])
 
 
-def test_card_cli_and_virtual_readback(lab):
+@pytest.mark.parametrize('with_work', [False, True])
+def test_card_cli_and_virtual_readback(lab, monkeypatch, with_work):
     root = lab.root.parent
     lookup, gates = optical_fixture(root)
     geo = root/'geometry.json'
@@ -101,6 +102,13 @@ def test_card_cli_and_virtual_readback(lab):
     out = root/'deck.iso'
     argv = ['gratingcard',*images,'--geo',geo,'--lookup',lookup,'--channel-checks',gates,
             '--angles',0,6,'--width',3,'--output',out,'--json']
+    monkeypatch.setenv('DISCPROBE_HOME', str(lab.root))
+    store = works.Store()
+    if with_work:
+        work = store.new('Grating work')['id']
+        snapshot = 'assets/' + hashlib.sha256(store.content(work, 'design.discdesign')).hexdigest()
+        monkeypatch.setenv('DISCPROBE_IMAGE_WORK_DESIGN', snapshot)
+        argv += ['--work', work]
     result = json.loads(cli(lab,'--lang','en',*argv))
     assert result['verified'] is True
     assert result['views'] == [{'angle_deg':0.,'picture':'left'},{'angle_deg':6.,'picture':'right'}]
@@ -125,6 +133,11 @@ def test_card_cli_and_virtual_readback(lab):
             if lba not in iso9660.SECTORS:
                 assert not np.any(dvd.recorded(payload,lba) == 0x92)
     assert normal_iso(out) == 'd708214a92b668fee4c88f60f163fdbfcca93304cadd953a3021f46a0456bdb6'
+    if with_work:
+        [record] = store.show(work)['discs']
+        assert record['type'] == 'iso' and record['source_design_asset'] == snapshot
+    else:
+        assert store.list() == []
     virtual_write(lab,out)
     assert report(lab,'--iso',out)['verification']['ok'] == 96
 

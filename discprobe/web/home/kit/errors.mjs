@@ -202,6 +202,7 @@ const escape = value => String(value).replace(/[&<>"']/g, c => ({
 export function explain(error, lang, {fallback} = {}) {
   const en = lang === 'en';
   const detail = typeof error === 'string' ? error : error?.original || error?.message || error?.error || '';
+  const diagnostic = error?.detail;
   const code = error?.code;
   const gate = error?.burnGate;
   const local = error?.display;
@@ -216,7 +217,8 @@ export function explain(error, lang, {fallback} = {}) {
     : row?.[en ? 4 : 3] || fallback?.next || (en ? 'Open Details to see the reason before trying again.' : '展开详情看原因，再按提示重试。');
   return {
     text, next,
-    detail: [detail, gate?.detail && !detail.includes(gate.detail) && gate.detail].filter(Boolean).join('\n')
+    detail: [detail, diagnostic && !detail.includes(diagnostic) && diagnostic,
+      gate?.detail && !detail.includes(gate.detail) && gate.detail !== diagnostic && gate.detail].filter(Boolean).join('\n')
       || [gate?.zh, gate?.en].filter(Boolean).join(' / ') || code
       || (en ? 'The service gave no further information.' : '服务没有返回更多信息。'),
     ...(row?.[5] && {trouble: row[5]}),
