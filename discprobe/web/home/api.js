@@ -11,13 +11,16 @@ export async function request(path, payload, {keepalive = false} = {}) {
     body: payload === undefined ? undefined : JSON.stringify(payload), keepalive});
   if (response.ok) return response.json();
   const data = await response.json().catch(() => null);
-  throw Object.assign(new Error(data?.error || response.statusText || `HTTP ${response.status}`),
-    {status: response.status, code: data?.code, burnGate:data?.burn_gate});
+  throw responseError(response, data);
 }
 export const state = () => request('/api/state');
 export const run = (payload) => request('/api/run', payload);
 export const answer = (job, id, yes) => request(`/api/jobs/${job}/answer`, {id, yes});
 export const cancel = (job) => request(`/api/jobs/${job}/cancel`, {});
+export function responseError(response, data) {
+  return Object.assign(new Error(data?.error || response.statusText || `HTTP ${response.status}`),
+    {status: response.status, code: data?.code, detail: data?.detail, burnGate: data?.burn_gate});
+}
 export function events(onEvent, onError, {summary = false} = {}) {
   const params = new URLSearchParams();
   if (token) params.set('token', token);

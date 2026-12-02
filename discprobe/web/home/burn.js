@@ -274,8 +274,8 @@ function fillSpeeds(){
 // and goes; the page waits, read-only, while the person opens the drive, changes the disc and closes it
 // (the picture follows what the drive reports); a blank comes down into the tray; then the page looks again.
 async function swapFlow(){
-  if(swapping||!ctx.swap)return;
-  const run=swapping={}, sc=sceneOf(), w=ctx.swapWords||{}, name=ctx.item?.name||'';
+  if(document.hidden||swapping||!ctx.swap)return;
+  const current=ctx, run=swapping={controller:new AbortController()}, sc=sceneOf(), w=ctx.swapWords||{}, name=ctx.item?.name||'';
   let phase='in';
   const live=()=>swapping===run&&visible;
   const say=(text)=>{if(!live())return;ctx.driveProblem=text;paint();};
@@ -284,7 +284,7 @@ async function swapFlow(){
   setTimeout(()=>{if(live()&&phase==='in')sc.fly.lift(name);},900);
   paint();
   try{
-    await (run.done=ctx.swap(state=>{
+    await (run.done=current.swap(state=>{
       if(!live())return;
       if(state==='open'){api.setTray(true,false,undefined,true);goOut();say(w.open);}
       else if(state==='empty'){goOut();say(w.put);}
@@ -295,7 +295,7 @@ async function swapFlow(){
           (async()=>{if(was!=='hover'){await new Promise(r=>setTimeout(r,was==='in'?1400:0));if(!live())return;await sc.fly.hover(name);}
             if(!live())return;await sc.fly.drop();api.placeDisc(true);api.setTray(false,true,undefined,true);})();}
       }
-    }));
+    },run.controller.signal));
   }catch(e){
     if(swapping!==run)return;
     // the wait ended without a new disc (timed out, or the drive could not be watched): say so, and offer to look again
@@ -303,12 +303,23 @@ async function swapFlow(){
   }
   if(!live())return;
   say(w.checking);
-  try{await ctx.recheck();if(ctx.preflight)ctx.needSwap=swapGate(ctx.burnGate);}catch(e){ctx.driveProblem=explainBurnFailure(e,api.lang());}
+  try{await current.recheck();if(current.preflight)current.needSwap=swapGate(current.burnGate);}catch(e){current.driveProblem=explainBurnFailure(e,api.lang());}
   if(swapping!==run)return;
   swapping=null;
   if(visible){fillSpeeds();words();}
   if(ctx.needSwap){if(visible)swapFlow();}
   else{ctx.discIn=true;api.placeDisc(true);api.setTray(false,true,undefined,true);}
+}
+function stopSwap(current){
+  const run=swapping;
+  if(!run?.controller)return current.swapRelease;
+  swapping=null;
+  run.controller.abort();
+  const released=run.done?.catch(()=>{}).finally(()=>{
+    if(current.swapRelease===released)delete current.swapRelease;
+  });
+  current.swapRelease=released;
+  return released;
 }
 // Clean read-back, something to review, nothing written, or a disc lost.
 function chime(p){
@@ -362,12 +373,12 @@ async function recheckBurn(quiet = false) {
   if(!quiet){
     // a check asked for by hand: stop watching the tray first, so the two do not queue on the drive's lease
     // Wait for the stopped watch to let go of the drive before asking it again (walk 3: a 409 drive_busy).
-    const watch=swapping?.done;if(swapping){swapping=null;current.stopSwap?.();}
+    const watch=stopSwap(current);
     current.checking=true;current.checkError='';
     W.consent.checked=false;W.batchConsent.checked=false;paint();
-    if(watch)await Promise.race([watch.catch(()=>{}),new Promise(r=>setTimeout(r,5000))]);
+    if(watch)await Promise.race([watch,new Promise(r=>setTimeout(r,5000))]);
   }
-  try { await current.recheck(); }
+  try { if(visible&&ctx===current)await current.recheck(); }
   catch(error) { if(!quiet)current.checkError=error; }
   finally { current.checkPending=false;current.checking=false; }
   if(!visible||ctx!==current)return;
@@ -396,9 +407,22 @@ function ensureSwap(c){
   c.swapWords??={open:en?'The tray is open. Put in a blank disc and push it in.':'托盘开着。放一张空白盘，再推回去。',
     checking:en?'Checking this disc (read-only)…':'正在检查这张盘（只读）…',
     put:en?'Put in a blank disc from this batch and push the tray in. It is checked as soon as the tray closes.':'放一张这批的空白盘，把托盘推回去。推回后会自动检查。'};
-  c.swap=onTray=>api.backend.job({action:'swap',drive:c.drive.id,media:c.media,args:{minutes:15}},
-    e=>{if(e.type==='tray')onTray(e.state);if(e.type==='started')c.swapJob=e.job;});
-  c.stopSwap=()=>{if(c.swapJob)api.backend.cancel(c.swapJob).catch(()=>{});};
+  c.swap=async(onTray,signal)=>{
+    const backend=api.backend;
+    let id, cancelled=false;
+    const cancel=()=>{
+      if(!id||cancelled)return;
+      cancelled=true;
+      backend.cancel(id).catch(()=>{});
+    };
+    signal.addEventListener('abort',cancel,{once:true});
+    try{
+      await backend.job({action:'swap',drive:c.drive.id,media:c.media,args:{minutes:15}},e=>{
+        if(e.type==='started'){id=e.job;if(signal.aborted)cancel();}
+        if(e.type==='tray'&&!signal.aborted)onTray(e.state);
+      });
+    }finally{signal.removeEventListener('abort',cancel);}
+  };
 }
 async function action(a) {
   if(a==='recheckClosed'&&task){task.closed=undefined;paint();return;}
@@ -469,7 +493,7 @@ export function start(homeApi,context) {
   // A hidden tab lets go of the drive (the tray watch holds its read lease); shown again, look once and watch again.
   on(document,'visibilitychange',()=>{
     if(!ctx.preflight||task)return;
-    if(document.hidden){if(swapping){swapping=null;ctx.stopSwap?.();}}
+    if(document.hidden)stopSwap(ctx);
     else if(ctx.needSwap&&!swapping)recheckBurn();
   });
   on(W.page,'scroll',()=>{if(W.next.disabled&&!W.consent.closest('label').hidden)api.nextWhy?.(consentHint(T(),api.lang()));});
@@ -482,6 +506,6 @@ export function leave() {
   clearTimeout(recheckTimer);
   closeBurnStop();
   const from=W.q('.burn-disc').getBoundingClientRect();
-  nextConfirm(W.next);visible=false;W.events.abort();if(swapping){swapping=null;ctx.stopSwap?.();}scene?.fly.hide();scene?.cut.show(false);W.page.hidden=true;W.next.disabled=false;W.next.hidden=W.nextHidden;W.back.innerHTML=W.backLabel;W.back.hidden=W.backHidden;if(api.$('next-text'))api.$('next-text').textContent=W.nextLabel;root.dataset.mode='';paint();
+  nextConfirm(W.next);visible=false;W.events.abort();stopSwap(ctx);scene?.fly.hide();scene?.cut.show(false);W.page.hidden=true;W.next.disabled=false;W.next.hidden=W.nextHidden;W.back.innerHTML=W.backLabel;W.back.hidden=W.backHidden;if(api.$('next-text'))api.$('next-text').textContent=W.nextLabel;root.dataset.mode='';paint();
   if(task&&!api.reduce){const to=W.miniRing.getBoundingClientRect();W.mini.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width})`,opacity:.5},{transform:'none',opacity:1}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'});}
 }

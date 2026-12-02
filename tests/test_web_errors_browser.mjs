@@ -44,7 +44,8 @@ const harness = `
     const response = await original(resource,options);
     if (resource !== args[scenario]) return response;
     window.failureReached = true;
-    return new Response(await response.text(),{status:400,statusText:'Bad Request',headers:response.headers});
+    const status = scenario === 'generation' ? 500 : 400;
+    return new Response(await response.text(),{status,headers:response.headers});
   };
   const art=document.createElement('canvas'); art.width=art.height=96;
   const ctx=art.getContext('2d');
@@ -86,7 +87,7 @@ test('generation, preflight and photo-read failures explain what to do in both l
     ['/fixture',['text/html; charset=utf-8',fixture]],
     ['/fixture.mjs',['text/javascript; charset=utf-8',harness]],
     ['/api/state',json({})],
-    ['/api/compose',json({error:failures.generation[0]})],
+    ['/api/compose',json({error:failures.generation[0], ...(baseline ? {} : {detail:'executable diagnostic'})})],
     ['/api/burn-check',json({error:failures.preflight[0]})],
     ['/api/run',json({error:failures.photo[0]})],
   ]);
@@ -156,7 +157,8 @@ test('generation, preflight and photo-read failures explain what to do in both l
           assert.equal(await run(`${details}.querySelector("summary").textContent`),lang === 'zh' ? '详情' : 'Details');
           await run(`${details}.querySelector("summary").click()`);
           assert.equal(await run(`${details}.open`),true);
-          assert.equal(await run(`${details}.lastElementChild.textContent`),raw);
+          assert.equal(await run(`${details}.lastElementChild.textContent`),
+            scenario === 'generation' ? `${raw}\nexecutable diagnostic` : raw);
         }
         if (snapshot) {
           await run(`${select}.scrollIntoView({block:'nearest'})`);

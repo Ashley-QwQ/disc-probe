@@ -251,7 +251,7 @@ function buildRight() {
     && (!s.imageStage || s.imageStage === "writing the image")
     ? (Date.now() - s.t0) / 1000 * (1 - s.fraction) / s.fraction : null;
   const fileBody = s.phase === "idle" && !s.checkIso ? "" : (`<section class="${busy ? "pv-now" : ""}"><h3>${t.file}</h3>` +
-    (ready ? `<p class="note">${s.iso.experimental ? t.madeExp : t.made}</p>` +
+    (ready ? `<p class="note">${s.iso.experimental && !grating ? t.madeExp : t.made}</p>` +
       `<div class="pv-file"><b>${esc(s.iso.path.split(/[\\/]/).pop())}</b><span class="mono">${fmtBytes(s.iso.bytes)} · ${s.iso.sectors.toLocaleString()} ${t.sectors}</span></div>` +
       `<details class="pv-more"><summary>${t.details}</summary><p class="note mono">${esc(s.iso.path)}</p>${s.iso.geo ? `<p class="note mono">${t.geoUsed}: ${esc(s.iso.geo)}</p>` : ""}</details>` +
       `<div class="row2"><button class="sbtn" type="button" data-a="make">${t.again}</button></div>`
@@ -417,8 +417,8 @@ async function imageStatus(query, signal) {
   return data;
 }
 function imageFailure(error) {
-  const {name, message, original, display, code} = error ?? {};
-  return {phase:name === "AbortError" ? "cancelled" : "failed", error:{message,original,display,code}, code};
+  const {name, message, original, display, code, detail} = error ?? {};
+  return {phase:name === "AbortError" ? "cancelled" : "failed", error:{message,original,display,code,detail}, code};
 }
 async function restoreImage(work, signal) {
   let status;

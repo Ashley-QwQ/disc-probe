@@ -207,8 +207,32 @@ ${stderr}`;
   assert.deepEqual(args.angles, [0, 6]); assert.equal(args.axis, 'x'); assert.equal(args.pictures.length, 2);
   assert.ok(Math.abs(args.width - 24) < 0.13 && Math.abs(args.centre[0] - 39) < 0.07 && Math.abs(args.centre[1]) < 0.07, JSON.stringify(args));
   await capture('export-making-paper-zh');
-  // “make and go to burn”: once the file is made and checked, the burn page takes it; nothing is pressed there
-  await until(`document.documentElement.dataset.mode === "burn"`, 'file made, burn page', 480000);
+  const get = path => fetch(new URL(path, url)).then(async response => {
+    assert.ok(response.ok, `${path}: HTTP ${response.status}`);
+    return response.json();
+  });
+  const [work] = await get('/api/works');
+  assert.ok(work?.id, 'generation saves the new work');
+  const progress = await get(`/api/image-job?work=${work.id}`);
+  assert.equal(progress.phase, 'making');
+  assert.equal(progress.job, jobs[0].id);
+  assert.equal((await get(`/api/image-job?job=${progress.job}`)).phase, 'making');
+  // Reload during generation and pick up the same job without starting another.
+  await cdp('Page.reload');
+  await until(`document.documentElement.dataset.navigation === "ready" &&
+    document.documentElement.dataset.mode === "preview" && !!document.querySelector(".pv-bar")`, 'restored generation', 60000);
+  await until(`!!document.querySelector(".pv-file")`, 'restored job finished', 480000);
+  assert.equal(await evaluate(`document.querySelector('.pv-file').previousElementSibling.textContent`), '刻录文件已生成');
+  const ready = await get(`/api/image-job?work=${work.id}`);
+  assert.equal(ready.phase, 'ready');
+  const filed = await get(`/api/works/${work.id}`);
+  const [record] = filed.discs;
+  assert.equal(record.type, 'iso');
+  assert.match(record.source_design_asset, /^assets\/[a-f0-9]{64}$/);
+  assert.equal(record.source_design_asset, record.design_asset);
+  assert.ok(record.iso_path.replaceAll('\\', '/').endsWith('/' + ready.iso.path));
+  await evaluate('document.getElementById("next").click()');
+  await until(`document.documentElement.dataset.mode === "burn"`, 'file made, burn page', 60000);
   const done = await fetch(new URL('/api/state', url)).then(r => r.json()).then(s => s.jobs.find(j => j.action === 'gratingcard'));
   assert.equal(done.exit, 0);
   await evaluate(`document.documentElement.dataset.theme = "dark"`);
@@ -226,7 +250,7 @@ ${stderr}`;
   assert.deepEqual(await evaluate(`${angles}.map(i => i.value)`), ['0', '6']);
   await capture('editor-grating-group-night-zh');
   assert.deepEqual(await evaluate('window.gcErrors'), []);
-  console.log('PASS grating layer group: pick, group, grating effect, angles, undo, gratingcard file, burn page, back');
+  console.log('PASS grating layer group: effects and angles, automatic filing, reload during generation, burn page, back');
 } catch (error) {
   // what the back end saw: its jobs and the end of its log
   if (server) {

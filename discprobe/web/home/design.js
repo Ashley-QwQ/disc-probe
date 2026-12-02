@@ -1,4 +1,5 @@
 import {errorToast, explain, showNotice} from "./kit/errors.mjs";
+import { responseError } from "./api.js";
 import { isActionEnter, observeActivity, dataURLBlob } from "./kit/shared.js";
 // The design page: put pictures on the disc and set the tone. A mode of the home page, like
 // calibrate.js. Brief: docs/goals/gui-pages/design.md.
@@ -2262,7 +2263,7 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
     if (body.length > COMPOSE_LIMIT) throw new Error(t2.bigWork(Math.round(body.length / 2 ** 20)));
     onProgress({ composing: true, fraction: null });
     const response=await fetch("/api/compose",{method:"POST",headers:{"Content-Type":"application/json"},body,signal});
-    saved=await response.json().catch(()=>({}));if(!response.ok)throw Error(saved.error || response.statusText);rMax=pictureRange()[1];
+    saved=await response.json().catch(()=>({}));if(!response.ok)throw responseError(response, saved);rMax=pictureRange()[1];
     // what the composed array really holds: in black and white, nothing but the two textures
     const extra = checkTextures(saved.textures_used ?? saved.textures, S.media, burn.mode);
     if (extra.length) throw new Error(t2.exp2.bwOnly(extra.join(" ")));
@@ -2294,7 +2295,7 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
     body: JSON.stringify({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(saved.textures?{textures:saved.textures}:{}), ...fileArguments(files), output, r_max: rMax } }),
   });
   const job = await run.json().catch(() => ({}));
-  if (!run.ok) throw new Error(job.error || run.statusText);
+  if (!run.ok) throw responseError(run, job);
   onProgress({ stage: t.making, fraction: 0, jobId: job.job });
   let why = "", lastLine = "";
   const exit = await new Promise((resolve, reject) => {
@@ -2355,8 +2356,8 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
     const response = await fetch("/api/grating-picture", { method: "POST", signal, body: await canvasBlob(c),
       headers: { "Content-Type": "image/png", ...(token ? { "X-Discprobe-Token": token } : {}) } });
     const saved = await response.json().catch(() => ({}));
-    if (response.status === 404) throw Object.assign(new Error(saved.error || response.statusText), { display: g.oldCore });
-    if (!response.ok || !saved.id) throw new Error(saved.error || response.statusText);
+    if (response.status === 404) throw Object.assign(responseError(response, saved), { display: g.oldCore });
+    if (!response.ok || !saved.id) throw responseError(response, saved);
     ids.push(saved.id);
     stop();
   }
@@ -2365,15 +2366,18 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
   const output = `iso/${isoStem(plan.name)}-grating-${stamp}-${crypto.randomUUID().slice(0, 8)}.iso`;
   // the pictures' names say what each angle shows in the core's viewing guide; a leading - would read as an option
   const titles = list.map((L, k) => String(L.name).replace(/[\u0000-\u001f]/g, "").replace(/^-+/, "").trim().slice(0, 80) || `${k + 1}`);
+  const link = await workForISO();
+  stop();
+  if (S !== plan) throw new DOMException("cancelled", "AbortError");
   onProgress({ stage: g.making, fraction: 0 });
   const run = await fetch("/api/run", {
     method: "POST", headers: { "Content-Type": "application/json", ...(token ? { "X-Discprobe-Token": token } : {}) }, signal,
-    body: JSON.stringify({ action: "gratingcard", media: "dvd", args: { pictures: ids, angles: list.map((L) => L.angle), titles,
+    body: JSON.stringify({ action: "gratingcard", media: "dvd", ...(link ? { work: link.id } : {}), args: { pictures: ids, angles: list.map((L) => L.angle), titles,
       axis: G.axis === "y" ? "y" : "x", geo: geo.path, output, width: (i1 - i0) * GRATING_PITCH,
       centre: [(i0 + i1) / 2 * GRATING_PITCH - 60, 60 - (j0 + j1) / 2 * GRATING_PITCH], lang: api.lang() === "en" ? "en" : "zh" } }),
   });
   const job = await run.json().catch(() => ({}));
-  if (!run.ok) throw new Error(job.error || run.statusText);
+  if (!run.ok) throw responseError(run, job);
   onProgress({ stage: g.making, fraction: 0, jobId: job.job });
   let why = "", lastLine = "";
   const exit = await new Promise((resolve, reject) => {
@@ -2391,9 +2395,12 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
   });
   if (exit !== 0) throw new Error(why || lastLine || (await jobWords(job.job)).why);
   stop();
-  const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
+  const response = await fetch(`/api/iso?path=${encodeURIComponent(output)}`, { signal });
+  const info = await response.json().catch(() => ({}));
+  if (!response.ok) throw responseError(response, info);
   if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
   plan.geo = geo.path;
+  if (link) await afterWorkISO(link, geo.path);
   return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geo.path,
     geoSource: geo.source, geoName: geo.name, cellUm: 20, effects: "grating", experimental: false, textures: null, grating: true };
 }
@@ -3045,7 +3052,7 @@ async function openPreview() {
       };
     },
     back: () => start(api, { plan: P, fly: false }),           // the same work, not the shelf disc's own plan
-    next: (iso) => toBurn(iso.experimental && !iso.target && ctx.colourGuide ? {...iso, colourGuide:ctx.colourGuide} : iso,
+    next: (iso) => toBurn(iso.experimental && !iso.target && !gratingGroup(P) && ctx.colourGuide ? {...iso, colourGuide:ctx.colourGuide} : iso,
       () => preview.start(api, ctx)),   // the same context keeps the file it made
     chooseBatch: P.batchDeferred && api.chooseBatch ? () => chooseBatch() : null,
     calibrate: async (stillHere) => {
@@ -3148,9 +3155,7 @@ async function toBurn(iso, back, plan = S, done = null) {
       for (const [ms, state] of [[2500, "open"], [3000, "empty"], [3000, "loading"], [1500, "ready"]]) {
         await new Promise((r) => setTimeout(r, ms)); onTray(state);
       }
-    } : mock ? null : (onTray) => api.backend.job({ action: "swap", drive: drive.id, media: plan.media, args: { minutes: 15 } },
-      (e) => { if (e.type === "tray") onTray(e.state); if (e.type === "started") ctx.swapJob = e.job; }),
-    stopSwap: () => { if (ctx.swapJob) api.backend.cancel(ctx.swapJob).catch(() => {}); },
+    } : null,
     recheck: mockSwap ? async () => { await new Promise((r) => setTimeout(r, 1200)); Object.assign(ctx, { driveProblem: "", needSwap: false }); drive.speeds = [4, 8]; return ctx; }
       : async () => {
         const seen = await checkBurn(api.backend, burnRequest(plan, iso, drive, {erase:drive.eraseRequired}));

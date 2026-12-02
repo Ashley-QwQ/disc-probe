@@ -114,10 +114,45 @@ const design = fs.readFileSync(path.join(home, 'design.js'), 'utf8');
 const realBurn = design.slice(design.indexOf('function burnRequest('), design.indexOf('\nfunction leave()', design.indexOf('function realBurn(')));
 const listeners = {};
 const updates = [];
-const context = vm.createContext({api:{lang:()=>'en',backend:{request:async url=>url.includes('burn-token')?{token:'fake'}:url.includes('burn-check')?{}:{job:'job1'}}},
+const requests = [];
+const context = vm.createContext({api:{lang:()=>'en',backend:{request:async (url, payload)=>{
+  requests.push([url, payload]);
+  return url.includes('burn-token')?{token:'fake'}:url.includes('burn-check')?{}:{job:'job1'};
+}}},
   fetch:async url=>({ok:true,json:async()=>url.includes('token')?{token:'fake'}:url.includes('burn-speeds')?{blank:true,speeds_x:[8]}:{job:'job1'}}),
   EventSource:class {addEventListener(name,callback){listeners[name]=callback;}close(){}}, updates});
-vm.runInContext(preflight + realBurn + '\nrealBurn({media:"dvd"},{path:"p.iso"},{id:"fake"},p=>updates.push(p),{speed:8});',context);
+vm.runInContext(preflight + realBurn + '\nrealBurn({media:"dvd",work:{id:"grating-work"}},{path:"grating.iso",grating:true},{id:"fake"},p=>updates.push(p),{speed:8});',context);
+async function trayWatchChecks() {
+  const calls = [], cancelled = [];
+  const page = vm.createContext({document:{hidden:false,documentElement:node()}, AbortController, setTimeout, clearTimeout,
+    checkCalls:calls, testApi:{lang:()=> 'en', placeDisc(){}, setTray(){}, backend:{
+      job(_request, onEvent){return new Promise(resolve=>calls.push({onEvent, resolve}));},
+      async cancel(id){cancelled.push(id);},
+    }}});
+  vm.runInContext(source + `
+    api=testApi;
+    visible=true;
+    W={consent:{},batchConsent:{}};
+    scene={fly:{hide(){}}};
+    ctx={drive:{id:'X:'},media:'dvd',burnGate:{code:'no_disc'},async recheck(){}};
+    paint=fillSpeeds=words=()=>{};
+  `, page);
+  const run = code => vm.runInContext(code, page);
+  run('document.hidden=true');
+  await run('recheckBurn(true)');
+  assert.equal(calls.length, 0, 'a check that finishes while hidden starts no watch');
+  run('document.hidden=false; swapFlow()');
+  assert.equal(calls.length, 1);
+  const recheck = run('ctx.recheck=async()=>checkCalls.push("checked"); recheckBurn()');
+  calls[0].onEvent({type:'started', job:'late-swap'});
+  calls[0].onEvent({type:'started', job:'late-swap'});
+  assert.deepEqual(cancelled, ['late-swap']);
+  assert.equal(calls.length, 1, 'recheck waits for the watch to release the drive');
+  run('document.hidden=true');
+  calls[0].resolve();
+  await recheck;
+  assert.deepEqual(calls.slice(1), ['checked']);
+}
 // reading the same disc again after its check failed (burner.reread)
 const rereadChecks=vm.runInContext(String.raw`(async()=>{
   // a burn the core cannot read again (write did not go through) offers no second read
@@ -147,6 +182,7 @@ const rereadChecks=vm.runInContext(String.raw`(async()=>{
   assert.equal(q('[data-a="reread"]').hidden,false);
 })()`, sandbox);
 setImmediate(()=>{
+  assert.equal(requests.find(([url])=>url === '/api/run')[1].work, 'grating-work');
   const send=(name,data)=>listeners[name]({data:JSON.stringify({job:'job1',...data})});
   send('burn_speed',{selected_speed_x:8,actual_speed_x:8.01});
   send('verify_progress',{fraction:.5});
@@ -156,5 +192,5 @@ setImmediate(()=>{
   assert.equal(updates[1].verifying,true);
   assert.equal(updates.at(-1).status,'failed');
   assert.equal(updates.at(-1).burnResult.verification.unreadable,1);
-  rereadChecks.then(()=>console.log('Burn page recorded-event checks passed'),e=>{console.error(e);process.exit(1);});
+  Promise.all([rereadChecks, trayWatchChecks()]).then(()=>console.log('Burn page recorded-event and tray watch checks passed'),e=>{console.error(e);process.exit(1);});
 });

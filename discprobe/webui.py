@@ -81,7 +81,7 @@ GRATING_DIR = ".webui-grating"
 GRATING_ID = re.compile(r"[0-9a-f]{32}")
 DESIGN_BYTES = 6000 * 6000 // 8      # imagedisc.SIZE squared, one bit per cell (checked in the tests)
 # Works completion links for the existing image and burn-file jobs.
-for _work_action in ("image", "burn", "calibrate", "checkdisc"):
+for _work_action in ("image", "burn", "calibrate", "checkdisc", "gratingcard"):
     OPTIONS[_work_action].update(work="work", disc_code="disc_code")
 OPTIONS["burn"].update(expected_mid="burn_mid", confirmed_mid="burn_mid")
 OPTIONS["calibrate"].update(confirmed_mid="burn_mid")
@@ -1054,7 +1054,7 @@ class Backend:
         if ident is not None:
             with self.lock:
                 job = self.get_job(ident)
-                if job.action != "image":
+                if job.action not in {"image", "gratingcard"}:
                     raise APIError("not an image job", 404)
                 return self._image_job_state(job)
         try:
@@ -1064,7 +1064,7 @@ class Backend:
             raise APIError(str(exc), getattr(exc, "status", 400)) from exc
         with self.lock:
             for job in reversed(self.jobs.values()):
-                if job.action == "image" and (job.work, job.work_design) == (work, design):
+                if job.action in {"image", "gratingcard"} and (job.work, job.work_design) == (work, design):
                     return self._image_job_state(job)
         for record in reversed(saved["discs"]):
             if record.get("type") == "iso" and record.get("source_design_asset", record.get("design_asset")) == design:
@@ -1220,8 +1220,10 @@ class Backend:
         if work_id:
             try:
                 self.works.show(work_id)
-                if payload["action"] == "image":
+                if payload["action"] in {"image", "gratingcard"}:
                     work_design = self._work_design(work_id)
+                if payload["action"] == "gratingcard":
+                    argv += ["--work", work_id]
             except ValueError as exc:
                 raise APIError(str(exc), getattr(exc, "status", 400)) from exc
         if is_photo:
