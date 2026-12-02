@@ -7,7 +7,8 @@ const body = source.slice(source.indexOf('async function realCalibrate('), sourc
 for (const failures of [undefined, [], [{radius_mm:43.2}, {radius_mm:45}, {radius_mm:44}, {radius_mm:52}, {}, {radius_mm:null}, {radius_mm:NaN}]]) {
   const flow = {burnCheck:{verification:{failures}}, detected:{mid:'MID'}, blankSectors:2298496};
   const calls = [];
-  const run = new Function('flow', 'realJob', 'finishCalibrate', 'stopText', `${body}; return realCalibrate;`)(
+  const run = new Function('flow', 'realJob', 'finishCalibrate', 'stopText', `const sfx = {done() {}, problem() {}};
+${body}; return realCalibrate;`)(
     flow, async (...args) => {calls.push(args); return {ok:true};}, () => {}, x => x);
   await run({iso:'iso/test.iso', speed:'keep'}, {burn_token:'token'});
   const [action, args, extra] = calls[0];
@@ -26,7 +27,8 @@ console.log('Fixed calibration speed and merged avoided-radius arguments passed'
 {
   const flow = {detected:{mid:'MID'}};
   const reason = 'Write interrupted: the disc holds only 1638 of 4096 sectors / is not closed';
-  const run = new Function('flow', 'realJob', 'finishCalibrate', 'stopText', `${body}; return realCalibrate;`)(
+  const run = new Function('flow', 'realJob', 'finishCalibrate', 'stopText', `const sfx = {done() {}, problem() {}};
+${body}; return realCalibrate;`)(
     flow, async () => {flow.burnCheck={result:'failed',reason};throw {result:{reason:'the burn did not finish'}};},
     () => assert.fail('failed burn must not finish calibration'), x=>x);
   await assert.rejects(run(), e=>e.message===reason && e.failure===true);
