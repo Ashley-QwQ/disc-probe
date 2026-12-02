@@ -895,6 +895,7 @@
 </footer>
 
 <script type="module">
+  import {errorToast, explain, showError, showNotice} from "./kit/errors.mjs";
   import { handshake, hasCapability } from "./handshake.mjs";
   import { savedBurnWords } from "./photowords.mjs";
   import { plannedSkipWords, skippedRadiiWords, skipRadiiBands, skipRadiiLabel, skipRadiiRetry } from "./guidance.mjs";
@@ -1548,7 +1549,7 @@
     }
     $("status").dataset.s = drive ? "drive" : photo ? "photo" : item.s;
     $("status").innerHTML = `<svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg>${esc(label)}`;
-    $("why").textContent = pendingWhy ?? (backendError ? backend.errorText(backendError, lang) : why);
+    showNotice($("why"), pendingWhy ?? (backendError ? explain(backendError,lang) : why),lang);
     pendingWhy = null;
     $("detail").classList.toggle("is-drive", drive);
     const history = !drive && !fresh ? item.history || [] : [];
@@ -1908,7 +1909,7 @@
         if (found < 0) Object.assign(DATA[col][idx], {mid:disc.mid, sectors:disc.sectors});
         pendingWhy = found >= 0 ? t.foundKnown(DATA[col][idx].name) : t.foundNew(discDisplayKind(disc, lang));
         await loadSolid(col); render(1,true);
-      } catch (error) { pendingWhy = backend.errorText(error,lang); render(1,true); }
+      } catch (error) { pendingWhy = explain(error,lang); render(1,true); }
       finally { nb.disabled = false; }
       return;
     }
@@ -2042,7 +2043,7 @@
     button.setAttribute("aria-busy", "true");
     $("library-feedback").textContent = "";
     try { await action(); }
-    catch (error) { $("library-feedback").textContent = backend.errorText(error, lang); }
+    catch (error) { showError($("library-feedback"),explain(error,lang),lang); }
     finally {
       button.removeAttribute("aria-busy");
       button.disabled = ["library-delete", "batch-name-save"].includes(button.id) && DATA[col][idx]?.s === "measuring";
@@ -2212,13 +2213,18 @@
       stopLobbyEvents?.();
       root.dataset.exited = "true";
       $("quit-status").hidden = false;
+      $("quit-status").classList.remove("lb-toast", "on");
+      $("quit-status").removeAttribute("data-error-toast");
       $("quit-status").textContent = T().quitDone;
       document.title = T().quitDone;
     } catch (error) {
       if (error.code === "tasks_running") serviceBusy = true;
       quitting = false;
       paintQuit();
-      window.alert(backend.errorText(error, lang));
+      const notice = $("quit-status");
+      notice.hidden = false;
+      notice.classList.add("lb-toast", "on");
+      errorToast(notice,explain(error,lang),lang,() => { notice.hidden = true; });
     }
   });
   // ---- the lobby and the library (docs/goals/gui-outline.md 3.0) ----

@@ -5,7 +5,7 @@ infers that a saved info report proves the disc currently in a drive is blank.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 import hashlib
 import hmac
@@ -24,11 +24,12 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import api, burn_gate, disc_identity, guide, i18n, image_output, mmc, webui_catalog
+from . import api, burn_gate, disc_identity, guide, i18n, image_output, import_data, job_io, mmc, webui_catalog
 from .drive_lock import DriveBusy, drive_locks, require_available
 from .web_instance import DEFAULT_PORT, _task_text
 
@@ -107,11 +108,12 @@ NOT_SGR = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-ln-
 
 
 class APIError(ValueError):
-    def __init__(self, message, status=400, *, code=None, gate=None):
+    def __init__(self, message, status=400, *, code=None, gate=None, detail=None):
         super().__init__(message)
         self.status = status
         self.code = code
         self.gate = gate
+        self.detail = detail
 
 
 def burn_refusal(gate):
@@ -268,7 +270,7 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         elif rule == "disc_code":
             if not isinstance(value, str) or not 1 <= len(value) <= 128 or any(ord(c) < 32 for c in value):
                 raise APIError("invalid disc code")
-            argv += ["--disc-code", value]
+            argv.append(f"--disc-code={value}")
             continue
         elif rule == "radius_bands":
             from .calibrate import _avoid_band
@@ -292,7 +294,7 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
                     raise APIError(f"第 {slot} 项纹理无效：请用 RND 或 1–128 个十六进制字节。 / "
                                    f"Invalid texture at entry {slot}: use RND or 1–128 hexadecimal bytes.",
                                    code="invalid_texture")
-            argv += ["--textures", *value]
+            # start() writes the validated list into the new job directory.
             continue
         if rule == "flag":
             if type(value) is not bool:
@@ -339,12 +341,17 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
                 raise APIError("invalid " + name)
             if rule == "burn_mid":
                 continue  # The server binds these to the checked medium before starting the CLI.
+            argv.append(f"--mid={value}")
+            continue
         elif rule == "starter_source":
             if not isinstance(value, str) or not re.fullmatch(r"(?:geo|community):[A-Za-z0-9_-]{1,100}", value):
                 raise APIError("invalid starter source")
         elif rule == "device_id":
             if not isinstance(value, str) or not 1 <= len(value) <= 200 or any(ord(c) < 32 for c in value):
                 raise APIError("invalid " + name)
+            option = "--drive" if action == "disexport" else "--reading-drive"
+            argv.append(f"{option}={value}")
+            continue
         elif rule == "texture":
             if not isinstance(value, str) or not re.fullmatch(r"[0-9A-Fa-f]{2}", value):
                 raise APIError("invalid " + name)
@@ -382,10 +389,9 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
             raise APIError("output is required when saving a photo result")
         start = argv.index("disexport")
         argv[start] = "calibrate"
-        for index in range(start + 1, len(argv), 2):
-            argv[index] = {"--output": "--preset", "--reading-drive": "--drive"}.get(argv[index], argv[index])
+        argv[argv.index("--output", start + 1)] = "--preset"
     if action == "image" and drive is not None and not args.get("reading_drive"):
-        argv += ["--reading-drive", drive]
+        argv.append(f"--reading-drive={drive}")
     return argv, drive
 
 
@@ -410,12 +416,11 @@ def grating_argv(args, root: Path) -> list[str]:
     argv = [*paths, "--angles", *(repr(float(a)) for a in angles)]
     titles = args.get("titles")
     if titles is not None:
-        # a leading '-' would read as an option
         if (not isinstance(titles, list) or len(titles) != len(pictures) or not all(
-                isinstance(t, str) and 1 <= len(t) <= 80 and not t.startswith("-") and not any(ord(c) < 32 for c in t)
+                isinstance(t, str) and 1 <= len(t) <= 80 and not any(ord(c) < 32 for c in t)
                 for t in titles)):
             raise APIError("invalid titles")
-        argv += ["--titles", *titles]
+        argv.extend(f"--title={title}" for title in titles)
     if args.get("axis", "x") not in ("x", "y"):
         raise APIError("invalid axis")
     argv += ["--axis", args.get("axis", "x")]
@@ -441,6 +446,84 @@ def grating_argv(args, root: Path) -> list[str]:
             raise APIError("invalid lang")
         argv += ["--lang", lang]
     return argv + ["--json"]
+
+
+def check_run_space(root, action, media, args, drive, files_layout):
+    """Refuse writes that already cannot fit, before creating or launching a job."""
+    if action not in {"random", "image", "checkdisc", "gratingcard"}:
+        return
+    from . import starter
+    from .coverage import IMAGE_OUTER_MM
+
+    defaults = {
+        "random": "iso/cd-random.iso" if media == "cd" else "iso/bd-random.iso" if media == "bd" else "iso/random.iso",
+        "image": "iso/cd-grid.iso" if media == "cd" else "iso/grid.iso",
+        "checkdisc": "iso/check.iso",  # the child chooses the timestamp in this directory
+    }
+    output = local_path(root, args.get("output") or defaults.get(action))
+    if action == "random":
+        total = args.get("sectors") or {"cd": 359600, "dvd": 2295104, "bd": 12_219_392}[media]
+    elif files_layout:
+        total = files_layout["total_sectors"]
+    else:
+        geo = args["geo"]
+        if geo == "latest":
+            if action != "image":
+                return  # checkdisc expects an explicit run
+            # The artwork's span determines which run the child can use. Only
+            # refuse here if even the smallest possible image will not fit.
+            paths = [Path(run.path) / "summary.json" for run in guide.scan(str(root / "results"))
+                     if run.kind == "geo" and run.media == media and not run.simulated and "u" in run.fit]
+        else:
+            path = Path(local_path(root, geo))
+            paths = [path / "summary.json" if path.is_dir() else path]
+        totals = []
+        for path in paths:
+            trial = starter.is_record(path)
+            try:
+                document = starter.read(path)[0] if trial else json.loads(path.read_text(encoding="utf-8"))
+                if action == "checkdisc":
+                    from .checkdisc import target_sectors
+                    total = target_sectors(document, args.get("sectors"), trial)
+                else:
+                    from .__main__ import _image_geometry
+                    from . import imagedisc
+                    writer = imagedisc
+                    if media == "cd":
+                        from . import cdimage as writer
+                    image = SimpleNamespace(media=media, geo=str(path), output=output,
+                        no_photo_l=action == "gratingcard" or args.get("no_photo_l"),
+                        reading_drive=args.get("reading_drive") or drive,
+                        along_track_frames=args.get("along_track_frames") or 0,
+                        r_max=args.get("r_max") or (54. if action == "gratingcard" else IMAGE_OUTER_MM))
+                    _, _, _, total, _ = _image_geometry(image, document["fit"], document if trial else None, writer)
+                    if media == "cd":
+                        from .cd import CAPACITY
+                        total = min(total, CAPACITY - 249)
+                totals.append(total)
+            except (FileNotFoundError, KeyError, ValueError, TypeError, AttributeError):
+                # Leave invalid or missing geometry to the command's own input validation.
+                continue
+        if not totals:
+            if action != "checkdisc" or args.get("sectors") is None:
+                return
+            totals.append(args["sectors"])
+        total = min(totals)
+    additional = 0
+    if action == "gratingcard":
+        from .gratingcard import RECORD_GRID
+        additional = RECORD_GRID**2
+    elif action == "image" and media == "dvd" and args.get("design_npy"):
+        from .imagedisc import CELL_SIDES, shared_design_size
+        design = Path(local_path(root, args["design_npy"]))
+        try:
+            size = design.stat().st_size
+        except FileNotFoundError:
+            size = 0
+        # The web editor's boolean and uint8 NumPy arrays use one byte per cell.
+        label_bytes = next((side**2 for side in CELL_SIDES.values() if 0 < size - side**2 <= 4096), 0)
+        additional = shared_design_size(total, label_bytes)
+    job_io.check_space(output, job_io.iso_size(total) + additional)
 
 
 class Child:
@@ -556,13 +639,14 @@ class Job:
             try:
                 self.cancellation = json.loads((self.folder / 'user-cancel.json').read_text(encoding='utf-8'))
                 self.history.append(self.cancellation)
-            except FileNotFoundError:
+            except OSError:
                 pass
         # Only consume complete lines; the child may still be appending one. A job folder that is gone
         # (cleaned up by hand) has nothing more to say; it must not stop the event stream for every page.
         try:
             stream = self.events.open("rb")
-        except FileNotFoundError:
+        except OSError:
+            self.read_output()
             return
         with stream:
             stream.seek(self.offset)
@@ -627,6 +711,14 @@ class Job:
                 coloured = NOT_SGR.sub("", raw)
                 text = SGR.sub("", coloured)
                 if text.strip():
+                    if text.startswith(job_io.ERROR_LOG_PREFIX):
+                        try:
+                            failure = json.loads(text[len(job_io.ERROR_LOG_PREFIX):])
+                            self.history.append(dict(type="error", job=self.id, **failure,
+                                                     message=f"{failure['error']}\n{failure['detail']}"))
+                            continue
+                        except (ValueError, KeyError, TypeError):
+                            pass
                     # n keeps two identical lines apart (the page drops events it has already seen)
                     event = dict(type="log", job=self.id, text=text, n=len(self.history),
                                  level=self.levels.pop(text.strip(), "info"))
@@ -988,7 +1080,11 @@ class Backend:
                 return dict(phase="making", job=job.id, fraction=(job.progress or {}).get("fraction"),
                             started_at=job.started_at)
             if job.exit != 0 or job.cancellation:
-                return dict(phase="cancelled" if job.cancellation else "failed")
+                state = dict(phase="cancelled" if job.cancellation else "failed")
+                result = job.result or {}
+                if not job.cancellation and {"error", "code", "detail"} <= result.keys():
+                    state["error"] = dict(code=result["code"], message=f"{result['error']}\n{result['detail']}")
+                return state
             output = (job.result or {}).get("path")
         try:
             iso = self.iso_file(output)
@@ -1112,6 +1208,7 @@ class Backend:
             raise APIError(str(exc)) from exc
         if files_binding(layout) != approved or args.get("files_plan_sha256") != layout["layout_sha256"]:
             raise APIError("files changed; review and confirm the files list again", 409)
+        return layout
 
     def start(self, payload):
         is_photo = isinstance(payload, dict) and payload.get("action") == "photo"
@@ -1134,8 +1231,10 @@ class Backend:
         if payload["action"] in {"info", "timing", "geo", "calibrate", "starter"}:
             argv += ["--out", self.out]
         args = payload.get("args", {})
+        files_layout = None
         if payload["action"] == "image" and args.get("files"):
-            self._check_files_permit(args, payload.get("files_token"))
+            files_layout = self._check_files_permit(args, payload.get("files_token"))
+        check_run_space(self.root, payload["action"], payload.get("media", "dvd"), args, drive, files_layout)
         writes = burn_action(payload) is not None
         if writes:
             with self.lock:
@@ -1185,11 +1284,8 @@ class Backend:
                     argv[argv.index("--iso") + 1] = str(target.image[0])
                     argv += (["--media", payload.get("media", "dvd")] if payload["action"] == "burn" else []) + ["--yes-write"]
                     if target.expected_mid and payload["action"] == "calibrate":
-                        mid_flag = "--mid"
-                        if mid_flag in argv:
-                            argv[argv.index(mid_flag) + 1] = target.expected_mid
-                        else:
-                            argv += [mid_flag, target.expected_mid]
+                        argv = [option for option in argv if not option.startswith("--mid=")]
+                        argv.append(f"--mid={target.expected_mid}")
                     if target.confirmed_mid:
                         argv += ["--allow-other-batch"]
             if writes or payload["action"] == "swap":
@@ -1198,11 +1294,17 @@ class Backend:
                     del self.tokens[token]
             if not self.folder.resolve().is_relative_to(self.root):
                 raise APIError("job directory must stay inside the workspace")
+            job_io.set_output(self.folder)
             self.folder.mkdir(exist_ok=True)
             ident = "j-" + secrets.token_hex(8)
             folder = Path(tempfile.mkdtemp(prefix=ident + "-", dir=self.folder))
             job = Job(ident, drive, folder)
             job.action, job.media, job.args = payload["action"], payload.get("media", "dvd"), payload.get("args", {})
+            if job.action == "image" and (textures := job.args.get("textures")) is not None:
+                manifest = folder / "textures.json"
+                job_io.set_output(manifest)
+                manifest.write_text(json.dumps({"textures": textures}), encoding="utf-8")
+                argv.append(f"--textures-file={manifest}")
             job.argv = argv
             job.work, job.work_design = work_id, work_design
             job.writes_drive = writes
@@ -1229,19 +1331,22 @@ class Backend:
             env["DISCPROBE_PLAIN"] = "1"
             env["DISCPROBE_HOME"] = str(self.works.root.parent)
             env["PYTHONUNBUFFERED"] = "1"     # each line reaches output.log, and so the page, as it is printed
+            env["PYTHONIOENCODING"] = "utf-8"  # the console log and failure messages are read as UTF-8
             env["FORCE_COLOR"] = "3"          # the core's colours (true colour) in its lines, for the page's terminal
             # The child runs `-m discprobe` from the workspace, which may hold another copy of the package (an
             # older checkout without event output). Put this server's own copy first so both run the same code.
             here = str(Path(__file__).resolve().parent.parent)
             env["PYTHONPATH"] = os.pathsep.join(p for p in (here, env.get("PYTHONPATH")) if p)
-            self.jobs[ident] = job
-            try:
-                with (folder / "output.log").open("wb") as output:
-                    runner = burner.web_child if writes and self.runner is Child else self.runner
+            runner = burner.web_child if writes and self.runner is Child else self.runner
+            with (folder / "output.log").open("wb") as output:
+                try:
                     job.child = runner(argv, env=env, cwd=str(self.root), stdout=output)
-            except Exception:
-                del self.jobs[ident]
-                raise
+                except OSError as exc:
+                    output.close()
+                    failure = job_io.describe(exc, path=argv[0], starting=True)
+                    job_io.log_traceback(exc, job.output, root=self.root)
+                    raise APIError(failure["error"], 500, code=failure["code"], detail=failure["detail"]) from exc
+            self.jobs[ident] = job
             threading.Thread(target=self._watch, args=(job,), daemon=True).start()
             return dict(job=ident)
 
@@ -1398,15 +1503,17 @@ class Backend:
 
     def compose_document(self, document: dict) -> dict:
         """Save the portable work and compose with the same pure core as the CLI."""
-        from .editor_ops import compose_file, validate, migrate
+        from .editor_ops import compose_file, label_side, validate, migrate
         try:
             document = validate(migrate(document))
             folder = self.root / "designs"
             if not folder.resolve().is_relative_to(self.root):
                 raise ValueError("design directory must stay inside the workspace")
-            folder.mkdir(exist_ok=True)
             path = folder / ("work-" + secrets.token_hex(8) + ".json")
-            path.write_text(json.dumps(document), encoding="utf8")
+            packed = json.dumps(document)
+            job_io.check_space(path, label_side(document)**2 + len(packed))
+            folder.mkdir(exist_ok=True)
+            path.write_text(packed, encoding="utf8")
             target = path.with_suffix(".npy")
             compose_file(path, target)
             textures = [m["spec"] for m in document["materials"]]
@@ -1573,6 +1680,11 @@ class Backend:
                         except (OSError, ValueError, AttributeError):
                             job.result["photo_shift"] = dict(written=False, reason="invalid_preset")
                     job.history.append(dict(type="result", job=job.id, step=job.action, **job.result))
+            if code and not job.cancellation:
+                failure = next((e for e in reversed(job.history) if e["type"] == "error" and
+                                {"error", "code", "detail"} <= e.keys()), None)
+                if failure:
+                    job.result = {**(job.result or {}), **{k: failure[k] for k in ("error", "code", "detail")}}
             job.asks.clear()
             job.history += [dict(type="done", job=job.id, exit=code), dict(type="state")]
             job.finished.set()
@@ -1662,6 +1774,10 @@ class Backend:
                     if not summary:
                         result += ([job.progress] if job.progress else []) + list(job.asks.values())
                     if job.exit is not None:
+                        if not summary and job.result and {"error", "code", "detail"} <= job.result.keys():
+                            failure = next(e for e in reversed(job.history)
+                                           if e["type"] == "error" and e.get("code") == job.result["code"])
+                            result.append(failure)
                         result.append(dict(type="done", job=job.id, exit=job.exit))
                 else:
                     new = job.history[cursors.get(job.id, 0):]
@@ -1749,7 +1865,22 @@ class Server(ThreadingHTTPServer):
         self.header_lock = threading.Lock()
         self.header_pending = set()
         self.header_remote = set()
-        super().__init__(("0.0.0.0" if lan else "127.0.0.1", port), Handler)
+        self.import_gate = import_data.RequestGate()
+        self.import_leases = ExitStack()
+        roots = {backend.root}
+        if works := getattr(backend, "works", None):
+            roots.add(works.root.parent)
+        if out := getattr(backend, "out", None):
+            roots.add(Path(out).parent)
+        try:
+            for root in sorted(roots):
+                lease = self.import_leases.enter_context(import_data.workspace_use(root))
+                if root == backend.root:
+                    self.import_lease = lease
+            super().__init__(("0.0.0.0" if lan else "127.0.0.1", port), Handler)
+        except BaseException:
+            self.import_leases.close()
+            raise
 
     def server_bind(self):
         if os.name == "nt":
@@ -1757,8 +1888,11 @@ class Server(ThreadingHTTPServer):
         super().server_bind()
 
     def server_close(self):
-        super().server_close()
-        self.backend.close()
+        try:
+            super().server_close()
+            self.backend.close()
+        finally:
+            self.import_leases.close()
 
     def process_request(self, request, client_address):
         local = ipaddress.ip_address(client_address[0]).is_loopback
@@ -1799,6 +1933,18 @@ class Server(ThreadingHTTPServer):
         return bool(self.token and local.is_private and not (local.is_loopback or local.is_link_local
                     or local.is_unspecified or local.is_reserved or local.is_multicast)
                     and host == f"{local}:{port}")
+
+
+# A phone that opens an old or wrong photo link (a QR code scanned again later) gets words, not JSON.
+PHONE_LINK_PAGE = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Disc Probe</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;margin:0;padding:32px 20px;background:#ece7e0;color:#1d1b19}
+h1{font-size:22px;margin:0 0 12px}p{margin:0 0 10px}.en{margin-top:24px;color:#55504a}</style></head><body>
+<h1>这个拍照链接已失效</h1>
+<p>在电脑上的拍照页重新显示二维码，再用手机扫一次。</p>
+<div class="en" lang="en"><h1>This photo link no longer works</h1>
+<p>Show the QR code again on the photo page on your computer, then scan it with your phone.</p></div>
+</body></html>""".encode("utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1901,6 +2047,8 @@ class Handler(BaseHTTPRequestHandler):
             data["code"] = exc.code
         if exc.gate:
             data["burn_gate"] = exc.gate
+        if exc.detail is not None:
+            data["detail"] = exc.detail
         self._json(exc.status, data)
 
     def _allowed(self):
@@ -1953,7 +2101,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._phone_run = self.server.backend.photos.token_run(path.removeprefix("/phone/"))
                 self._use_phone(path.removeprefix('/phone/'))
             except ValueError as exc:
-                raise APIError(str(exc), 403) from exc
+                raise APIError(str(exc), 403, code="phone_link") from exc
             return
         if path == "/api/photos" or path.startswith("/api/photos/"):
             token = (self.headers.get("X-Photo-Token") or self.headers.get("X-Discprobe-Token")
@@ -2081,8 +2229,11 @@ class Handler(BaseHTTPRequestHandler):
     def _works_mutation(self, method):
         try:
             self._allowed()
-            if not self._works(method):
-                raise APIError("not found", 404)
+            with self.server.import_gate.use():
+                if not self._works(method):
+                    raise APIError("not found", 404)
+        except import_data.DataImportError as exc:
+            self._json(409, dict(error=str(exc), code=exc.code))
         except APIError as exc:
             self._json(exc.status, dict(error=i18n.tr(str(exc))))
         except (ConnectionError, TimeoutError):
@@ -2100,8 +2251,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             self._allowed()
-            if self._works("GET"):
-                return
+            path = unquote(urlsplit(self.path).path)
+            if path == "/api/import-data":
+                return import_data.handle_http(self)
+            if path == "/api/works" or path.startswith("/api/works/"):
+                with self.server.import_gate.use():
+                    if self._works("GET"):
+                        return
             if self._presetio("GET"):
                 return
             if self._community('GET'):
@@ -2256,8 +2412,13 @@ class Handler(BaseHTTPRequestHandler):
                         self._bundled_static(body, ctype)
                     else:
                         self._send(200, body, ctype)
+        except import_data.DataImportError as exc:
+            self._json(409, dict(error=str(exc), code=exc.code))
         except APIError as exc:
-            self._error(exc)
+            if exc.code == "phone_link":
+                self._send(exc.status, PHONE_LINK_PAGE, "text/html; charset=utf-8")
+            else:
+                self._error(exc)
         except ValueError as exc:
             self._json(404, dict(error=str(exc)))
         except (ConnectionError, TimeoutError):
@@ -2329,9 +2490,17 @@ class Handler(BaseHTTPRequestHandler):
             left -= len(chunk)
         return b"".join(chunks)
 
+    @job_io.output_scope()
     def do_POST(self):
+        with ExitStack() as stack:
+            self._post(stack)
+
+    def _post(self, stack):
         try:
             self._allowed()
+            if urlsplit(self.path).path == "/api/import-data":
+                return import_data.handle_http(self, post=True)
+            stack.enter_context(self.server.import_gate.use())
             if unquote(urlsplit(self.path).path) == "/api/quit":
                 payload = {}
                 if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
@@ -2568,6 +2737,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     result = backend.cancel(match[1]) if match["action"] == "cancel" else backend.answer(match[1], payload)
             self._json(200, result)
+        except import_data.DataImportError as exc:
+            self._json(409, dict(error=str(exc), code=exc.code))
         except APIError as exc:
             route = urlsplit(self.path).path
             if ((route == '/api/photos' and not getattr(self, '_photo_body_read', False)) or
@@ -2585,8 +2756,16 @@ class Handler(BaseHTTPRequestHandler):
             self._error(exc)
         except (ValueError, UnicodeError, RecursionError):
             self._json(400, dict(error=i18n.tr("invalid JSON request")))
-        except OSError:
-            self._json(500, dict(error=i18n.tr("job I/O failed")))
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        except OSError as exc:
+            backend = self.server.backend
+            failure = job_io.describe(exc, path=backend.root)
+            if isinstance(exc, job_io.SpaceError):
+                self._json(507, failure)
+            else:
+                job_io.log_traceback(exc, backend.folder / "server-errors.log", root=backend.root)
+                self._json(500, failure)
 
 
 def result_signature(run):

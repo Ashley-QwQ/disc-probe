@@ -345,7 +345,7 @@ async function call() {
   // the download starts at once; the call is there to cover it
   const community = receiveCommunity({ refresh: true, signal: run.abort.signal }).then(r => {
     if (alive()) { communityData = r; communityError = ''; }
-  }, e => { if (alive()) { communityData = null; communityError = String(e.message || e); } });
+  }, e => { if (alive()) { communityData = null; communityError = e; } });
   const got = Promise.all([download(source, { signal: run.abort.signal }).then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, ...e })), community]).then(([r]) => r);
   const wait = (ms) => new Promise((r) => { if (run.skipped) return r(); const t = setTimeout(r, ms); run.wake = () => { clearTimeout(t); r(); }; });
   const anim = (node, frames, opts) => { const a = node.animate(frames, { fill: "forwards", ...opts }); if (run.skipped) a.finish(); return a.finished.catch(() => {}); };
@@ -498,7 +498,11 @@ function showPaper(lay, source, old, from = "network") {
   // column 1: the changelog as news stories
   const c1 = el("section", "fx-col");
   if (communityData) mountCommunity(c1, communityData, {zh: L === 'zh', onImported: () => api.syncState?.()});
-  else if (communityError) c1.append(el('p','fx-note',(L === 'zh' ? '社区提示未取到：' : 'Community hints unavailable: ') + communityError));
+  else if (communityError) {
+    const notice = el('p','fx-note');
+    showError(notice,explain(communityError,L,{fallback:{text:L === 'zh' ? '社区提示未取到。' : 'Community hints are unavailable.'}}),L);
+    c1.append(notice);
+  }
   if (lay.stories.length) {
     c1.append(el("h3", "fx-sect", t.stories));
     for (const s of lay.stories) {
@@ -662,3 +666,4 @@ export async function openParcel(homeApi, anchor) {
 
 // for tests
 export const _test = { STR, numberFor, orders, compareVersions };
+import {explain, showError} from './kit/errors.mjs';

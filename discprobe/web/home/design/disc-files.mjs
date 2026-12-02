@@ -1,3 +1,4 @@
+import {explain, showError} from '../kit/errors.mjs';
 // Files are local paths, never browser uploads. Only the core allocates sectors.
 const escape = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const localFilesAvailable = (host = location.hostname) => ['localhost', '127.0.0.1'].includes(host);
@@ -103,7 +104,7 @@ export function mountFilesStep(parent, {getFiles, setFiles, context, onChange, l
       setFiles({...chosen,token:result.token});
       sayLayout();
     } catch(error) {
-      if(turn===revision) status.textContent=error.message;
+      if(turn===revision) showError(status,explain(error,lang),lang);
     } finally { q('confirm').disabled=false; }
   });
   q('check').addEventListener('click',async()=>{
@@ -112,12 +113,12 @@ export function mountFilesStep(parent, {getFiles, setFiles, context, onChange, l
     status.textContent=zh?'正在检查文件与扇区…':'Checking files and sectors…';
     const chosen=values(); setFiles(chosen); onChange();
     try {
-      if (!q('writable').checkValidity() || !q('margin').checkValidity()) throw Error(zh?'请检查容量与余量。':'Check capacity and margin.');
+      if (!q('writable').checkValidity() || !q('margin').checkValidity()) throw Object.assign(new Error(zh?'请检查容量与余量。':'Check capacity and margin.'),{display:zh?'请检查容量与余量。':'Check capacity and margin.'});
       const result=await refreshFiles(chosen,await context());
       if (turn!==revision || !section.isConnected) return;
       setFiles(result); onChange(); sayLayout();
     } catch(error) {
-      if(turn===revision) status.textContent=error.message;
+      if(turn===revision) showError(status,explain(error,lang),lang);
     } finally { q('check').disabled=false; section.removeAttribute('aria-busy'); }
   });
 }

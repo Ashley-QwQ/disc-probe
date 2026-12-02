@@ -253,7 +253,11 @@ def _form(c, folder):
     action = c_fake.handle("enter")
     c.check(action is not None and action[0] == "run" and action[1][0] == "image",
             "form: a real picture becomes an image command")
-    c.check(picture in action[1] and "--geo" in action[1] and "--output" in action[1],
+    # user values travel as one --option=value item, so a path starting with "-" is never read as an option
+    def carries(option):
+        return option in action[1] or any(str(a).startswith(option + "=") for a in action[1])
+    c.check((picture in action[1] or any(str(a).endswith("=" + picture) for a in action[1]))
+            and carries("--geo") and carries("--output"),
             "form: the command carries the picture, geometry and output")
     c.check(c_fake.form is None and c_fake.screen == "step", "form: running closes the form")
 

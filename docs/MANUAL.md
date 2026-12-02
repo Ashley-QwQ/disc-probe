@@ -4,6 +4,29 @@
 
 打开网页大厅时，Windows 便携包双击 `Start (Windows).bat`，Linux 便携包运行 `./start-linux.sh` 或 `bash start-linux.sh`。只在本机离线设计可运行 `python -m discprobe webui --local-only --no-drives`，按终端打印的地址打开。用完在大厅点「退出」，也可以从同一个工作区运行 `python -m discprobe webui stop`。
 
+## 更新到新版本
+
+把新便携包解压到一个新文件夹，关闭旧版本，再在运行 disc-probe 的电脑上打开新大厅。
+新工作区没有已保存的数据，而且旁边找到了旧文件夹时，点「从旧版本导入作品、预设和测量记录」。
+选一个旧文件夹，或手填路径，再点「预览导入」。确认文件、冲突和所需空间后，点「导入」。
+
+也可以关闭两个版本的网页服务，在新程序文件夹打开终端预览并导入。省略 `--from` 可以列出附近的候选文件夹。
+
+```powershell
+python -m discprobe import-data --from "旧版程序文件夹路径" --dry-run
+python -m discprobe import-data --from "旧版程序文件夹路径"
+```
+
+导入会保留旧文件夹。相同文件会跳过，内容不同的同名文件会另存一份。
+盘库资料按条目合并，同一键已有条目时以新文件夹里的为准。
+一个 ISO 可能占好几 GB。要一起拷贝 `iso` 文件夹，在终端命令里加 `--include-iso`。
+
+要手动搬数据，先关闭两个版本，然后把旧文件夹的 `works`（含 `.trash`）、`presets`、
+`results` 三个文件夹拷到新文件夹。遇到内容不同的同名文件，保留两份。
+对 `presets/catalogue.json`，把新文件中缺少的盘片条目补进去。旧版根目录如果还有
+`catalogue.json`，它保存自订盘名、剩余张数和预设关联，也可以拷过来。新版已有同名目录文件时，
+按条目合并。以前生成的刻录镜像可以另拷 `iso` 文件夹。
+
 ## 盘片库与历史作品
 
 在存放 `presets`、`results` 和 `works` 的工作区运行。加 `--json` 可供脚本读取。

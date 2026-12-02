@@ -127,7 +127,23 @@ API 1.10 adds optional `photo-reject-stage`. Photo job results and
 `reject_stage` (`geometry`, `visibility`, `votes`, `consistency`, or null
 for a successful read). Saved reads from earlier versions can omit both.
 
-API 1.11 adds optional `cd-photo-target`. `POST /api/run` accepts
+API 1.11 adds optional `data-import` for portable workspaces. Local
+`GET /api/import-data` reports whether the workspace is empty and lists nearby
+candidates with path, version, modification time (Unix seconds) and bytes.
+`POST /api/import-data` accepts `{operation:"preview", source}` for a
+file-by-file plan, or `{operation:"import", source, revision}` to apply the
+same plan and return verified file and byte counts. A changed plan returns
+409. `{operation:"dismiss"}` suppresses the first-run prompt for the workspace.
+The web route excludes the ISO folder.
+
+API 1.11 also adds optional `job-io-errors`. File and process errors on POST
+can include a stable `code` and system `detail` beside the bilingual `error`.
+Space preflight refusals use HTTP 507. Failed jobs can include the same
+fields in their result and an `error` event with a displayable `message`.
+Image progress can include named milestones before the first sector write
+and during final verification.
+
+API 1.11 also adds optional `cd-photo-target`. `POST /api/run` accepts
 `action:"checkdisc", media:"cd"` with the existing `geo`, `output` and `sectors`
 options. It makes a Mode 2 Form 1 target for the existing CD photo job.
 Requests without a media type still generate the DVD check disc.

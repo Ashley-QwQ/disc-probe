@@ -15,6 +15,9 @@ import threading
 from . import editor_ops, simulate, simulate_a3, texlib
 
 _RENDER_LOCK=threading.Lock()
+_PREVIEW_ENTRY_BYTES = 24 * 1024 * 1024
+_PREVIEW_CACHE_BYTES = 48 * 1024 * 1024
+_PREVIEW_CACHE_ENTRIES = 8
 
 
 def pose_options(pose=None):
@@ -92,6 +95,24 @@ class Renderer:
         self.designs=OrderedDict()
         self.images=OrderedDict()
         self.palettes=OrderedDict()
+        self.previews = OrderedDict()
+        self.preview_bytes = 0
+
+    def _prepare(self, design_key, design, size, materials, table, fitted):
+        key = (design_key, size)
+        if key in self.previews:
+            self.previews.move_to_end(key)
+            return self.previews[key]
+        prepared = simulate_a3.prepare_preview(design, size, materials, table, fitted,
+                                              min(_PREVIEW_ENTRY_BYTES, _PREVIEW_CACHE_BYTES))
+        self.previews[key] = prepared
+        if prepared is not None:
+            self.preview_bytes += prepared.nbytes
+        while len(self.previews) > _PREVIEW_CACHE_ENTRIES or self.preview_bytes > _PREVIEW_CACHE_BYTES:
+            _, expired = self.previews.popitem(last=False)
+            if expired is not None:
+                self.preview_bytes -= expired.nbytes
+        return prepared
 
     def render(self,payload):
         if not isinstance(payload,dict):
@@ -116,29 +137,36 @@ class Renderer:
             requested_pose = {**work_rig(document), **(requested_pose or {})} if requested_pose is None or isinstance(requested_pose,dict) else requested_pose
         pose=pose_options(requested_pose)
         digest=hashlib.sha256(json.dumps(document,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
-        if has_colour:
-            from .editor_colour import active_table
-            table = active_table(document, self.colour_table_path)
-            if 'delta_scale' not in requested_pose:
-                pose['delta_scale'] = table.get('delta_scale', 1.)
-            missing = {simulate_a3.canonical(m['spec']) for m in document['materials']} - table['specs'].keys()
-            if missing:
-                fallback = simulate_a3.load_table(simulate_a3.TABLE)
-                if missing - fallback['specs'].keys():
-                    fallback = simulate_a3.tables()
-                table = {**table, 'fallback': fallback}
-        else:
-            table = simulate_a3.tables()
-        source = (table['source_key'], table.get('fallback', {}).get('source_key'))
-        design_key = (digest, source) if has_colour else digest
-        key=json.dumps([digest,pose,size,quality,source,view,exposure],sort_keys=True,separators=(',',':'))
         meta=dict(document_hash=digest,size=size,quality=quality,cache_hit=False)
         with _RENDER_LOCK:
+            legacy_source = None
+            if has_colour:
+                from .editor_colour import active_table, legacy_colour
+                table = active_table(document, self.colour_table_path)
+                if 'delta_scale' not in requested_pose:
+                    pose['delta_scale'] = table.get('delta_scale', 1.)
+                missing = {simulate_a3.canonical(m['spec']) for m in document['materials']} - table['specs'].keys()
+                if missing:
+                    fallback = simulate_a3.load_table(simulate_a3.TABLE)
+                    if missing - fallback['specs'].keys():
+                        fallback = simulate_a3.tables()
+                    table = {**table, 'fallback': fallback}
+                if table['fitted'] and any(legacy_colour(a['colour']) for a in document['assignments'] if 'colour' in a):
+                    legacy_source = simulate_a3.tables()['source_key']
+            else:
+                table = simulate_a3.tables()
+            source = (table['source_key'], table.get('fallback', {}).get('source_key'), legacy_source)
+            design_key = (digest, source) if has_colour else digest
+            key=json.dumps([digest,pose,size,quality,source,view,exposure],sort_keys=True,separators=(',',':'))
             if key in self.images:
                 self.images.move_to_end(key)
                 return self.images[key],dict(meta,cache_hit=True)
             design=self.designs.get(design_key)
-            if design is None:
+            prepared = self.previews.get((design_key, size)) if has_colour and view == 'lamp' else None
+            if design is not None:
+                self.designs.move_to_end(design_key)
+            elif prepared is None or not simulate_a3.preview_pose_supported(pose['camera'], pose['flash'], pose['delta_scale']):
+                # Native grids larger than the design cache can still reuse their sparse preparation.
                 design=editor_ops.compose(document, colour_table=table)
                 # Retain ordinary 20 um works; very large grids may be rendered but
                 # must not accumulate in a long-lived HTTP process.
@@ -146,14 +174,13 @@ class Renderer:
                     self.designs[design_key]=design
                     while sum(a.nbytes for a in self.designs.values())>96*1024*1024:
                         self.designs.popitem(last=False)
-            else:
-                self.designs.move_to_end(design_key)
             if view == 'burn':
                 image = burn_map(design, size, document['materials'], table)
             else:
                 fitted = has_colour and table['fitted']
+                prepared = self._prepare(design_key, design, size, document['materials'], table, fitted) if has_colour else None
                 image=simulate_a3.render(design,size,materials=document['materials'],fine=quality=='full',annulus_mm=document['annulus_mm'],table=table,exposure=exposure,
-                                         diffraction_only=fitted,**pose)
+                                         diffraction_only=fitted,prepared=prepared,**pose)
                 if fitted:
                     image = mark_unseen_angles(image, pose, table, document['annulus_mm'])
             data=png_bytes(image)

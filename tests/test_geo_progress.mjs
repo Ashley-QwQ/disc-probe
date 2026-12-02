@@ -46,7 +46,9 @@ const stageSetup = normalized.match(/^const stepEta = .*;$/m)[0];
 const handler = new Function('event', 'flow', 'f', 'current', 'flog', 'api', '$', 'action',
   'imageRing', 'setPlate', 'showInterior', 'updateInterior', 'paintStage', 'paintRuler', 'isCal', 'paint',
   // `lines` is the job's own log buffer, declared just before the handler in realJob
-  'closeBurnStop', 'STEP_PHASE', 'sfx', 'stepWords', 'paintJob', 'st', 'cut', stageSetup + '\nconst lines = [];\n' + eventBody);
+  'closeBurnStop', 'STEP_PHASE', 'sfx', 'stepWords', 'paintJob', 'st', 'cut', stageSetup + '\nconst lines = [];\n' +
+  // burnPart() (calibrate.js) names the running part of a burn; this replay is never inside a burn
+  "const burnPart = () => 'write';\n" + eventBody);
 const noop = () => {};
 const flow = { realPhase: 'geo' }, current = {clock: {estimate(s) { eta = s; }, clear() { eta = null; }}};
 let fraction, eta, interiorEta, ringValue, jobPaints = 0;

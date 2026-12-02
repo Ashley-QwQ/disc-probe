@@ -7,7 +7,7 @@ import threading
 from PIL import Image
 import pytest
 
-from discprobe import webui
+from discprobe import __main__ as cli, webui
 
 
 def png(size=(8, 6), mode="RGBA"):
@@ -33,21 +33,23 @@ def request(root, **args):
 
 
 def test_command_builds_the_core_arguments(tmp_path):
-    argv, drive = webui.command(request(tmp_path, titles=["Open", "Shut"], axis="y", centre=[39, 0], width=24, lang="zh"),
+    argv, drive = webui.command(request(tmp_path, titles=["-Open", "--lang"], axis="y", centre=[39, 0], width=24, lang="zh"),
                                 tmp_path, [])
     assert drive is None
     tail = argv[argv.index("gratingcard") + 1:]
     folder = tmp_path / webui.GRATING_DIR
     assert tail[:2] == [str(folder / f"{0:032x}.png"), str(folder / f"{1:032x}.png")]
-    assert tail[2:] == ["--angles", "0.0", "6.0", "--titles", "Open", "Shut", "--axis", "y",
+    assert tail[2:] == ["--angles", "0.0", "6.0", "--title=-Open", "--title=--lang", "--axis", "y",
                         "--geo", str((tmp_path / "results/geo-X-20261201-000000/summary.json").resolve()),
                         "--output", str((tmp_path / "iso/card.iso").resolve()),
                         "--centre", "39.0", "0.0", "--width", "24.0", "--lang", "zh", "--json"]
+    _, core_args = webui.i18n.take_flag(["gratingcard", *tail])
+    assert cli._build_parser()[0].parse_args(core_args).titles == ["-Open", "--lang"]
 
 
 @pytest.mark.parametrize("change", [
     dict(pictures=["../x"]), dict(pictures=[f"{9:032x}", f"{8:032x}"]), dict(angles=[0]), dict(angles=[0, 16]),
-    dict(angles=[0, float("nan")]), dict(angles=[0, True]), dict(titles=["-x", "y"]), dict(titles=["a"]),
+    dict(angles=[0, float("nan")]), dict(angles=[0, True]), dict(titles=["", "y"]), dict(titles=["a"]),
     dict(titles=["a\nb", "c"]), dict(axis="z"), dict(geo="latest"), dict(output="iso/card.png"),
     dict(output="elsewhere/card.iso"), dict(output="../card.iso"), dict(centre=[1]), dict(width=0), dict(lang="fr"),
 ])

@@ -6,6 +6,38 @@ How each command works, its parameters, outputs and self-test results. For an in
 
 To open the web lobby, double-click `Start (Windows).bat` in the Windows portable package, or run `./start-linux.sh` or `bash start-linux.sh` in the Linux portable package. For offline design on this computer, run `python -m discprobe webui --local-only --no-drives` and open the address printed in the terminal. Choose **Quit** in the lobby or run `python -m discprobe webui stop` from the same workspace when finished.
 
+## Update to a new version
+
+Extract the new portable package into a new folder and close the old version.
+Open the new lobby on the computer running disc-probe. If the new workspace
+has no saved data and a nearby old folder is found, choose **Import works,
+presets and measurement records from an older version**. Select the old
+folder or enter its path, choose **Preview import**, then choose **Import**
+after reviewing the files, conflicts and space needed.
+
+You can also preview and import from a terminal in the new program folder.
+Omit `--from` to list nearby folders. Close both web services before importing
+from the terminal.
+
+```powershell
+python -m discprobe import-data --from "path/to/old/disc-probe" --dry-run
+python -m discprobe import-data --from "path/to/old/disc-probe"
+```
+
+Import preserves the old folder. It skips identical files, gives incoming
+copies new names when contents differ, and merges catalogue entries while
+keeping the new folder's entry for a key already present there. ISO files can
+be several gigabytes each. Add `--include-iso` to the terminal commands if
+you want to copy the `iso` folder too.
+
+To move your data by hand, close both versions, then copy `works` (including
+`.trash`), `presets` and `results` from the old folder to the new one. Keep both
+copies when files differ. For `presets/catalogue.json`, add the missing disc
+entries to the new file. If the old folder also has a top-level
+`catalogue.json`, copy its custom names, counts and preset links as well,
+merging entries if the new folder already has that file. You can copy
+`iso` separately if you need your previous burn images.
+
 ## Disc library and past works
 
 Run these commands from the workspace that holds your `presets`, `results`

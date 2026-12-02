@@ -1,3 +1,4 @@
+import {explain, showError, showNotice} from './kit/errors.mjs';
 // The sheet delegates all parsing, geometry and filesystem work to the shared core.
 const STR = {
   zh: {
@@ -416,6 +417,10 @@ export async function init(entry, fetcher = fetch) {
   let preview = null, upload = null, busy = false, revision = 0, lastFile = null, callbacks = {};
   let notice = null;
   function paintMessage() {
+    if (notice?.key === 'failure') {
+      showError(status, explain(notice.args[0], language()), language());
+      return;
+    }
     const text = notice && T()[notice.key];
     status.textContent = typeof text === 'function' ? text(...notice.args) : text ?? '';
   }
@@ -430,12 +435,12 @@ export async function init(entry, fetcher = fetch) {
     for (const el of sheet.querySelectorAll('[data-label]')) el.setAttribute('aria-label', t[el.dataset.label]);
     knob.setAttribute('aria-valuetext', t[stateName(value)]);
     if (!lastFile) $('[data-filename]').textContent = t.drop;
-    for (const [el, format] of previewText) el.textContent = format(t);
+    for (const [el, format] of previewText) showNotice(el,format(t),language());
     paintMessage();
   }
   function textFor(el, format) {
     previewText.set(el, format);
-    el.textContent = format(T());
+    showNotice(el,format(T()),language());
   }
   function buttons() {
     $('[data-import]').disabled = busy || !preview || !selectedIndexes(preview.entries,
@@ -460,7 +465,7 @@ export async function init(entry, fetcher = fetch) {
   async function run(action) {
     if (busy) return;
     busy = true; buttons(); message('working');
-    try { await action(); } catch (error) { message('failure', error.message); }
+    try { await action(); } catch (error) { message('failure', error); }
     finally { busy = false; buttons(); }
   }
   async function load(file) {
@@ -516,7 +521,10 @@ export async function init(entry, fetcher = fetch) {
       const issues = document.createElement('ul');
       row.issues.forEach((_, i) => {
         const li = document.createElement('li');
-        textFor(li, () => localizedIssue(row, i)); issues.append(li);
+        textFor(li, () => row.valid ? localizedIssue(row,i) : explain({
+        message:row.issues[i], display:language() === 'zh' ? localizedIssue(row,i) : undefined,
+      },language(),{fallback:{next:language() === 'en' ? 'Correct the entry in the original tool and import again.' : '在原工具修正这条预设后，再导入。'}}));
+      issues.append(li);
         if (manual && !row.valid) fieldError(row, i);
       });
       if (row.comparison) {

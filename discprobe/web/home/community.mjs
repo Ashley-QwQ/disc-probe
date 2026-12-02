@@ -1,3 +1,4 @@
+import {explain, showError} from './kit/errors.mjs';
 // Community hints never select a batch or a geometry. Only an explicit import writes.
 export const resultText = (value, zh = true) => ({
   worked: zh ? '有人报告有效' : 'reported working',
@@ -34,7 +35,7 @@ export function matches(entries, {media, mid, sectors, includeFailed = false} = 
 }
 export async function receive({refresh = false, fetcher = fetch, signal} = {}) {
   const r = await fetcher(`/api/community${refresh ? '?refresh=1' : ''}`, {method:'GET',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
-  if (!r.ok) throw Error(`HTTP ${r.status}`);
+  if (!r.ok) throw Error((await r.json().catch(() => null))?.error || `HTTP ${r.status}`);
   const raw = await r.text();
   if (raw.length > 2 * 1024 * 1024) throw Error('community response too large');
   const value = JSON.parse(raw);
@@ -93,7 +94,7 @@ export function mountList(parent, got, {zh = true, onImported, fetcher = fetch} 
           if (!result.written?.length && !result.duplicates?.length) throw Error(result.entries?.[0]?.issues?.join('; ') || 'Import refused');
           globalThis.dispatchEvent(new Event('dp-catalogue-changed')); await onImported?.(result);
           status.textContent=(zh ? '已进预设库。' : 'Saved in preset library. ') + notice(row,zh);
-        } catch(e) {status.textContent=(zh ? '未导入：' : 'Not imported: ') + e.message;}
+        } catch(e) {showError(status,explain(e,zh ? 'zh' : 'en'),zh ? 'zh' : 'en');}
         finally {button.disabled=false;}
       });
       detail.append(button,status); list.append(detail);

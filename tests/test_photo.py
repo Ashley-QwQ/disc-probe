@@ -192,6 +192,17 @@ def test_local_page_with_launch_token_is_not_a_phone(tmp_path):
         assert request(s, "GET", "/api/photos?run=geo-test", headers={"X-Discprobe-Token": "wrong"})[0] == 403
 
 
+def test_old_phone_link_shows_words_not_json(tmp_path):
+    """Phone walk: scanning an expired or wrong QR link opened raw 403 JSON on the phone."""
+    with serving(tmp_path, lan=True) as s:
+        code, body, headers = request(s, "GET", "/phone/wrong")
+        assert code == 403 and headers["Content-Type"].startswith("text/html")
+        assert "这个拍照链接已失效".encode() in body and b"Show the QR code again" in body
+        assert "Content-Security-Policy" in headers
+        # the photo API itself still answers in JSON
+        assert request(s, "GET", "/api/photos?run=geo-test", headers={"X-Photo-Token": "wrong"})[2]["Content-Type"].startswith("application/json")
+
+
 def test_phone_tokens_are_scoped_and_do_not_grant_main_session(tmp_path):
     with serving(tmp_path, lan=True) as s, patch.object(photo, "lan_ips", return_value=["192.168.1.10"]):
         session = {"X-Discprobe-Token": s.token}
@@ -335,15 +346,16 @@ def test_photo_command_nondisc_result_and_events(tmp_path):
     assert any(r["type"] == "result" and r["verdict"] == "unsure" for r in rows)
 
 
-def test_photo_web_job_result_and_validation(tmp_path):
+def test_b15_photo_web_job_result_and_validation(tmp_path):
     pytest.importorskip("cv2")
     with serving(tmp_path) as s:
         row = upload(s)[1]
         payload = dict(action="photo", args=dict(run="geo-test", media="dvd", photos=[row["id"]], rings_mm=None,
-                                               burner="TEST:", burn_path="IMAPI", burn_mode="2048-byte data sectors"))
+                                               burner="--help", burn_path="-IMAPI", burn_mode="-DAO", disc_id="-7"))
         code, started = json_request(s, "POST", "/api/run", json.dumps(payload), {"Content-Type": "application/json"})
         assert code == 200
         job = s.backend.get_job(started["job"])
+        assert "--disc-id=-7" in job.argv
         assert job.finished.wait(45)
         assert job.exit == 0 and job.media == "dvd" and job.result["verdict"] == "unsure"
         assert set(job.result) == {"verdict", "per_photo", "rings_mm", "offset_mm", "L_frames", "confidence", "path", "provisional_mm",
@@ -354,7 +366,8 @@ def test_photo_web_job_result_and_validation(tmp_path):
         assert job.result["per_photo"][0]["status"] == "no_rim"
         assert job.result["per_photo"][0]["reject_stage"] == "geometry"
         record = json.loads((tmp_path / "results/geo-test/photo.json").read_text(encoding="utf-8"))
-        assert record["burn_path"] == dict(burner="TEST:", path="IMAPI", mode="2048-byte data sectors")
+        assert record["disc_id"] == "-7"
+        assert record["burn_path"] == dict(burner="--help", path="-IMAPI", mode="-DAO")
         listing = json_request(s, "GET", "/api/photos?run=geo-test")[1]
         assert listing["verdict"] == "unsure" and listing["read_photos"] == [row["id"]]
         assert listing["analysis"]["state"] == "done" and listing["analysis"]["photos"] == [row["id"]]
@@ -364,7 +377,7 @@ def test_photo_web_job_result_and_validation(tmp_path):
         assert any(e["type"] == "result" and e.get("step") == "photo" for e in job.history)
         for change in (dict(run="geo-other"), dict(photos=["../x"]), dict(photos=[]), dict(photos=[row["id"], row["id"]]),
                        dict(media="bd"), dict(rings_mm=[30, 29]), dict(rings_mm=[27, float("nan")]),
-                       dict(burner="--help"), dict(burn_mode=[]), dict(burn_path="bad\npath")):
+                       dict(burner="x" * 501), dict(burn_mode=[]), dict(burn_path="bad\npath")):
             with pytest.raises(webui.APIError):
                 s.backend.start(dict(action="photo", args={**payload["args"], **change}))
 

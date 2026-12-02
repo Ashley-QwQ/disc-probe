@@ -738,6 +738,56 @@ with open(p, 'a') as f:
         self.assertEqual(self.request(server, "GET", "/api/iso?path=designs/x.npy")[0], 400)
         self.assertEqual(self.request(server, "GET", "/api/iso?path=../x.iso")[0], 400)
 
+    def test_b09_large_texture_list_starts_a_real_image_job(self):
+        import numpy as np
+
+        server = self.http_server()
+        server.backend.runner = webui.Child
+        textures = [f"{i:02X}" * 128 for i in range(128)]
+        fit = dict(model="dis_import", image_compatible=True, media="dvd", u=180000, v=5.5,
+                   bit_nm_assumed=133.3, capacity_sectors=128)
+        (self.root / "geo.json").write_text(json.dumps(dict(fit=fit)), encoding="utf-8")
+        labels = np.zeros((6000, 6000), dtype=np.uint8)
+        labels[2936:3064, 4199:4202] = np.arange(128, dtype=np.uint8)[:, None]
+        np.save(self.root / "design.npy", labels)
+        payload = dict(action="image", args=dict(geo="geo.json", design_npy="design.npy", r_max=25,
+                                                 textures=textures, output="iso/work.iso"))
+
+        status, reply = self.request(server, "POST", "/api/run", payload)
+        self.assertEqual(status, 200, reply)
+        job = server.backend.get_job(json.loads(reply)["job"])
+        self.assertTrue(job.finished.wait(45))
+        self.assertEqual(job.exit, 0, (job.folder / "output.log").read_text(encoding="utf-8", errors="replace"))
+        manifest = job.folder / "textures.json"
+        self.assertIn(f"--textures-file={manifest}", job.argv)
+        self.assertLess(len(subprocess.list2cmdline(job.argv)), 32767)
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["textures"], textures)
+        image = self.root / "iso/work.iso"
+        self.assertEqual(image.stat().st_size, 128 * 2048)
+        spec = json.loads(image.with_suffix(".image.json").read_text(encoding="utf-8"))
+        self.assertEqual(spec["textures"], textures)
+
+    def test_job_start_failure_is_distinct_from_file_io_failure(self):
+        server = self.http_server()
+        payload = dict(action="image", args=dict(geo="latest", textures=["A5"]))
+        with patch.object(Path, "write_text", side_effect=OSError("no space")):
+            status, reply = self.request(server, "POST", "/api/run", payload)
+        self.assertEqual(status, 500)
+        self.assertEqual(json.loads(reply)["code"], "job_io_failed")
+        self.assertIn("no space", json.loads(reply)["detail"])
+        self.assertIn("textures.json", json.loads(reply)["detail"])
+        with patch.object(webui.subprocess, "Popen", side_effect=OSError("cannot create process")):
+            server.backend.runner = webui.Child
+            status, reply = self.request(server, "POST", "/api/run", payload)
+        self.assertEqual(status, 500)
+        self.assertEqual(json.loads(reply)["code"], "job_start_failed")
+        self.assertIn("Could not start the job process", json.loads(reply)["error"])
+        self.assertIn("cannot create process", json.loads(reply)["detail"])
+        logs = list(server.backend.folder.glob("j-*/output.log"))
+        self.assertEqual(len(logs), 1)
+        self.assertIn("Traceback", logs[0].read_text(encoding="utf-8"))
+        self.assertFalse(server.backend.jobs)
+
     def test_lan_every_request_requires_token(self):
         server = self.http_server(lan=True)
         self.assertEqual(server.server_address[0], "0.0.0.0")

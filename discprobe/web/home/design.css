@@ -415,6 +415,7 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
   .ws .ws-title .pname, .ws .ws-title .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ws .ws-title .sub { min-width: 0; }
   .ws:not(.pv) > .cv { top: var(--panel-top); left: var(--edge); right: var(--edge); }
+  .ws .tools-v { top:0;max-height:100%;align-content:start;overflow:hidden auto;padding-right:8px;scrollbar-width:thin;touch-action:pan-y; }
   .ws:not(.pv) .ed-surface { mask-image: none; }
   .ws.on .ed-panel-picker {
     position: fixed; z-index: 2; top: calc(var(--top) + 42px); left: var(--edge); right: var(--edge);
@@ -443,6 +444,7 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .ws .ed-options { flex-wrap:wrap; }
 .ws .ed-selection-actions { display:flex; flex-wrap:wrap; gap:6px; flex-basis:100%; }
 .ws .ed-selection-actions .sbtn { font-size:12px; padding:6px; }
+.ws .ed-bw-fill:not([hidden]) { display:flex;flex-wrap:wrap;gap:6px; }
 .ws .tools-v .tb:disabled { opacity:.35; cursor:default; }
 
 /* layer groups (design.js groupedRows): a run of layers in one box, headed by its name and effect */

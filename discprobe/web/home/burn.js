@@ -1,6 +1,7 @@
+import {errorToast, showError, showNotice} from './kit/errors.mjs';
 import { nextConfirm } from "./kit/nextconfirm.js";
 import { expandBurnStop, closeBurnStop, stopWords, interruptedBurn } from './burn-stop.js';
-import { checkingText, discText, failureText, gateText, keepDiscForReview, otherBatchConsent, readBackText } from './burn-preflight.js';
+import { checkingText, discText, explainBurnFailure, gateText, keepDiscForReview, otherBatchConsent, readBackText } from './burn-preflight.js';
 import { hasCapability } from './handshake.mjs';
 import { savedBurnWords } from './photowords.mjs';
 import { discProfileKind } from './batches.mjs';
@@ -140,7 +141,7 @@ function paint() {
   if(!W)return;const t=T(),q=W.q, status=task?.status||'ready', active=status==='burning';
   const lang=api.lang(), gate=ctx.burnGate, mismatch=gate?.code==='other_batch';
   const reviewDisc=status==='failed'&&keepDiscForReview(task?.errorInfo?.burnGate);
-  const errorWords=task?.errorInfo ? failureText(task.errorInfo,lang,{started:!task.notStarted,readBack:!!task.burnResult?.verification}) : task?.error;
+  const failure=status === "failed" ? explainBurnFailure(task.errorInfo || task.error || task.burnResult?.reason,lang,{started:!task.notStarted,readBack:!!task.burnResult?.verification}) : null;
   const blocked=ctx.preflight && (ctx.checking || ctx.checkError || !ctx.burnDisc || gate && !mismatch);
   const hasInput=valid()&&!blocked, ready=status==='ready';
   W.medium.hidden=!ctx.preflight||!ready;
@@ -149,9 +150,14 @@ function paint() {
   const nextDisc=gate?.code==='finalized'
     ? gateMessage.replace('请换一张空白盘。','请换一张这批的空白盘。').replace('Insert a blank disc.','Insert a blank from this batch.')
     : gateMessage;
-  W.medium.querySelector('p').textContent=[ctx.checking ? checkingText(lang) : trayMessage ? '' : discText(ctx.burnDisc,lang),
-    ctx.checkError ? failureText(ctx.checkError,lang) : nextDisc].filter(Boolean).join('\n');
-  const profile=W.medium.querySelector('details'), rawKind=ctx.burnDisc?.kind;
+  const stateLine=ctx.checking ? checkingText(lang) : trayMessage ? '' : discText(ctx.burnDisc,lang);
+  const line=W.medium.querySelector('p');
+  if (ctx.checkError || gate?.detail) {
+    const notice = explainBurnFailure(ctx.checkError || {burnGate:gate}, lang);
+    showError(line, notice, lang);
+    if (stateLine) line.prepend(stateLine+'\n');
+  } else line.textContent=[stateLine,nextDisc].filter(Boolean).join('\n');
+  const profile=W.medium.querySelector(':scope > details'), rawKind=ctx.burnDisc?.kind;
   profile.hidden=ctx.checking||!rawKind||rawKind===discProfileKind(rawKind);
   profile.querySelector('summary').textContent=lang==='en'?'Details':'详情';
   profile.querySelector('p').textContent=rawKind||'';
@@ -179,7 +185,7 @@ function paint() {
   if(ctx.otherOnly)q('.burn-other').open=true;
   q('.burn-result').hidden=ready&&!!ctx.preflight;
   q('.burn-result h2').textContent=status==='failed'?(task?.notStarted?t.notStarted:t.failed):t[key];
-  q('.burn-result p').textContent=status==='failed'?(errorWords||t.failedNote):!hasInput?(ctx.otherNote?.()||ctx.driveProblem||t.missingNote):active?(task.stopping?t.stopping:t.running):t[`${key}Note`]||'';
+  showNotice(q('.burn-result p'), failure || (!hasInput?(ctx.otherNote?.()||ctx.driveProblem||t.missingNote):active?(task.stopping?t.stopping:t.running):t[`${key}Note`]||''), lang);
   if(active&&task?.erasing){q('.burn-result h2').textContent=api.lang()==='en'?'Erasing the disc':'正在擦除光盘';q('.burn-result p').textContent=api.lang()==='en'?'The disc contents are being cleared. Keep the drive connected. Stopping waits for the drive to finish; inspect and erase again before burning.':'正在清掉盘上的内容，请保持光驱连接。停止后需等待光驱收尾，重新检测并擦除后才能刻录。';}
   if(active&&task?.verifying)q('.burn-result p').textContent=task.rereading?(api.lang()==='en'?'Reading the same sample from this disc again; drive retries may take time…':'正在把同样的抽样再读一次；光驱重试可能需要一些时间…')
     :api.lang()==='en'?'Write complete. Reading back a sample; drive retries may take time…':'写入完成，正在抽样回读；光驱重试可能需要一些时间…';
@@ -196,12 +202,17 @@ function paint() {
     const speedNote=en?`Requested: ${X(report.selected_speed_x)}; drive/utility reports: ${actual==null?'not reported':X(actual)}. `:`请求速度：${X(report.selected_speed_x)}；光驱/工具报告：${actual==null?'未报告':X(actual)}。`;
     const v=report.verification;
     if((status==='success'||status==='failed')&&v){
-      if(v.status==='skipped')q('.burn-result p').textContent=(status==='failed'?(errorWords||report.reason||'')+' ':'')+speedNote+(en?'Read-back skipped.':'已跳过回读验证。');
+      if(v.status==='skipped'){
+        const message = speedNote+(en?'Read-back skipped.':'已跳过回读验证。');
+        if (failure) q('.burn-result p').append(' '+message);
+        else q('.burn-result p').textContent=message;
+      }
       else {
         // what happened and what to do comes first, in plain words; speeds, block counts and places under Details
         const plain=readBackText(v,api.lang());
         if(plain)q('.burn-result h2').textContent=en?'Burn check failed':'刻录检查未通过';
-        q('.burn-result p').textContent=plain||(status==='failed'?errorWords||report.reason||'':'');
+        if (plain) showNotice(q('.burn-result p'), failure ? {...failure, text:plain} : plain, lang);
+        else if (!failure) q('.burn-result p').textContent='';
         numbers.hidden=!plain;
         q('.burn-numbers summary').textContent=en?'Details':'详情';
         q('.burn-numbers p').textContent=speedNote+(en?`Sample: ${v.ok} blocks ok / ${v.differing} differing / ${v.unreadable} unreadable; ${v.untested} untested. `:`抽样：${v.ok} 块一致 / ${v.differing} 块不同 / ${v.unreadable} 块无法读取；${v.untested} 块未检查。`)+
@@ -292,7 +303,7 @@ async function swapFlow(){
   }
   if(!live())return;
   say(w.checking);
-  try{await ctx.recheck();if(ctx.preflight)ctx.needSwap=swapGate(ctx.burnGate);}catch(e){ctx.driveProblem=e?.message||'';}
+  try{await ctx.recheck();if(ctx.preflight)ctx.needSwap=swapGate(ctx.burnGate);}catch(e){ctx.driveProblem=explainBurnFailure(e,api.lang());}
   if(swapping!==run)return;
   swapping=null;
   if(visible){fillSpeeds();words();}
@@ -337,7 +348,12 @@ async function beginBurn() {
     setTimeout(()=>{if(task===current&&current.status==='burning'&&visible){sc.cut.update(current.progress,current.remaining);sc.cut.show(true);}},900);
   } catch (error) {current.status='failed';current.errorInfo=error;current.notStarted=true;paint();}
 }
-function toast(message){W.toast.textContent=message;W.toast.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>W.toast.classList.remove('on'),2600);}
+function toast(message) {
+  W.toast.classList.add('on');
+  clearTimeout(toastTimer);
+  if (errorToast(W.toast,message,api.lang(),()=>W.toast.classList.remove('on')))
+    toastTimer=setTimeout(()=>W.toast.classList.remove('on'),2600);
+}
 async function recheckBurn(quiet = false) {
   const current=ctx;
   if(current.checkPending)return;
@@ -390,7 +406,7 @@ async function action(a) {
       if(task!==current||current.status!=='burning'||current.stopping)return;
       current.cancelPhase=current.erasing?'erase':current.verifying?'read-back':'burn';current.stopping=true;paint();
       try{await current.handle.cancel();current.userStopped=true;}
-      catch{current.stopping=false;toast(T().failedNote);}paint();
+      catch(error){current.stopping=false;toast(explainBurnFailure(error,api.lang(),{started:true}));}paint();
     };
     if(current.verifying||current.erasing)await stop();
     else expandBurnStop(W.q('[data-a="cancel"]'),{lang:api.lang(),rewritable:!!ctx.drive?.rewritable,valid:()=>task===current&&current.status==='burning'&&!current.verifying&&!current.stopping,done:stop});
@@ -401,7 +417,7 @@ async function action(a) {
   if(a==='retry'&&ctx.drive?.rewritable){task=null;ctx.drive.eraseRequired=true;ctx.driveProblem='';ctx.needSwap=false;W.consent.checked=false;closeBurnStop();words();return;}
   if(a==='retry'){task=null;W.consent.checked=false;closeBurnStop();words();if(ctx.swap){ctx.discIn=false;ctx.needSwap=true;ctx.drive.speeds=[];fillSpeeds();swapFlow();}else waitForDisc();}
   if(a==='recheck'){task=null;W.consent.checked=false;ctx.driveProblem='';words();
-    if(ctx.recheck){try{swapping={};ctx.driveProblem=ctx.swapWords?.checking||'';paint();await ctx.recheck();}catch(e){ctx.driveProblem=e?.message||'';}finally{swapping=null;}
+    if(ctx.recheck){try{swapping={};ctx.driveProblem=ctx.swapWords?.checking||'';paint();await ctx.recheck();}catch(e){ctx.driveProblem=explainBurnFailure(e,api.lang());}finally{swapping=null;}
       if(!visible)return;fillSpeeds();words();if(ctx.needSwap)swapFlow();}else waitForDisc();}
   if(a==='reread'&&task?.status==='failed'&&task.burnResult?.rereadable){
     const current={...task,status:'burning',verifying:true,rereading:true,stopping:false,userStopped:false,progress:0,error:null,errorInfo:null};
@@ -443,7 +459,7 @@ export function start(homeApi,context) {
   on(W.next,'click',async e=>{e.preventDefault();e.stopImmediatePropagation();if(task?.status==='success'&&!ctx.iso?.target){
     W.next.disabled=true;
     try { const review=await import('./afterburn.js'); await review.fromBurn(api,ctx); }
-    catch(e){toast(e?.message||String(e));paint();}
+    catch(e){toast(explainBurnFailure(e,api.lang()));paint();}
     return;
   }if(task?.status==='success'||ctx.otherOnly){if(ctx.readBack&&!ctx.otherOnly)ctx.readBack();else{leave();(ctx.done||ctx.back)?.();}}});
   on(W.back,'click',e=>{e.preventDefault();e.stopImmediatePropagation();leave();ctx.back?.();});

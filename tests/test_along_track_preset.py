@@ -232,7 +232,8 @@ def test_web_save_uses_same_drive_free_CLI_and_returns_saved_decision(tmp_path):
     assert drive is None
     assert argv[argv.index("discprobe") + 1] == "calibrate"
     assert "--preset" in argv and "--photo" in argv
-    assert argv[argv.index("--drive") + 1] == "I:"
+    # user values go as one --option=value item, so a value starting with "-" is never read as an option
+    assert "--drive=I:" in argv
     proc = subprocess.run(argv, cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stdout + proc.stderr

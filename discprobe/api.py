@@ -30,6 +30,8 @@ CAPABILITIES = (
     "geo-skip-bands",
     "photo-reject-stage",
     "cd-photo-target",
+    "data-import",
+    "job-io-errors",
 )
 BUNDLED_GUI = Path(__file__).with_name("web")
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)", re.ASCII)

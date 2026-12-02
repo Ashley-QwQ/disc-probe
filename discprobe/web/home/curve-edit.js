@@ -1,5 +1,6 @@
 // Translate CLI jobs; Python owns the fit, independent checks and save gate.
 import { node, words } from './kit/shared.js';
+import {explain, showNotice} from './kit/errors.mjs';
 
 const REASONS = {
   independent_error_exceeded: '独立验证误差超限。请减小改动或重新测量；原结果未改。',
@@ -81,7 +82,9 @@ export function curveEditor(host, {run, job, lang = 'zh', state = {}, onSaved = 
   function paint() {
     body.replaceChildren(); root.setAttribute('aria-busy', String(pending));
     if (!state.edit) {
-      body.append(node(doc, 'p', '', state.message || t('读取本次自动曲线；参考环和沿轨常数保持原值。', 'Load this measurement’s automatic curve.')));
+      const status = node(doc, 'p', '');
+      showNotice(status,state.message || t('读取本次自动曲线；参考环和沿轨常数保持原值。', 'Load this measurement’s automatic curve.'),lang);
+      body.append(status);
       body.append(button(pending ? t('读取中…', 'Loading…') : t('读取自动曲线', 'Load automatic curve'), load)); return;
     }
     body.append(node(doc, 'p', '', t('数据面看逆时针为正，φ 单位度。控制点拟合平滑偏移，半径范围沿用自动结果。', 'Phi is in degrees, counter-clockwise in data-side view. Controls fit a smooth offset within the automatic range.')));
@@ -110,7 +113,8 @@ export function curveEditor(host, {run, job, lang = 'zh', state = {}, onSaved = 
       cell.append(input, unit); row.append(cell); tbody.append(row);
     });
     body.append(table);
-    const status = node(doc, 'p', 'curve-status', pending ? t('正在重拟合并检查独立数据…', 'Refitting and checking independent data…') : state.message || t('自动曲线已读取，尚未保存人工改动。', 'Automatic curve loaded. No manual edit saved.'));
+    const status = node(doc, 'p', 'curve-status');
+    showNotice(status,pending ? t('正在重拟合并检查独立数据…', 'Refitting and checking independent data…') : state.message || t('自动曲线已读取，尚未保存人工改动。', 'Automatic curve loaded. No manual edit saved.'),lang);
     status.setAttribute('role', 'status'); status.dataset.passed = String(!!state.validated); status.dataset.failed = String(failed && !pending); body.append(status);
     const actions = node(doc, 'div', 'curve-actions');
     const refit = button(t('重拟合并验证', 'Refit and validate'), () => submit(false)); refit.classList.add('curve-primary'); actions.append(refit);
@@ -133,7 +137,7 @@ export function curveEditor(host, {run, job, lang = 'zh', state = {}, onSaved = 
     try {
       const result = await call({}); state.loaded = true; state.edit = result.edit; state.result = result; state.plot = result.plot; state.validated = false;
       state.message = result.edit ? t('自动曲线已读取。改动后需重拟合并独立验证。', 'Automatic curve loaded. Edits require refitting and independent validation.') : reasonWords(result.validation?.reason || 'no_automatic_curve', lang);
-    } catch (error) { state.message = t('读取失败，请检查后端并重试：', 'Could not load. Check the backend and retry: ') + error.message; }
+    } catch (error) { state.message = explain(error,lang); }
     finally { pending = false; onBusy(false); paint(); }
   }
   async function submit(save) {
@@ -154,7 +158,7 @@ export function curveEditor(host, {run, job, lang = 'zh', state = {}, onSaved = 
           ? t(`独立验证没通过：RMS ${metricText(v.rms_deg)}°（上限 ${metricText(v.rms_limit_deg)}°），最大 ${metricText(v.max_deg)}°（上限 ${metricText(v.max_limit_deg)}°）。原结果没有改。`, `Independent validation failed: RMS ${metricText(v.rms_deg)}° (limit ${metricText(v.rms_limit_deg)}°), max ${metricText(v.max_deg)}° (limit ${metricText(v.max_limit_deg)}°). Original result unchanged.`)
           : reasonWords(v?.reason || 'unknown', lang);
       if (result.saved) onSaved(result);
-    } catch (error) { state.validated = false; state.message = t('后端任务未完成，请重试：', 'Backend job did not finish. Retry: ') + error.message; }
+    } catch (error) { state.validated = false; state.message = explain(error,lang); }
     finally { pending = false; onBusy(false); paint(); }
   }
   paint(); if (state.open && !state.loaded) load();

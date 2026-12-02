@@ -185,6 +185,7 @@ try {
         const {LampGpu} = await import('/home/design/lamp-gpu.mjs');
         const {loadTables, coverageFrom, render} = await import('/home/design/lamp-optics.mjs');
         const {migrate, compose, grid, base64, selection} = await import('/home/design/editor-ops.mjs');
+        const {burnDocument} = await import('/home/design/export-rules.mjs');
         const {LampPreview} = await import('/home/design/editor-lamp.mjs');
         const [meta, bin] = await Promise.all([
           fetch('/home/design/lamp-a3v3.json').then(response => response.json()),
@@ -256,6 +257,12 @@ try {
           }
         }
         cases.push(await compare('ring and grey artwork', ringCover, ring.materials, {...desk, rotate: 30}, {size: 256, k: 3, annulus: ring.annulus_mm}));
+        const bw = burnDocument(ring, 'dvd', 'bw').doc;
+        if (bw.materials.some(m => !['A5', 'B9'].includes(m.spec))) throw Error('Unexpected black-and-white material');
+        const bwShare = new Float32Array(512 ** 2).fill(NaN);
+        const bwCover = coverageFrom(compose(bw, grid(512), {share: bwShare}), bwShare, 512, bw.materials);
+        cases.push(await compare('ring and grey artwork, black and white', bwCover, bw.materials,
+          {...desk, rotate: 30}, {size: 256, k: 3, annulus: bw.annulus_mm}));
         const uploaded = gpu.covers.size;
         gpu.resetCoverage();
         const reset = gpu.covers.size;
@@ -288,7 +295,7 @@ try {
       });
       console.log(JSON.stringify(result));
       assert(result.loss, 'device loss makes further renders fail');
-      assert.equal(result.uploaded, 3, 'stable coverage uploads once across poses and sample counts');
+      assert.equal(result.uploaded, 4, 'stable coverage uploads once across poses and sample counts');
       assert.equal(result.reset, 0, 'revision clears coverage buffers');
       for (const frames of result.worker) {
         assert.deepEqual(frames.map(frame => frame.backend), ['webgpu', 'webgpu']);
