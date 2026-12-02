@@ -107,11 +107,6 @@ def migrate(data):
     return d
 
 
-# The page lets a layer be scaled well past the disc to crop into a picture (a panorama covering the
-# disc is more than twice the diameter wide). Only the part over the disc is sampled, so size costs nothing.
-LAYER_MAX_MM = 2400
-
-
 def validate(d):
     if len(d["layers"]) > 16 or not 1 <= len(d["materials"]) <= 256:
         raise ValueError("at most 16 layers and 256 materials")
@@ -129,9 +124,10 @@ def validate(d):
                 not 2 <= len(spec) <= 256 or len(spec)%2 or any(c not in "0123456789abcdefABCDEF" for c in spec))):
             raise ValueError("material must be a supported hex byte texture")
     for l in d["layers"]:
-        if any(type(l[k]) not in (int,float) or not math.isfinite(l[k]) for k in ("x","y","width","rot","opacity")) or not 0 < l["width"] <= LAYER_MAX_MM or not 0 <= l["opacity"] <= 1:
+        # Cropping can make a layer arbitrarily large. Sampling still visits only the disc grid.
+        if any(type(l[k]) not in (int,float) or not math.isfinite(l[k]) for k in ("x","y","width","rot","opacity")) or not 0 < l["width"] or not 0 <= l["opacity"] <= 1:
             raise ValueError("invalid layer transform")
-        if "height" in l and (type(l["height"]) not in (int,float) or not math.isfinite(l["height"]) or not 0<l["height"]<=LAYER_MAX_MM):
+        if "height" in l and (type(l["height"]) not in (int,float) or not math.isfinite(l["height"]) or not 0<l["height"]):
             raise ValueError("invalid layer height")
         if "shape" in l and l["shape"]["type"] not in ("rectangle","ellipse","polygon","line","stroke"):
             raise ValueError("unknown shape")

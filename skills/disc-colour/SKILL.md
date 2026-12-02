@@ -36,14 +36,14 @@ Run the calibration burn after the user gives explicit permission to write this 
 python -m discprobe burn --drive X: --iso random.iso --yes-write
 ```
 
-Measure the burned disc in the same drive. Choose readable ranges that cover the intended artwork, following the guide and manual. Here the recorded length is 2,295,104 sectors and the example uses an aligned end inside that length.
+Measure the burned disc in the same drive. Start with the automatic ranges and use the guide and manual to check whether the measurement covers the intended artwork.
 
 ```sh
-python -m discprobe geo --drive X: --ranges 0-2295088
+python -m discprobe geo --drive X:
 python -m discprobe results geo
 ```
 
-If the guide calls for checking the read speed or burning a grid to validate the measurement, follow the manual and get separate permission for any additional burn. If the artwork extends outside the measured intervals, remeasure this same calibration disc with wider readable ranges or agree on a smaller layout and preview it again.
+If the guide calls for checking the read speed or burning a grid to validate the measurement, follow the manual and get separate permission for any additional burn. If the artwork extends outside the measured intervals, use `geo --drive X: --resume RUN` with the original calibration disc and drive when the saved run supports continuation. Otherwise remeasure with wider readable ranges or preview a smaller layout.
 
 ## Make and review the prediction
 

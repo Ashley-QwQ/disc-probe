@@ -15,6 +15,7 @@ import { updateDesk } from "./design/editor-desk.mjs";
 
 import { processingWorker } from "./design/worker-client.mjs";
 import { downloadTemplate, gridArtworkPitch, GRID_PNG_LIMIT, templateDetails, templateWords } from "./design/template-download.mjs";
+import { MAX_FILLS, fillCount, keptSelections, limitWords, recoverWorkFills } from "./design/work-limits.mjs";
 import { mountFilesStep, occupiedRings, filePictureRange, fileArguments, refreshFiles, drawFileGuides, fileDisplay } from "./design/disc-files.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { CELLS, COST, geoChoice, measuredRings, burnDocument, checkTextures, experimentalContent, hasColourPicture, pictureSampling } from "./design/export-rules.mjs";
@@ -340,7 +341,7 @@ function pictureRange() {
 // snapshot only holds references to them.
 const PROPS = ["name", "x", "y", "width", "height", "rot", "opacity", "visible", "locked", "px", "colour", "y1", "y2", "fxKind", "tone", "alphaEdited", "shape", "sourceKind", "group", "angle"];
 function snapshot() {
-  return { editor: structuredClone({groups:S.groups ?? [], selections:S.selections, assignments:S.assignments, activeMask:S.activeMask, maskGrid:S.maskGrid, materials:S.materials, cell:S.cell, scene:S.scene, lookY:S.lookY}), layers: S.layers.map((L) => ({ obj: L, props: Object.fromEntries(PROPS.map((k) => [k, L[k]])) })), selected: S.selected };
+  return { editor: structuredClone({groups:S.groups ?? [], selections:S.selections, assignments:S.assignments, activeMask:S.activeMask, maskGrid:S.maskGrid, importIssues:S.importIssues ?? [], materials:S.materials, cell:S.cell, scene:S.scene, lookY:S.lookY}), layers: S.layers.map((L) => ({ obj: L, props: Object.fromEntries(PROPS.map((k) => [k, L[k]])) })), selected: S.selected };
 }
 let lastMark = { key: "", t: 0 };
 function checkpoint(key = "") {
@@ -534,6 +535,8 @@ function addImageLayer(name, source, w, h, gridSource) {
   return L;
 }
 function addEffect(kind) {
+  if(S.layers.length>=16){toast(T().tooMany);return;}
+  if(fillCount(S)>=MAX_FILLS){toast(limitWords(api.lang()).fills(0));return;}
   checkpoint();
   const size = { flow: [24, 30], ox: [20, 20], merge: [22, 22], sync: [30, 30] }[kind];
   const ys = { flow: [55, 100], ox: [55, 90], merge: [72, 100], sync: [70, 70] }[kind];
@@ -657,12 +660,15 @@ function selectionEdit(action) {
   if(!L?.px||L.locked||!m)return null;
   const split=action==='copy'||action==='cut';
   if(split&&S.layers.length>=16){toast(T().tooMany);return null;}
+  const fills=split?S.assignments.filter(a=>a.layer===L.id):[];
+  const slots=MAX_FILLS-fillCount(S);
+  if(fills.length>slots){toast(limitWords(api.lang()).fills(Math.max(0,slots)));return null;}
   const {selected,remaining}=selectionPixels(L,EditorOps.bytes(m.bits),S.maskGrid,editor.options.feather??0);
   checkpoint();
   let next=null;
   if(split){next={...L,id:newLayerId(),name:uniqueLayerName(S.layers,L.name,api.lang()==='zh'?'图片':'Image',false),px:new ImageData(selected,L.w,L.h),alphaEdited:true,shape:undefined,sourceKind:'bitmap',thumb:null,src:null};
     pixelsChanged(next);S.layers.splice(S.layers.indexOf(L)+1,0,next);S.selected=next.id;
-    S.assignments.push(...S.assignments.filter(a=>a.layer===L.id).map(a=>({...structuredClone(a),id:crypto.randomUUID(),layer:next.id})));}
+    S.assignments.push(...fills.map(a=>({...structuredClone(a),id:crypto.randomUUID(),layer:next.id})));}
   if(action!=='copy'){L.px=new ImageData(action==='keep'?selected:remaining,L.w,L.h);L.alphaEdited=true;L.shape=undefined;L.sourceKind='bitmap';pixelsChanged(L);}
   S.activeMask=null;changed();buildLeft();buildRight();return next;
 }
@@ -1008,6 +1014,45 @@ function ruler(g, rings, ink) {
   }
   g.restore();
 }
+// The disc and layers below the selection can be reused while its transform changes.
+// Cache the composite at backing-store resolution, with the disc underneath it so the
+// original source-over order and alpha rounding are preserved.
+function paintPictures(g, face, face2) {
+  const layers = imageLayers(), projection = S.view === "proj";
+  const split = projection ? layers.findIndex(L => L.id === S.selected) : -1;
+  const coloured = L => projection && S.assignments?.some(a => a.colour && a.layer === L.id);
+  const below = split > 0 ? layers.slice(0, split) : [];
+  const sources = below.map(L => L.src ?? L.px);
+  const key = split > 0 ? JSON.stringify([V, g.canvas.width, g.canvas.height, face, face2,
+    below.map(L => [L.visible, L.version, L.x, L.y, L.rot, L.width, L.w, L.h, L.opacity, coloured(L)])]) : "";
+  const base = W.pictureBase;
+  const reuse = key && base?.plan === S && base.key === key && sources.every((source, i) => source === base.sources[i]);
+  if (reuse) {
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(base.canvas, 0, 0); g.restore();
+  } else {
+    g.fillStyle = face; g.beginPath(); g.arc(V.cx, V.cy, 60 * V.s, 0, Math.PI * 2); g.fill();
+    g.fillStyle = face2; annulus(g, 7.5, 17); g.fill("evenodd");
+    if (!key) W.pictureBase = null;
+  }
+  // What falls outside the disc stays visible until the final desk mask is drawn.
+  for (let i = reuse ? split : 0; i < layers.length; i++) {
+    const L = layers[i];
+    if (i === split && key && !reuse) {
+      const canvas = base?.canvas ?? document.createElement("canvas");
+      canvas.width = g.canvas.width; canvas.height = g.canvas.height;
+      canvas.getContext("2d").drawImage(g.canvas, 0, 0);
+      W.pictureBase = {plan:S, key, sources:below.map(L => L.src ?? L.px), canvas};
+    }
+    if (!L.visible || S.view === "lamp") continue;
+    g.save();
+    g.globalAlpha = L.opacity;
+    if (S.view !== "orig" && !coloured(L)) g.filter = "grayscale(1)";
+    g.translate(V.cx + L.x * V.s, V.cy + L.y * V.s); g.rotate(L.rot * Math.PI / 180);
+    const hh = heightOf(L) * V.s;
+    g.drawImage(rasterSource(L), -L.width * V.s / 2, -hh / 2, L.width * V.s, hh);
+    g.restore();
+  }
+}
 function paintCanvas() {
   if (!W || !S) return;
   W.zoom.textContent = followFit ? T().fit : `${zoomPct()}%`;
@@ -1024,22 +1069,8 @@ function paintCanvas() {
   const face = cssVar("--face"), face2 = cssVar("--face-2"), dim = cssVar("--dim"), paper = cssVar("--paper");
   const [r0, r1] = range(), [p0, p1] = pictureRange(), fr = filesRing();
   const gaps = ringGaps();
-  // the disc, data side up
-  g.fillStyle = face; g.beginPath(); g.arc(V.cx, V.cy, 60 * V.s, 0, Math.PI * 2); g.fill();
-  g.fillStyle = face2; annulus(g, 7.5, 17); g.fill("evenodd");
-  // the pictures as they are (grey in the projection), everywhere, so what falls outside still shows
+  paintPictures(g, face, face2);
   const grey = S.view !== "orig";
-  for (const L of imageLayers()) {
-    if (!L.visible) continue;
-    if (S.view === "lamp") continue;       // this view shows only the core's disc image
-    g.save();
-    g.globalAlpha = L.opacity;
-    if (grey && !(S.view === "proj" && S.assignments?.some(a => a.colour && a.layer === L.id))) g.filter = "grayscale(1)";
-    g.translate(V.cx + L.x * V.s, V.cy + L.y * V.s); g.rotate(L.rot * Math.PI / 180);
-    const hh = heightOf(L) * V.s;
-    g.drawImage(rasterSource(L), -L.width * V.s / 2, -hh / 2, L.width * V.s, hh);
-    g.restore();
-  }
   // the projection (after tone and dithering) inside the burnable ring
   if (grey && comp) {
     g.save(); annulus(g, p0, p1); g.clip("evenodd");
@@ -1213,6 +1244,7 @@ function removeLayer(L) {
 // a change to the project: redraw, recompute the projection, mark unsaved
 function changed() {
   S.dirty = true;
+  if (S.selections && S.assignments) S.selections = keptSelections(S);
   editor?.invalidate();
   if (!isOn() || !W) return;
   settleView();
@@ -1916,6 +1948,7 @@ const baseName = (n) => n.replace(/\.discdesign$/i, "").replace(/\.json$/i, "");
 // Ctrl+S files the design in the core's works library (pastworks/save.mjs: made on the first save, a 409
 // asks overwrite or keep both). Undefined when this core keeps no works: the file picker below saves it.
 async function saveToWorks(plan = S) {
+  if (plan.importIssues?.length) { toast(limitWords(api.lang()).repair); return false; }
   const client = await (await import("./pastworks/works.mjs")).worksFor(api, { capable: hasCapability("works") });
   if (!client) return undefined;
   const { saveToLibrary, sayings } = await import("./pastworks/save.mjs");
@@ -1953,6 +1986,7 @@ async function afterWorkISO(link, geo) {
 }
 async function saveProject(as = false) {
   const t = T();
+  if (S.importIssues?.length) { toast(limitWords(api.lang()).repair); return false; }
   if (!S.layers.length && !S.assignments?.length) { toast(t.exp.empty); return false; }
   if (!as) { const saved = await saveToWorks(); if (saved !== undefined) return saved; }
   const text = await projectText();
@@ -2056,13 +2090,8 @@ async function openProject(file, handle = null, work = null, dirty = false) {
     .slice(0, 8).map((G) => ({ id: String(G.id), name: String(G.name ?? "").slice(0, 40) || GT().name(1),
       mode: G.mode === "grating" ? "grating" : "none", axis: G.axis === "y" ? "y" : "x" }));
   S.picked = [];
-  S.selections=structuredClone(data.selections??[]);S.activeMask=data.activeMask??null;
-  // fills of a layer that is gone would make the export refuse the whole work
-  const kept = new Set(S.layers.map((l) => l.id));
-  S.assignments = (data.assignments ?? []).filter(a => a && typeof a === "object")
-    .map(a => a.layer === undefined ? a : {...a, layer:layerIds.get(a.layer) ?? null})
-    .filter(a => a.layer === undefined || kept.has(a.layer));
-  S.maskGrid=structuredClone(data.maskGrid??EditorOps.grid());S.materials=data.materials?structuredClone(data.materials):null;
+  Object.assign(S, recoverWorkFills(data, S.layers, layerIds));
+  S.materials=data.materials?structuredClone(data.materials):null;
   editor?.init();editor?.invalidate();
   S.selected = null;
   S.files = fileDisplay(data.files);
@@ -2919,6 +2948,7 @@ function scheduleWorkspaceRelease() {
 let previewOpening = false;
 async function toPreview() {
   if (previewOpening) return;
+  if (S.importIssues?.length) { toast(limitWords(api.lang()).repair); return; }
   previewOpening = true;
   try { await openPreview(); }
   finally { previewOpening = false; }

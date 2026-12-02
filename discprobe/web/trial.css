@@ -1,6 +1,6 @@
 /* Trial only: palettes and faces to compare on samples.html. The chosen one moves into tokens.css. */
-@font-face { font-family: "Archivo"; src: url(fonts/Archivo-VF.ttf) format("truetype"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-@font-face { font-family: "Mona Sans"; src: url(fonts/MonaSans-VF.ttf) format("truetype"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
+@font-face { font-family: "Archivo"; src: url(fonts/Archivo-VF.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: "Mona Sans"; src: url(fonts/MonaSans-VF.woff2) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
 @font-face { font-family: "Smiley Sans"; src: url(fonts/SmileySans-Oblique.woff2) format("woff2"); font-display: swap; }
 
 /* shape: square, like a tool */

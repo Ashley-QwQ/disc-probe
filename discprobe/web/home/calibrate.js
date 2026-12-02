@@ -1966,13 +1966,11 @@ async function pollPhotos(u) {
     const result = await api.backend.request(`/api/photos?${photoQuery(u)}`);
     if (!photoLive(u)) return;
     const fresh = (result.photos || []).filter(p => !u.seen.has(p.id));
-    for (const p of result.photos || []) u.rows.set(p.id,p);
     for (const p of fresh) u.seen.add(p.id);
     await u.page.addPhotos(fresh, {preserveSelection:true});
     if (!photoLive(u)) return;
     u.listing = result; u.page.setListing?.(result); paintReadState(u);
     u.page.setReasons(u.flow.photoResult?.per_photo || []);
-    if (fresh.length) queuePhotoRead(u);
     u.notice.textContent = u.flow.photoNotice || '';
     await pollDevices(u);
   } catch (error) {
@@ -2009,7 +2007,7 @@ function photoProgress(u) {
   const usable = per.filter(p => p.verdict === 'ok').length;
   const need = Number.isFinite(adoption.required_count) ? adoption.required_count : 2;
   const adopted = result?.verdict === 'ok' && !PHOTO_HELD.includes(adoption.state);
-  const reading = !!u.reading || l.analysis?.state === 'reading' || photos.some(p => !p.verdict);
+  const reading = !!u.reading || !!u.readTimer || l.analysis?.state === 'reading';
   // photos the page holds, the listing knows or the last read covered: whichever saw most
   const count = Math.max(photos.length, result?.per_photo?.length || 0, u.page?.state?.().photos?.length || 0);
   return {photos, count, per, usable, need, adopted, reading, adoption, left: Math.max(1, need - usable)};
@@ -2119,6 +2117,13 @@ function queuePhotoRead(u) {
   }, 1500);
   photoNavigation(u);
 }
+function photoReadSelectionChanged(u) {
+  u.selectionRevision = (u.selectionRevision ?? 0) + 1;
+  u.flow.photoResult = u.shownResult = null;
+  u.result.hidden = true;
+  queuePhotoRead(u);
+  paintStatus(u);
+}
 function photoBurnArgs(f) {
   if (f.starterCheck) return {};  // The core retrieves the path from the verified burn receipt.
   const typed = f.savedBurn?.confirmed && !f.savedBurn.record && manualBurnReady(f.savedBurn) ? f.savedBurn.manual : null;
@@ -2132,8 +2137,8 @@ function photoBurnArgs(f) {
     burn_path:burn?.result === 'completed' ? burn.burn_path || null : null,
     burn_mode:burn?.result === 'completed' ? burn.burn_mode || null : null};
 }
-async function usePhotoResult(u, photo = null) {
-  const result = await readPhoto(u,photo);
+async function usePhotoResult(u) {
+  const result = await readPhoto(u);
   if (u.flow.starterCheck && photoLive(u)) {
     if (!result?.starter?.written) { backToMeasurement(u.flow, result?.starter?.reason, returnTo); return; }
     const check = u.flow.starterCheck;
@@ -2152,7 +2157,7 @@ async function savePhotoPreset(u) {
   catch (error) { if (isCal() && flow === u.flow) { u.flow.photoNotice = api.backend.errorText(error,api.lang()); u.flow.realPhase = 'photo'; paint(); if (photoUI?.notice) photoUI.notice.textContent = u.flow.photoNotice; } }
   if (u.flow.capacityNeeded && photoLive(u) && !u.capacity && u.notice?.isConnected) u.notice.before(capacityField(u));
 }
-async function readPhoto(u, photo = null, rings = null) {
+async function readPhoto(u) {
   const f = u.flow;
   if (!photoLive(u) || u.status !== 'ready' || !u.page) return null;
   if (u.manualSaving) return null;
@@ -2160,9 +2165,9 @@ async function readPhoto(u, photo = null, rings = null) {
   if (u.reading || f.job) { u.readAgain = true; return null; }
   clearTimeout(u.readTimer); u.readTimer = null; u.reading = true;
   f.photoNotice = null; u.notice.textContent = '';
+  const revision = u.selectionRevision;
   try {
-    const candidates = [...(u.page.state().photos || [])];
-    if (photo && !candidates.some(p => p.id && p.id === photo.id || p.file && p.file === photo.file)) candidates.push(photo);
+    const candidates = u.page.photosForRead(), selected = new Set();
     for (const photo of candidates) {
       let id = photo.id;
       if (!id && photo.file) {
@@ -2178,22 +2183,25 @@ async function readPhoto(u, photo = null, rings = null) {
       }
       if (!photoLive(u)) return null;
       if (!id) throw new Error(liveText('这张照片还没上传。请重新加入照片。','This photo has not uploaded. Add it again.'));
-      u.page.setPhotoId(photo,id); u.rows.set(id,{id});
+      if (!photo.id) u.page.setPhotoId(photo,id);
+      selected.add(id);
     }
-    const ids = [...u.rows.keys()].sort();
+    if (revision !== u.selectionRevision) return null;
+    const ids = [...selected].sort();
     if (!ids.length) return null;
     const disc = photoDiscId(f, u.run);
-    const key = JSON.stringify([ids,rings,disc]), readIds = JSON.stringify([ids,disc]);
-    if ((f.photoReadKey === key || rings === null && f.photoReadIds === readIds) && f.photoResult) { showPhotoResult(u,f.photoResult); return f.photoResult; }
+    const key = JSON.stringify([ids,null,disc]), readIds = JSON.stringify([ids,disc]);
+    if ((f.photoReadKey === key || f.photoReadIds === readIds) && f.photoResult) { showPhotoResult(u,f.photoResult); return f.photoResult; }
     // Another page (or an earlier visit) is reading this run now: wait for it instead of a second read.
     if (u.listing?.analysis?.state === 'reading') { u.readAgain = true; await new Promise(r => setTimeout(r, 3000)); return null; }
     // ...and when that read covered exactly these photos, it is this read.
-    const earlier = rings === null && readFromListing(u.listing, ids);
+    const earlier = readFromListing(u.listing, ids);
     if (earlier) { f.photoResult = earlier; f.photoReadKey = key; f.photoReadIds = readIds; showPhotoResult(u,earlier); return earlier; }
     let result;
-    try { result = await realJob('photo', {run:u.run, media:f.detected.media, photos:ids, rings_mm:rings, ...photoBurnArgs(f), ...(disc ? {disc_id:disc} : {})}); }
+    try { result = await realJob('photo', {run:u.run, media:f.detected.media, photos:ids, rings_mm:null, ...photoBurnArgs(f), ...(disc ? {disc_id:disc} : {})}); }
     catch (error) { if (!error.result?.verdict) throw error; result = error.result; }
     if (!['ok','unsure','rejected'].includes(result?.verdict)) throw new Error(liveText('照片服务没有返回判断。','The photo service returned no verdict.'));
+    if (revision !== u.selectionRevision) return null;
     if (disc !== photoDiscId(f, u.run)) { u.readAgain = true; return null; }
     // A job may finish after Back. Keep its evidence with its own flow, but never navigate that page.
     f.photoResult = result; f.photoReadKey = key; f.photoReadIds = readIds;
@@ -2276,7 +2284,7 @@ function discField(u) {
     }
     // The disc number is part of the read: read again under the new one.
     u.flow.photoResult = null; u.flow.photoReadKey = null; u.flow.photoReadIds = null;
-    u.result.hidden = true; if (u.rows.size) queuePhotoRead(u); photoNavigation(u);
+    u.result.hidden = true; if (u.page.photosForRead().length) queuePhotoRead(u); photoNavigation(u);
   });
   label.append(title, input, hint);
   return label;
@@ -2287,7 +2295,7 @@ function paintPhoto() {
   if (photoUI) { photoNavigation(photoUI); return; }
   document.documentElement.classList.add('cal-photo');
   const host = document.createElement('div'); host.className = 'cal-photo-host'; document.body.append(host);
-  const u = photoUI = {host,flow,run:photoRun(flow),lang:api.lang(),status:'loading',seen:new Set(),rows:new Map()};
+  const u = photoUI = {host,flow,run:photoRun(flow),lang:api.lang(),status:'loading',seen:new Set()};
   $('cal').innerHTML = `<p role="status">${liveText('正在连接照片服务…','Connecting to the photo service…')}</p>`;
   photoNavigation(u);
   (async () => {
@@ -2304,7 +2312,6 @@ function paintPhoto() {
       const photos = [...(u.flow.photoSnapshot?.photos || [])];
       for (const p of list.photos || []) if (!photos.some(x => x.id === p.id)) photos.push(p);
       photos.forEach(p => { if (p.id) u.seen.add(p.id); });
-      for (const p of list.photos || []) u.rows.set(p.id,p);
       // Every photo was read already (a reload, or Back and in again): show that read, do not read again.
       const listed = (list.photos || []).map(p => p.id).sort(), earlier = readFromListing(list, listed);
       if (!u.flow.photoResult && earlier) { u.flow.photoResult = earlier; u.flow.photoReadIds = JSON.stringify([listed, photoDiscId(u.flow, u.run)]); }
@@ -2314,20 +2321,21 @@ function paintPhoto() {
         measuredMm:u.flow.geo?.measurement?.span_mm,
         phoneUrl:phone.url, phoneQrSvg:phone.qr_svg, addresses:phone.addresses, address:phone.address,
         onAddress:address => choosePhoneAddress(u,address), automaticRead:true, onPhotos:() => queuePhotoRead(u),
+        readSelection:u.flow.photoSnapshot?.readSelection, onReadSelection:() => photoReadSelectionChanged(u),
         onDisconnect:id => disconnectPhone(u, id),
         onStateChange:state => { u.canUse = state.canUse; u.manual = state.manual; u.manualSaving = state.manualSaving; photoNavigation(u); },
         onBack:photoReview, onSkip:photoSkip,
         // "Auto-align" re-reads with the target's own rings (the core's default for this run). The page's ring
         // guides start from generic radii, not this target's; sending them once replaced a good read of every
         // photo with a failed one (11-22), so they never go to the reader from here.
-        autoAlign:async (photo) => {
-          const result = await readPhoto(u,photo,null);
+        autoAlign:async () => {
+          const result = await readPhoto(u);
           if (result?.verdict === 'ok') {
             return {rings:result.rings_mm,offsetMm:result.offset_mm};
           }
           return null;
         },
-        onUse:photo => usePhotoResult(u,photo),
+        onUse:() => usePhotoResult(u),
         ...(hasCapability('photo-manual-alignment') && !u.flow.starterCheck ? {
           manualAlignment:(action, photo, values) => api.backend.request('/api/photo-alignment',
             {action, run:u.run, photo:photo.id, ...values}),
@@ -2392,7 +2400,6 @@ function paintPhoto() {
       u.skip = action(u.flow.starterCheck ? liveText('改用测量盘', 'Use a measurement disc') : liveText('跳过，就用现在的结果','Skip and keep the current result'),photoSkip);
       u.skip.className = 'pc-text-button pc-skip-link';   // secondary: the one primary action is "Use the result", bottom right
       u.page.ready?.then(() => { if (!photoLive(u)) return; u.page.setListing?.(u.listing); paintReadState(u); if (u.flow.photoResult) showPhotoResult(u,u.flow.photoResult); });
-      if (photos.length) queuePhotoRead(u);
       pollPhotos(u);
     } catch (error) { photoFallback(u,photoUnavailable(error) ? null : error); }
   })();

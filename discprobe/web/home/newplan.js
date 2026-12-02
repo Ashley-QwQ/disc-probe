@@ -18,6 +18,7 @@ import { driveTarget, prepareLobby, pushLobby } from "./lobby.js";
 import { receive as receiveCommunity, hint as communityHint, safeGithub } from "./community.mjs";
 import { calibrated, calibratedBatch, localDay, sameMaker } from "./batches.mjs";
 import { hasCapability } from "./handshake.mjs";
+import { trimWorkName, workNameError } from "./pastworks/work-name.mjs";
 
 const STR = {
   zh: {
@@ -260,8 +261,8 @@ function build() {
       <div class="np-head"></div>
       <div class="np-dial-clip"><div class="np-dial" id="np-dial">${dialMarkup()}</div></div>
       <label class="np-field np-first"><span class="np-label np-name-label"></span>
-        <span class="np-input"><input class="np-name" name="name" spellcheck="false"><kbd class="np-tab">Tab</kbd></span>
-        <small class="np-help np-name-help"></small></label>
+        <span class="np-input"><input class="np-name" name="name" spellcheck="false" aria-describedby="np-name-help"><kbd class="np-tab">Tab</kbd></span>
+        <small class="np-help np-name-help" id="np-name-help" aria-live="polite"></small></label>
       <div class="np-field"><label class="np-label np-disc-label" id="np-disc-label" for="np-batch"></label>
         <div class="np-batch-control">
           <span class="np-input"><input id="np-batch" class="np-batch" name="batch" spellcheck="false"
@@ -330,6 +331,7 @@ function build() {
     if (e.key === "Tab" && !e.shiftKey && !W.name.value) { e.preventDefault(); W.name.value = suggestion(); W.name.select(); }
     if (isActionEnter(e)) { e.preventDefault(); next(); }
   });
+  W.name.addEventListener("input", () => nameIssue(""));
   W.dial.addEventListener("click", (e) => {
     const k = e.target.closest(".np-key:not(.blank)");
     if (!k) return;
@@ -401,7 +403,8 @@ function words_() {
   q(".np-title").textContent = t.title;
   // printed on the drive's face: the size fits the face whatever the language (CJK ~1.05 em a glyph, Latin ~.62)
   q(".np-title").style.setProperty("--title-em", [...t.title].reduce((n, c) => n + (/[⺀-鿿]/.test(c) ? 1.05 : .62), 0).toFixed(2));
-  q(".np-name-label").textContent = t.name; q(".np-name-help").textContent = t.nameHelp;
+  q(".np-name-label").textContent = t.name;
+  nameIssue(W.name.getAttribute("aria-invalid") === "true" ? workNameError(W.name.value, api.lang()) : "");
   q(".np-disc-label").textContent = t.disc;
   q(".np-cal-go").textContent = t.calGo;
   W.batchToggle.setAttribute("aria-label", t.batches);
@@ -962,6 +965,7 @@ export async function start(homeApi, { from = null, file = null, resume = null, 
   receiveCommunity().then(got => { if (state === communityState) { state.community = got; paintCommunity(); } }).catch(() => {});
   state.sub = saved[0] === kind && SUBS[kind].some((s) => s.key === saved[1]) ? saved[1] : subOf(kind, col === kind ? item : {});
   W.name.value = "";
+  nameIssue("");
   if (resume) {
     Object.assign(state, resume.state, {newItems: new Map(resume.newItems || []), file: resume.file || null});
     W.name.value = resume.name || '';
@@ -1145,11 +1149,20 @@ async function bagging(drop = true) {
   }
   return !cancelled;
 }
+function nameIssue(issue) {
+  W.q(".np-name-help").textContent = issue || T().nameHelp;
+  if (issue) W.name.setAttribute("aria-invalid", "true");
+  else W.name.removeAttribute("aria-invalid");
+}
 async function next() {
   if (going) return;
+  const proposed = W.name.value || suggestion();
+  const issue = workNameError(proposed, api.lang());
+  nameIssue(issue);
+  if (issue) { W.name.focus(); return; }
   going = true;
   clearEnvelopes();                               // nothing from the calibration hand-off may follow into design
-  const name = W.name.value.trim() || suggestion(), item = chosen();
+  const name = trimWorkName(proposed), item = chosen();
   hideMatches(); remember(item);
   // the envelope rises, the sheet slides in, both drop out of the frame
   const designing = import("./design.js");       // fetched and parsed while the envelope animates

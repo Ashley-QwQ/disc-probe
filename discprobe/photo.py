@@ -16,7 +16,13 @@ from urllib.parse import unquote
 
 from . import guide, i18n, photo_burns, ui
 
+# SHA-256 of the frozen reader source bytes. For v2, replace the single
+# `+ float(frac_shift[idx].mean())` in v1 with `- float(frac_shift[idx].mean())`.
 READER_SHA256 = "d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f"
+READER_SHA256_BY_VERSION = {
+    "v1": READER_SHA256,
+    "v2": "7a097162b8d7cfa94bb05ea4c4deba9529abf1fc5f4679260f62f48fb33a6db5",
+}
 PHOTO_L_POLICY = "majority-poses-v1"
 MANUAL_L_FILE = "photo-manual.json"
 MANUAL_L_POLICY = "manual-photo-l-v1"
@@ -106,6 +112,16 @@ def drive_identity(geo, folder):
     return dict(model=identity.get("drive"), device_id=device,
                 serial=identity.get("serial"), firmware=identity.get("firmware"),
                 machine=socket.gethostname())
+
+
+def has_known_reader(record, *, default_version=None):
+    """Require one verified reader for the entire batch. Shots inherit the batch stamp."""
+    version = record.get("reader_version", default_version)
+    fingerprint = READER_SHA256_BY_VERSION.get(version) if isinstance(version, str) else None
+    return (fingerprint is not None and record.get("reader_sha256") == fingerprint
+            and all(shot.get("reader_version", version) == version
+                    and shot.get("reader_sha256", fingerprint) == fingerprint
+                    for shot in record.get("photos", [])))
 
 
 def photo_l(geo_summary, photo_path=None, *, device_id=None, media=None, frozen=None):
@@ -218,6 +234,8 @@ def photo_l(geo_summary, photo_path=None, *, device_id=None, media=None, frozen=
                     return refused("unknown_disc")
                 if shot["disc_id"] != record["disc_id"]:
                     return refused("different_disc")
+        if not has_known_reader(record, default_version="v1"):
+            return refused("unknown_reader")
         legacy = frozen is not None and provenance["policy"] == "two-poses-v1"
         agreement = (_all_photo_agreement if legacy else photo_agreement)(record.get("photos", []))
         if not agreement["written"]:
@@ -243,8 +261,6 @@ def photo_l(geo_summary, photo_path=None, *, device_id=None, media=None, frozen=
             provenance["common_interval_mm"] = agreement["common_interval_mm"]
         if record.get("burn_record") is not None:
             provenance["burn_record"] = record["burn_record"]
-        if provenance["reader_version"] != "v1" or provenance["reader_sha256"] != READER_SHA256:
-            return refused("unknown_reader")
         digest = hashlib.sha256(json.dumps(provenance, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         result = dict(written=True, L_mm=offset, provenance=provenance, provenance_sha256=digest,
                       reader_version=provenance["reader_version"])
@@ -580,7 +596,9 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     single = [p for p in readings if p.get("status") == "ok"]
     result["provisional_mm"] = single[0].get("L_mm") if len(single) == 1 else None
     # No calibrated probability was established by the research; keep confidence unknown.
-    record = dict(**result, media=media, reader_version=pcal.reader_version(), reader_sha256=READER_SHA256,
+    reader_version = pcal.reader_version()
+    reader_sha256 = READER_SHA256_BY_VERSION[reader_version.removesuffix("-candidate")]
+    record = dict(**result, media=media, reader_version=reader_version, reader_sha256=reader_sha256,
                   photos=readings, group=group, application_agreement=agreement, disc_id=disc_id,
                   burn_path=dict(burner=burner, path=burn_path, mode=burn_mode),
                   source_geo=dict(sha256=hashlib.sha256(source).hexdigest() if source else None,
@@ -786,15 +804,16 @@ class PhotoStore:
         last = alignment.last
         if not last or not last.get("trusted"):
             raise ValueError("this reading cannot be used: read a candidate that comes out 'ok' with the rings locked")
+        from . import pcal
         shot, record = alignment.shot, alignment.record
+        reader_version = pcal.reader_version()
         evidence = dict(photo_id=shot["id"], input_sha256=shot["input_sha256"], method="guided",
                         registration=alignment.source, ring_locked=bool(alignment.ring["ring_locked"]),
                         ring_rms_mm=alignment.ring["ring_rms_mm"], c_deg=last.get("c_deg"), status=last["status"],
                         n_votes=last.get("n_votes"), peak_z=last.get("peak_z"), candidate=last["index"],
-                        reader_sha256=record.get("reader_sha256"))
-        from . import pcal
-        if pcal.reader_version() != "v1":
-            evidence["reader_version"] = pcal.reader_version()
+                        reader_sha256=READER_SHA256_BY_VERSION[reader_version.removesuffix("-candidate")])
+        if reader_version != "v1":
+            evidence["reader_version"] = reader_version
         return save_manual_l(folder, record["media"], last["L_mm"], evidence=evidence,
                              expected_geo=record["source_geo"]["sha256"])
 

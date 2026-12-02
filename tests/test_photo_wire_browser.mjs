@@ -109,6 +109,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
         }else{
           body=JSON.stringify(payload.action==='prepare'
             ? {token:'registered',H:[[4,0,300],[0,4,300],[.002,0,1]],width:600,height:600,bands:[[28,36,[0,1,2,3,4,5]],[40,55,[0,1,2,3,4,5]]],rings:[27,39,56.5],L_mm:-2.2,c_deg:34.4,range_mm:{min:-10,max:10,step:.025}}
+            : ['lines','register'].includes(payload.action) ? {registered:false,width:600,height:600}
             : payload.action==='score' ? {agreeing:weak?0:6,cells:66,weak}
               : {written:true,L_mm:payload.L_mm,origin:'manual-slider'});
         }
@@ -414,6 +415,48 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     await waitFor("document.querySelector('#photo-burn-manual')");
     assert.deepEqual(await run(`return [wire.state().savedBurn.manual, wire.burnArgs().burner ?? null];`),[null,null]);
     await run(`wire.ui()&&wire.back();`);
+    const shot = async name => {
+      if (!process.env.PHOTO_TEST_SHOTS) return;
+      const result=await send('Page.captureScreenshot',{format:'png'});
+      await writeFile(join(resolve(process.env.PHOTO_TEST_SHOTS),name+'.png'),Buffer.from(result.data,'base64'));
+    };
+    await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    await run(`wire.init(); window.alignmentEnabled=true;
+      window.photos=Array.from({length:101},(_,i)=>wire.photo(String(i).padStart(3,'0')));
+      window.photos[0].url='/unsupported.heic';
+      wire.enter();`);
+    await waitFor("wire.page()?.state().photos.length===101",300);
+    await waitFor("window.jobs.some(job=>job.action==='photo')",300);
+    assert.deepEqual(await run(`const ids=window.jobs.find(job=>job.action==='photo').args.photos;
+      return [ids.length, ids[0], ids.at(-1)];`),[100,'001','100'],
+      'B14 the automatic job submits the newest 100 and the oldest stays available');
+    await run(`const picker=document.querySelector('.pc-read-picker'); picker.open=true; picker.scrollIntoView({block:'center'});
+      picker.querySelector('[data-read-photo="100"]').click();
+      picker.querySelector('[data-read-photo="0"]').click();`);
+    await waitFor("window.jobs.filter(job=>job.action==='photo').length===2",300);
+    assert.deepEqual(await run(`const ids=window.jobs.filter(job=>job.action==='photo').at(-1).args.photos;
+      return [ids.length, ids[0], ids.at(-1)];`),[100,'000','099'],
+      'B14 editing the selection changes which photos the core reads');
+    assert.match(await run("return document.querySelector('.pc-read-count').textContent;"),/共 101 张，已选 100 张/);
+    await shot('b14-photo-limit-zh');
+    await run(`wire.init({lang:'en'});window.alignmentEnabled=true;window.photos=[wire.photo()];
+      wire.enter();`);
+    await waitFor("wire.page()?.state().photos.length===1");
+    await run(`document.querySelector('.pc-more').open=true;document.querySelector('.pc-advanced').open=true;
+      document.querySelector('[data-pc="g-open"]').click();`);
+    await waitFor("document.querySelector('.pc-guided-count')?.textContent.includes('0 / 5–64')");
+    await run(`const stage=document.querySelector('.pc-viewport'),r=stage.getBoundingClientRect();
+      for(let i=0;i<65;i++){
+        const a=i*Math.PI/32,clientX=r.left+r.width/2+Math.cos(a)*80,clientY=r.top+r.height/2+Math.sin(a)*80;
+        stage.dispatchEvent(new PointerEvent('pointerdown',{clientX,clientY,bubbles:true}));
+      }
+      stage.dispatchEvent(new PointerEvent('pointerdown',{clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,shiftKey:true}));`);
+    assert.match(await run("return document.querySelector('.pc-guided-count').textContent;"),/64 \/ 5–64.*centre set/);
+    await run(`document.querySelector('[data-pc="g-undo"]').click();
+      document.querySelector('.pc-guided-clicking').scrollIntoView({block:'center'});`);
+    assert.match(await run("return document.querySelector('.pc-guided-count').textContent;"),/63 \/ 5–64.*centre set/);
+    await shot('b17-rim-clicks-en');
+    await run(`wire.back();`);
     // The real phone HTML, with token-scoped listing fixtures and no backend/server.
     await run(`sessionStorage.setItem('discprobe-phone-run-one','["mine"]');`);
     await send('Page.navigate',{url:'http://photo.test/phone/fixture'});

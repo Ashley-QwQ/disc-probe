@@ -1,5 +1,7 @@
 import { isActionEnter } from "../kit/shared.js";
 import * as O from './editor-ops.mjs';
+import {EFFECT_MAX_MM, MAX_FILLS, MAX_PATTERN_ANGLE, MAX_PATTERN_PITCH, MAX_SELECTIONS,
+  MIN_PATTERN_PITCH, fillCount, limitWords} from './work-limits.mjs';
 import {colourWord} from './editor-materials.mjs';
 import {curated,held,warning,visible} from './editor-texlib.mjs';
 import {tone as toneOf} from './tone.mjs';
@@ -82,12 +84,37 @@ export const controls={
     if(b.hasAttribute('data-ed-fit')){this.h.fit();return;}this.click(e);
   },
   left(){const w=this.h.dom(),t=this.t;if(!w)return;this.init();w.left.querySelector('.ed-selections')?.remove();w.left.querySelectorAll('.ed-layer-actions').forEach(n=>n.remove());
-    const masks=this.s.selections.filter(s=>s.named!==false);
-    w.leftContent.insertAdjacentHTML('beforeend',`<section class="ed-selections"><h3><span class="grow">${this.h.lang()==='zh'?'选区':'Selections'}</span><button class="ib" data-ed-action="save-mask" title="${t.saveMask}" aria-label="${t.saveMask}" ${this.s.activeMask?'':'disabled'}>${icon('save')}</button><button class="ib" data-ed-action="clear" title="${t.clear}" aria-label="${t.clear}" ${this.s.activeMask?'':'disabled'}>${icon('clear')}</button></h3><ul class="ed-mask-list" role="listbox" aria-label="${t.choose}">${masks.map(m=>`<li role="option" tabindex="0" class="ed-mask" data-mask-id="${esc(m.id)}" aria-selected="${m.id===this.s.activeMask}"><canvas width="32" height="32"></canvas><span class="mask-name">${esc(m.name)}</span><button class="ib" data-delete-mask="${esc(m.id)}" title="${t.removeMask}" aria-label="${t.removeMask}">${icon('remove')}</button></li>`).join('')}</ul>${masks.length?'':`<p class="note quiet">${this.h.lang()==='zh'?'保存的选区会列在这里。':'Saved selections appear here.'}</p>`}</section>`);
-    for(const row of w.left.querySelectorAll('.ed-mask')){const mask=masks.find(m=>m.id===row.dataset.maskId),bits=O.bytes(mask.bits),g=this.s.maskGrid,c=row.querySelector('canvas').getContext('2d'),im=c.createImageData(32,32);for(let y=0;y<32;y++)for(let x=0;x<32;x++){const hit=bits[Math.min(g.height-1,Math.floor(y*g.height/32))*g.width+Math.min(g.width-1,Math.floor(x*g.width/32))];im.data.set(hit?[60,60,60,255]:[205,200,190,255],4*(y*32+x));}c.putImageData(im,0,0);}
+    const s=this.s, lang=this.h.lang(), limits=limitWords(lang);
+    const references=new Set(s.assignments.map(fill=>fill.selection));
+    const masks=s.selections.filter(mask=>mask.named!==false||references.has(mask.id));
+    const maskSlots=Math.max(0,MAX_SELECTIONS-s.selections.length);
+    w.leftContent.insertAdjacentHTML('beforeend',`<section class="ed-selections"><h3><span class="grow">${this.h.lang()==='zh'?'选区':'Selections'}</span><button class="ib" data-ed-action="save-mask" title="${t.saveMask}" aria-label="${t.saveMask}" ${this.s.activeMask?'':'disabled'}>${icon('save')}</button><button class="ib" data-ed-action="clear" title="${t.clear}" aria-label="${t.clear}" ${this.s.activeMask?'':'disabled'}>${icon('clear')}</button></h3>${maskSlots<=16?`<p class="note">${limits.masks(maskSlots)}</p>`:''}${this.importIssuesHTML(limits)}<ul class="ed-mask-list" role="listbox" aria-label="${t.choose}">${masks.map(m=>`<li role="option" tabindex="0" class="ed-mask" data-mask-id="${esc(m.id)}" aria-selected="${m.id===this.s.activeMask}"><canvas width="32" height="32"></canvas><span class="mask-name">${esc(m.name)}</span><button class="ib" data-delete-mask="${esc(m.id)}" title="${t.removeMask}" aria-label="${t.removeMask}">${icon('remove')}</button></li>`).join('')}</ul>${masks.length?'':`<p class="note quiet">${this.h.lang()==='zh'?'保存的选区会列在这里。':'Saved selections appear here.'}</p>`}${this.fillListHTML(limits)}</section>`);
+    w.left.querySelector('.ed-fill-list')?.addEventListener('toggle',e=>{if(e.target.isConnected)this.panelState().fillListOpen=e.target.open;});
+    for(const row of w.left.querySelectorAll('.ed-mask')){const mask=masks.find(m=>String(m.id)===row.dataset.maskId),bits=O.bytes(mask.bits),g=s.maskGrid,c=row.querySelector('canvas').getContext('2d'),im=c.createImageData(32,32);for(let y=0;y<32;y++)for(let x=0;x<32;x++){const hit=bits[Math.min(g.height-1,Math.floor(y*g.height/32))*g.width+Math.min(g.width-1,Math.floor(x*g.width/32))];im.data.set(hit?[60,60,60,255]:[205,200,190,255],4*(y*32+x));}c.putImageData(im,0,0);}
     if(!w.left.dataset.edBound){w.left.dataset.edBound='yes';w.left.addEventListener('click',e=>{if(e.target.closest('[data-ed-action]'))this.click(e);else this.maskClick(e);});w.left.addEventListener('dblclick',e=>this.maskRename(e));w.left.addEventListener('keydown',e=>this.listKey(e),true);}
     for(const li of w.left.querySelectorAll('.lay'))li.tabIndex=0;
     this.toolbar();this.optionsBar();
+  },
+  fillListHTML(words){
+    const s=this.s,t=this.t, slots=Math.max(0,MAX_FILLS-fillCount(s));
+    if(!s.assignments.length)return '';
+    const names=new Map(s.selections.map(mask=>[mask.id,mask.name]));
+    const layers=new Map(s.layers.map(layer=>[layer.id,layer.name]));
+    return `${slots<=32?`<p class="note">${words.fills(slots)}</p>`:''}
+      <details class="ed-fill-list" ${this.panelState().fillListOpen?'open':''}><summary>${words.fillList} (${s.assignments.length})</summary>
+        <ol>${s.assignments.map((fill,index)=>{
+          const name=names.get(fill.selection)??layers.get(fill.layer)??t.target;
+          const kind=fill.effect?t[fill.effect.kind]??t.effect:fill.pattern?t.pattern:fill.colour?this.colourWords.label:t.material;
+          return `<li><span>${esc(name)} · ${kind}</span> <button class="sbtn" type="button" data-ed-action="delete-fill" data-index="${index}">${words.deleteFill}</button></li>`;
+        }).join('')}</ol></details>`;
+  },
+  importIssuesHTML(words){
+    const issues=this.s.importIssues??[];
+    if(!issues.length)return '';
+    return `<div class="ed-import-issues"><p class="note" role="status">${words.repair}</p>
+      <ul>${issues.map(({kind,index,name},i)=>`<li>${words[kind]}${index===undefined?'':` #${index+1}`}${name?` · ${esc(name)}`:''}
+        <button class="sbtn" type="button" data-ed-action="delete-issue" data-index="${i}">${words.deleteIssue}</button></li>`).join('')}</ul>
+      ${issues.length>1?`<button class="sbtn" type="button" data-ed-action="delete-issues">${words.deleteIssues}</button>`:''}</div>`;
   },
   toggleLayerActions(id){const state=this.panelState();state.layerActions=state.layerActions===id?null:id;this.syncLayerActions();},
   syncLayerActions(){const left=this.h.dom()?.left;if(!left)return;
@@ -98,12 +125,13 @@ export const controls={
     this.h.dom()?.left.querySelector(`[data-id="${id}"] [data-a="more"]`)?.focus({preventScroll:true});return true;
   },
   maskClick(e){const row=e.target.closest('[data-mask-id]');if(!row||e.target.closest('input'))return;
-    const id=row.dataset.maskId;
+    const m=this.s.selections.find(s=>String(s.id)===row.dataset.maskId);if(!m)return;
+    const id=m.id;
     if(e.target.closest('[data-delete-mask]')){this.mutate(()=>{this.s.selections=this.s.selections.filter(s=>s.id!==id);this.s.assignments=this.s.assignments.filter(a=>a.selection!==id);if(this.s.activeMask===id)this.s.activeMask=null;});return;}
-    const m=this.s.selections.find(s=>s.id===id);this.selectionOptions(m.definition);this.mutate(()=>{this.s.activeMask=id;this.options.target='mask';});this.h.tool(['rectangle','lasso','ring','sector','colour'].includes(m.definition?.tool)?m.definition.tool:'rectangle');
+    this.selectionOptions(m.definition);this.mutate(()=>{this.s.activeMask=id;this.options.target='mask';});this.h.tool(['rectangle','lasso','ring','sector','colour'].includes(m.definition?.tool)?m.definition.tool:'rectangle');
   },
   maskRename(e){const row=e.target.closest('[data-mask-id]');if(!row||e.target.closest('button,input'))return;
-    const m=this.s.selections.find(s=>s.id===row.dataset.maskId),input=document.createElement('input');input.value=m.name;input.className='num';row.querySelector('.mask-name').replaceWith(input);input.focus();input.select();let done=false;
+    const m=this.s.selections.find(s=>String(s.id)===row.dataset.maskId),input=document.createElement('input');input.value=m.name;input.className='num';row.querySelector('.mask-name').replaceWith(input);input.focus();input.select();let done=false;
     const finish=ok=>{if(done)return;done=true;if(ok&&input.value.trim()!==m.name)this.mutate(()=>{m.name=input.value.trim()||m.name;});else this.left();};input.onkeydown=e=>{e.stopPropagation();if(isActionEnter(e)){e.preventDefault();finish(true);}if(e.key==='Escape')finish(false);};input.onblur=()=>finish(true);
   },
   listKey(e){if(e.target.closest('input'))return;const row=e.target.closest('[data-mask-id]');if(row){if(isActionEnter(e)){e.preventDefault();e.stopPropagation();this.maskClick(e);}if(e.key==='F2'){e.preventDefault();e.stopPropagation();this.maskRename(e);}if(e.key==='Delete'){e.preventDefault();e.stopPropagation();row.querySelector('button').click();}return;}this.layerKey(e);},
@@ -222,6 +250,12 @@ export const controls={
       ${table?.fitted?`<p class="note quiet">${words.calibrated}</p><p class="note quiet">${words.unseen}</p>`:''}
     </details>`;
   },
+  fillNumber(key,label,min,max){
+    const id=`ed-fill-error-${key}`,value=Number.isFinite(this.options[key])?this.options[key]:'';
+    return `<label>${label}<input data-ed="${key}" type="number" ${min===undefined?'':`min="${min}"`}
+      max="${max}" step="any" value="${value}" aria-describedby="${id}" class="num">
+      <span class="note" id="${id}" data-fill-error="${key}" role="status"></span></label>`;
+  },
   // DVD opens the picture workflow; hand-picked materials share the existing rig.
   materialsHTML(){const s=this.s,t=this.t,lang=this.h.lang(),w=rigWords(lang),open=!!this.rigOpen?.(),zh=lang==='zh';
     const tab=this.panelState().tab,info=zh?'说明':'About',hasMask=this.hasFillSelection(),dvd=s.media==='dvd';
@@ -236,8 +270,8 @@ export const controls={
       segments('target',zh?'填到':'Fill to',['layer','mask'],k=>k==='mask'&&!hasMask)+
       (hasMask?'':`<p id="ed-mask-why" class="note quiet">${zh?'还没有选区，先在画布上建立选区。':'No selection yet. Create one on the canvas first.'}</p>`)+
       modes+
-      `<div class="ed-pattern-options" ${this.options.fillKind==='pattern'?'':'hidden'}><select data-ed="pattern" aria-label="${t.pattern}">${['diamond','dots','stripes'].map(k=>`<option value="${k}" ${this.options.pattern===k?'selected':''}>${t[k]}</option>`).join('')}</select><select data-ed="coordinates" aria-label="${t.pattern}">${['cartesian','polar'].map(k=>`<option value="${k}" ${this.options.coordinates===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.n('pitch_mm',t.pitch,.001,50,.1)}${this.n('size_mm',t.size,.001,25,.1)}${this.n('angle_deg',t.angle,-360,360)}</div></div>`+
-      `<div class="ed-effect-options" ${this.options.fillKind==='effect'?'':'hidden'}><select data-ed="effect" aria-label="${t.effect}">${['flow','ox','merge','sync'].map(k=>`<option value="${k}" ${this.options.effect===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.n('y1',t.y1,0,150)}${this.n('y2',t.y2,0,150)}</div></div>`;
+      `<div class="ed-pattern-options" ${this.options.fillKind==='pattern'?'':'hidden'}><select data-ed="pattern" aria-label="${t.pattern}">${['diamond','dots','stripes'].map(k=>`<option value="${k}" ${this.options.pattern===k?'selected':''}>${t[k]}</option>`).join('')}</select><select data-ed="coordinates" aria-label="${t.pattern}">${['cartesian','polar'].map(k=>`<option value="${k}" ${this.options.coordinates===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.fillNumber('pitch_mm',t.pitch,MIN_PATTERN_PITCH,MAX_PATTERN_PITCH)}${this.fillNumber('size_mm',t.size,undefined,MAX_PATTERN_PITCH/2)}${this.fillNumber('angle_deg',t.angle,-MAX_PATTERN_ANGLE,MAX_PATTERN_ANGLE)}</div></div>`+
+      `<div class="ed-effect-options" ${this.options.fillKind==='effect'?'':'hidden'}><select data-ed="effect" aria-label="${t.effect}">${['flow','ox','merge','sync'].map(k=>`<option value="${k}" ${this.options.effect===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.fillNumber('y1',t.y1,0,EFFECT_MAX_MM)}${this.fillNumber('y2',t.y2,0,EFFECT_MAX_MM)}</div></div>`;
     if(!open)colour+=fill;
     if(open)colour+=`<div class="ed-rig-colours"><div class="ed-colour-explanation"><span>${zh?'颜色是模型预测，还没逐块对照':'Colours are model predictions, not yet checked swatch by swatch'}</span><details class="ed-help"><summary>${info}</summary><p class="ed-model-note">${esc(w.pose(rigLabel(this.rig(),this.rigData,lang)))}</p><p class="note quiet">${esc(w.model)}</p></details></div>`+
       (this.palette?.source==='texlib'?`<div class="seg" role="group" aria-label="${zh?'观看方式':'Viewing mode'}">${['camera','held'].map(k=>`<button type="button" data-ed-choice="viewMode" data-value="${k}" aria-pressed="${(this.options.viewMode??'camera')===k}">${k==='held'?(zh?'拿在手里看':'Held in hand'):(zh?'固定机位拍照':'Fixed camera')}</button>`).join('')}</div>`:'')+

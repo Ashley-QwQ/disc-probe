@@ -142,13 +142,21 @@ def test_invalid_document():
     with pytest.raises(ValueError,match='mask bits'):E.validate(d)
 
 
-def test_layer_scaled_past_the_disc(tmp_path):
-    # The page scales a picture freely to crop into it; a 300 mm layer was refused as "invalid layer transform".
-    d=document();d['layers'][0].update(width=300,height=270)
-    assert E.validate(d)==d
-    assert E.compose(d,E.grid(96)).tobytes()==js(tmp_path,dict(action='compose',document=d,grid=E.grid(96)))
-    d['layers'][0]['width']=E.LAYER_MAX_MM+1
-    with pytest.raises(ValueError,match='invalid layer transform'):E.validate(d)
+@pytest.mark.parametrize('width,height', [(300, 270), (2400, 2400), (4800, 3600), (120, 3600), (4800, 120)])
+def test_layer_scaled_past_the_disc(tmp_path, width, height):
+    d = document()
+    d['layers'][0].update(width=width, height=height)
+    g = E.grid(96)
+    assert E.compose(d, g).tobytes() == js(tmp_path, dict(action='compose', document=d, grid=g))
+
+
+@pytest.mark.parametrize('value', [0, -1, float('inf'), float('nan')])
+@pytest.mark.parametrize('field,message', [('width', 'invalid layer transform'), ('height', 'invalid layer height')])
+def test_layer_dimensions_still_need_to_be_positive_and_finite(field, message, value):
+    d = document()
+    d['layers'][0][field] = value
+    with pytest.raises(ValueError, match=message):
+        E.validate(d)
 
 
 @pytest.mark.parametrize('spec', ['B9', 'a50F', '00' * 128, 'RND'])

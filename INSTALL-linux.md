@@ -20,7 +20,7 @@ bash start-linux.sh
 
 这些安装方式需要 Python 3.11 或更新版本。离线使用时，提前准备与架构、
 Python ABI 和 glibc 兼容的 NumPy、Pillow、SciPy 和 headless OpenCV wheel。
-公开版本 `1.0.0.0-alpha` 在 wheel 文件名中按 PEP 440 写作 `1.0.0.0a0`。
+下面以 `1.0.0.0-alpha` 的 wheel 为例，文件名按 PEP 440 写作 `1.0.0.0a0`。使用其他发布版本时，把命令中的 wheel 文件名换成下载的实际名称。
 
 把发行 wheel 和匹配的依赖 wheel 放进 `wheelhouse/`，可离线安装：
 
@@ -34,12 +34,16 @@ pipx install --pip-args='--no-index --find-links=wheelhouse' ./disc_probe-1.0.0.
 python3 -m venv dp-venv
 dp-venv/bin/python -m pip install --no-index --find-links=wheelhouse ./disc_probe-1.0.0.0a0-py3-none-any.whl
 dp-venv/bin/disc-probe version --json
-dp-venv/bin/disc-probe webui --open --local-only
-# 可用服务打印的地址手动打开
 dp-venv/bin/disc-probe selftest
 ```
 
-从源码 tar.gz 安装时，解包后对其目录运行同样的 pip install 命令。
+本机离线做图时启动网页服务，再打开服务打印的地址。服务在前台运行。用完点大厅的「退出」，也可在另一个终端从同一目录运行 `dp-venv/bin/disc-probe webui stop`。
+
+```sh
+dp-venv/bin/disc-probe webui --local-only --no-drives
+```
+
+从源码 tar.gz 安装时，解包后把 pip install 命令中的 wheel 路径换成解包后的源码目录。
 构建后端仅使用 Python 标准库，不需要联网获取构建依赖。依赖 wheel
 需提前备好，`pipx` 本身也需预先安装；发行包并未发布到 PyPI。
 

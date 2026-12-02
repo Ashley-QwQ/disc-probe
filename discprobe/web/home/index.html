@@ -312,7 +312,11 @@
     letter-spacing: .02em; color: var(--ink-3); transform: translateY(-50%); translate: 0 .12em; opacity: 0; pointer-events: none; }
   .wm-ver:empty { display: none; }
   :root[data-mode]:not([data-mode=""]) .top .wm-ver { opacity: 1; }
-  @media (max-width: 480px) { :root[data-mode]:not([data-mode=""]) .top > .wordmark { display: none; } }   /* no room beside back and the tools */
+  @media (max-width: 480px) {
+    :root[data-mode]:not([data-mode=""], [data-mode="newplan"]) .top > .wordmark { display: none; }
+    /* The letterhead copy references the original SVG paint servers. Keep them available off the header row. */
+    :root[data-mode="newplan"] .top > .wordmark { position: absolute; clip-path: inset(50%); pointer-events: none; }
+  }
   /* timing. Folding: the letters go (0-200 ms), then the P slides (120-500), the version comes in
      (420-620). Unfolding: the version first, the slide back (60-420), then the letters (300-560). */
   :root[data-motion="on"] .wordmark { transition: width 360ms var(--ease) 60ms; }
@@ -379,10 +383,16 @@
 
   @media (max-width: 820px) {
     body { overflow: auto; }
-    .stage { position: relative; height: 44vh; }
+    .stage { position: relative; height: 44vh; overflow-x: clip; }
     .art { left: -10vw; width: 122vw; top: 56%; }
     .tools .btn .label { display: none; }
     .wordmark { font-size: 24px; }
+  }
+  @media (max-width: 480px) {
+    :root[data-home="lobby"]:is(:not([data-mode]), [data-mode=""]) .top > .wordmark { font-size: 20px; }
+    :root[data-home="lobby"]:is(:not([data-mode]), [data-mode=""]) .tools { gap: 2px; margin-right: 0; }
+    :root[data-home="lobby"]:is(:not([data-mode]), [data-mode=""]) .tools .btn { flex: none; width: 44px; padding-inline: 0; justify-content: center; }
+    #lang { white-space: nowrap; }
   }
   :root[data-motion="off"] .art.entering { animation: none; }
   :root[data-motion="off"] .paper .disc, :root[data-motion="off"] .paper .disc.is-on, :root[data-motion="off"] .o-disc, :root[data-motion="off"] .cam, :root[data-motion="off"] .layer, :root[data-motion="off"] .gallery { transition: none; }
@@ -2268,12 +2278,12 @@
     lobby.paintPending(item ? libraryBatchName(item, "cd", lang) : null, () => { if (inLobby()) photographBatch(item); });
   }
   // the greeting's second line: the last plan
+  let visitedDesign = false;
   async function paintRecent() {
-    const design = await import("./design.js");
     const lobby = await import("./lobby.js");
     try {
       const lib = await import('./pastworks/works.mjs'), client = await lib.worksFor(api);
-      const latest = (await import('./afterburn.js')).latestBurn(await client.list());
+      const latest = lib.latestBurn(await client.list());
       if (latest) {
         const record = latest.discs.findLast(r => r.type === "burn" && !r.measurement);
         const prefix = record.preview_available === false || latest.source_design_missing
@@ -2283,7 +2293,12 @@
         return;
       }
     } catch (e) { console.warn('recent burn', e); }
-    lobby.paintRecent(design.recentPlans(), (plan) => design.start(api, { plan, fly: false }));
+    if (visitedDesign) {
+      const design = await import("./design.js");
+      lobby.paintRecent(design.recentPlans(), (plan) => design.start(api, { plan, fly: false }));
+    } else {
+      lobby.paintRecent([]);
+    }
   }
   $("lobby-new").addEventListener("click", () => newPlan());
   $("lobby-open").addEventListener("click", () => openPlan());
@@ -2363,7 +2378,10 @@
   api.nextWhy = (words) => { $("next-why").textContent = $("next").disabled ? (words || "") : ""; $("next-why").dataset.mode = root.dataset.mode ?? ""; };
   new MutationObserver(() => { if (!$("next").disabled) $("next-why").textContent = ""; }).observe($("next"), { attributes: true, attributeFilter: ["disabled"] });
   // words left by another page go; those the new page has just set (observers run late) stay
-  new MutationObserver(() => { if ($("next-why").dataset.mode !== (root.dataset.mode ?? "")) $("next-why").textContent = ""; }).observe(root, { attributes: true, attributeFilter: ["data-mode"] });
+  new MutationObserver(() => {
+    if (root.dataset.mode === "design") visitedDesign = true;
+    if ($("next-why").dataset.mode !== (root.dataset.mode ?? "")) $("next-why").textContent = "";
+  }).observe(root, { attributes: true, attributeFilter: ["data-mode"] });
   root.dataset.home = "lobby";
   (await import("./keys.js")).install({ $ });   // Esc back, Enter next, W A S D, O settings, ? the list
   try { (await import("./guide.js")).init(api); } catch (e) { console.error("guide", e); }   // before the lobby's art is fetched: its line and the settings row need none
