@@ -1,134 +1,67 @@
-# 社区提示卡交付报告
+# 手机拍照页走查与修正
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+基点 `a58ee13`，分支 `codex/phone-walk-1201`。使用 chrome-headless-shell 模拟 390×844 触屏手机和 Android 移动 UA，中文、英文各走一遍。另走查英文 360×640 竖屏及 844×390 横屏。
 
-## 按提交交付
+手机打开的是服务通过 `/api/phone-link` 签发的链接，照片传到本机回环地址。三张 JPEG 由 Disc Lab 从紧凑 DVD 标靶盘纹理图渲染，电脑端打开实际标定拍照页并启动实际读取任务。测试用既有格式的刻录记录模拟前置条件，未生成整盘 ISO，也未访问光驱、刻录、擦盘或向互联网传照片。
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+## 问题与处理
 
-## 数据及出处
+| 页面 | 语言、尺寸 | 现象 | 严重程度 | 结果及归属 | 截图 |
+| --- | --- | --- | --- | --- | --- |
+| 手机拍照页 | 中、英，390×844 | 上传进度、失败原因和重试在默认展开的拍摄说明下方。第一次选图失败时，首屏仍像空页面。 | 挡路 | 已修。传输中的照片和重试出现在拍摄控件下方，列表轮询期间保留重试按钮。 | `before/{zh,en}-03-uploading*.png`、`before/{zh,en}-04-failed*.png` → `after/{zh,en}-03-uploading.png`、`after/{zh,en}-04-failed.png` |
+| 手机拍照页 | 中、英，390×844 | 首批上传时再选图，新一批可能一直停在“准备中”。 | 挡路 | 已修。按加入顺序处理，上传失败后保留照片供重试，后续选择仍会发送。浏览器回归在首张请求挂起时选入另外两张。 | `after/{zh,en}-04-failed.png` 至 `after/{zh,en}-05-received.png` |
+| 手机拍照页 | 英，844×390；英，360×640 | 横屏吸底的拍摄控件盖住盘的下半和提示。360×640 的取景区也被控件压住。 | 难看 | 已修。短屏压缩取景区，宽横屏把取景提示移到圈的右侧。 | `before/en-844x390.png`、`before/en-360x640.png` → `after/en-844x390.png`、`after/en-360x640.png` |
+| 手机拍照页 | 英，390×844 | 浏览器页标题仍是中文。 | 难看 | 已修。页标题随正文语言，回归检查标题、界面可见文字及无障碍标签。 | 标签页标题不在截图范围内，由浏览器断言验证。 |
+| 首次打开过期或错误手机链接 | 中、英，390×844 | 服务直接返回 HTTP 403 JSON，用户看不到手机页的重新扫码指引。 | 挡路 | 未修。已打开的页面能显示失效及重新扫码指引。直接打开的响应在服务端验证时生成，超出本卡允许修改的文件。待服务端维护者定归属，可与 `web-errors-1201` 的措辞工作协调。 | `{before,after}/{zh,en}-08-expired-live.png` 与 `09-expired-open.png`、`10-wrong-token.png` |
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+## 截图和原文
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+截图根目录 `C:/dp-rel/tmp/phone-walk-1201/`。`before/` 有 26 张验收截图，`after/` 有 22 张。`{zh,en}` 表示文件各有中文 `zh-` 和英文 `en-` 两份。横屏和小屏文件各有一份英文截图。
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
-
-新增 id：
-
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
-
-修改 id（含仅补充来源/复用报告的记录）：
-
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
-
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
-
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
-
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
-
-## 下发与程序行为
-
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
-
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
+| 后缀 | 截图内容 |
 | --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
+| `01-open.png` | 使用签发链接打开并连上电脑 |
+| `02-camera-fallback.png` | 相机权限设为拒绝、取消快门选择器后回到页面，相册可点。原生系统界面不在截图内 |
+| `03-uploading.png` | 通过 DevTools 协议挂起首张上传请求。修前另有 `03-uploading-scrolled.png` |
+| `04-failed.png` | 首张收到模拟 HTTP 503，有重试按钮。修前另有不滚动的 `04-failed-initial.png` |
+| `05-received.png` | 重试完成后电脑共收到三张 |
+| `06-reading.png` | 电脑端启动读取后，手机显示读取中及用时 |
+| `07-result.png` | 电脑读完，手机显示逐张结果及本次读数状态 |
+| `08-expired-live.png` | 电脑撤销设备后，仍打开的手机页提示重新扫码，拍照和相册入口禁用 |
+| `09-expired-open.png`、`10-wrong-token.png` | 直接打开已撤销的链接、打开错误令牌的链接 |
+| `en-360x640.png`、`en-844x390.png` | 英文小屏和横屏 |
 
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
+走查时出现的手机页错误原文，交 `web-errors-1201` 参考。本卡沿用这些措辞：
 
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
+| 场景 | 中文 | 英文 |
+| --- | --- | --- |
+| 模拟 503 拒收 | `没发出去` / `电脑没收下这张：Temporary test rejection` / `重新发送` | `Not sent` / `The computer did not accept it: Temporary test rejection` / `Send again` |
+| 已打开的链接失效 | `链接已失效` / `这个链接已经失效：电脑换了二维码、重新测量了，或程序重启过。` / `在电脑的拍照页重新扫码。已发的照片还在电脑上。` | `Link expired` / `This link has expired: the computer made a new code, remeasured, or restarted.` / `Scan the code on the computer’s photo page again. Photos already sent are still there.` |
+| 打开失效或错误链接 | `invalid or expired photo token`（HTTP 403 JSON） | `invalid or expired photo token`（HTTP 403 JSON） |
+| 读取后要求重拍 | `正对一点` / `这张没认出圆环。正对一点、离远一点重拍。` / `重拍` | `Face the disc more directly` / `The rings could not be found. Face the disc more directly and move back a little, then retake.` / `Retake` |
 
-## 未测及边界
+## 改动与验收
 
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
+- `4148489` 修正 `discprobe/web/phone/index.html`，新增 `tests/test_phone_page_browser.mjs`。
+- 验收报告随后的独立提交收录问题、复查数据及截图位置。
 
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
-
----
-
-# 标定空白盘容量（blank-capacity-1201）
-
-工作分支 `codex/blank-capacity-1201`，基点 `1e23c85`。
-
-## 复现与根因
-
-- Disc Lab 的 X: 虚拟光驱检测到这批空白盘有 **2,298,496** 扇区。网页确认并刻出 **2,252,512** 扇区的测量盘，完成标定，换一张同批空白盘刻检查盘。进入拍照后分别直接上传和重开页面再上传。旧网页两条路径都得到两张一致的照片，点“采用结果”都出现手填容量框。重开对照把基点的 `calibrate.js` 和 `flow-navigation.js` 按原路径提供给同一个测试，核心和 Disc Lab 保持相同。
-- 测量任务的 `args.sectors` 已经携带空白盘容量。核心将它连同 `capacity_source` 写入该次测量的 `calibration.json`，盘库 API 返回 `capacity_sectors`。检查盘刻完后，网页用进标定时的盘库条目新建拍照流程，漏带当次容量。重开时的快照也缺这项，恢复只按旧条目 ID 找盘，未按测量路径找容量。
-- 换批预检的浏览器复现中，盘报告只有 `sectors`，旧代码传给测量任务的容量变为 `undefined`。若报告两项都缺，旧赋值也会清掉已知值。容量读取步骤中按“上一步”清空的是本次取消的换盘读取，与页面重开无关。
-
-## 按提交交付
-
-- `393f09d` 保存检查盘转入拍照时的空白盘容量，按同一次测量的几何路径匹配盘库容量。导航快照保留容量、检查盘号与刻录来源，重开时恢复。换批预检按有效的 `capacity_sectors`、空白盘的 `sectors`、已知容量依次回退。
-- 同一提交为测量前和拍照后的手填入口加了盘种常见值按钮与中英说明。DVD-R 的 2,297,888 来源于 `presets/catalogue.json` 的 MCC 02RG20，DVD+R 的 2,295,104 来源于 `discprobe/rings.py` 的 `DVD_PLUS_R_SECTORS`，80 分钟 CD-R 的 359,849 来源于 `discprobe/cd.py` 的 `CAPACITY`。说明优先读同批空白盘。DVD 镜像确实占满盘时，可用文件字节数除以 2048。
-- 同一提交新增端到端采用及换批、手填按钮的浏览器回归。测试对本地只读轮询连接中断加一次重试。初跑超时后，Windows 子进程持有镜像，旧 Lab 目录曾短暂滞留到下一场景启动。已清理自己的目录，并让测试先结束服务进程树再清理。最终的 Lab 验收逐场景顺序执行。
-
-## 验收
-
-浏览器使用 `chrome-headless-shell`。临时目录和日志位于 `C:/dp-rel/tmp/blank-capacity-1201/`。
+运行环境的 `TEMP`、`TMP` 指向 `C:/dp-rel/tmp/phone-walk-1201/`。浏览器命令用 `DP_TEST_BROWSER` 明确指定 chrome-headless-shell，`PHONE_TEST_SHOTS` 指向 `before` 或 `after`。
 
 | 命令 | 结果 |
 | --- | --- |
-| 基点网页的 `node tests/test_reshoot_browser.mjs --capacity --same-page`，以及 `node C:/dp-rel/tmp/blank-capacity-1201/baseline-run/test_reshoot_browser.mjs --capacity --reopen` | 两条路径各有 2 张照片一致，各触发手填框，均按预期失败。见 `red-lab/capacity-same-page.log` 与 `red-reopen-proof/capacity-reopen.log`。 |
-| `node tests/test_reshoot_browser.mjs --capacity` | 2 个场景通过。保存的 `preset.totalSectors` 均为 2,298,496，未出现手填框，照片记录的检查盘号与刻录号一致。见 `verified-lab/capacity-same-page.log` 与 `verified-lab/capacity-reopen.log`。 |
-| `node tests/test_reshoot_browser.mjs --reshoot-only` | 原有 2 个场景通过，共 8 张界面截图、1 张对齐箭头预览。两次后续出图都采用了 DVD 照片修正，见 `verified-lab/reshoot-evidence.json`。 |
-| `node --test` 运行 `tests/test_photo_wire_browser.mjs`、`tests/test_shelf_nav_browser.mjs`、`tests/test_flow_navigation_browser.mjs`、`tests/test_web_retry_browser.mjs` | 4 个文件均通过。换批覆盖只报 `sectors` 和容量两项都缺两种响应。手填按钮覆盖 DVD-R、DVD+R 和 CD-R。 |
-| 分别用 `node` 运行 `tests/test_burn_cancel_browser.mjs`、`tests/test_reread_browser.mjs`、`tests/test_rw_discs_browser.mjs`、`tests/test_running_job_browser.mjs` | 全部退出 0。前三个分别通过 32、7、18 项检查。任务恢复通过重开、打开新标签页、回到几何及完成测量的检查。 |
-| `python -X utf8 -B -m pytest -n 2 "--ignore-glob=*b[l]ind*" --basetemp C:/dp-rel/tmp/blank-capacity-1201/pytest-final -o cache_dir=C:/dp-rel/tmp/blank-capacity-1201/pytest-cache tests/test_webui.py tests/test_troubleshoot.py` | 44 项通过。受改动影响的故障排查引用行号为 0。 |
+| `node tests/test_phone_page_browser.mjs`，基点 | 中英文各上传三张，电脑端显示三张并读取，手机端收到结果并验证令牌撤销。在上传和重试首屏可见性、英文标题检查处按预期失败。 |
+| `node tests/test_phone_page_browser.mjs`，`4148489` | 退出 0。中英文各通过一轮，共 6 张传到电脑并完成逐张读取。每轮一张可用、两张需重拍，两轮均为暂定。390 宽无横向滚动，快门及相册触控可达，失败后可直接重试，英文页标题、正文和无障碍标签无汉字。360×640 和 844×390 的控件未盖住取景区。 |
+| `node --test tests/test_photo_wire_browser.mjs` | 1 项通过。 |
+| `node tests/test_phone_page.mjs`、`node tests/test_photo_wire.mjs`、`node tests/test_photocal.mjs` | 三个脚本均退出 0。 |
+| `python -X utf8 -B -m pytest -n 2 --basetemp C:/dp-rel/tmp/phone-walk-1201/pytest -o cache_dir=C:/dp-rel/tmp/phone-walk-1201/pytest-cache "--ignore-glob=*b[l]ind*" tests/test_photo.py tests/test_reshoot_burn.py -k "not through_command and (phone or upload or listing or lan or photo_web_job)"` | 18 项通过。`DISCPROBE_TEST_TMP` 同样指向本卡临时目录。 |
 
-已有核心在导出 DIS 预设时校验自动 DVD 照片证据，并返回 `not_cd`。原有重拍测试单独验证后续出图采用了该证据。新增测试按这两个步骤各自的结果做断言。
+现有 `test_reshoot_browser.mjs` 的运行路径会创建整盘 ISO，本卡用紧凑模拟盘图的手机页端到端测试复核上传和实际读取。
 
-## 核心配合、未测与待决定事项
+## 需要在真机上确认
 
-现有测量记录和盘库 API 已提供所需容量，修复通过网页完成。真实光驱未测。手填入口用浏览器 API 夹具验证。没有待决定事项。
+- 用 iOS Safari、Android Chrome 分别扫电脑上的真实局域网二维码。确认同一 Wi-Fi 下能打开，电脑显示连接；如有多个电脑地址，试备用地址。防火墙、访客网络隔离和实际 Wi-Fi 连接未测。
+- 真机拒绝相机权限或取消拍照后，从系统相册选两三张，再试允许相机后用后置相机和闪光灯拍摄。浏览器自动化验证了拒绝权限设置、点击快门触发选择器及相册上传。手机原生相机、相册界面、闪光灯和实际拍摄未测。
+- 发图时切断 Wi-Fi，连回同一网络后点“重新发送”。本机浏览器验证采用 503 拒收，真实断网重连、后台恢复及真机安全区未测。
+- 在电脑端撤销设备，先看已经打开的页面，再打开旧二维码。直接打开旧链接的服务端错误页是否加入重新扫码指引，待服务端维护者决定。
 
 STATUS: DONE
