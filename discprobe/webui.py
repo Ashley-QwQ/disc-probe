@@ -2249,7 +2249,11 @@ class Handler(BaseHTTPRequestHandler):
                         # Windows' registry calls .mjs text/plain, and a browser refuses to run a module
                         # typed that way: the page stays blank while the server reports nothing wrong.
                         ctype = "text/javascript; charset=utf-8"
-                    self._send(200, target.read_bytes(), ctype)
+                    body = target.read_bytes()
+                    if root == api.BUNDLED_GUI:
+                        self._bundled_static(body, ctype)
+                    else:
+                        self._send(200, body, ctype)
         except APIError as exc:
             self._error(exc)
         except ValueError as exc:
@@ -2258,6 +2262,27 @@ class Handler(BaseHTTPRequestHandler):
             pass
         except OSError:
             self._json(500, dict(error="photo I/O failed"))
+
+    def _bundled_static(self, body, content_type):
+        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+        condition = ','.join(self.headers.get_all('If-None-Match', []))
+        # GET uses weak comparison. Quoted validators may contain commas.
+        validators = re.findall(r'(?:W/)?("[!#-~\x80-\xff]*")', condition)
+        unchanged = condition.strip() == '*' or etag in validators
+        self.send_response(304 if unchanged else 200)
+        self.send_header('Cache-Control', 'private, no-cache')
+        self.send_header('ETag', etag)
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        if content_type.split(';', 1)[0] == 'text/html':
+            from .web_security import content_security_policy
+            self.send_header('Content-Security-Policy', content_security_policy(body, fax=True))
+        if not unchanged:
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        if not unchanged:
+            self.wfile.write(body)
 
     def _events(self):
         self.send_response(200)
