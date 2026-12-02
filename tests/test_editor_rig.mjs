@@ -75,6 +75,7 @@ locked(editor({phone:'iphone17pro',height:'21'},{loaded:false}).materialsHTML())
 {
   const ed=editor({phone:'iphone17pro'});
   ed.s.media='dvd';
+  ed.panelState().tab='colour-picture';   // a picture without colour opens on Tone; the colour tab is chosen
   assert.doesNotMatch(ed.materialsHTML(),/class="colour-shoot-guide"/);
   ed.s.scene.rig.height='21';
   const html=ed.materialsHTML();
@@ -110,4 +111,16 @@ assert.equal(editor(null).poseNote(),'还没选手机和高度 · 按旧的默�
 {const ex=example(data,{'iphone17pro@21':decodeSet(data.order,data.sets['iphone17pro@21']),'iphone17pro@40':decodeSet(data.order,data.sets['iphone17pro@40'])});assert(ex&&ex.low.join()!==ex.high.join(),'the figure shows a real change');}
 assert(Object.values(decodeSet(data.order,custom.sets['10@70'])).every(l=>l.dark),'a 10 mm flash at 70 cm shows nothing (the panel says so)');
 assert(rigSteps({},null,'en',{state:'error',error:'404'}).includes('did not load: 404'));
+// W18: an opened black-and-white work starts on Tone, not on the colour phone setup; a new empty DVD work and a
+// colour work still start on the colour picture, which says up front that black and white can skip it.
+{const tab=(media,layers,colour)=>{const ed=editor(null);Object.assign(ed.s,{media,layers});
+  if(colour)ed.s.assignments=[{layer:1,colour:{table:{}}}];return ed.panelState().tab;};
+  assert.equal(tab('dvd',[{id:1,kind:'image'}],false),'tone');
+  assert.equal(tab('dvd',[],false),'colour-picture');
+  assert.equal(tab('dvd',[{id:1,kind:'image'}],true),'colour-picture');
+  assert.equal(tab('cd',[{id:1,kind:'image'}],false),'tone');
+  const ed=editor(null);ed.s.media='dvd';ed.s.layers=[];
+  assert.match(ed.materialsHTML(),/只刻黑白图不用这一步/);
+  ed.s.layers=[{id:1,kind:'image'}];ed.s.assignments=[{layer:1,colour:{table:{}}}];ed.panelState().tab='colour-picture';
+  assert.doesNotMatch(ed.materialsHTML(),/只刻黑白图不用这一步/);}
 console.log('editor rig: locked until phone and height; 5 + 255 palettes load; scene and lamp pose follow the rig');
