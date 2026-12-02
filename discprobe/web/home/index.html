@@ -2387,7 +2387,7 @@
   if (!backend.mock && hasCapability("running-measurement")) setInterval(refreshLibraryProgress, 1000);
   paintPending(); paintRecent();
   render(1, true);
-  await (await import('./flow-navigation.js')).install(api, {setHome});
+  await (await import('./flow-navigation.js')).install(api, {setHome, calibration: resume?.id});
 </script>
 </body>
 </html>

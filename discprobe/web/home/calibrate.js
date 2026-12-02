@@ -2602,7 +2602,11 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       if (event.type === "burn_result") { f.burnCheck = event; if(event.result==='completed')f.burnStarted=false; }
       if (event.type === "cancelled" && event.by==='user') f.cancelledByUser=event;
       if (event.type === "verify_progress" && !current.verifying) {current.verifying=true;current.clock.clear();closeBurnStop();paint();paintJob();}
-      if (event.type === "started") {current.id = event.job;paint();paintJob();}
+      if (event.type === "started") {
+        current.id = event.job;
+        if (action === "calibrate" && f.fromWork && !following) api.rememberCalibrationWork?.(event.job);
+        paint();paintJob();
+      }
       if (event.type === "step") {
         current.clock.clear();
         closeBurnStop();current.verifying=false;

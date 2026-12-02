@@ -45,6 +45,28 @@ const mode = name => until(`document.documentElement.dataset.mode === ${JSON.str
 const text = selector => evaluate(sel(selector) + '?.textContent ?? ""');
 const viewport = width => cdp('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
 const advance = phase => writeFile(join(lab, phase + '.go'), '');
+async function connect(page) {
+  socket?.close();
+  socket = new WebSocket(page.webSocketDebuggerUrl);
+  await once(socket, 'open');
+  socket.onmessage = ({data}) => {
+    const message = JSON.parse(data), reply = pending.get(message.id);
+    if (!reply) return;
+    pending.delete(message.id);
+    if (message.error) reply.reject(Error(JSON.stringify(message.error))); else reply.resolve(message.result);
+  };
+  await cdp('Page.enable');
+  await viewport(1440);
+  await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `
+    localStorage.setItem('dp-lang', 'zh');
+    localStorage.setItem('dp-disc-kind', '["dvd","-R"]');
+    localStorage.setItem('dp-theme', 'light');
+    window.flowErrors = [];
+    addEventListener('error', e => flowErrors.push(e.message));
+    addEventListener('unhandledrejection', e => flowErrors.push(String(e.reason)));`});
+  await cdp('Page.navigate', {url});
+}
 async function capture(name, width = 1440) {
   await viewport(width);
   if (!shots) return;
@@ -77,26 +99,10 @@ try {
   {disableGpu: true, windowsHide: true, stdio: 'ignore'});
   const port = await waitFor(async () => (await readFile(devToolsPortFile(browser), 'utf8').catch(() => '')).split(/\r?\n/)[0],
     'Browser did not start');
-  const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json());
-  socket = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
-  await once(socket, 'open');
-  socket.onmessage = ({data}) => {
-    const message = JSON.parse(data), reply = pending.get(message.id);
-    if (!reply) return;
-    pending.delete(message.id);
-    if (message.error) reply.reject(Error(JSON.stringify(message.error))); else reply.resolve(message.result);
-  };
-  await cdp('Page.enable');
-  await viewport(1440);
-  await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `
-    localStorage.setItem('dp-lang', 'zh');
-    localStorage.setItem('dp-disc-kind', '["dvd","-R"]');
-    localStorage.setItem('dp-theme', 'light');
-    window.flowErrors = [];
-    addEventListener('error', e => flowErrors.push(e.message));
-    addEventListener('unhandledrejection', e => flowErrors.push(String(e.reason)));`});
-  await cdp('Page.navigate', {url});
+  const cdpBase = `http://127.0.0.1:${port}/json`;
+  const pages = await fetch(cdpBase + '/list').then(r => r.json());
+  const original = pages.find(page => page.type === 'page');
+  await connect(original);
   await until('document.documentElement.dataset.navigation === "ready" && !document.querySelector("#next")?.disabled', 'home');
   await click('#next');
   await mode('newplan');
@@ -140,8 +146,11 @@ try {
   });
   await advance('finalize');
   await until(`${sel('#cal h2')}?.textContent === '正在抽查回读'`, 'sampled read-back');
-  await cdp('Page.reload', {ignoreCache: true});
-  await until(`document.documentElement.dataset.navigation === 'ready' && ${sel('#cal h2')}?.textContent === '正在抽查回读'`, 'read-back resumes after reload');
+  assert.deepEqual(await evaluate('window.flowErrors'), []);
+  const otherTab = await fetch(cdpBase + '/new?about:blank', {method: 'PUT'}).then(r => r.json());
+  assert.ok((await fetch(cdpBase + '/close/' + original.id)).ok);
+  await connect(otherTab);
+  await until(`document.documentElement.dataset.navigation === 'ready' && ${sel('#cal h2')}?.textContent === '正在抽查回读'`, 'read-back resumes in the new tab');
   await capture('04-reading-back');
   await check('read-back has its own visible stage and no write ETA', async () => {
     assert.match(await text('#job-name'), /抽查回读/);
@@ -228,7 +237,10 @@ try {
     assert.equal(await evaluate(`${sel('.burn-consent')}.getBoundingClientRect().bottom > ${sel('.burn-page')}.getBoundingClientRect().bottom`), true);
     assert.match(await text('#next-why'), /向下滚动.*勾选/);
     assert.equal(await evaluate(`${sel('#next')}.disabled`), true);
+    await evaluate(`${sel('.burn-consent')}.scrollIntoView({block: 'center'})`);
+    await until(`${sel('#next-why')}.textContent === '勾选确认后再滑动'`, 'confirmation hint after scrolling');
   });
+  await evaluate(`${sel('.burn-page')}.scrollTop = 0; window.scrollTo(0, 0)`);
   await evaluate(`document.documentElement.lang = 'en'; dispatchEvent(new Event('dp-lang'))`);
   await capture('10-confirmation-en-390', 390);
   await check('narrow confirmation guidance is also in English', async () => {
