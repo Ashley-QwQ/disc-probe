@@ -1,95 +1,53 @@
-# 社区提示卡交付报告
+# 编辑器英文界面走查与修正
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+分支 `codex/editor-en-1202`，基点 `1828c0e`。改前、改后各走查 36 个场景，分别在英文 1440×900、英文 390×844、中文 1440×900 下截图，每轮 108 张。英文改前 72 个场景触发至少一项检查，其中作品袋提示在每个场景重复计入。改后 72 个英文场景均通过可见文字、页宽和面板横向溢出检查。
 
-## 按提交交付
+## 提交
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `6dce88e` 修正编辑器英文文案、倾角控件裁切、窄屏撤销提示、错误提示关闭按钮和灯下控件位置。新增 `tests/test_editor_en_browser.mjs`，通过实际点击和触屏事件检查编辑器。
+- 报告提交记录问题、截图位置和验收结果。
 
-## 数据及出处
+## 问题
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+| 位置 | 现象 | 严重程度 | 处理 | 改前 / 改后 |
+| --- | --- | --- | --- | --- |
+| 图层 → 光栅组 → 倾角方向，英文 1440 | 两个英文选项占 232 px，分段控件只有 144 px。「左右」被裁到只剩开头。 | 挡路 | 已修。依据已有倾角方向文案缩短两个标签，并让窄栏里的标签按可用宽度折行。 | [前](C:/dp-rel/tmp/editor-en-1202/before/en-1440x900-07-grating.png) / [后](C:/dp-rel/tmp/editor-en-1202/after/en-1440x900-07-grating.png) |
+| 画布工具栏 → 撤销，英文 390 | 提示被工具栏的滚动区域裁成一条边。 | 难看 | 已修。工具栏在能放下全部按钮的手机高度允许提示伸到右侧，提示宽度受视口约束。 | [前](C:/dp-rel/tmp/editor-en-1202/before/en-390x844-03-undo.png) / [后](C:/dp-rel/tmp/editor-en-1202/after/en-390x844-03-undo.png) |
+| 下载模板 → 批次缺几何，英文两种宽度 | 展开 Details 后混有中文。窄屏提示挤成半屏宽，Close 的字与底色相近，提示会挡住下面的随盘文件控件。 | 挡路 / 难看 | 已修。模板的本地校验消息按语言显示。编辑器英文提示按内容和可用宽度排版，Close 继承提示文字的颜色。实际打开了 Details 并点击 Close。 | [前](C:/dp-rel/tmp/editor-en-1202/before/en-390x844-11-template-no-batch.png) / [后](C:/dp-rel/tmp/editor-en-1202/after/en-390x844-11-template-no-batch.png) |
+| 随盘文件 → 本机文件夹路径，英文两种宽度 | 输入框仍显示中文路径示例。 | 难看 | 已修。英文使用本地文件夹的英文示例。 | [前](C:/dp-rel/tmp/editor-en-1202/before/en-390x844-12-files.png) / [后](C:/dp-rel/tmp/editor-en-1202/after/en-390x844-12-files.png) |
+| 标题 → 作品袋，英文两种宽度 | SVG 提示和无障碍名称混用中英文。 | 难看 | 已修。作品袋和画布名称随当前语言更新。两份 `layout.json` 记录标题检查结果。 | [前](C:/dp-rel/tmp/editor-en-1202/before/layout.json) / [后](C:/dp-rel/tmp/editor-en-1202/after/layout.json) |
+| 选区工具条，英文 390 | 删除和保留按钮重复写出完整的选区说明，连续动作难扫读。 | 难看 | 已修文案。按钮在选区工具条中采用较短的 Delete contents / Keep contents，独立保留 Clear selection 和深浅填充。三个动作行仍占据盘面的上方空间。 | [前](C:/dp-rel/tmp/editor-en-1202/before/en-390x844-04-selection.png) / [后](C:/dp-rel/tmp/editor-en-1202/after/en-390x844-04-selection.png) |
+| Under the lamp，英文两种宽度 | 桌面左栏盖住旋钮和高度尺。窄屏时控件压着工具栏、状态、视图切换和页脚。 | 挡路 | 已修控件可达性。桌面控件移进画布左侧，窄屏控件位于视图栏上方和工具栏右侧。验证两个控件都能点击。390 px 下控件仍叠在盘面左侧，留给网页会话决定如何同时展示完整盘面和高度尺。 | [1440 前](C:/dp-rel/tmp/editor-en-1202/before/en-1440x900-32-lamp.png) / [1440 后](C:/dp-rel/tmp/editor-en-1202/after/en-1440x900-32-lamp.png) · [390 前](C:/dp-rel/tmp/editor-en-1202/before/en-390x844-32-lamp.png) / [390 后](C:/dp-rel/tmp/editor-en-1202/after/en-390x844-32-lamp.png) |
+| 窄屏图层多选 | 编组需要 Ctrl 或 Command。390 px 下用 Ctrl 点击建立了光栅组，纯触屏没有等价的多选入口。 | 挡路 | 未改。需要决定触屏多选手势或控件，涉及交互功能。 | [图层](C:/dp-rel/tmp/editor-en-1202/after/en-390x844-06-layers.png) |
+| 窄屏右栏面板切换 | 先用外层 Tone 打开右栏，再用内层 Colour picture 切换，外层 Tone 仍保持展开样式。 | 小毛病 | 未改。需要决定外层按钮表示抽屉的展开状态还是内容页。内层标签正确显示当前面板。 | [彩色图](C:/dp-rel/tmp/editor-en-1202/after/en-390x844-23-colour-preview.png) |
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+## 截图与验收
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+- [改前截图目录](C:/dp-rel/tmp/editor-en-1202/before/) · [改后截图目录](C:/dp-rel/tmp/editor-en-1202/after/)。文件名按语言、视口和场景编号排列。两份 `layout.json` 有相同的 108 个场景键，逐张核对了 PNG 尺寸。
+- 01–09 覆盖空页、导入及位置和尺寸、撤销、选区及深浅填充、扇形工具、图层操作、编组、组效果和倾角。10–18 覆盖模板及缺几何、随盘文件及容量错误、清单确认、另存为、坏作品和打开作品。19–30 覆盖 Tone、Colour picture 的介绍和机位、闪光灯位置错误、高度、预览不可用、拍摄说明、Advanced · Manual colour 的设定及色板、图案与参数错误、特效。31–36 覆盖三个视图、生成颜色预览和 Compare。
+- 中文桌面跑了同一组场景。抽查导入、选区工具条、光栅设置、随盘文件和右栏。空页、撤销、选区、扇形、图层、光栅设置、光栅倾角和打开作品的截图与对应基线字节相同。作品袋的中文提示去掉了英文重复文字，中文画布新增中文无障碍名称。
 
-新增 id：
+Node 测试用 `node tests/<文件名>` 运行。浏览器显式指定本机 `chrome-headless-shell`，由 `tests/browser.mjs` 启动。前后截图时将 `EDITOR_EN_SHOTS` 指向对应目录。基线使用 `1828c0e` 中的原始编辑器文件。
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
-
-修改 id（含仅补充来源/复用报告的记录）：
-
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
-
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
-
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
-
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
-
-## 下发与程序行为
-
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
-
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
+| 命令中的文件 | 结果 |
 | --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
+| `test_editor_en_browser.mjs` | 通过，72 个英文状态、184 次控件操作、0 项失败，另完成中文对照。 |
+| `test_editor.mjs` · `test_editor_rig.mjs` · `test_editor_materials.mjs` | 3 个脚本通过，覆盖迁移、选区向量、机位状态和材质。 |
+| `test_design_export.mjs` | 通过，DVD、CD、BD 各自的直接和手动输入一致。 |
+| `test_editor_bw_browser.mjs` | 通过，深浅填充、灯下模式及 390 px 手形工具。 |
+| `test_editor_w245_browser.mjs` | 18 项通过，0 项浏览器错误。 |
+| `test_editor_desk_browser.mjs` | 35 项通过，8 张截图，0 项错误。 |
+| `test_editor_texlib_browser.mjs` | 通过，色板、材质上限、600×600 灯下预览、对照和重新打开作品，0 项错误。 |
+| `test_editor_fit_browser.mjs` | 通过，206 个测量结果。 |
+| `test_template_download.mjs` · `test_disc_files.mjs` | 通过，模板 3 项、随盘文件 7 条断言。 |
 
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
+Python 命令为 `python -X utf8 -B -m pytest -n 2 -p no:cacheprovider "--basetemp=C:/dp-rel/tmp/editor-en-1202/pytest" "--ignore-glob=*b[l]ind*" tests/test_troubleshoot.py`，5 项通过。排障数据中没有指向本次编辑文件的引用，无需重新定位。
 
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
+## 未测和待决定
 
-## 未测及边界
+- 两个英文尺寸使用本机夹具，路径检查和模板下载由小响应驱动。原生文件对话框由测试替代，另存和打开使用编辑器的序列化结果。真实模板 ZIP 内容、真实随盘目录、实体盘、实体手机拍摄和刻录均未测。彩色预览的走查截图使用夹具画面，既有材质库测试另走本地 Python 核心。
+- 测试使用 DVD 编辑工作流。CD、BD 的导出规则有回归，未做对应盘种的两尺寸截图走查。用户图层名用一个中文样例验证保留原文。
+- 390 px 灯下盘面、纯触屏多选和右栏两个层级的按钮状态见问题表。此次限定编辑器文案及 CSS。
+- 结束前 C 盘 8.39 GB、D 盘 3.74 GB 可用。临时输出在 C 盘指定目录。本卡所有提交均在 `codex/editor-en-1202`，没有推送或合并。
 
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+STATUS: DONE
