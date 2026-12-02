@@ -46,6 +46,7 @@ const STR = {
     burnFailed: "刻录没有完成。这张盘可能已经写了一部分，不要再用。详细原因在任务日志里。",
     burnNotStarted: "刻录没有开始，盘没有被写过，还能用。",
     open: "打开作品", save: "保存作品", saveAs: "另存为", saved: (n) => `已保存：${n}`, opened: (n) => `已打开：${n}`,
+    savedInWorks: "作品存在往期作品里", canvas: "盘面编辑画布",
     notProject: (n) => `${n} 不是 disc-probe 的作品文件。`, newer: (n) => `${n} 是新版本存的，这一版读不了。`,
     changeDiscs: "换一批盘（打开盘库）", noDiscYet: "还没选盘",
     nominalBatch: "还没选盘的批次，先按标称范围画，刻之前要选好批次。",
@@ -137,6 +138,7 @@ const STR = {
     burnFailed: "The burn didn't finish. The disc may be partly written; don't use it. The job log has the details.",
     burnNotStarted: "The burn did not start: nothing was written, and the disc can still be used.",
     open: "Open work", save: "Save work", saveAs: "Save as", saved: (n) => `Saved: ${n}`, opened: (n) => `Opened: ${n}`,
+    savedInWorks: "Saved in past works", canvas: "Disc editor canvas",
     notProject: (n) => `${n} isn't a disc-probe work file.`, newer: (n) => `${n} was saved by a newer version; this one can't read it.`,
     changeDiscs: "Use other discs (opens the disc library)", noDiscYet: "No discs chosen yet",
     nominalBatch: "No disc batch chosen. Design within the nominal range and choose a batch before burning.",
@@ -236,7 +238,7 @@ const GSTR = {
   en: {
     name: (n) => `Group ${n}`, group: "Group", groupKeys: "Group (Ctrl+G)", ungroup: "Ungroup (Ctrl+Shift+G)",
     pickHint: "Hold Ctrl and click a few layers to group them.", effect: "Group effect", none: "None", grating: "Grating",
-    axisX: "Tilt up and down", axisY: "Tilt left and right", axis: "Tilt direction",
+    axisX: "Up/down", axisY: "Left/right", axis: "Tilt direction",
     angle: (name) => `Tilt for ${name}`, tilt: "Tilt", how: "How to view", see: "Show this one on the canvas",
     about: "Face the data side and tilt the disc: each angle shows one picture of the group. Positive X tilt raises 12 o’clock. Positive Y tilt lowers 3 o’clock.",
     dvd: "A grating burns only on DVD.", count: "A grating group needs 2–3 pictures.",
@@ -2473,7 +2475,7 @@ function build() {
   }
   const ws = document.createElement("div");
   ws.className = "ws";
-  ws.innerHTML = `<div class="ws-title"><svg class="work-bag" viewBox="0 0 20 24" width="16" height="20" style="flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.3" role="img" aria-label="作品存在往期作品里 / Saved in past works"><title>作品存在往期作品里 / Saved in past works</title><path d="M3 5h14v17H3zM3 5l3-3h8l3 3M7 9h6M7 12h6"/></svg><b class="pname"></b><button class="sub" type="button"></button><span class="dirty" aria-hidden="true"></span>` +
+  ws.innerHTML = `<div class="ws-title"><svg class="work-bag" viewBox="0 0 20 24" width="16" height="20" style="flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.3" role="img"><title></title><path d="M3 5h14v17H3zM3 5l3-3h8l3 3M7 9h6M7 12h6"/></svg><b class="pname"></b><button class="sub" type="button"></button><span class="dirty" aria-hidden="true"></span>` +
     `<span class="filebtns"><button class="sbtn" type="button" data-a="open"></button><button class="sbtn" type="button" data-a="save"></button></span></div>` +
     `<div class="ed-panel-picker"><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-left ed-files" data-panel="layers"></button><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-right" data-panel="colour-picture"></button><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-right" data-panel="tone"></button></div>` +
     `<aside class="col col-l" id="ed-left"><div class="ed-layer-content"></div></aside>` +
@@ -2645,7 +2647,7 @@ function build() {
       const c=document.createElement("canvas");c.width=Math.max(1,Math.ceil(width*8));c.height=Math.max(1,Math.ceil(height*8));
       drawShape(c.getContext("2d"),shape);const l=addImageLayer(editor.t[kind]??kind,c,c.width,c.height);if(l){Object.assign(l,{x:x0+width/2,y:y0+height/2,width,sourceKind:kind==="pen"?"stroke":"shape",shape});changed();}
     }});
-  W.canvas.tabIndex=0;W.canvas.setAttribute("aria-label","Disc editor canvas");
+  W.canvas.tabIndex=0;
   W.canvas.addEventListener("keydown",e=>{if(!spaceDown&&e.key!==" "&&editor.key(e)){e.preventDefault();e.stopPropagation();}});
   const observer = new ResizeObserver(() => resize()); observer.observe(W.cv); observer.observe(W.surface); observer.observe(W.viewDock);
   on("resize", () => resize());
@@ -2702,6 +2704,8 @@ function placeTitle() {
 // all the words, in the current language
 function words() {
   const t = T();
+  W.ws.querySelector(".work-bag title").textContent = t.savedInWorks;
+  W.canvas.setAttribute("aria-label", t.canvas);
   const [layers, colourPicture, tone] = W.panelPicker.children;
   layers.textContent = t.layers;
   colourPicture.textContent = editor.colourWords.label;
