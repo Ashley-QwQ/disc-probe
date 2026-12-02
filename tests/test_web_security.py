@@ -49,14 +49,63 @@ def test_only_explicit_fax_origins_are_allowed(monkeypatch):
     assert "connect-src 'self';" in content_security_policy(b'')
 
 
-def request(server, path):
+def request(server, path, headers=None):
     conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)
     try:
-        conn.request('GET', path)
+        conn.request('GET', path, headers=headers or {})
         response = conn.getresponse()
         return response.status, response.read(), dict(response.getheaders())
     finally:
         conn.close()
+
+
+def test_bundled_static_revalidation_preserves_api_and_authorization(tmp_path, monkeypatch):
+    import shutil
+
+    gui = tmp_path / 'gui'
+    (gui / 'home').mkdir(parents=True)
+    shutil.copyfile(webui.api.BUNDLED_GUI / 'gui.json', gui / 'gui.json')
+    page = gui / 'home/index.html'
+    page.write_bytes(b'<script>window.sample = 1</script>')
+    monkeypatch.setattr(webui.api, 'BUNDLED_GUI', gui)
+    backend = webui.Backend(tmp_path, drive_provider=lambda: [])
+    server = webui.Server(backend, 0, lan=True)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        auth = {'X-Discprobe-Token': server.token}
+        status, body, headers = request(server, '/home/', auth)
+        assert (status, body, headers['Cache-Control']) == (200, page.read_bytes(), 'private, no-cache')
+        assert headers['Content-Security-Policy'] == content_security_policy(body, fax=True)
+        etag = headers['ETag']
+        condition = {'If-None-Match': f'"other,tag", W/{etag}'}
+        assert request(server, '/home/', condition)[0] == 403
+        status, body, cached = request(server, '/home/', auth | condition)
+        assert (status, body, cached['ETag']) == (304, b'', etag)
+        assert 'Content-Length' not in cached
+        assert cached['Content-Security-Policy'] == headers['Content-Security-Policy']
+
+        before = page.stat()
+        page.write_bytes(b'<script>window.sample = 2</script>')
+        os.utime(page, ns=(before.st_atime_ns, before.st_mtime_ns))
+        status, body, updated = request(server, '/home/', auth | condition)
+        assert (status, body) == (200, page.read_bytes())
+        assert updated['ETag'] != etag
+        assert updated['Content-Security-Policy'] == content_security_policy(body, fax=True)
+
+        for route in ('/api/version', '/api/missing'):
+            plain = request(server, route, auth)
+            conditional = request(server, route, auth | {'If-None-Match': '*'})
+            assert plain[:2] == conditional[:2]
+            for result in (plain, conditional):
+                result[2].pop('Date')
+                assert result[2]['Cache-Control'] == 'no-store'
+                assert 'ETag' not in result[2]
+            assert plain[2] == conditional[2]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
 
 
 def test_every_html_response_has_exact_policy_including_phone_and_lab(tmp_path, monkeypatch):

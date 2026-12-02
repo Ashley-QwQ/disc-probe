@@ -2274,12 +2274,12 @@
     lobby.paintPending(item ? libraryBatchName(item, "cd", lang) : null, () => { if (inLobby()) photographBatch(item); });
   }
   // the greeting's second line: the last plan
+  let visitedDesign = false;
   async function paintRecent() {
-    const design = await import("./design.js");
     const lobby = await import("./lobby.js");
     try {
       const lib = await import('./pastworks/works.mjs'), client = await lib.worksFor(api);
-      const latest = (await import('./afterburn.js')).latestBurn(await client.list());
+      const latest = lib.latestBurn(await client.list());
       if (latest) {
         const record = latest.discs.findLast(r => r.type === "burn" && !r.measurement);
         const prefix = record.preview_available === false || latest.source_design_missing
@@ -2289,7 +2289,12 @@
         return;
       }
     } catch (e) { console.warn('recent burn', e); }
-    lobby.paintRecent(design.recentPlans(), (plan) => design.start(api, { plan, fly: false }));
+    if (visitedDesign) {
+      const design = await import("./design.js");
+      lobby.paintRecent(design.recentPlans(), (plan) => design.start(api, { plan, fly: false }));
+    } else {
+      lobby.paintRecent([]);
+    }
   }
   $("lobby-new").addEventListener("click", () => newPlan());
   $("lobby-open").addEventListener("click", () => openPlan());
@@ -2369,7 +2374,10 @@
   api.nextWhy = (words) => { $("next-why").textContent = $("next").disabled ? (words || "") : ""; $("next-why").dataset.mode = root.dataset.mode ?? ""; };
   new MutationObserver(() => { if (!$("next").disabled) $("next-why").textContent = ""; }).observe($("next"), { attributes: true, attributeFilter: ["disabled"] });
   // words left by another page go; those the new page has just set (observers run late) stay
-  new MutationObserver(() => { if ($("next-why").dataset.mode !== (root.dataset.mode ?? "")) $("next-why").textContent = ""; }).observe(root, { attributes: true, attributeFilter: ["data-mode"] });
+  new MutationObserver(() => {
+    if (root.dataset.mode === "design") visitedDesign = true;
+    if ($("next-why").dataset.mode !== (root.dataset.mode ?? "")) $("next-why").textContent = "";
+  }).observe(root, { attributes: true, attributeFilter: ["data-mode"] });
   root.dataset.home = "lobby";
   (await import("./keys.js")).install({ $ });   // Esc back, Enter next, W A S D, O settings, ? the list
   try { (await import("./guide.js")).init(api); } catch (e) { console.error("guide", e); }   // before the lobby's art is fetched: its line and the settings row need none

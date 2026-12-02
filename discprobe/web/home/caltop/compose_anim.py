@@ -42,10 +42,25 @@ INK = {"paper": "#1d1b18", "dark": "#eef0ee"}
 SHADOW = {"dark": ("#020405", 0.42, 0.55), "paper": ("#3a2f22", 0.24, 0.34)}   # render_caltop.py VARIANT_STYLE
 STAGE_OPACITY = {"disc": 0.62, "occluders": 0.45, "lid": 0.2}                 # index.html .cs-art rules
 STAGE_ORDER = ["shadow", "bg", "sled", "mid", "disc", "occluders", "lid"]
+# Identical checked-in inputs share the stage copy. Fresh renders still take
+# precedence, since a new render can make the layers differ.
+SHARED_PNGS = {"shadowbody_paper.png": "shadow_paper.png",
+               "shadowbody_dark.png": "shadow_dark.png",
+               "overclamp_paper.png": "occluders_paper.png"}
 
 
 def load(path):
     return np.asarray(Image.open(path).convert("RGBA")).astype(np.float32) / 255.0
+
+
+def load_sprite(name, variant):
+    filename = f"{name}_{variant}.png"
+    path = os.path.join(ANIMD, filename)
+    if (filename in SHARED_PNGS and not os.path.exists(path)
+            and os.path.abspath(ANIMD) == os.path.join(HERE, "out_anim")
+            and os.path.abspath(STAGE) == os.path.join(HERE, "out_pool")):
+        path = os.path.join(STAGE, SHARED_PNGS[filename])
+    return load(path)
 
 
 def save_webp(a, path):
@@ -105,7 +120,7 @@ pxmm = an["px_per_mm"]
 sprites = {}
 img = {}                                        # (name, variant) -> (array, box), for the final frame
 for name, s in an["sprites"].items():
-    full = {v: load(os.path.join(ANIMD, "%s_%s.png" % (name, v))) for v in V}
+    full = {v: load_sprite(name, v) for v in V}
     boxes = [cut(full[v], s["box"])[1] for v in V]          # one box for both themes (same geometry)
     b = [min(x[0] for x in boxes), min(x[1] for x in boxes), max(x[2] for x in boxes), max(x[3] for x in boxes)]
     o = s["box"]

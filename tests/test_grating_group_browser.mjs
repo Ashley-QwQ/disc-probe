@@ -216,7 +216,8 @@ ${stderr}`;
   await capture('burn-night-zh');
   // Back: the export page shows the file it made
   await evaluate('document.getElementById("back").click()');
-  await until(`document.documentElement.dataset.mode === "preview" && document.querySelector(".pv-file")`, 'back to the export page', 60000);
+  await until(`document.documentElement.dataset.mode === "preview" && document.querySelector(".pv-file") &&
+    document.documentElement.dataset.navigation === "ready" && location.hash === "#/preview"`, 'back to the export page', 60000);
   assert.match(await evaluate(`document.querySelector(".pv-file b").textContent`), /-grating-.*\.iso$/);
   await capture('export-ready-night-zh');
   // and the editor still has the group, its effect and its angles

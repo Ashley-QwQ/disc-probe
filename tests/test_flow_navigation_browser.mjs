@@ -223,6 +223,10 @@ try {
       assert.equal(await evaluate("document.querySelectorAll('main > details').length"), 4);
       assert.deepEqual(await evaluate('navErrors'), []); assert.deepEqual(await evaluate('navCsp'), []);
       await shot(`learn-document-${theme}-${lang}`);
+      const photo = `document.querySelector('img[width="1750"][height="1400"]')`;
+      assert.equal(await evaluate(`${photo}.hasAttribute('src')`), false);
+      await evaluate(`${photo}.scrollIntoView()`);
+      await until(`${photo}.complete && ${photo}.naturalWidth === 1750`);
     }
   }
   console.log('Flow navigation: retry recovery, CSP, back/forward with form and image state, refresh, deep library link, two themes; screenshots saved.');
