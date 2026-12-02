@@ -1,6 +1,6 @@
 // Display advice follows guide.py after_timing, after_geo, after_geo_stop and AFTER_BURN.
 // These are instructions, never a substitute for a core verdict or a measurement.
-import { manualSavedWords } from './photowords.mjs';
+import { manualSavedWords, photoCountAdvice } from './photowords.mjs';
 
 const pair = (zh, en) => ({zh, en});
 export const skipRadiiLabel = pair('跳过这几段重测', 'Measure again, skipping these radii');
@@ -67,10 +67,9 @@ export function photoOverallWords(photos = [], verdict) {
   // An old ok read cannot cover newly arrived, as-yet unread photos.
   if (verdict === 'ok' && photos.length && photos.every(p => p.verdict))
     return pair('够了，回到电脑上看结果。', "That's enough. Look at the computer.");
-  // the phone page asks for 3 (the reader needs 2 clear ones; the third covers a retake)
   if (!photos.length) return pair('还没收到照片。拍第一张吧。', 'No photos yet. Take the first one.');
   if (photos.some(p => !p.verdict)) return pair(`已收到 ${photos.length} 张，正在读……`, `Received ${photos.length}. Reading…`);
-  const ok = photos.filter(p => p.verdict === 'ok').length, more = Math.max(1, 3 - ok);
+  const ok = photos.filter(p => p.verdict === 'ok').length, more = Math.max(1, 2 - ok);
   return pair(`已收到 ${photos.length} 张，能用 ${ok} 张。再拍 ${more} 张不同角度的。`,
     `Received ${photos.length}, ${ok} usable. Take ${more} more from different angles.`);
 }
@@ -229,7 +228,8 @@ export const discRoute = [
   pair('第 3 张：成品，用修正后的结果刻。', 'Disc 3: the finished picture, burned with the corrected result.'),
   pair('误差大时：第 3 张再检查一次，第 4 张才是成品。', 'If the error is large, disc 3 is a second check and disc 4 is the finished picture.')];
 export const retakeNote = pair('照片拍坏了（太暗、没拍全、有反光）只要重拍，不用重刻。', 'A bad photo (too dark, not the whole disc, glare) is retaken, not re-burned.');
-export function calibrationBudget(media) {
+export const cdMeasurementBurnMinutes = 11;
+export function calibrationBudget(media, {showMeasurementBurn = true} = {}) {
   const cd = media === 'cd';
   if (media === 'bd') return {
     items: [pair('BD 仍在试验中：耗盘数量未知。', 'BD is experimental: the disc budget is unknown.'), pair('分区测量约 2 分钟；刻录时间未知。', 'Zone measurement: about 2 minutes; burn time unknown.')],
@@ -239,15 +239,17 @@ export function calibrationBudget(media) {
     items:[
       discGoal,
       pair('生成测量文件：几十秒。', 'Make the measurement file: tens of seconds.'),
-      cd ? pair('刻测量盘：约 11 分钟，依光驱而异。', 'Burn the measurement disc: about 11 minutes, depending on the drive.') : pair('刻测量盘：约 14 分钟。', 'Burn the measurement disc: about 14 minutes.'),
+      ...(showMeasurementBurn ? [cd
+        ? pair(`刻测量盘：约 ${cdMeasurementBurnMinutes} 分钟，依光驱而异。`, `Burn the measurement disc: about ${cdMeasurementBurnMinutes} minutes, depending on the drive.`)
+        : pair('刻测量盘：约 14 分钟。', 'Burn the measurement disc: about 14 minutes.')] : []),
       pair('检查转速：1–3 分钟；测量盘面：约 5 分钟。', 'Check rotation: 1–3 minutes; measure the disc: about 5 minutes.'),
       cd ? pair('拍照检查和刻成品：时间尚不确定，见详情。', 'Photo check and the picture burn: time unknown; see Details.') : pair('刻成品：约 14 分钟，依速度和内容而异。', 'Burn the picture: about 14 minutes, depending on speed and content.')],
     note:pair('刻好测量盘后才能检查光驱；约一小时是目标，不是保证。', 'The drive can only be checked after the measurement burn; about an hour is a goal, not a promise.'),
-    details:{zh:[...discRoute.map(x => x.zh), retakeNote.zh].join(' ') + ' 以上为 README 与现有流程的估时，不是新测试。失败可能多耗盘。保留测量盘，同批盘可复用。' + (cd ? ' CD 的 11 分钟来自 GH70N、8 倍速。页面会自动合读不同角度的照片，读取沿轨常数；读不准时会说明重拍原因。也可以导出 DIS 预设，在 DiscImageStudio 用另一张同批空盘精细标定。' : ''),
-      en:[...discRoute.map(x => x.en), retakeNote.en].join(' ') + ' These estimates come from the README and existing workflow, not new benchmarks. Failures may cost more discs. Keep the measurement disc for this batch.' + (cd ? ' The CD observation was 11 minutes at 8× on GH70N. The page automatically reads photos from different angles together for the along-track constant, with retake advice when needed. Alternatively, export a DIS preset and fine-calibrate in DiscImageStudio with another blank.' : '')}};
+    details:{zh:[...discRoute.map(x => x.zh), retakeNote.zh].join(' ') + ' 以上为 README 与现有流程的估时，不是新测试。失败可能多耗盘。保留测量盘，同批盘可复用。' + (cd ? ' CD 的刻录用时来自 GH70N、8 倍速，依光驱而异。页面会自动合读不同角度的照片，读取沿轨常数；读不准时会说明重拍原因。也可以导出 DIS 预设，在 DiscImageStudio 用另一张同批空盘精细标定。' : ''),
+      en:[...discRoute.map(x => x.en), retakeNote.en].join(' ') + ' These estimates come from the README and existing workflow, not new benchmarks. Failures may cost more discs. Keep the measurement disc for this batch.' + (cd ? ' The CD burn estimate comes from 8× on a GH70N and varies with the drive. The page automatically reads photos from different angles together for the along-track constant, with retake advice when needed. Alternatively, export a DIS preset and fine-calibrate in DiscImageStudio with another blank.' : '')}};
 }
-export function budgetHTML(media, lang) {
-  const b = calibrationBudget(media);
+export function budgetHTML(media, lang, options) {
+  const b = calibrationBudget(media, options);
   return `<section class="cal-budget"><ul>${b.items.map(x=>`<li>${x[lang]}</li>`).join('')}</ul><p>${b.note[lang]}</p><details><summary>${lang === 'zh' ? '详情' : 'Details'}</summary><p>${b.details[lang]}</p></details></section>`;
 }
 export const afterBurn = [
@@ -428,15 +430,15 @@ export function stepAdvice(phase, ctx = {}) {
     review: ctx.good === false
       ? [pair('这次结果不能依赖。', 'This result cannot be relied on.'), pair('按下面的提示重测。这不需要再刻一张盘。', 'Measure again as the notes below say. This does not need another disc.')]
       : ctx.cd
-        ? [pair('CD 光靠读盘定不准位置，还要拍照。', 'Reading alone cannot place a CD picture exactly; it needs photos too.'), pair('刻一张标靶盘，用手机拍 3 张。', 'Burn a target disc and take 3 photos with your phone.')]
+        ? [pair('CD 光靠读盘定不准位置，还要拍照。', 'Reading alone cannot place a CD picture exactly; it needs photos too.'), pair('刻一张标靶盘，再用手机拍照。' + photoCountAdvice.zh, 'Burn a target disc and photograph it with your phone. ' + photoCountAdvice.en)]
         // a DVD: the PCAL-C check disc (checkdisc.py) is the default step after saving (calibrate.js burnCheckDisc)
-        : [pair('位置准不准，要刻检查盘拍照才知道。', 'How accurate the positions are, the check disc and its photos will show.'), pair('保存，再刻一张检查盘，用手机拍 3 张修正偏差。', 'Save, then burn a check disc and take 3 phone photos of it to correct the offset.')],
+        : [pair('位置准不准，要刻检查盘拍照才知道。', 'How accurate the positions are, the check disc and its photos will show.'), pair('保存，再刻一张检查盘，用手机拍照修正偏差。' + photoCountAdvice.zh, 'Save, then burn a check disc and photograph it with your phone to correct the offset. ' + photoCountAdvice.en)],
     saved: ctx.photoTaken
       // the check disc was just burned and photographed: what is left is the finished picture
       ? [pair('成品位置准不准，刻出来才知道。', 'How accurate the finished picture is, the burned disc will show.'), pair('回到上一步，生成成品的刻录文件，再刻第 3 张盘。生成时会自动用上照片读出的沿轨偏差。', 'Go back a step, make the burn file for the finished picture and burn disc 3. The along-track offset read from the photos is applied when the file is made.')]
       : ctx.cd
         ? [pair('保存的是测量，不是成品：位置准不准，要刻出来才知道。', 'What is saved is a measurement, not a picture: how accurate it is, a burned disc will show.'), pair('去做图，刻成品。', 'Make the picture and burn it.')]
-        : [pair('位置偏多少，要检查盘的照片才知道。', 'How far positions are off, the check disc photos will show.'), pair('刻检查盘，拍 3 张；之后去做图，刻成品。', 'Burn the check disc and take 3 photos; then make the picture and burn it.')],
+        : [pair('位置偏多少，要检查盘的照片才知道。', 'How far positions are off, the check disc photos will show.'), pair('刻检查盘并拍照。' + photoCountAdvice.zh + '之后去做图，刻成品。', 'Burn the check disc and photograph it. ' + photoCountAdvice.en + ' Then make the picture and burn it.')],
   }[phase];
   return t ? {unknown: t[0], next: t[1]} : null;
 }

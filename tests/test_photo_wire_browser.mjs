@@ -37,9 +37,9 @@ import {flipNumber,flipValue} from '/kit/flipnum.js';
 import {countdown,countdownText} from '/kit/countdown.mjs';
 import {photoPage} from '/photocal.js';
 import {curveEditor} from '/curve-edit.js';
-import {adviceHTML,budgetHTML,cdPhoto,jobFailureText,measurementRecovery,recoveryKind,recoveryAction,recoveryCommands,remeasure,stopReason,photoSaveWords} from '/guidance.mjs';
+import {adviceHTML,budgetHTML,cdMeasurementBurnMinutes,cdPhoto,jobFailureText,measurementRecovery,recoveryKind,recoveryAction,recoveryCommands,remeasure,stopReason,photoSaveWords} from '/guidance.mjs';
 import {plannedSkipWords,skippedRadiiWords,skipRadiiRetry} from '/guidance.mjs';
-import {photoReasonWords,adoptionWords,applicationWords,savedBurnWords,sliderWords,reasonOf,seconds as photoSeconds} from '/photowords.mjs';
+import {photoCountAdvice,photoReasonWords,adoptionWords,applicationWords,savedBurnWords,sliderWords,reasonOf,seconds as photoSeconds} from '/photowords.mjs';
 const hasCapability=name=>name==='cd-photo-target'?!!window.cdTargetEnabled:!!window.alignmentEnabled;
 let clockNow=Date.now(); Date.now=()=>clockNow;
 const realTimeout=window.setTimeout.bind(window);
@@ -54,9 +54,9 @@ async function alignmentRequest(path,payload) {
   if(!res.ok)throw new Error(result.error);
   return result;
 }
-const fakeApi={lang:()=>window.lang||'zh',selectedDrive:()=>null,burnerLayer:document.body,nextWhy(){},jobProgress(){},backend:{mock:false,escapeHTML:esc,errorText:e=>e.message,
-request:async(path,payload)=>{window.requests.push({path,payload}); if(window.missing&&path.includes(window.missing))throw Object.assign(new Error('Not found'),{status:404}); if(path.startsWith('/api/phone-link')){const address=new URL(path,location.href).searchParams.get('address')||'10.0.0.2';return {url:window.phone||null,qr_svg:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',addresses:['10.0.0.2','192.168.1.2'],address};}if(path==='/api/photo-alignment')return alignmentRequest(path,payload);if(path.startsWith('/api/photos'))return {photos:window.photos};if(path.endsWith('/disconnect')){window.devices=[];window.phone='http://lan/phone/new-token';return {disconnected:true};}if(path.startsWith('/api/phone-devices'))return {devices:window.devices||[]};if(path.startsWith('/api/photo-burns'))return window.burnListing;return {};},
-job:async(payload)=>{window.jobs.push(payload);if(payload.action!=='disexport')return window.photoResult;return window.alignmentEnabled?alignmentRequest('/align-preset',payload):{path:'presets/photo.json',photo_shift:{written:true,frames:2.5}};},state:async()=>({catalogue:{[flow.detected.media]:[{id:'saved',geo:flow.geo.path,name:'MID'}]}})}};
+const fakeApi={lang:()=>window.lang||'zh',platform:()=>window.platform,selectedDrive:()=>null,burnerLayer:document.body,nextWhy(){},jobProgress(){},backend:{mock:false,escapeHTML:esc,errorText:e=>e.message,
+request:async(path,payload)=>{window.requests.push({path,payload}); if(window.missing&&path.includes(window.missing))throw Object.assign(new Error('Not found'),{status:404}); if(path.startsWith('/api/phone-link')){const address=new URL(path,location.href).searchParams.get('address')||'10.0.0.2';return {url:window.phone||null,qr_svg:window.noQr?null:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',addresses:['10.0.0.2','192.168.1.2'],address};}if(path.startsWith('/api/burn-command'))return {command:'powershell -File burn_imapi.ps1 -Speed 8'};if(path==='/api/photo-alignment')return alignmentRequest(path,payload);if(path.startsWith('/api/photos'))return {photos:window.photos};if(path.endsWith('/disconnect')){window.devices=[];window.phone='http://lan/phone/new-token';return {disconnected:true};}if(path.startsWith('/api/phone-devices'))return {devices:window.devices||[]};if(path.startsWith('/api/photo-burns'))return window.burnListing;return {};},
+job:async(payload)=>{window.jobs.push(payload);if(payload.action!=='disexport')return window.photoResult;return window.alignmentEnabled?alignmentRequest('/align-preset',payload):{path:'presets/photo.json',photo_shift:window.photoExport??{written:true,frames:2.5}};},state:async()=>({catalogue:{[flow.detected.media]:[{id:'saved',geo:flow.geo.path,name:'MID'}]}})}};
 export const wire={
 init({media='dvd',verdict='narrow_span',missing='',lang='zh',phone=null}={}){closePhoto();window.requests=[];window.jobs=[];window.photos=[];window.devices=[];window.photoResult={verdict:'unsure',per_photo:[]};window.missing=missing;window.lang=lang;window.phone=phone;api=fakeApi;$=id=>document.getElementById(id);flow={realPhase:'review',geo:{path:'results/run-one',verdict,measurement:{span_mm:[28,48]}},timing:{verdict:'good'},detected:{media,kind:media,mid:'MID',capacity_sectors:300000},item:{row:media},preset:'presets/existing.json',warnEl:document.createElement('div')};discWentIn=true;st={show(on){document.body.dataset.stage=on;},destroy(){delete document.body.dataset.stage;},set(){},time(){}};document.getElementById('back').onclick=back;document.getElementById('next').onclick=()=>realNext();paint();},
 phase(name,fraction=null){closePhoto();flow.realPhase=name;flow.iso='iso/test.iso';flow.burnInspection={disc:{present:true,blank:true,kind:'DVD-R'}};flow.job=name==='random'?{kind:'random',fraction}:null;paint();},enter:enterPhoto,next:realNext,back,state:()=>flow,burnArgs:()=>photoBurnArgs(flow),
@@ -157,6 +157,82 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
     const nav=await send('Page.navigate',{url:'http://photo.test/?token=session-test'});assert.equal(nav.errorText,undefined,JSON.stringify(nav));
     await waitFor('window.ready').catch(async e=>{throw new Error(e.message+' '+await run(`return document.body.innerText.slice(0,500)+' '+location.href;`));});
+    const walkProof = {};
+    const photoRuler = "document.querySelector('#cal-ruler .step:last-child')";
+    const walkShot = async name => {
+      if (!process.env.WALK_CAL_SHOTS) return;
+      await run("await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));");
+      const {data} = await send('Page.captureScreenshot', {format:'png'});
+      await writeFile(join(process.env.WALK_CAL_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
+    };
+    for (const lang of ['zh', 'en']) {
+      const en = lang === 'en';
+      await run(`window.platform='win32'; wire.init({media:'cd',lang:'${lang}'});
+        Object.assign(wire.state().detected,{kind:'CD-R',mid:'ATIP 97:26:66',sectors:359849,blank:true});
+        wire.phase('prepare');`);
+      const sectors = await run("return document.querySelector('#cal').innerText;");
+      await walkShot('cd-source-' + lang);
+      await run("wire.phase('burn');");
+      await waitFor("document.querySelector('.cal-cmd')?.textContent.includes('burn_imapi.ps1')");
+      const burnTime = await run(`return {
+        ruler:document.querySelector('#cal-ruler .step .len').textContent,
+        body:document.querySelector('#cal').innerText,
+      };`);
+      walkProof['CD source and burn ' + lang] = [
+        sectors.includes(en ? '359849 sectors' : '359849 扇区'),
+        burnTime.ruler === (en ? '~11 min' : '约 11 分'),
+        !/11\s*(分钟|min)|14\s*(分钟|min)/.test(burnTime.body),
+      ];
+      await walkShot('cd-command-' + lang);
+      await run(`delete window.platform; wire.init({media:'cd',lang:'${lang}'}); wire.enter();`);
+      await waitFor("document.querySelector('.pc-status-tip')?.textContent");
+      const local = await run(`return {
+        tip:document.querySelector('.pc-status-tip').textContent,
+        qr:!!document.querySelector('.pc-qr'),
+        guide:document.querySelector('.pc-shoot').textContent,
+      };`);
+      walkProof['local photo ' + lang] = [
+        !local.qr,
+        local.tip.includes(en ? 'Add a photo from this computer' : '从这台电脑添加照片'),
+        local.guide.includes(en ? 'Take at least 2 photos. We recommend 3.' : '至少拍 2 张，建议拍 3 张。'),
+      ];
+      await walkShot('local-photo-' + lang);
+      const scan = en ? 'Scan the code' : '扫下面的码';
+      await run(`wire.init({lang:'${lang}',phone:'http://lan/phone/token'}); wire.enter();`);
+      await waitFor("document.querySelector('.pc-qr')");
+      const qrTip = await run("return document.querySelector('.pc-status-tip').textContent;");
+      await run(`window.noQr=true; wire.init({lang:'${lang}',phone:'http://lan/phone/token'}); wire.enter();`);
+      await waitFor("document.querySelector('.pc-phone-block')");
+      const linkTip = await run("return document.querySelector('.pc-status-tip').textContent;");
+      walkProof['phone routes ' + lang] = [qrTip.includes(scan), !linkTip.includes(scan)];
+      await run("delete window.noQr;");
+      for (const media of ['dvd', 'cd']) {
+        const photo = {verdict:'ok', adoption:{state:'adopted'}, application:{written:true,L_mm:.122,sectors:.024,disc_id:'C1202-0104'}};
+        const exported = media === 'cd' ? {written:true,frames:2.5} : {written:false,reason:'not_cd'};
+        for (const [label, result, saved] of [
+          ['adopted', photo, exported],
+          ['refused', {...photo, application:{written:false,reason:'same_pose'}}, {written:false}],
+          ['no photo', null, {written:false}],
+        ]) {
+          await run(`wire.init({media:'${media}',lang:'${lang}',verdict:'good'});
+            Object.assign(wire.state(),{photoResult:${JSON.stringify(result)},savedPhotoShift:${JSON.stringify(saved)},savedPath:'presets/calibration.json'});
+            wire.phase('saved');`);
+          walkProof[media + ' ' + label + ' ' + lang] = await run(`return [${photoRuler}.dataset.s,${photoRuler}.querySelector('.len').textContent];`);
+          if (label === 'adopted') await walkShot(media + '-adopted-' + lang);
+        }
+      }
+    }
+    const expectedWalk = {};
+    for (const lang of ['zh', 'en']) {
+      expectedWalk['CD source and burn ' + lang] = [true, true, true];
+      expectedWalk['local photo ' + lang] = [true, true, true];
+      expectedWalk['phone routes ' + lang] = [true, true];
+      for (const media of ['dvd', 'cd']) {
+        expectedWalk[media + ' adopted ' + lang] = ['done', lang === 'en' ? 'Done' : '已完成'];
+        for (const label of ['refused', 'no photo']) expectedWalk[media + ' ' + label + ' ' + lang] = ['next', lang === 'en' ? 'Pending' : '待拍'];
+      }
+    }
+    assert.deepEqual(walkProof, expectedWalk, 'walkthrough regressions in the production page');
     await run(`wire.init();document.querySelector('#real-photo').click();`);await waitFor("wire.ui()?.status==='ready'");
     assert.equal(await run(`return document.querySelector('#cal .pc-paper')!==null && document.querySelector('.cal-photo-host .pc-viewport')!==null;`),true);
     assert.equal(await run(`return document.querySelector('#cal-ruler [aria-current]').textContent.includes('拍照');`),true);
@@ -231,9 +307,14 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.deepEqual(await run(`return [...wire.ui().capacity.querySelectorAll('button')].map(b=>b.textContent);`),
       ['DVD-R · 2,297,888','DVD+R · 2,295,104']);
     assert.match(await run(`return wire.ui().capacity.querySelector('small').textContent;`),/占满空白盘.*÷ 2048/);
-    await run(`wire.ui().capacity.querySelector('button:last-of-type').click();await wire.next();`);
+    await run(`window.photoExport={written:false,reason:'not_cd'};
+      wire.state().photoResult.application={written:true,L_mm:.122,sectors:.024};
+      wire.ui().capacity.querySelector('button:last-of-type').click();await wire.next();
+      delete window.photoExport;`);
     assert.equal(await run(`return wire.state().realPhase;`),'saved');
     assert.equal(await run(`return window.jobs.find(j=>j.action==='disexport').args.sectors;`),2295104);
+    assert.equal(await run(`return ${photoRuler}.dataset.s;`),'done');
+    assert.match(await run("return document.querySelector('#cal').textContent;"), /出图会用 L .*0\.024 扇区/);
     // Local file uploads carry the session token and become the job's photo id.
     await run(`wire.init();wire.enter();`);await waitFor("wire.ui()?.status==='ready'");
     await run(`const canvas=document.createElement('canvas');canvas.width=canvas.height=600;const img=await new Promise(r=>canvas.toBlob(r,'image/png'));await wire.page().addPhotos([new File([img],'上传.png',{type:'image/png'})]);window.photoResult={verdict:'rejected',per_photo:[{id:'uploaded',verdict:'rejected',reason:'不是照片'}]};await wire.next();`);

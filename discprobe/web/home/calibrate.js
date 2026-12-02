@@ -11,9 +11,9 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // becomes the step panel, the bar shows the job, the back button takes the top-left corner.
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
-import { adviceHTML, budgetHTML, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, photoSaveWords } from "./guidance.mjs";
+import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, photoSaveWords } from "./guidance.mjs";
 import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
-import { photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, seconds as photoSeconds } from "./photowords.mjs";
+import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, seconds as photoSeconds } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { cutaway } from "./drive-scene.js";
 import { floorLog } from "./floor-log.js";
@@ -61,8 +61,8 @@ const STR = {
     geo: "正在测几何", geoLede: "光头在不同半径读出螺旋的位置。每测完一处，图上就添一个点。",
     geoJob: "测几何", geoDone: "几何测好了",
     points: "测点", span: "覆盖", sigma: "角度不确定度",
-    photo: "拍几张照片", photoLede: "第一次用这台光驱配这批盘，还差一个沿轨常数，要靠照片读出来。刻一张标靶盘，用手机拍 3 张就够。",
-    photoScan: "用手机扫这个码，打开拍照页", photoGot: (n) => `已收到 ${n} / 3 张`, photoDemo: "（样稿）收到一张照片",
+    photo: "拍几张照片", photoLede: "第一次用这台光驱配这批盘，还差一个沿轨常数，要靠照片读出来。刻一张标靶盘，再用手机拍照。" + photoCountAdvice.zh,
+    photoScan: "用手机扫这个码，打开拍照页", photoGot: (n) => `已收到 ${n} 张`, photoDemo: "（样稿）收到一张照片",
     photoRead: "读出来了：沿轨常数 −2.12 mm", next: "下一步",
     done: "标定好了", doneLede: "曲线是拟合的几何，色带是它的不确定范围。点太偏的话可以去掉再拟合。",
     source: "来源：自动", leftQ: "这一桶还剩", leftUnit: "张",
@@ -112,8 +112,8 @@ const STR = {
     geo: "Measuring the geometry", geoLede: "The drive reads the spiral at different radii. Each completed reading adds a point to the chart.",
     geoJob: "Geometry", geoDone: "Geometry measured",
     points: "Points", span: "Covers", sigma: "Angle uncertainty",
-    photo: "Take a few photos", photoLede: "First time with this drive and this batch: one constant along the track is still missing, and only a photo can read it. Burn a target disc and take 3 photos with a phone.",
-    photoScan: "Scan this with your phone to open the camera page", photoGot: (n) => `${n} of 3 photos received`, photoDemo: "(mock) A photo arrives",
+    photo: "Take a few photos", photoLede: "First time with this drive and this batch: one constant along the track is still missing, and only a photo can read it. Burn a target disc and photograph it with your phone. " + photoCountAdvice.en,
+    photoScan: "Scan this with your phone to open the camera page", photoGot: (n) => `${n} received`, photoDemo: "(mock) A photo arrives",
     photoRead: "Read: along-track constant −2.12 mm", next: "Next",
     done: "Calibrated", doneLede: "The curve is the fitted geometry; the band is how sure it is. Points far off can be removed and the fit redone.",
     source: "Source: automatic", leftQ: "Left in this spindle", leftUnit: "",
@@ -218,7 +218,7 @@ const cdTargetSupported = () => flow?.detected?.media === "cd" && hasCapability(
 // Offer a target after saving the timing geometry, before entering the photo step.
 function checkDiscOffered() {
   return flow?.realPhase === "saved" && (flow.detected?.media === "dvd" || cdTargetSupported())
-    && !flow.photoOnly && !!flow.geo?.path && !flow.savedPhotoShift?.written;
+    && !flow.photoOnly && !!flow.geo?.path && !savedPhotoConfirmed(flow);
 }
 // leave the saved page: back to the new-plan form with the new batch in it, else the lobby
 function savedDone() {
@@ -1505,8 +1505,8 @@ function realPaint() {
     // the core cannot write CDs on Windows yet (burner.WindowsDVD): Windows' own image burner, as guide.py says
     title = liveText('刻测量盘', 'Burn the measurement disc');
     cdCommand();
-    text = liveText('这台电脑上还不能从页面刻 CD。光驱里放着这批的空白 CD 时，在 PowerShell 里运行下面这条命令，用仓库里的刻录脚本以 8x 刻（Windows 自带的“刻录光盘映像”会用 40x，在 GH70N 上刻便宜的 CD-R 失败过）。约 11 分钟；刻完托盘弹出又收回，再点“检测刻好的盘”。',
-      "This computer cannot burn CDs from the page yet. With a blank CD from this batch in the drive, run the command below in PowerShell: it burns at 8x with the repo's script (Windows' own Burn disc image picks 40x, which failed on a GH70N with cheap CD-R). About 11 minutes; the tray opens and closes again when it is done, then press Check the burned disc.");
+    text = liveText('这台电脑上还不能从页面刻 CD。光驱里放着这批的空白 CD 时，在 PowerShell 里运行下面这条命令，用仓库里的刻录脚本以 8x 刻（Windows 自带的“刻录光盘映像”会用 40x，在 GH70N 上刻便宜的 CD-R 失败过）。刻完托盘弹出又收回，再点“检测刻好的盘”。',
+      "This computer cannot burn CDs from the page yet. With a blank CD from this batch in the drive, run the command below in PowerShell. The repo's script burns at 8x (Windows' own Burn disc image picks 40x, which failed on a GH70N with cheap CD-R). The tray opens and closes again when it is done. Then press Check the burned disc.");
     html = flow.cdCommand ? `<pre class="cal-cmd">${esc(flow.cdCommand)}</pre><button id="real-copy" type="button" class="btn">${liveText('复制刻录命令', 'Copy the burn command')}</button>`
       : flow.cdCommand === "" ? `<p>${liveText('没取到刻录命令。在终端运行 guide --media cd，它会打印同一条命令。', 'Could not get the burn command. In Terminal, guide --media cd prints the same command.')}</p><p><code>${esc(flow.iso)}</code></p>`
       : `<p><code>${esc(flow.iso)}</code></p>`;
@@ -1634,8 +1634,8 @@ function realPaint() {
     const later = returnLabel?.() ?? (returnTo ? liveText('回到刚才那一步', 'Back to where you were') : liveText('回到大厅', 'Return to lobby'));
     button = later;
     if (checkDiscOffered() && cdTargetSupported()) {
-      html += `<p>${liveText('换一张同批空白盘，刻一张标靶盘，再用手机拍 3 张。程序会从照片读出沿轨方向的偏差。',
-        'Use another blank from the same batch to burn a target disc, then take 3 phone photos. The photos show how far positions are off along the track.')}</p>` +
+      html += `<p>${liveText(`换一张同批空白盘，刻一张标靶盘，再用手机拍照。${photoCountAdvice.zh}程序会从照片读出沿轨方向的偏差。`,
+        `Use another blank from the same batch to burn a target disc, then photograph it with your phone. ${photoCountAdvice.en} The photos show how far positions are off along the track.`)}</p>` +
         (flow.checkError ? note('error', [esc(flow.checkError), '']) : '') +
         (!flow.checkMaking && flow.canPhotographTarget ? `<button type="button" class="pc-text-button" id="cal-cd-photo">${liveText('标靶盘已刻好？去拍照', 'Already burned a target disc? Take photos')}</button>` : '') +
         (flow.checkMaking ? '' : `<button type="button" class="pc-text-button" id="cal-check-later">${esc(liveText('先不刻，', 'Not now: ') + later)}</button>`);
@@ -1643,8 +1643,8 @@ function realPaint() {
       if (flow.checkMaking) disabled = true;
     } else if (checkDiscOffered()) {
       const mid = flow.detected?.mid || flow.savedBatch?.mid || "";
-      html += `<p>${liveText('下一步刻一张检查盘（8 倍速约 7 分钟），用手机拍 3 张。程序从照片读出位置偏差，之后刻的图都会自动修正。',
-        'Next, burn a check disc (about 7 minutes at 8×) and take 3 photos of it with your phone. The photos show how far positions are off, and every picture burned afterwards is corrected.')}</p>` +
+      html += `<p>${liveText(`下一步刻一张检查盘（8 倍速约 7 分钟），再用手机拍照。${photoCountAdvice.zh}程序从照片读出位置偏差，之后刻的图都会自动修正。`,
+        `Next, burn a check disc (about 7 minutes at 8×) and photograph it with your phone. ${photoCountAdvice.en} The photos show how far positions are off, and every picture burned afterwards is corrected.`)}</p>` +
         (/RITEKF1/i.test(mid) ? "" : `<p class="cal-aside">${liveText('检查盘的纹理是按 RITEKF1 挑的，这批盘还没试过，照片可能读不出来。', 'The check disc’s textures were chosen for RITEKF1; this batch is untried and the photos may not read.')}</p>`) +
         (flow.checkError ? note("error", [errorHTML(explain(flow.checkError,api.lang()),api.lang()), ""]) : '') +
         (flow.checkMaking ? '' : (hasCapability("photo-burn-recovery")
@@ -1664,7 +1664,7 @@ function realPaint() {
   }
   if (["prepare", "burn"].includes(phase)) html = (flow.detected.rewritable
     ? `<p class="cal-aside">${liveText('可擦写盘可以重复使用。快速擦除约 1 分钟；完全擦除约为 1× 刻满一张盘的时间。擦除完成后才会开始重刻。','Rewritable discs can be reused. Quick erase takes about a minute; full erase takes about as long as filling a disc at 1x. Burning starts after erasing completes.')}</p>`
-    : budgetHTML(flow.detected.media, api.lang())) + html;
+    : budgetHTML(flow.detected.media, api.lang(), {showMeasurementBurn:flow.detected.media !== 'cd'})) + html;
   if (flow.ask) {
     html += `<p role="status">${esc(flow.ask.question)}</p><button id="real-yes">${liveText('继续', 'Continue')}</button><button id="real-no">${liveText('取消这一步', 'Decline')}</button>`;
     disabled = true;
@@ -1722,7 +1722,7 @@ function realPaint() {
   // what is not known yet and what to do next, for the phase on screen (an error panel has its own words)
   const burnNotice=phase==='burn'&&!cdHere()&&(!flow.burnInspection||flow.burnInspection.gate||flow.burnInspection.error||flow.eraseRequested);
   const cd = flow.detected?.media === 'cd';
-  const advice = flow.error || badBurn || burnNotice || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: cd ? !!flow.savedPhotoShift?.written : !!flow.photoOnly, cd,
+  const advice = flow.error || badBurn || burnNotice || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: savedPhotoConfirmed(flow), cd,
     external: phase === "burn" && cdHere() });
   $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;
   // Only a measurement that wrote correction.json has a curve to edit; a stopped one has none.
@@ -2005,6 +2005,13 @@ const photoLive = u => photoUI === u && flow === u.flow && isCal() && flow.realP
 const photoAdoption = result => result?.adoption?.state ? result.adoption
   : result?.verdict === 'ok' ? {state:'adopted'} : {state:'none'};
 const PHOTO_HELD = ['provisional','disagree','split','refused'];
+function savedPhotoConfirmed(f) {
+  if (f.realPhase !== 'saved') return false;
+  if (f.savedPhotoShift?.written) return true;
+  // DVD pictures read L from the photos directly. The DIS preset only stores CD frames.
+  return f.detected?.media === 'dvd' && f.photoResult?.verdict === 'ok'
+    && photoAdoption(f.photoResult).state === 'adopted' && f.photoResult.application?.written === true;
+}
 function photoStamp(result, saved = null) {
   const esc = api.backend.escapeHTML, adoption = photoAdoption(result);
   // Only an adopted group is usable: a provisional single photo, a disagreement or a refusal never is.
@@ -2138,7 +2145,13 @@ function paintStatus(u) {
   if (!photoLive(u) || !u.statusParts) return;
   const g = photoProgress(u), lang = api.lang();
   let head, tip = '';
-  if (!g.count) { head = liveText('等第一张照片', 'Waiting for the first photo'); tip = liveText('用手机扫下面的码拍，拍完会自动传到这里。', 'Scan the code below with your phone; photos arrive here by themselves.'); }
+  if (!g.count) {
+    head = liveText('等第一张照片', 'Waiting for the first photo');
+    const route = u.page?.phoneRoute?.();
+    tip = route === 'qr' ? liveText('用手机扫下面的码拍，拍完会自动传到这里。', 'Scan the code below with your phone. Photos arrive here automatically.')
+      : route === 'link' ? liveText('用手机打开拍照链接，拍完会自动传到这里。', 'Open the camera link on your phone. Photos arrive here automatically.')
+      : liveText('从这台电脑添加照片，或把照片拖到这里。', 'Add a photo from this computer or drag it here.');
+  }
   else if (g.adopted) { head = liveText('可以采用了', 'Ready to use'); tip = liveText(`${g.usable} 张照片读数一致。`, `${g.usable} photos agree.`); }
   else if (['disagree', 'split'].includes(g.adoption.state)) { head = liveText('读数对不上', 'The readings disagree'); tip = liveText('再拍一张不同角度的，看它和哪张一致。', 'Take another from a different angle to see which one it agrees with.'); }
   else if (g.reading && !g.usable) head = liveText('正在读照片…', 'Reading photos…');
@@ -2165,7 +2178,7 @@ async function choosePhoneAddress(u, address) {
   const link = await phoneLink(u,address);
   if (!photoLive(u)) return;
   try { sessionStorage.setItem('discprobe-phone-address',address); } catch { /* storage unavailable */ }
-  u.page.setPhoneLink(link); await pollDevices(u);
+  u.page.setPhoneLink(link); paintStatus(u); await pollDevices(u);
 }
 async function pollDevices(u) {
   if (!photoLive(u) || u.devicesUnavailable) return;
@@ -2197,11 +2210,13 @@ async function disconnectPhone(u, id) {
     const link = await phoneLink(u);
     if (!photoLive(u)) return;
     u.page.setPhoneLink?.(link);
+    paintStatus(u);
     u.notice.textContent = liveText('旧链接已失效。其他手机也需重新扫码。','The old link has expired. Other phones must scan again too.');
     await pollDevices(u);
   } catch (error) {
     if (!photoLive(u)) return;
     u.page.setPhoneLink?.({url:null,qr_svg:null});
+    paintStatus(u);
     showError(u.notice,explain(error,api.lang()),api.lang());
   }
 }
@@ -2634,15 +2649,19 @@ function paintRuler() {
   const usable = flow.realPhase === "review" && ["good", "usable"].includes(recoveryKind(flow));
   if (usable) at = 3;
   if(interruptedBurn(flow,api.lang()) || flow.realPhase==='discRejected')at=0;
-  const photoConfirmed = flow.realPhase === "saved" && !!flow.savedPhotoShift?.written;
+  const photoConfirmed = savedPhotoConfirmed(flow);
+  const cd = (flow.detected?.media || flow.item?.row) === 'cd';
   const lang = api.lang() === "zh" ? "zh" : "en";
-  const key = `${lang}/${at}/${usable}/${photoConfirmed}`;
+  const key = `${lang}/${at}/${usable}/${photoConfirmed}/${cd}`;
   if (key !== rulerState) {
     const total = RULER.reduce((a, r) => a + r.min, 0);
     nav.setAttribute("aria-label", liveText("标定的步骤和用时", "Calibration steps and their times"));
     nav.innerHTML = RULER.map((r, i) => {
       const state = i < at && (!r.dashed || photoConfirmed) ? "done" : i === at && !(r.dashed && usable) ? "now" : "next";
-      const length = r.dashed && state === "next" && at >= i ? liveText("待拍", "Pending") : r[lang][1];
+      let length = r[lang][1];
+      if (r.key === 'disc' && cd) length = liveText(`约 ${cdMeasurementBurnMinutes} 分`, `~${cdMeasurementBurnMinutes} min`);
+      if (r.dashed && state === "done") length = liveText("已完成", "Done");
+      if (r.dashed && state === "next" && at >= i) length = liveText("待拍", "Pending");
       return `<div class="step" data-s="${state}" ${r.dashed ? "data-dashed" : ""} style="flex:${r.min / total}" ${state === "now" ? 'aria-current="step"' : ""}>` +
         `<span class="name">${state === "done" ? '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.6L10 3.5"/></svg>' : ""}${r[lang][0]}</span>` +
         `<span class="line"><i style="width:0%"></i></span><span class="len">${length}</span></div>`;
