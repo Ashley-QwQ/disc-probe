@@ -160,7 +160,7 @@ try {
     await shot(`12-library-${lang}`);
     const library = await text('#why');
     check(`12 library ${lang}`, library, en ? /check disc.*measure this batch with DP/i : /检查盘.*用 DP 实测这批/);
-    check(`12 library action ${lang}`, await text('#next-text'), en ? /measure this batch with DP/i : /用 DP 实测这批/);
+    check(`12 library action ${lang}`, await text('#next-text'), en ? /measure this batch with DP \(optional\)/i : /用 DP 实测这批（可选）/);
 
     await work('imported');
     await evaluate(`${$('.pv [data-v=design]')}.click()`);
