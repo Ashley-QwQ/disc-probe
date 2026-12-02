@@ -60,9 +60,25 @@ def build_design() -> np.ndarray:
     return labels
 
 
+def target_sectors(document, requested, trial):
+    total = requested
+    if trial:
+        if total is not None and total != document['capacity_sectors']:
+            raise ValueError('A starter check disc uses the writable capacity of the identified blank DVD.')
+        total = document['capacity_sectors']
+    if total is None:
+        last = (document.get('setup') or {}).get('last_lba')
+        if type(last) is not int or last < 0:
+            raise ValueError('The geo run has no known sector count; give --sectors N.')
+        total = last + 1
+    if type(total) is not int or total <= 32:
+        raise ValueError('Give a sector count greater than 32 so the check disc can be written and verified.')
+    return total
+
+
 def run(args):
     """Build and verify a target using timing geometry only, before any photo L."""
-    from . import coverage, guide, image_output, imagedisc, starter, ui
+    from . import coverage, guide, image_output, imagedisc, job_io, starter, ui
     from .works_link import check_work, image_completed
 
     path = Path(args.geo)
@@ -89,21 +105,11 @@ def run(args):
     if warning:
         raise ValueError('The measured geometry does not cover the photo target reliably from 26.2 to 57.0 mm; '
                          're-measure this batch with the new geo; no new burn is needed. ' + warning)
-    total = args.sectors
-    if trial:
-        if total is not None and total != document['capacity_sectors']:
-            raise ValueError('A starter check disc uses the writable capacity of the identified blank DVD.')
-        total = document['capacity_sectors']
-    if total is None:
-        last = (document.get('setup') or {}).get('last_lba')
-        if type(last) is not int or last < 0:
-            raise ValueError('The geo run has no known sector count; give --sectors N.')
-        total = last + 1
-    if type(total) is not int or total <= 32:
-        raise ValueError('Give a sector count greater than 32 so the check disc can be written and verified.')
+    total = target_sectors(document, args.sectors, trial)
     if not args.output:
         args.output = 'iso/check-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S') + '.iso'
     check_work(args)
+    job_io.check_space(args.output, job_io.iso_size(total))
     design = build_design()
     meta = dict(check_disc=True, design='pcal round2', geometry_from=str(path.resolve()), experimental=True)
     extras = {}

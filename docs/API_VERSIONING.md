@@ -136,6 +136,13 @@ same plan and return verified file and byte counts. A changed plan returns
 409. `{operation:"dismiss"}` suppresses the first-run prompt for the workspace.
 The web route excludes the ISO folder.
 
+API 1.11 also adds optional `job-io-errors`. File and process errors on POST
+can include a stable `code` and system `detail` beside the bilingual `error`.
+Space preflight refusals use HTTP 507. Failed jobs can include the same
+fields in their result and an `error` event with a displayable `message`.
+Image progress can include named milestones before the first sector write
+and during final verification.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in
