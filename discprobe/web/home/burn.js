@@ -288,7 +288,7 @@ async function swapFlow(){
   }
   if(!live())return;
   say(w.checking);
-  try{await ctx.recheck();}catch(e){ctx.driveProblem=e?.message||'';}
+  try{await ctx.recheck();if(ctx.preflight)ctx.needSwap=swapGate(ctx.burnGate);}catch(e){ctx.driveProblem=e?.message||'';}
   if(swapping!==run)return;
   swapping=null;
   if(visible){fillSpeeds();words();}
@@ -340,6 +340,8 @@ async function recheckBurn(quiet = false) {
   clearTimeout(recheckTimer);
   current.checkPending=true;
   if(!quiet){
+    // a check asked for by hand: stop watching the tray first, so the two do not queue on the drive's lease
+    if(swapping){swapping=null;current.stopSwap?.();}
     current.checking=true;current.checkError='';
     W.consent.checked=false;W.batchConsent.checked=false;paint();
   }
@@ -350,9 +352,31 @@ async function recheckBurn(quiet = false) {
   api.placeDisc(!!current.discIn);
   api.setTray(current.burnDisc?.tray==='open',!!current.discIn,undefined,true);
   fillSpeeds();words();
-  // On these responses the existing file can still be used after the disc is changed.
-  if(waitingForBlank(current.burnGate)&&!current.checkError)
-    recheckTimer=setTimeout(()=>recheckBurn(true),2000);
+  if(current.checkError)return;
+  // On these answers the file can still be used once the disc is changed. Watch the tray with the core's
+  // read-only `swap` job (TEST UNIT READY only, under the drive's read lease) and run the full check once
+  // when it reports a new disc, instead of asking for the disc's identity over and over.
+  if(swapGate(current.burnGate)){
+    ensureSwap(current);
+    if(current.swap){current.needSwap=true;swapFlow();}
+  } else if(current.burnGate?.code==='disc_loading') laterRecheck(4000);
+}
+// The disc is still spinning up: look once more in a few seconds, not while the tab is hidden.
+function laterRecheck(ms){
+  clearTimeout(recheckTimer);
+  recheckTimer=setTimeout(()=>{if(!visible)return;if(document.hidden)laterRecheck(ms);else recheckBurn(true);},ms);
+}
+const swapGate = gate => ['finalized','recorded','recorded_open','wrong_media','tray_open','no_disc'].includes(gate?.code);
+// A burn context without its own tray watch (calibration, burn review) gets the same one the editor uses.
+function ensureSwap(c){
+  if(c.swap||api.backend.mock||!c.drive?.id)return;
+  const lang=api.lang(), en=lang==='en';
+  c.swapWords??={open:en?'The tray is open. Put in a blank disc and push it in.':'托盘开着。放一张空白盘，再推回去。',
+    checking:en?'Checking this disc (read-only)…':'正在检查这张盘（只读）…',
+    put:en?'Put in a blank disc from this batch and push the tray in. It is checked as soon as the tray closes.':'放一张这批的空白盘，把托盘推回去。推回后会自动检查。'};
+  c.swap=onTray=>api.backend.job({action:'swap',drive:c.drive.id,media:c.media,args:{minutes:15}},
+    e=>{if(e.type==='tray')onTray(e.state);if(e.type==='started')c.swapJob=e.job;});
+  c.stopSwap=()=>{if(c.swapJob)api.backend.cancel(c.swapJob).catch(()=>{});};
 }
 async function action(a) {
   if(a==='recheckClosed'&&task){task.closed=undefined;paint();return;}
@@ -420,6 +444,12 @@ export function start(homeApi,context) {
   }if(task?.status==='success'||ctx.otherOnly){if(ctx.readBack&&!ctx.otherOnly)ctx.readBack();else{leave();(ctx.done||ctx.back)?.();}}});
   on(W.back,'click',e=>{e.preventDefault();e.stopImmediatePropagation();leave();ctx.back?.();});
   on(window,'resize',paint);
+  // A hidden tab lets go of the drive (the tray watch holds its read lease); shown again, look once and watch again.
+  on(document,'visibilitychange',()=>{
+    if(!ctx.preflight||task)return;
+    if(document.hidden){if(swapping){swapping=null;ctx.stopSwap?.();}}
+    else if(ctx.needSwap&&!swapping)recheckBurn();
+  });
   on(W.page,'scroll',()=>{if(W.next.disabled&&!W.consent.closest('label').hidden)api.nextWhy?.(consentHint(T(),api.lang()));});
   words();
   // Arrival is visual only: the tray in the picture opens, the real drive is not touched before confirmation.

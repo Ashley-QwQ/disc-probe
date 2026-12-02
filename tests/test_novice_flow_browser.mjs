@@ -201,7 +201,9 @@ try {
         drive.speeds = seen.speeds_x ?? [];
       }
     };
-    burn.start({backend, reduce: true, $: id => document.getElementById(id),
+    const meta = await fetch('rows.json').then(r => r.json());   // the scene's scale, as the home page passes it
+    burn.start({backend, meta, cam: document.querySelector('.cam'), burnerLayer: document.querySelector('.layer.burner'),
+      reduce: true, $: id => document.getElementById(id),
       lang: () => document.documentElement.lang === 'en' ? 'en' : 'zh',
       setTray() {}, placeDisc() {},
       nextWhy: words => { document.getElementById('next-why').textContent = document.getElementById('next').disabled ? words : ''; }
@@ -225,9 +227,33 @@ try {
     assert.doesNotMatch(await text('.burn-medium p'), /Sequential/);
   });
   await evaluate(`document.documentElement.lang = 'zh'; dispatchEvent(new Event('dp-lang'))`);
+  // The page watches the tray with the core's read-only swap job (TEST UNIT READY only). Swap the disc
+  // once that job is looking, as a person would: one opened after the change never sees it change.
+  await check('a sealed disc starts the read-only tray watch, not repeated disc checks', () => waitFor(async () => {
+    const page = new URL(url), watch = (await state()).jobs.find(j => j.action === 'swap' && j.exit == null);
+    if (!watch) return false;
+    const {events} = await fetch(new URL(`/api/jobs/${watch.id}`, page),
+      {headers: {'X-Discprobe-Token': page.searchParams.get('token')}}).then(r => r.json());
+    return events.some(e => e.type === 'tray');
+  }, 'swap job never watched the tray', 15000));
+  const visibility = hidden => evaluate(`Object.defineProperty(document, 'hidden', {configurable: true, get: () => ${hidden}});
+    document.dispatchEvent(new Event('visibilitychange'))`);
+  await visibility(true);
+  await check('a hidden tab lets go of the drive', () => waitFor(async () =>
+    !(await state()).jobs.some(j => j.action === 'swap' && j.exit == null), 'swap job kept the drive while hidden', 8000));
+  await visibility(false);
+  await check('shown again, the page looks once and watches the tray again', () => waitFor(async () => {
+    const page = new URL(url), watch = (await state()).jobs.find(j => j.action === 'swap' && j.exit == null);
+    if (!watch) return false;
+    const {events} = await fetch(new URL(`/api/jobs/${watch.id}`, page),
+      {headers: {'X-Discprobe-Token': page.searchParams.get('token')}}).then(r => r.json());
+    return events.some(e => e.type === 'tray');
+  }, 'no new tray watch', 15000));
   execFileSync(python, ['-X', 'utf8', '-B', '-m', 'disclab', 'swap', '--lab', lab], {env, windowsHide: true});
   const ready = `${sel('.burn-consent')}.getBoundingClientRect().height > 0`;
   await check('physical swap in Lab triggers another preflight automatically', () => until(ready, 'blank did not become ready', 8000));
+  await check('the tray watch ends once a blank is in', () => waitFor(async () =>
+    !(await state()).jobs.some(j => j.action === 'swap' && j.exit == null), 'swap job still running', 5000));
   if (!await evaluate(ready)) {
     await click('.burn-actions [data-a="recheck"]');
     await until(ready, 'manual check after swap');
