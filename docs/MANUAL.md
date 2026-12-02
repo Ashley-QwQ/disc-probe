@@ -206,6 +206,7 @@ python -m discprobe --lang zh guide
 | `NO_COLOR=1` | 只关颜色，动画保留 |
 | `CI=1` | 不要动画 |
 | `DISCPROBE_GEO_REFINE=slope` | `geo` 加密测点改回旧的坡度判据，不用默认的留一法（弯曲盘上更慢），只供对照 |
+| `DISCPROBE_PCAL_READER=v1` 或 `v2` | 选择照片读取器。默认 `v1`，`v2` 修正下采样的符号。两版的已存读数均可套用，混合版本的照片须用同一版整批重读 |
 
 标准输出不是终端或 `TERM=dumb` 时什么都不画。
 

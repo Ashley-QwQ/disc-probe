@@ -133,6 +133,45 @@ def test_application_rules(tmp_path, media, change, reason):
         assert photo.shifted_u(fit, decision) == fit['u']
 
 
+@pytest.mark.parametrize("version,fingerprint,accepted", [
+    ("v1", "d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f", True),
+    ("v2", "7a097162b8d7cfa94bb05ea4c4deba9529abf1fc5f4679260f62f48fb33a6db5", True),
+    ("v2", photo.READER_SHA256, False),
+    ("v1", photo.READER_SHA256_BY_VERSION["v2"], False),
+    ("v1-candidate", photo.READER_SHA256, False),
+    ("v2-candidate", photo.READER_SHA256_BY_VERSION["v2"], False),
+    ("v3", photo.READER_SHA256_BY_VERSION["v2"], False),
+])
+def test_versioned_photo_application_and_webui(tmp_path, version, fingerprint, accepted):
+    summary, target, record, _ = run_files(tmp_path)
+    record.update(reader_version=version, reader_sha256=fingerprint)
+    target.write_text(json.dumps(record), encoding="utf-8")
+    decision = photo.photo_l(summary)
+    web = webui.photo_application(summary.parent)
+    if accepted:
+        assert decision["written"] is True
+        assert decision["reader_version"] == web["reader_version"] == version
+        assert decision["provenance"]["reader_sha256"] == fingerprint
+        assert photo.photo_l(summary, frozen=decision) == decision
+        assert web["written"] is True
+    else:
+        assert web == decision == dict(written=False, reason="unknown_reader")
+
+
+def test_mixed_reader_batch_requires_rereading(tmp_path):
+    summary, target, record, _ = run_files(tmp_path)
+    record["photos"][0].update(reader_version="v1", reader_sha256=photo.READER_SHA256)
+    record["photos"][1].update(reader_version="v2", reader_sha256=photo.READER_SHA256_BY_VERSION["v2"])
+    target.write_text(json.dumps(record), encoding="utf-8")
+    refusal = dict(written=False, reason="unknown_reader")
+    assert photo.photo_l(summary) == refusal
+    assert webui.photo_application(summary.parent) == refusal
+
+    record["photos"][1].update(reader_version="v1", reader_sha256=photo.READER_SHA256)
+    target.write_text(json.dumps(record), encoding="utf-8")
+    assert photo.photo_l(summary)["written"] is True
+
+
 def test_majority_excludes_outlier_and_refused_shots():
     shots = [dict(status='ok', L_mm=x, zone_spread_mm=.1, c_deg=i * 30,
                   id=str(i), input_sha256=str(i + 1) * 64) for i, x in enumerate([1, 1.02, 1.4])]

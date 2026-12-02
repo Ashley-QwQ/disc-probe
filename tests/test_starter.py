@@ -72,7 +72,9 @@ def shots(tmp_path, monkeypatch, *, damaged=False):
     return photos
 
 
-def test_requires_this_burn_and_disc_to_apply(tmp_path, monkeypatch):
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_requires_this_burn_and_disc_to_apply(tmp_path, monkeypatch, version):
+    monkeypatch.setattr(pcal, "reader_version", lambda: version)
     path, receipt = setup_check(tmp_path)
     inputs = shots(tmp_path, monkeypatch)
     with pytest.raises(ValueError, match='measurement disc'):
@@ -83,6 +85,8 @@ def test_requires_this_burn_and_disc_to_apply(tmp_path, monkeypatch):
     report = photo.analyze(path.parent, 'dvd', inputs, disc_id=receipt['disc_id'])
     assert report['starter'] == dict(written=True, reason=None)
     decision = photo.photo_l(path)
+    assert decision['reader_version'] == decision['provenance']['reader_version'] == version
+    assert decision['provenance']['reader_sha256'] == photo.READER_SHA256_BY_VERSION[version]
     assert decision['provenance']['kind'] == 'starter_preset'
     assert decision['provenance']['starter_sha256'] == receipt['starter_sha256']
     assert decision['provenance']['drive_identity'] == receipt['drive_identity']
@@ -93,6 +97,25 @@ def test_requires_this_burn_and_disc_to_apply(tmp_path, monkeypatch):
     assert list(starter.catalogue(tmp_path, tmp_path / 'results'))[0]['starter'] is True
     path.write_text(path.read_text(encoding='utf-8') + '\n', encoding='utf-8')
     assert not photo.photo_l(path)['written']
+
+
+@pytest.mark.parametrize("version", ["v1-candidate", "v2-candidate", "unknown", "mixed"])
+def test_starter_refuses_unverified_reader(tmp_path, monkeypatch, version):
+    path, receipt = setup_check(tmp_path)
+    starter.save_burn(path, receipt)
+    selected = version if version.endswith("-candidate") else "v2"
+    monkeypatch.setattr(pcal, "reader_version", lambda: selected)
+    photo.analyze(path.parent, "dvd", shots(tmp_path, monkeypatch), disc_id=receipt["disc_id"])
+    target = path.with_name("photo.json")
+    record = json.loads(target.read_bytes())
+    assert record["reader_version"] == selected
+    assert record["reader_sha256"] == photo.READER_SHA256_BY_VERSION[selected.removesuffix("-candidate")]
+    if version == "unknown":
+        record["reader_version"] = "v3"
+    elif version == "mixed":
+        record["photos"][0].update(reader_version="v1", reader_sha256=photo.READER_SHA256)
+    target.write_text(json.dumps(record), encoding="utf-8")
+    assert photo.photo_l(path) == dict(written=False, reason="unknown_reader")
 
 
 def test_failed_photos_refuse_image_and_return_to_measurement(tmp_path, monkeypatch, capsys):

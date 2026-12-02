@@ -4,6 +4,7 @@ RIM_POWER_FLOOR: the rim search's running RMS no longer turns rounding negatives
 VOTE_COVERAGE_MASK: a cell's coverage is the usable-pixel mask, so stripes in green or blue still vote.
 Synthetic data, no photos.
 """
+import importlib.util
 import warnings
 
 import numpy as np
@@ -81,17 +82,41 @@ def test_candidate_votes_still_skip_unusable_cells(monkeypatch):
     assert read_votes(G * 0, good, design, radii, T, L, c) == []
 
 
-def test_the_default_is_v1():
-    if pcal.CANDIDATE:
-        pytest.skip("DISCPROBE_PCAL_CANDIDATE=1 is set")
-    assert (pcal.SUBSAMPLE_SIGN, pcal.RIM_POWER_FLOOR, pcal.VOTE_COVERAGE_MASK) == (1, False, False)
-    assert not pcal.FOCAL_INITIAL and not pcal.TEMPLATE_ANTIALIAS
+@pytest.mark.parametrize("selected,version,sign", [
+    (None, pcal.DEFAULT_READER, {"v1": 1, "v2": -1}[pcal.DEFAULT_READER]),
+    ("v1", "v1", 1),
+    ("v2", "v2", -1),
+])
+@pytest.mark.parametrize("candidate", [False, True])
+def test_select_reader(monkeypatch, selected, version, sign, candidate):
+    monkeypatch.delenv("DISCPROBE_PCAL_READER", raising=False)
+    monkeypatch.delenv("DISCPROBE_PCAL_CANDIDATE", raising=False)
+    if selected is not None:
+        monkeypatch.setenv("DISCPROBE_PCAL_READER", selected)
+    if candidate:
+        monkeypatch.setenv("DISCPROBE_PCAL_CANDIDATE", "1")
+    spec = importlib.util.spec_from_file_location("discprobe._test_reader", pcal.__file__)
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    assert reader.reader_version() == version + ("-candidate" if candidate else "")
+    assert reader.SUBSAMPLE_SIGN == (-1 if candidate else sign)
+    assert (reader.RIM_POWER_FLOOR, reader.VOTE_COVERAGE_MASK,
+            reader.FOCAL_INITIAL, reader.TEMPLATE_ANTIALIAS) == (candidate,) * 4
+
+
+def test_invalid_reader_selection(monkeypatch):
+    monkeypatch.setenv("DISCPROBE_PCAL_READER", "v3")
+    spec = importlib.util.spec_from_file_location("discprobe._test_reader", pcal.__file__)
+    reader = importlib.util.module_from_spec(spec)
+    with pytest.raises(ValueError, match="DISCPROBE_PCAL_READER must be v1 or v2"):
+        spec.loader.exec_module(reader)
 
 
 @pytest.mark.parametrize("flag,value", [("SUBSAMPLE_SIGN", -1), ("RIM_POWER_FLOOR", True), ("VOTE_COVERAGE_MASK", True),
                                          ("FOCAL_INITIAL", True), ("TEMPLATE_ANTIALIAS", True)])
 def test_any_candidate_rule_marks_the_reading(monkeypatch, flag, value):
-    for name, off in (("SUBSAMPLE_SIGN", 1), ("RIM_POWER_FLOOR", False), ("VOTE_COVERAGE_MASK", False),
+    for name, off in (("_READER", "v1"), ("CANDIDATE", False), ("SUBSAMPLE_SIGN", 1),
+                      ("RIM_POWER_FLOOR", False), ("VOTE_COVERAGE_MASK", False),
                       ("FOCAL_INITIAL", False), ("TEMPLATE_ANTIALIAS", False)):
         monkeypatch.setattr(pcal, name, off)
     assert pcal.reader_version() == "v1"

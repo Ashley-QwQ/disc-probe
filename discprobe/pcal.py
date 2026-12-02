@@ -1,9 +1,8 @@
 """Prototype: read one along-track constant L (and a phi(r) curve) from phone photos of a burned target.
 
-Frozen reader from docs/goals/photo-calibration/pcal_frozen_d6375fae.py.
-Original SHA256: d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f.
-Only packaging changed: relative import, no sys.path mutation. All reader rules are unchanged, except
-five opt-in candidate rules, all off by default (CANDIDATE, below).
+v1 uses the rules from docs/goals/photo-calibration/pcal_frozen_d6375fae.py.
+v2 corrects the sign of the sub-sample vote adjustment.
+Candidate rules can be enabled on either version.
 
 Model. A feature designed at (r, theta) lands on the disc at theta + tau(r), tau(r) = c + L / r + phi(r).
 c is the arbitrary rotation, L (mm) the along-track shift (L / frame_mm is the --along-track-frames
@@ -29,14 +28,18 @@ from scipy.ndimage import gaussian_filter, uniform_filter1d
 
 from . import tilephoto as tp
 
-# Candidate rules (2026-11-30). They stay opt-in, with DISCPROBE_PCAL_CANDIDATE=1, until the v1-against-
-# candidate comparison on the same photos decides them. Off, v1's results stay bit for bit.
+DEFAULT_READER = 'v1'
+_READER_SIGNS = {'v1': 1, 'v2': -1}
+_READER = os.environ.get('DISCPROBE_PCAL_READER', DEFAULT_READER)
+if _READER not in _READER_SIGNS:
+    raise ValueError('DISCPROBE_PCAL_READER must be v1 or v2')
+
 CANDIDATE = os.environ.get('DISCPROBE_PCAL_CANDIDATE') == '1'
 
 # Votes undo the integer roll and add back the sub-sample part of the predicted angle. The frozen reader
 # adds it (+1), which counts it twice: the recovered angle is p + lag + (p - q) where it should be
 # q + lag = p + lag - (p - q), off by up to two-tenths of a sample per zone, and L drifts between rounds.
-SUBSAMPLE_SIGN = -1 if CANDIDATE else 1
+SUBSAMPLE_SIGN = -1 if CANDIDATE else _READER_SIGNS[_READER]
 
 # The rim search takes the square root of a running mean of squares. Rounding leaves tiny negatives
 # (about -1e-15) where the profile is exactly zero, as it is past the photo's edge; their NaN spoils the
@@ -56,11 +59,11 @@ TEMPLATE_ANTIALIAS = CANDIDATE
 
 
 def reader_version():
-    """'v1' only while every candidate rule is off. Records name the reader that made them, and the
-    application gates accept only v1, so a candidate reading is never applied as if v1 had made it."""
-    if SUBSAMPLE_SIGN == 1 and not any((RIM_POWER_FLOOR, VOTE_COVERAGE_MASK, FOCAL_INITIAL, TEMPLATE_ANTIALIAS)):
-        return 'v1'
-    return 'v1-candidate'
+    """Name the selected reader and mark any departure from its formal rules."""
+    if (CANDIDATE or SUBSAMPLE_SIGN != _READER_SIGNS[_READER]
+            or any((RIM_POWER_FLOOR, VOTE_COVERAGE_MASK, FOCAL_INITIAL, TEMPLATE_ANTIALIAS))):
+        return _READER + '-candidate'
+    return _READER
 
 CD_FRAME_MM = 588 * 277.66e-6          # one CD channel frame along the track at b = 277.66 nm
 R_MIN, R_MAX = 25.5, 58.0
