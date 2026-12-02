@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {importedPresetWords} from '../discprobe/web/home/batches.mjs';
 import {geoChoice} from '../discprobe/web/home/design/export-rules.mjs';
 // The page's geometry selector (export-rules.geoChoice, which design.js's projectGeo and the preview checklist use).
 const projectGeo = (state, plan) => geoChoice(plan, state.catalogue?.[plan.media] ?? [],
@@ -16,7 +17,6 @@ assert.equal(projectGeo(state,{media:'dvd',item:measured}), measured.geo);
 assert.match(source, /const geo = planGeo\(state\), geoPath = geo\.path;/);
 assert.match(source, /args: \{ geo: geoPath, design_npy:/);
 assert.match(source, /const planGeo = \(state, plan = S\) => geoChoice\(/);
-const preview = readFileSync(new URL('../discprobe/web/home/preview.js', import.meta.url), 'utf8');
-assert.match(preview, /imported: "Geometry from DIS\. It is unmeasured\. Check the placement on the first disc\."/);
-assert.match(preview, /imported: "几何来自 DIS，未经实测。位置准不准，要看第一张盘。"/);
+assert.match(importedPresetWords('en'), /make the burn file directly.*check disc.*measure this batch with DP/);
+assert.match(importedPresetWords('zh'), /直接生成成品.*检查盘.*用 DP 实测这批/);
 console.log('Imported preset page geometry selection passed');
