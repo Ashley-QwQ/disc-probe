@@ -185,7 +185,7 @@ async function loadCheckApplication(signal) {
   checkApplied = false;
   if (!designPlan || ctx.batchDeferred || !ctx.exportCheck || ctx.checks?.()?.geo !== "batch") return;
   const geo = projectGeo({ catalogue: { [ctx.media]: api.catalogue?.(ctx.media) ?? [] } }, designPlan);
-  const run = geometryId({ geo });
+  const run = geometryId({ geo: geo?.replace(/[/\\]starter\.json$/, "") });
   if (!run || !api.backend?.request) return;
   checkApplied = null;
   const listing = await api.backend.request(`/api/photos?${new URLSearchParams({run})}`).catch(() => null);

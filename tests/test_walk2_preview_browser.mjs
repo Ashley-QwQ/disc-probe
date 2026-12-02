@@ -16,6 +16,7 @@ const photoFixture = (await readFile(new URL('home/photocal-preview.html', web),
 const imported = {id: 'i53-1', name: 'I53-1', s: 'imported', imported: true, image_compatible: true,
   correction_required: true, geo: 'presets/i53-1.json', nominal_mm: [25.809, 57.34]};
 const measured = {id: 'ritek', name: 'RITEKF1', mid: 'RITEKF1', s: 'good', geo: 'results/run-one'};
+const starter = {id: 'starter', name: 'Starter', s: 'good', starter: true, geo: 'results/starter-one/starter.json'};
 const bootstrap = `<base href="/home/"><script>
   localStorage.setItem('dp-lang', new URLSearchParams(location.search).get('lang'));
   localStorage.setItem('dp-motion', 'off');
@@ -29,11 +30,11 @@ const bootstrap = `<base href="/home/"><script>
   window.fetch = async (url, opts) => {
     const path = new URL(url, document.baseURI);
     if (path.origin !== location.origin) throw Error('External request in preview fixture');
-    if (path.pathname === '/api/state') return json({catalogue: {dvd: [${JSON.stringify(imported)}, ${JSON.stringify(measured)}]}});
+    if (path.pathname === '/api/state') return json({catalogue: {dvd: ${JSON.stringify([imported, measured, starter])}}});
     if (path.pathname === '/api/colour-input') return new Response(null, {status: 204});
     if (path.pathname === '/api/photos') {
       previewRequests.push(path.searchParams.get('run'));
-      return json({application: {written: window.adopted && path.searchParams.get('run') === 'run-one', L_mm: 0.42}});
+      return json({application: {written: path.searchParams.get('run') === window.adoptedRun, L_mm: 0.42}});
     }
     if (path.pathname === '/api/editor-preview') {
       window.lampRequests = (window.lampRequests ?? 0) + 1;
@@ -53,8 +54,8 @@ const tail = fixture.lastIndexOf('</script>');
 const script = `
   const design = await import('./design.js');
   const preview = await import('./preview.js');
-  const imported = ${JSON.stringify(imported)}, measured = ${JSON.stringify(measured)};
-  DATA.dvd = [imported, measured, ...DATA.dvd];
+  const [imported, measured, starter] = ${JSON.stringify([imported, measured, starter])};
+  DATA.dvd = [imported, measured, starter, ...DATA.dvd];
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 200;
   const g = canvas.getContext('2d');
@@ -66,9 +67,9 @@ const script = `
     library() { api.goTo('dvd', 0); document.getElementById('library').click(); },
     async work(kind) {
       preview.leave(false);
-      const batch = ['imported', 'colour'].includes(kind) ? imported : measured;
+      const batch = ['imported', 'colour'].includes(kind) ? imported : kind === 'starter' ? starter : measured;
       api.goTo('dvd', DATA.dvd.indexOf(batch));
-      window.adopted = kind === 'adopted';
+      window.adoptedRun = kind === 'adopted' ? 'run-one' : kind === 'starter' ? 'starter-one' : null;
       design.start(api, {newPlan: true, fly: false, name: batch.name});
       const actions = design.editorActions();
       await actions.importFiles([new File([window.previewArt], 'Sun.png', {type: 'image/png'}),
@@ -175,6 +176,10 @@ try {
     await shot(`15-adopted-${lang}`);
     check(`15 adopted ${lang}`, await text('.pv-checkdisc'), en ? /Check complete.*along-track correction.*make another check disc/is : /检查完成.*沿轨修正.*重新生成检查盘/s);
     check(`15 same batch ${lang}`, (await evaluate('previewRequests')).join(','), /^run-one$/);
+    await work('starter');
+    await until(() => evaluate(`!!${$('.pv-checkdisc h3')}`), 'starter check status appeared');
+    check(`15 adopted starter ${lang}`, await text('.pv-checkdisc h3'), en ? /^Check complete$/ : /^检查完成$/);
+    check(`15 starter run ${lang}`, (await evaluate('previewRequests')).join(','), /^run-one,starter-one$/);
     await work('mono');
     await until(() => evaluate(`!!${$('.pv-checkdisc h3')}`), 'unchecked status appeared');
     check(`15 unchecked ${lang}`, await text('.pv-checkdisc h3'), en ? /Burn a check disc first/ : /先刻一张检查盘/);
