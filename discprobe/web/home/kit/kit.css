@@ -130,3 +130,6 @@
   .kit-preview-theme + .kit-preview-theme { border-left: 0; border-top: 1px solid var(--rule-strong); }
   .kit-preview-theme, .kit-preview-header { padding: 24px 20px; }
 }
+.dp-error-detail > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-error-toast].on { pointer-events: auto; max-height: 45vh; overflow: auto; }
+[data-error-toast] a { color: inherit; }

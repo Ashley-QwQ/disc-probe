@@ -6,6 +6,7 @@ import * as photowords from '../discprobe/web/home/photowords.mjs';
 import * as burnStop from '../discprobe/web/home/burn-stop.js';
 import * as jobClock from '../discprobe/web/home/kit/countdown.mjs';
 import * as burnPreflight from '../discprobe/web/home/burn-preflight.js';
+import {detailHTML, errorHTML, explain} from '../discprobe/web/home/kit/errors.mjs';
 import {photosForRead} from '../discprobe/web/home/photo-limits.mjs';
 
 // Execute the actual flow with a small host and a photo-page adapter. No drive, server or timers run.
@@ -53,7 +54,9 @@ function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVer
       state:async()=>({catalogue:{[media]:[{id:'saved',geo:geo.path,name:'MID'}]}}),
     }};
   let opts;
-  const context = vm.createContext({...guidance,...photowords,...burnStop,...jobClock,...burnPreflight,photoSeconds:photowords.seconds,hasCapability:()=>false,document,location:{search:''},URLSearchParams,console,
+  const context = vm.createContext({...guidance,...photowords,...burnStop,...jobClock,...burnPreflight,detailHTML,errorHTML,explain,photoSeconds:photowords.seconds,hasCapability:()=>false,document,location:{search:''},URLSearchParams,console,
+    showError:(el,notice,lang)=>{el.innerHTML=errorHTML(notice,lang);},
+    showNotice:(el,value,lang)=>{if (value && typeof value==='object') el.innerHTML=errorHTML(value,lang); else el.textContent=value ?? '';},
     flipValue:el=>el.textContent,nextConfirm:(btn,options={})=>{btn.hidden=!!options.active;btn.confirmOptions=options;},ringButton:()=>({progress(){},done(){},destroy(){}}),
     setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),clearInterval(){},performance,
     loadDisc:{desk(){}},calchart:{resultChart:()=>''},sfx:{done(){},problem(){},failure(){}},
@@ -183,8 +186,10 @@ for(const missing of ['/api/phone-link','/api/photos']) {
   assert.deepEqual(JSON.parse(JSON.stringify(x.calls.find(c=>c.action==='photo').args)),{run:'run-one',media:'cd',photos:['p1'],rings_mm:null,burner:null,burn_path:null,burn_mode:null});
   assert.equal(x.pages[0].reasons[0].reason,'反光强 <script>');
   assert.match(x.wire.getUI().result.innerHTML,/已采用/,'two agreeing photos: adopted');
-  // Reasons are escaped; an unknown status keeps the core's own reason after a plain action.
-  assert.match(x.wire.photoStamp({verdict:'unsure',per_photo:[{id:'p1',verdict:'unsure',reason:'反光强 <script>'}]}),/重拍：反光强 &lt;script&gt;/);
+  // Unknown photo reasons remain verbatim inside the expandable details.
+  const unknown = x.wire.photoStamp({verdict:'unsure',per_photo:[{id:'p1',verdict:'unsure',reason:'反光强 <script>'}]});
+  assert.match(unknown,/这张照片没读出来/);
+  assert.match(unknown,/<details[^>]*><summary>详情<\/summary><span>反光强 &lt;script&gt;<\/span>/);
   // Adopted, then the core's own application gate: applied with its value, or why not.
   assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:true,L_mm:-2.12,frames:-12.98,disc_id:'T1'}}),/出图会用 L −2.120 mm · -12.98 frames（标靶盘 T1）/);
   assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:false,reason:'unknown_disc'}}),/<dd class="act">没填标靶盘号/);

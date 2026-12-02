@@ -1,3 +1,4 @@
+import {explain, showNotice} from './kit/errors.mjs';
 /** Standalone photo calibration UI. No uploads or drive operations.
  * Photos may be Files, URLs, or {src, name, label, file, ringsMm, rim} objects.
  * Optional rim: {cx, cy, radiusPx}, in original image pixels, supplied by the
@@ -328,7 +329,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
       if (manual) { closeAlignment(); syncButtons(); paint(); }
     });
   }
-  const message = text => { if (!destroyed) $('.pc-message').textContent = text; };
+  const message = text => { if (!destroyed) showNotice($('.pc-message'),text,en ? 'en' : 'zh'); };
   const selected = () => photos[active];
   const objectUrl = blob => { const url = win.URL.createObjectURL(blob); ownedUrls.add(url); return url; };
   const safeUrl = value => {
@@ -374,7 +375,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
       select.value = opts.address || new URL(phoneUrl).hostname;
       on(select, 'change', async () => {
         select.disabled = true;
-        try { await opts.onAddress?.(select.value); } catch (error) { message(error.message); }
+        try { await opts.onAddress?.(select.value); } catch (error) { message(explain(error,en ? 'en' : 'zh')); }
         finally { select.disabled = false; }
       });
       label.append(select); text.append(label);
@@ -562,7 +563,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
   function guidedStep(n) {
     for (const el of paper.querySelectorAll('.pc-guided-step')) el.hidden = +el.dataset.step > n;
   }
-  function guidedMsg(text) { const m = $('.pc-guided-msg'); if (m) m.textContent = text || ''; }
+  function guidedMsg(text) { const m = $('.pc-guided-msg'); if (m) showNotice(m,text,en ? 'en' : 'zh'); }
   function guidedRing() {
     const L = guided?.lines, el = $('.pc-guided-ring');
     if (!el) return;
@@ -585,7 +586,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
       guided.lines = await guidedCall('lines');
       guidedMsg('');
       if (!guided.lines.registered) guidedClicking(true);
-    } catch (error) { guidedMsg(error.message); }
+    } catch (error) { guidedMsg(explain(error,en ? 'en' : 'zh')); }
     guidedRing(); paint();
   }
   function guidedClose() {
@@ -645,7 +646,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
         guidedMsg(G.saved);
         await opts.onManualSaved?.(result);
       }
-    } catch (error) { guidedMsg(error.message); }
+    } catch (error) { guidedMsg(explain(error,en ? 'en' : 'zh')); }
   }
   async function guidedPick(index) {
     if (!guided?.cands) return;
@@ -659,7 +660,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
       out.dataset.status = r.trusted ? 'ok' : 'retake';
       $('[data-pc="g-save"]').disabled = !r.trusted;
       guidedMsg('');
-    } catch (error) { guidedMsg(error.message); }
+    } catch (error) { guidedMsg(explain(error,en ? 'en' : 'zh')); }
     paint();
   }
   // Privacy: the photo underneath is blurred (CSS); a second, sharp copy on top is clipped to the registered disc.
@@ -1001,7 +1002,7 @@ ${p.stage.why[lang]}` : number;
       const rings = validRings(result?.rings,[]);
       if (!rings.length || !Number.isFinite(result?.offsetMm)) throw new Error('invalid');
       p.rings = rings; p.offsetMm = result.offsetMm; radiusEditor(); paint();
-    } catch (error) { if (token === task) message(error?.message === 'invalid' ? t.autoInvalid : t.autoError); }
+    } catch (error) { if (token === task) message(error?.message === 'invalid' ? t.autoInvalid : explain(error,en ? 'en' : 'zh',{fallback:{text:t.autoError}})); }
     finally { if (!destroyed && token === task) { busy = false; syncButtons(); } }
   }
   function changeRing(index, radius) {
@@ -1013,7 +1014,7 @@ ${p.stage.why[lang]}` : number;
     const using = callback === opts.onUse;
     if (using && busy) return;
     if (using) { busy = true; syncButtons(); }
-    try { await callback?.(...args); } catch { message(t.callbackError); }
+    try { await callback?.(...args); } catch (error) { message(explain(error,en ? 'en' : 'zh',{fallback:{text:t.callbackError}})); }
     finally { if (!destroyed && using) { busy = false; syncButtons(); } }
   }
   on(root,'click',event => {

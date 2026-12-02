@@ -184,14 +184,19 @@ async function searchTrouble(event) {
     } else {
       const confidence = L({ zh: "可信度", en: "Confidence" });
       const manual = L({ zh: "手册", en: "Manual" });
-      output.innerHTML = `<ol class="sg-checks">${results.map((result) => `<li>
+      const linked = results.find(result => result.id === form.dataset.trouble);
+      output.innerHTML = `<ol class="sg-checks">${(linked ? [linked] : results).map((result) => `<li>
         <h4>${esc(result.cause)}</h4><p>${confidence} ${Math.round(result.confidence * 100)}%</p>
         <ul>${result.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ul>
         ${result.commands.map((command) => `<p><code>${esc(command)}</code></p>`).join("")}
         <p>${manual} <code>${esc(result.manual)}</code></p></li>`).join("")}</ol>`;
     }
-  } catch {
-    output.textContent = L({ zh: "搜索失败。请确认本机网页服务已启动，或缩短日志后重试。", en: "Search failed. Check that the local web service is running or try a shorter log." });
+  } catch (error) {
+    const lang = api.lang();
+    showError(output,explain(error,lang,{fallback:{
+      text:L({zh:"排障搜索没有完成。",en:"The troubleshooting search did not finish."}),
+      next:L({zh:"检查本机网页服务，或缩短日志后重试。",en:"Check the local web service or shorten the log and search again."}),
+    }}),lang);
   } finally {
     button.disabled = false;
   }
@@ -254,6 +259,19 @@ export function init(homeApi) {
   api = homeApi;
   media = ["dvd", "cd", "bd"].includes(store.get(MEDIA)) ? store.get(MEDIA) : "dvd";
   build();
+  document.addEventListener("click", event => {
+    const link = event.target.closest("a[data-trouble][data-query]");
+    if (!link || !open(link)) return;
+    event.preventDefault();
+    const form = $("#sg-search");
+    form.dataset.trouble = link.dataset.trouble;
+    form.elements.query.value = link.dataset.query.slice(0, 4000);
+    form.elements.query.addEventListener("input", () => { delete form.dataset.trouble; }, {once: true});
+    go("trouble");
+    form.elements.query.focus({preventScroll: true});
+    form.requestSubmit();
+  });
   paintOffer();
   return { open, close };
 }
+import {explain, showError} from './kit/errors.mjs';
