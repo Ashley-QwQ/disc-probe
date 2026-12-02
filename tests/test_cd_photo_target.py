@@ -1,13 +1,15 @@
 """Render a written CD target from its Mode 2 payload and read it with photo."""
 import json
 import math
+from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
 from PIL import Image
 import pytest
 
-from discprobe import cd, cdimage, checkdisc, pcal
+from discprobe import cd, cdimage, checkdisc, job_io, pcal, tiledisc, webui
 from discprobe.__main__ import main
 
 
@@ -28,6 +30,59 @@ def test_target_refuses_incompatible_measurement(tmp_path, change, error):
     with pytest.raises(SystemExit, match=error):
         main([*args, '--sectors', '1000'])
     assert not path.exists()
+
+
+def test_cd_target_cli_and_web_use_capped_size_and_output_volume(tmp_path, monkeypatch):
+    cd_geo(tmp_path)
+    output = tmp_path / 'new' / 'target.iso'
+    volumes = []
+
+    def disk_usage(folder):
+        volumes.append(folder)
+        return SimpleNamespace(free=1234)
+
+    monkeypatch.setattr(job_io.shutil, 'disk_usage', disk_usage)
+    monkeypatch.setattr(checkdisc, 'build_cd_design', lambda: pytest.fail('started composing before checking space'))
+    args = SimpleNamespace(geo=str(tmp_path), output=str(output), sectors=None, correction=None, work=None)
+    with pytest.raises(job_io.SpaceError) as cli:
+        checkdisc.run_cd(args)
+    with pytest.raises(job_io.SpaceError) as web:
+        webui.check_run_space(tmp_path, 'checkdisc', 'cd', dict(geo='summary.json', output='new/target.iso'), None, None)
+    for error in (cli.value, web.value):
+        assert error.size == 359600 * 2048 and error.free == 1234
+        assert Path(error.filename) == output
+    assert volumes == [tmp_path, tmp_path] and not output.parent.exists()
+
+
+@pytest.mark.parametrize('explicit', [False, True])
+def test_cd_target_uses_geo_correction_by_default(tmp_path, monkeypatch, explicit):
+    fit = cd_geo(tmp_path)
+    summary = tmp_path / 'summary.json'
+    document = json.loads(summary.read_bytes())
+    document['fit']['correction_file'] = 'geo-correction.json'
+    document['identity'] = dict(disc='ATIP 97:26:66')
+    summary.write_text(json.dumps(document), encoding='utf-8')
+    for name, value in [('geo-correction.json', 0.15), ('chosen.json', -0.25)]:
+        (tmp_path / name).write_text(json.dumps(dict(radius_valid_mm=[26, 58], poly_in_x=[value])), encoding='utf-8')
+    used = tmp_path / ('chosen.json' if explicit else 'geo-correction.json')
+    output = tmp_path / 'target.iso'
+
+    def write_iso(path, design, u, v, bit, total, *, meta, correction, **kwargs):
+        assert (u, v, bit) == (fit['u'], fit['v'], fit['bit_nm_assumed'])
+        assert correction(40.) == pytest.approx(-0.25 if explicit else 0.15)
+        assert meta['calibration_mid'] == 'ATIP 97:26:66'
+        Path(path).write_bytes(bytes(2048))
+        spec = Path(path).with_suffix('.image.json')
+        spec.write_text(json.dumps(meta), encoding='utf-8')
+        return spec
+
+    monkeypatch.setattr(checkdisc, 'build_cd_design', lambda: (pcal.design_burn(), None, ['AA', '0D']))
+    monkeypatch.setattr(cdimage, 'write_iso', write_iso)
+    monkeypatch.setattr(cdimage, 'verify_iso', lambda *a, **k: [])
+    monkeypatch.setattr(tiledisc, 'preview', lambda *a, **k: None)
+    argv = ['checkdisc', '--media', 'cd', '--geo', str(tmp_path), '--output', str(output)]
+    main(argv + (['--correction', str(used)] if explicit else []))
+    assert json.loads(output.with_suffix('.image.json').read_bytes())['correction'] == str(used)
 
 
 def iso_reflectance(path, fit, r, theta):

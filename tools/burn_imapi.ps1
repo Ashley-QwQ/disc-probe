@@ -9,6 +9,8 @@ nearest speed the drive lists.
   powershell -ExecutionPolicy Bypass -File tools\burn_imapi.ps1 -Drive H: -Iso iso\x.iso -Speed 8 -Burn
 
 -Speed is in multiples of the medium's 1x (CD 75 sectors/s, DVD 675 sectors/s).
+-ExpectedMedia checks the disc type before writing. A CD command can also require an ATIP batch
+with -ExpectedMid, for example "ATIP 97:26:66".
 Windows' read-back check after the burn is turned off, as DiscImageStudio does. Picture data can be
 slow or hard to read back, and a failed check reports the whole burn as failed after the data is
 already on the disc. -Verify keeps Windows' default check.
@@ -47,7 +49,9 @@ param(
     [switch]$Machine,
     [string]$CancelFile,
     [string]$IdentityPatch,
-    [long]$IdentityOffset = 43008
+    [long]$IdentityOffset = 43008,
+    [ValidateSet('cd', 'dvd')][string]$ExpectedMedia,
+    [ValidatePattern('^ATIP [0-9]{2}:[0-9]{2}:[0-9]{2}$')][string]$ExpectedMid
 )
 $ErrorActionPreference = "Stop"
 if ($IdentityPatch -and -not $Machine) { throw "Identity patches require Machine mode" }
@@ -183,6 +187,46 @@ public static class BurnCheck {
         IBurnVerification v = (IBurnVerification)format;
         v.SetBurnVerificationLevel(level);
         return v.GetBurnVerificationLevel();
+    }
+}
+// IDiscRecorder2Ex derives from IUnknown. The third method reads MMC data.
+[ComImport, Guid("27354132-7F64-5B0F-8F00-5D77AFBE261E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IRecorderRead {
+    [PreserveSig]
+    int SendCommandNoData(IntPtr cdb, uint cdbSize, IntPtr sense, uint timeout);
+    [PreserveSig]
+    int SendCommandSendDataToDevice(IntPtr cdb, uint cdbSize, IntPtr sense, uint timeout,
+                                     IntPtr buffer, uint capacity);
+    [PreserveSig]
+    int SendCommandGetDataFromDevice([In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] byte[] cdb,
+                                     uint cdbSize, [Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 18)] byte[] sense,
+                                     uint timeout, IntPtr buffer, uint capacity, out uint fetched);
+}
+public static class CdBatch {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr VirtualAlloc(IntPtr address, UIntPtr size, uint allocationType, uint protect);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool VirtualFree(IntPtr address, UIntPtr size, uint freeType);
+    public static string FormatAtip(byte[] data, uint fetched) {
+        // Same lead-in MSF bytes as discprobe.mmc.parse_atip.
+        if (fetched < 15 || data.Length < 15 || data[8] == 0 || data[9] >= 60 || data[10] >= 75) return null;
+        return String.Format(System.Globalization.CultureInfo.InvariantCulture,
+                             "ATIP {0:00}:{1:00}:{2:00}", data[8], data[9], data[10]);
+    }
+    public static string Read(object recorder) {
+        const uint capacity = 2048;
+        IntPtr buffer = VirtualAlloc(IntPtr.Zero, (UIntPtr)capacity, 0x3000, 0x04); // page-aligned read buffer
+        if (buffer == IntPtr.Zero) return null;
+        try {
+            byte[] cdb = { 0x43, 2, 4, 0, 0, 0, 0, 8, 0, 0 }; // READ TOC, ATIP, MSF, 2048 bytes
+            uint fetched;
+            int status = ((IRecorderRead)recorder).SendCommandGetDataFromDevice(
+                cdb, (uint)cdb.Length, new byte[18], 10, buffer, capacity, out fetched);
+            if (status != 0 || fetched < 15) return null;
+            byte[] data = new byte[15];
+            Marshal.Copy(buffer, data, 0, data.Length);
+            return FormatAtip(data, fetched);
+        } finally { VirtualFree(buffer, UIntPtr.Zero, 0x8000); }
     }
 }
 // Isolated JSONL mode. No recording or exclusive access is acquired by Inspect.
@@ -349,6 +393,7 @@ public static class MachineBurn {
 
 if ($Machine) {
     if ($Verify -or $Reload) { throw "Machine mode does not accept legacy session options" }
+    if ($ExpectedMedia -eq 'cd' -or $ExpectedMid) { throw "Machine mode supports DVD only" }
     try { [MachineBurn]::RunPatched($Drive, $Iso, $Speed, [bool]$Burn, $CancelFile, $IdentityPatch, $IdentityOffset, [bool]$KeepOpen, [bool]$Append, $ExpectStart, [bool]$Overwrite) }
     catch { exit 1 }
     exit 0
@@ -410,6 +455,16 @@ function Start-WriteHeartbeat([double]$EstimateSeconds, [int]$EverySeconds = 30)
     $beat
 }
 
+function Get-CdBatch($Recorder) {
+    try {
+        # IMAPI permits raw MMC reads for a standard user holding exclusive recorder access.
+        [void]$Recorder.AcquireExclusiveAccess($false, 'discprobe')
+        try { $batch = [CdBatch]::Read($Recorder) }
+        finally { [void]$Recorder.ReleaseExclusiveAccess() }
+        return $batch
+    } catch { return $null }
+}
+
 $master = New-Object -ComObject IMAPI2.MsftDiscMaster2
 $recorder = $null
 foreach ($id in $master) {
@@ -426,11 +481,20 @@ $fmt.Recorder = $recorder
 $fmt.ClientName = "discprobe"
 if (-not $fmt.IsCurrentMediaSupported($recorder)) { throw "no writable medium in $Drive" }
 
-# IMAPI_MEDIA_PHYSICAL_TYPE: 2 CD-R, 3 CD-RW, 6 DVD+R, 8 DVD-R, ...
+# IMAPI_MEDIA_PHYSICAL_TYPE: 2 CD-R, 3 CD-RW, 8 DVD+R DL, 9 DVD-R, ...
 $type = $fmt.CurrentPhysicalMediaType
 $isCd = $type -in 1, 2, 3
+$media = if ($isCd) { 'CD' } elseif ($type -in 4, 5, 6, 7, 8, 9, 10, 11, 13) { 'DVD' } else { 'unknown' }
+if ($Burn -and $ExpectedMedia -and $media -ne $ExpectedMedia) {
+    $kind = switch ($type) {
+        2 { 'CD-R' } 3 { 'CD-RW' } 6 { 'DVD+R' } 7 { 'DVD+RW' }
+        8 { 'DVD+R DL' } 9 { 'DVD-R' } 10 { 'DVD-RW' } 11 { 'DVD-R DL' }
+        13 { 'DVD+RW DL' } 18 { 'BD-R' } 19 { 'BD-RE' } default { "$media (IMAPI type $type)" }
+    }
+    throw "Wrong disc kind: the drive holds $kind. Insert a blank $($ExpectedMedia.ToUpperInvariant()) for this image."
+}
 $unit = if ($isCd) { 75 } else { 675 }
-"Media type $type ($(if ($isCd) {'CD'} else {'DVD'})), blank: $($fmt.MediaHeuristicallyBlank), " +
+"Media type $type ($media), blank: $($fmt.MediaHeuristicallyBlank), " +
     "free sectors: $($fmt.FreeSectorsOnMedia), total: $($fmt.TotalSectorsOnMedia), next writable LBA: $($fmt.NextWritableAddress)"
 $speeds = @($fmt.SupportedWriteSpeedDescriptors | ForEach-Object {
     "{0:0.#}x ({1} sectors/s, {2})" -f ($_.WriteSpeed / $unit), $_.WriteSpeed, $(if ($_.RotationTypeIsPureCAV) {'CAV'} else {'CLV/ZCLV'})
@@ -451,6 +515,11 @@ if ($Append) {
     }
 } elseif (-not $fmt.MediaHeuristicallyBlank) { throw "medium is not blank; refusing to write (-Append adds a session)" }
 if (-not $Burn) { "Dry run: nothing written (add -Burn to write)."; return }
+if ($ExpectedMid) {
+    $actualMid = if ($isCd) { Get-CdBatch $recorder }
+    if (-not $actualMid) { throw "Could not read the CD batch. Insert a blank CD from $ExpectedMid and check again." }
+    if ($actualMid -ne $ExpectedMid) { throw "Wrong CD batch: the drive holds $actualMid. Insert a blank CD from $ExpectedMid." }
+}
 
 if ($Speed -gt 0) {
     # Ask for the nearest speed the drive lists: its 8x can be 5410 sectors/s on DVD, and asking

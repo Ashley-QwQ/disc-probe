@@ -1,6 +1,7 @@
 """Serialize ISO generation and consumption and retain the generation self-check."""
 
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,12 @@ def mark_checked(path, problems):
                   mtime_ns=stat.st_mtime_ns)
     if problems:
         record['problems'] = problems[:5]
+    else:
+        with image.open('rb') as stream:
+            record['sha256'] = hashlib.file_digest(stream, 'sha256').hexdigest()
+        current = image.stat()
+        if (current.st_size, current.st_mtime_ns) != (stat.st_size, stat.st_mtime_ns):
+            raise ValueError('Image changed while recording its verification. Regenerate the image.')
     fd, name = tempfile.mkstemp(prefix=sidecar.name + '.', dir=sidecar.parent)
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
