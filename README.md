@@ -84,7 +84,9 @@ disc-probe 让光驱来量。盘匀速转动时，一个扇区读完的时刻，
 - **启动选项**：`--local-only` 把服务限制在本机，`--no-drives` 或 `DISC_PROBE_NO_DRIVES=1` 用于离线设计。再次启动时如果参数不同，命令会打印已有实例的地址并提示先用 `webui stop`。
 - **新手引导**：大厅里点"看新手引导"。它按你已经做过的步骤，告诉你下一步做什么。
 - **设计**：导入图片，摆放位置，分图层，调明暗，先看看刻出来大概是什么样。作品存在本机的作品库里，关掉网页也不会丢。
-- **用手机拍照核对（DVD）**：先刻一张检查盘，用同一个局域网里的手机扫码，拍好的照片直接传到电脑上。程序会说明哪张照片不能用、为什么，比如没拍全整张盘、光线不对。几张照片读出的结果互相一致，才会拿来修正出图。
+- **拍照校准**：DVD 刻检查盘，数据 CD 刻标靶盘。用同一个局域网的手机扫码，或从电脑添加照片。每张之间转动盘片，程序会指出需要重拍的照片。拍照、盘号和采用条件见[手册](docs/MANUAL.md#给检查盘或标靶盘拍照)。
+- **光栅组**：在 DVD 编辑器里给两到三张图片编组，设好各自的倾角，成品随盘面倾斜切换图案。见[光栅卡说明](docs/grating-card.zh.md)。
+- **新闻传真机**：打开后获取报纸，也能查阅社区标定提示。见[手册](docs/MANUAL.md#新闻传真机与社区提示)。
 - **和 DiscImageStudio 互通**：可以导入、导出它的预设，继续用它设计和刻录。
 
 这是 alpha 版。检查盘的图案目前只按 RITEKF1 DVD-R 选过；哪些手机、系统和流程实际测过，见这一版的发布说明。灯下视图里的颜色和特效只是预览，不代表刻出来的颜色。
@@ -166,7 +168,7 @@ python -m discprobe info --drive H:      # Linux: --drive /dev/sr0
 python -m discprobe random --output iso/random.iso
 ```
 
-**刻录不可撤销。** DVD+R、DVD-R、CD-R 刻了就不能擦除，只有 RW 盘能擦。程序不负责刻录，也拦不住刻错盘，所以生成镜像后会闪一行红字提醒。
+**刻录不可撤销。** DVD+R、DVD-R、CD-R 刻了就不能擦除，只有 RW 盘能擦。可用网页或 `burn` 刻 DVD 镜像，也可以用系统的刻录工具。开始前核对盘片、刻录机和文件。
 
 ### 第 3 步：看这台光驱能不能用
 
@@ -230,7 +232,7 @@ python -m discprobe disexport --geo latest --sectors 你的扇区数 --r-min 25.
 
 ### CD 路线
 
-CD 还有一个计时测不到的常数，所以要多刻一张标定盘。下面是推荐的做法：测完导出预设，交给 [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio) 精细标定。网格盘、纹理环等其他做法见[使用手册](docs/MANUAL.md#cd-r纹理计时与刻图)。
+数据 CD 还有一个计时测不到的沿轨常数，所以要多刻一张标靶盘。网页可直接[拍照校准](docs/MANUAL.md#给检查盘或标靶盘拍照)。下面演示另一条路线，测完导出预设，交给 [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio) 精细标定。网格盘、纹理环等做法见[使用手册](docs/MANUAL.md#cd-r纹理计时与刻图)。
 
 1. 刻测量盘，用第 1 张空盘。在 GH70N 上 8x 约 11 分钟。刻完托盘会弹出，`-Reload` 只是再把它收回来，不会提前打开托盘；超薄光驱要自己推回去。
 
@@ -451,7 +453,7 @@ CD 的沿轨道常数要靠网格盘来定，206 帧只对 GH70N 加 IMAPI 刻�
 
 ## 安全
 
-光驱部分只发送读类命令。[`discprobe/scsi.py`](discprobe/scsi.py) 里有一份白名单，白名单之外的操作码在到达设备前就被拒绝，self-test 会验证 WRITE、CLOSE TRACK、FORMAT UNIT 确实被拒。唯一会改变驱动器状态的命令是 `SET CD SPEED`，只在你传 `--speed` 或 `--cav` 时才发送。程序本身不刻录：Windows 上由系统自带的刻录功能完成，只有 [`tools/burn_imapi.ps1`](tools/burn_imapi.ps1) 加 `-Burn` 时才会写盘；Linux 上由你自己运行的刻录工具完成。
+测量路径只放行 [SCSI 白名单](discprobe/scsi.py) 中的命令，包括调整读取速度。刻录和擦除有独立的写盘路径。运行 `burn` 需要明确给出 `--yes-write`，网页上需先确认刻录。Linux 所需刻录工具见[安装说明](INSTALL-linux.md)。
 
 ## 文档
 
