@@ -4,6 +4,7 @@ import {controls,TOOL_KEYS} from './editor-controls.mjs';
 import {EFFECT_MAX_MM, MAX_FILLS, MAX_PATTERN_ANGLE, MAX_PATTERN_PITCH, MAX_SELECTIONS,
   MIN_PATTERN_PITCH, fillCount, fillInputError, keptSelections, limitWords} from './work-limits.mjs';
 import {materialPose,identityRGB} from './editor-materials.mjs';
+import {burnDocument,hasColourPicture,TEXTURES} from './export-rules.mjs';
 import {held,visible} from './editor-texlib.mjs';
 import {LampPreview} from './editor-lamp.mjs';
 import {ColourPreview} from './colour-preview.mjs';
@@ -195,18 +196,37 @@ export class Editor {
     if(fillCount(this.s,assignments)<MAX_FILLS)return true;
     this.h.error(limitWords(this.h.lang()).fills(0));return false;
   }
-  fill(){this.init();if(!this.rigOpen()){this.h.error(rigWords(this.h.lang()).locked);return;}const o=this.options;
+  bwFillTarget(){
+    const s=this.s;
+    if(!s.materials?.length||hasColourPicture(s))return null;
+    if(s.activeMask)return this.hasFillSelection()?{selection:s.activeMask}:null;
+    const l=s.layers.find(l=>l.id===s.selected);
+    return l?.visible&&!l.locked?{layer:l.id}:null;
+  }
+  bwFillMaterial(tone){
+    const materials=this.s.materials??[];
+    if(tone==='light')return materials[0];
+    // The draft uses the same slots as manual colour. Export maps those slots to the disc kind's pair.
+    const spec=TEXTURES.dvd.dark;
+    return materials.find((m,i)=>i>0&&m.id!=='background'&&m.spec===spec)??
+      this.palette?.swatches.find(m=>m.id!=='background'&&m.spec===spec&&!materials.some(v=>v.id===m.id));
+  }
+  fill(tone){this.init();if(!tone&&!this.rigOpen()){this.h.error(rigWords(this.h.lang()).locked);return;}
+    const o=tone?{fillKind:'material'}:this.options;
     if(o.fillKind==='colour'&&this.s.media==='dvd')return this.fillColour();
-    const target=o.target==='mask'&&this.s.activeMask?{selection:this.s.activeMask}:{layer:this.s.selected},l=this.s.layers.find(l=>l.id===target.layer);if(!target.selection&&(!l||l.locked)){this.h.error(this.t.none);return;}
+    const target=tone?this.bwFillTarget():o.target==='mask'&&this.s.activeMask?{selection:this.s.activeMask}:{layer:this.s.selected};
+    const l=this.s.layers.find(l=>l.id===target?.layer);if(!target||(!target.selection&&(!l||l.locked))){this.h.error(this.t.none);return;}
     const invalid=fillInputError(o);
     if(invalid){this.fillFieldError(invalid);return;}
     if(!this.roomForFill())return;
-    const added=!this.s.materials.some(m=>m.id===this.material)?this.palette?.swatches.find(m=>m.id===this.material):null;
+    const materials=this.s.materials,plain=tone&&(this.bwFillMaterial(tone)??{id:crypto.randomUUID(),spec:TEXTURES.dvd.dark,rgb:[40,40,40]});
+    const material=plain?plain.id:this.material;
+    const added=materials.some(m=>m.id===material)?null:plain||this.palette?.swatches.find(m=>m.id===material);
     if(added&&this.s.materials.length>=256){this.h.error(this.h.lang()==='zh'?'一件作品最多使用 256 种材质，请先减少材质。':'A work can use at most 256 materials. Reduce its materials first.');return;}
-    if(!added&&!this.s.materials.some(m=>m.id===this.material)){this.h.error(this.t.empty);return;}
+    if(!added&&!materials.some(m=>m.id===material)){this.h.error(this.t.empty);return;}
     const a={id:crypto.randomUUID(),...target};
-    if(o.fillKind==='pattern'){a.pattern={version:1,pattern:o.pattern,coordinates:o.coordinates,pitch_mm:o.pitch_mm,size_mm:o.size_mm,angle_deg:o.angle_deg,origin_mm:[0,0],phase_mm:[0,0],reference_radius_mm:40,materials:[this.material,'background']};}
-    else if(o.fillKind==='effect')a.effect={kind:o.effect,y1:o.y1,y2:o.y2,wavelength_um:.53};else a.material=this.material;
+    if(o.fillKind==='pattern'){a.pattern={version:1,pattern:o.pattern,coordinates:o.coordinates,pitch_mm:o.pitch_mm,size_mm:o.size_mm,angle_deg:o.angle_deg,origin_mm:[0,0],phase_mm:[0,0],reference_radius_mm:40,materials:[material,'background']};}
+    else if(o.fillKind==='effect')a.effect={kind:o.effect,y1:o.y1,y2:o.y2,wavelength_um:.53};else a.material=material;
     this.mutate(()=>{if(added){const {colour,texture_ids,...m}=added;this.s.materials.push(m);}this.s.assignments.push(a);});
   }
   fillColour(){
@@ -308,7 +328,9 @@ export class Editor {
     for(let i=0;i<labels.length;i++){if(!labels[i])continue;const m=doc.materials[labels[i]]??doc.materials[0],rgb=identityRGB(m,i%size,Math.floor(i/size),dark);im.data.set([...rgb,235],i*4);}
     ctx.putImageData(im,0,0);this.fillsCache={key,canvas};return canvas;}
   // what the preview page needs for its lamp view: the same work, revision and pose as this page's
-  lampProject(){return {document:()=>this.document(),revision:()=>this.revision,pose:()=>lampPose(this.s),colour:this.hasColour()};}
+  lampMode(){return this.s.media==='dvd'&&hasColourPicture(this.s)?'experimental':'bw';}
+  lampProject(mode){return {mode,document:burnMode=>burnMode?burnDocument(this.document(),this.s.media,burnMode).doc:this.document(),
+    revision:()=>this.revision,pose:()=>lampPose(this.s),colour:hasColourPicture(this.s)};}
   colourFrame(size,view){
     this.colourRenderer??=new ColourPreview(()=>{if(this.h.active?.()===false)return;this.h.status?.();this.h.draw();});
     const pose=view==='lamp'?lampPose(this.s):undefined;
@@ -317,9 +339,10 @@ export class Editor {
   }
   // the lamp view: frames from the lamp worker (editor-lamp.mjs), null until the first one; never composed here
   lampFrame(size){this.lamp??=new LampPreview({onChange:()=>{if(this.h.active?.()===false)return;this.h.status?.();this.h.draw();}});
-    const image=this.lamp.view({rev:this.revision,document:()=>this.document(),pose:lampPose(this.s),screen:size});this.h.status?.();return image;}
+    const image=this.lamp.view({rev:this.revision,document:()=>burnDocument(this.document(),this.s.media,'bw').doc,pose:lampPose(this.s),screen:size});this.h.status?.();return image;}
   preview(size=420,identityOnly=false){const lamp=!identityOnly&&this.s.view==='lamp',dark=false,key=JSON.stringify([size,this.revision,dark,this.s.view!=='proj'&&!identityOnly]);
-    if(!identityOnly&&this.hasColour()&&(lamp||this.s.view==='burn'))return this.colourFrame(size,this.s.view);
+    if(lamp&&this.s.media==='cd')return null;
+    if(!identityOnly&&(lamp?this.lampMode()==='experimental':this.s.view==='burn'&&this.hasColour()))return this.colourFrame(size,this.s.view);
     if(this.motionPreview&&this.s.view==='burn'&&!identityOnly)return this.motionPreview;
     if(lamp)return this.lampFrame(size);else if(!identityOnly)this.lamp?.pause();
     if(this.previewCache?.key===key)return this.previewCache.canvas;
@@ -377,13 +400,13 @@ export class Editor {
     // shapes, effects) is laid over, so an imported picture is never replaced by its burned two-texture form.
     // As burned / under the lamp: the composed disc at screen resolution.
     const screen=Math.max(200,Math.min(2048,Math.round(120*v.s*v.dpr)));
-    if(s.view==='lamp')(this.lampControls??=new LampControls({parent:this.h.dom().canvas.parentElement,state:()=>this.s,lang:()=>this.h.lang(),changed:()=>this.h.draw(),z:()=>lampPose({...this.s,lampLook:null}).camera[2],mark:cm=>{const h=this.rigData?.heights.find(h=>Math.abs(h.ruler_cm-cm)<.01);if(!h||!this.rigOpen())return false;this.setRig({height:h.id});return true;}})).show(true);else this.lampControls?.show(false);
+    if(s.view==='lamp'&&s.media!=='cd')(this.lampControls??=new LampControls({parent:this.h.dom().canvas.parentElement,state:()=>this.s,lang:()=>this.h.lang(),changed:()=>this.h.draw(),z:()=>lampPose({...this.s,lampLook:null}).camera[2],mark:cm=>{const h=this.rigData?.heights.find(h=>Math.abs(h.ruler_cm-cm)<.01);if(!h||!this.rigOpen())return false;this.setRig({height:h.id});return true;}})).show(true);else this.lampControls?.show(false);
     if(s.view==='proj'||!this.hasColour())this.colourRenderer?.pause();
     if(s.view==='proj'&&this.hasColour())this.h.status?.();
-    if(this.hasColour()){this.lamp?.pause();this.exact?.off();}
+    if(this.hasColour()){if(s.view!=='lamp'||this.lampMode()==='experimental')this.lamp?.pause();this.exact?.off();}
     if(s.view==='proj'){const over=this.fillsOverlay(Math.min(1024,screen));if(over){ctx.save();this.h.annulus(ctx,...this.ring());ctx.clip('evenodd');ctx.drawImage(over,v.cx-60*v.s,v.cy-60*v.s,120*v.s,120*v.s);ctx.restore();}this.lamp?.pause();}
     else if(s.layers.length||s.assignments.length||s.view==='lamp'){ctx.save();this.h.annulus(ctx,...this.ring());ctx.clip('evenodd');const shown=this.preview(screen);if(shown)ctx.drawImage(shown,v.cx-60*v.s,v.cy-60*v.s,120*v.s,120*v.s);
-      if(shown&&s.view==='lamp'&&this.hasColour()&&this.panelState().compare)this.compareSource(ctx,v);
+      if(shown&&s.view==='lamp'&&this.lampMode()==='experimental'&&this.panelState().compare)this.compareSource(ctx,v);
       const exact=s.view==='burn'&&!this.hasColour()&&s.layers.length&&!this.motionPreview?this.exactCells(v):null;if(exact){ctx.imageSmoothingEnabled=false;ctx.drawImage(exact.canvas,v.cx+(exact.cols[0]*s.cell-60)*v.s,v.cy+(exact.rows[0]*s.cell-60)*v.s,(exact.cols[1]-exact.cols[0])*s.cell*v.s,(exact.rows[1]-exact.rows[0])*s.cell*v.s);}
       if(this.motionPreview){const l=s.layers.find(l=>l.id===s.selected),source=l?.visible&&this.h.source(l);if(source){ctx.save();ctx.globalAlpha=l.opacity;ctx.filter='grayscale(1)';ctx.translate(v.cx+l.x*v.s,v.cy+l.y*v.s);ctx.rotate(l.rot*Math.PI/180);ctx.drawImage(source,-l.width*v.s/2,-l.width*l.h/l.w*v.s/2,l.width*v.s,l.width*l.h/l.w*v.s);ctx.restore();}}
       ctx.restore();}else this.lamp?.pause();
