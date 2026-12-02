@@ -3,17 +3,19 @@
 // making the work on the first save. A 409 means another window saved the same work since this page
 // last loaded or saved it: the person chooses to overwrite it or to keep both.
 
+import {copyWorkName, workNameError} from "./work-name.mjs";
+
 const SAY = {
   zh: {
     title: "另一个窗口改过这件作品", body: (n) => `“${n}”在这一页上次保存之后，又在别处保存过。`,
     overwrite: "用这一页覆盖", copy: "另存为新作品", cancel: "先不保存",
-    saved: (n) => `已存进作品库：${n}`, copied: (n) => `已另存为新作品：${n}`, copyName: (n) => `${n}（另存）`,
+    saved: (n) => `已存进作品库：${n}`, copied: (n) => `已另存为新作品：${n}`, copySuffix: "（另存）",
     failed: "没能存进作品库：", thumb: "作品已保存，缩略图没有传上去。",
   },
   en: {
     title: "Another window changed this work", body: (n) => `“${n}” was saved somewhere else after this page last saved it.`,
     overwrite: "Overwrite with this page", copy: "Save as a new work", cancel: "Don't save yet",
-    saved: (n) => `Saved to the library: ${n}`, copied: (n) => `Saved as a new work: ${n}`, copyName: (n) => `${n} (copy)`,
+    saved: (n) => `Saved to the library: ${n}`, copied: (n) => `Saved as a new work: ${n}`, copySuffix: " (copy)",
     failed: "Could not save to the library: ", thumb: "Saved; the picture did not upload.",
   },
 };
@@ -34,7 +36,11 @@ export function saveToLibrary(options) {
 async function saveOnce({ client, plan, text, thumb, name, lang = "zh", ask = askConflict }) {
   const s = sayings(lang);
   let note = s.saved(name), work;
-  const fresh = async (n = name) => client.create({ name: n, media: plan.media });
+  const fresh = async (n = name) => {
+    const issue = workNameError(n, lang);
+    if (issue) throw new Error(issue);
+    return client.create({ name: n, media: plan.media });
+  };
   let target = plan.work?.id ? plan.work : null, ifMatch = target?.updated_at ?? null;
   if (!target) { work = await fresh(); target = work; ifMatch = work.updated_at; }
   try {
@@ -48,7 +54,7 @@ async function saveOnce({ client, plan, text, thumb, name, lang = "zh", ask = as
         const now = await client.get(target.id);
         work = await client.saveDesign(target.id, text, now.updated_at);
       } else if (choice === "copy") {
-        work = await fresh(s.copyName(name));
+        work = await fresh(copyWorkName(name, s.copySuffix, lang));
         work = await client.saveDesign(work.id, text, work.updated_at);
         note = s.copied(work.name);
       } else return null;

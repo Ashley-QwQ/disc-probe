@@ -255,6 +255,20 @@ async function verifyDeferred(url) {
 }
 
 async function verifyStarter({theme, lang}) {
+  await evaluate(`(() => {
+    const name = document.querySelector('.np-name');
+    name.value = '界'.repeat(257);
+    document.getElementById('next').click();
+  })()`);
+  assert.match(await evaluate('document.querySelector("#np-name-help").textContent'), /256/);
+  assert.equal(await evaluate('document.activeElement.matches(".np-name[aria-invalid=true]")'), true,
+    'B10 invalid work names stay on the new-work form');
+  await capture(`starter-b10-work-name-${lang}`);
+  await evaluate(`(() => {
+    const name = document.querySelector('.np-name');
+    name.value = '';
+    name.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
   await evaluate('document.querySelector(".np-cal-go").click()');
   await until(`document.documentElement.dataset.mode === 'cal' && !document.getElementById('next').disabled`, 'starter calibration entry');
   await evaluate('document.getElementById("next").click()');
