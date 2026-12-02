@@ -17,7 +17,7 @@
     "steps": {"zh": ["先用标定盘检查径向线的扭转，再把实测角度用于导出。"], "en": ["Check the radial line’s twist on a calibration disc and use the measured angle for export."]},
     "commands": ["python -m discprobe calibdisc --output iso/bd-calib.iso", "python -m discprobe disexport --geo <run> --sectors <count> --twist-deg <degrees>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 1401, "keyword": "carries the shape of the spiral"}, {"path": "discprobe/guide.py", "line": 1403, "keyword": "Calibrate against the disc first"}, {"path": "docs/MANUAL.en.md", "line": 657, "keyword": "far end points"}, {"path": "docs/MANUAL.en.md", "line": 660, "keyword": "--twist-deg"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 1401, "keyword": "carries the shape of the spiral"}, {"path": "discprobe/guide.py", "line": 1403, "keyword": "Calibrate against the disc first"}, {"path": "docs/MANUAL.en.md", "line": 658, "keyword": "far end points"}, {"path": "docs/MANUAL.en.md", "line": 661, "keyword": "--twist-deg"}]
   },
   {
     "id": "blank-recorded-area",
@@ -97,7 +97,7 @@
     "steps": {"zh": ["音轨几何可导出 DIS 预设。用已刻直线检查这台光驱的 --read-offset-bytes；要走 image 或 tiles 则用数据轨测量。"], "en": ["Export an audio-track measurement as a DIS preset. Check its --read-offset-bytes once with a burned straight line. For image or tiles, measure a data track."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 912, "keyword": "measured on the audio track"}, {"path": "discprobe/guide.py", "line": 914, "keyword": "--read-offset-bytes"}, {"path": "discprobe/guide.py", "line": 916, "keyword": "counts from another origin"}, {"path": "docs/MANUAL.en.md", "line": 732, "keyword": "For `--sectors`"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 912, "keyword": "measured on the audio track"}, {"path": "discprobe/guide.py", "line": 914, "keyword": "--read-offset-bytes"}, {"path": "discprobe/guide.py", "line": 916, "keyword": "counts from another origin"}, {"path": "docs/MANUAL.en.md", "line": 733, "keyword": "For `--sectors`"}]
   },
   {
     "id": "cd-burn-layout",
@@ -127,7 +127,7 @@
     "steps": {"zh": ["把设计移出内侧文件系统区域，半径 26 mm 以内留背景。"], "en": ["Move the design away from the file system area and leave the inner 26 mm radius as background."]},
     "commands": ["python -m discprobe edit my_picture.png"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/zh.py", "line": 684, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 924, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 781, "keyword": "inside a radius of 26 mm"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 684, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 924, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 782, "keyword": "inside a radius of 26 mm"}]
   },
   {
     "id": "cd-speed-after-clv",
@@ -147,7 +147,7 @@
     "steps": {"zh": ["先导出预设，再走 DiscImageStudio 精细标定。已有独立估值时可用 --along-track-frames。"], "en": ["Export a preset and do fine calibration in DiscImageStudio. Supply --along-track-frames if you have an independent estimate."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 919, "keyword": "one more constant"}, {"path": "discprobe/guide.py", "line": 921, "keyword": "radial lines may come out twisted"}, {"path": "discprobe/guide.py", "line": 1161, "keyword": "fine calibration"}, {"path": "docs/MANUAL.en.md", "line": 751, "keyword": "along-track-frames"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 919, "keyword": "one more constant"}, {"path": "discprobe/guide.py", "line": 921, "keyword": "radial lines may come out twisted"}, {"path": "discprobe/guide.py", "line": 1161, "keyword": "fine calibration"}, {"path": "docs/MANUAL.en.md", "line": 752, "keyword": "along-track-frames"}]
   },
   {
     "id": "colour-hatched-preview",
@@ -317,7 +317,7 @@
     "steps": {"zh": ["先用 timing 查看不同盘区的周期，试另一读速或光驱再测。使用通过拟合检查的结果导出。"], "en": ["Review the zone periods with timing and try another read speed or drive. Export from a result that passes the fit checks."]},
     "commands": ["python -m discprobe timing --media bd --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 352, "keyword": "periods step at sector"}, {"path": "discprobe/guide.py", "line": 355, "keyword": "spiral wrongly"}, {"path": "discprobe/guide.py", "line": 588, "keyword": "try an untried speed"}, {"path": "docs/MANUAL.en.md", "line": 653, "keyword": "command names the break and refuses"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 352, "keyword": "periods step at sector"}, {"path": "discprobe/guide.py", "line": 355, "keyword": "spiral wrongly"}, {"path": "discprobe/guide.py", "line": 588, "keyword": "try an untried speed"}, {"path": "docs/MANUAL.en.md", "line": 654, "keyword": "command names the break and refuses"}]
   },
   {
     "id": "dis-bd-line",
@@ -357,7 +357,7 @@
     "steps": {"zh": ["只想并列新增时选新 id；确实要更新旧项时才给 --replace。安装后重启 DIS。"], "en": ["Choose a new ID to add a separate preset. Use --replace to update the intended existing entry, then restart DIS."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count> --install --id <id>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 740, "keyword": "pass `--replace` when the values differ"}, {"path": "docs/MANUAL.en.md", "line": 742, "keyword": "restart DiscImageStudio"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 741, "keyword": "pass `--replace` when the values differ"}, {"path": "docs/MANUAL.en.md", "line": 743, "keyword": "restart DiscImageStudio"}]
   },
   {
     "id": "dis-no-fit",
@@ -597,7 +597,7 @@
     "steps": {"zh": ["弹出并重装盘，用 timing 确认 CAV，再用 --speed keep 测 geo。若不设置读速也无法稳定，换光驱。"], "en": ["Eject and reload. Confirm CAV with timing, then run geo with --speed keep. If rotation is unstable even without setting it, try another drive."]},
     "commands": ["python -m discprobe timing --drive <drive>", "python -m discprobe geo --drive <drive> --speed keep"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "discprobe/guide.py", "line": 941, "keyword": "Another drive"}, {"path": "discprobe/guide.py", "line": 942, "keyword": "Setting the speed"}, {"path": "discprobe/guide.py", "line": 944, "keyword": "--speed keep"}, {"path": "docs/MANUAL.en.md", "line": 523, "keyword": "reload the disc"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 941, "keyword": "Another drive"}, {"path": "discprobe/guide.py", "line": 942, "keyword": "Setting the speed"}, {"path": "discprobe/guide.py", "line": 944, "keyword": "--speed keep"}, {"path": "docs/MANUAL.en.md", "line": 524, "keyword": "reload the disc"}]
   },
   {
     "id": "geo-state-unknown",
@@ -747,7 +747,7 @@
     "steps": {"zh": ["在同一张标靶盘上转不同角度再拍几张，等有一致的读数。"], "en": ["Take more photos of the same target from different angles and look for agreeing readings."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 199, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 223, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 953, "keyword": "L scans disagree"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 199, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 223, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 956, "keyword": "L scans disagree"}]
   },
   {
     "id": "photo-duplicate",
@@ -777,7 +777,7 @@
     "steps": {"zh": ["再拍一张不同角度的照片，让条纹覆盖更完整。"], "en": ["Take another photo from a different angle with fuller pattern coverage."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 200, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 52, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1005, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1011, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1013, "keyword": "L moves when one photo is left out"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 200, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 52, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1008, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1014, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1016, "keyword": "L moves when one photo is left out"}]
   },
   {
     "id": "photo-large-residual",
@@ -827,7 +827,7 @@
     "steps": {"zh": ["用同一张盘，转一下再拍不同角度的照片。"], "en": ["Turn the same disc and take another photo from a different angle."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 223, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 244, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1027, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 949, "keyword": "fewer than two photos"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 223, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 244, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1030, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 952, "keyword": "fewer than two photos"}]
   },
   {
     "id": "photo-pending",
@@ -987,7 +987,7 @@
     "steps": {"zh": ["在设计页先检查位置和角度；用终端时可通过 edit 调整后保存，再用 image --design 重新生成镜像。如果预览正常而实物从内到外逐渐扭曲，核对盘批次、刻录机和测量结果。"], "en": ["Check position and angle in the design page. In the terminal, adjust and save with edit, then regenerate with image --design. If the preview looks right but the disc twists from inner to outer radius, check the batch, burner and geometry measurement."]},
     "commands": ["python -m discprobe edit my_picture.png"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "README.md", "line": 201, "keyword": "图片的位置、大小和角度"}, {"path": "docs/MANUAL.md", "line": 166, "keyword": "方向键移动"}, {"path": "docs/MANUAL.en.md", "line": 353, "keyword": "the pattern will rotate"}, {"path": "discprobe/guide.py", "line": 1062, "keyword": "check it was the same batch"}]
+    "sources": [{"path": "README.md", "line": 201, "keyword": "图片的位置、大小和角度"}, {"path": "docs/MANUAL.md", "line": 166, "keyword": "方向键移动"}, {"path": "docs/MANUAL.en.md", "line": 354, "keyword": "the pattern will rotate"}, {"path": "discprobe/guide.py", "line": 1062, "keyword": "check it was the same batch"}]
   },
   {
     "id": "picture-twisted-lines",
@@ -997,7 +997,7 @@
     "steps": {"zh": ["确认同批盘和同一台刻录机。光照和刻录报告无异常后，仍扭曲时可用网格测试盘检查几何。", "如果图案沿半径扭成螺旋，先核对预设是否来自相近的实测盘。蓝光仅凭计时的预设还需要实盘校准。"], "en": ["Check that the disc is from the same batch and was burned on the same burner. If lighting and the burn report are fine and lines are still twisted, use a grid test to check geometry.", "If the pattern twists into a spiral across the radius, check that the preset came from a closely matching measured disc. A timing-only Blu-ray preset still needs disc calibration."]},
     "commands": ["python -m discprobe image --geo latest --output iso/grid.iso"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/guide.py", "line": 1062, "keyword": "check it was the same batch"}, {"path": "discprobe/guide.py", "line": 1063, "keyword": "only if the light and the burn report are fine"}, {"path": "discprobe/guide.py", "line": 1064, "keyword": "--output iso/grid.iso"}, {"path": "docs/MANUAL.en.md", "line": 353, "keyword": "will show dense spirals"}, {"path": "README.en.md", "line": 454, "keyword": "a spiral of a dozen arms"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 1062, "keyword": "check it was the same batch"}, {"path": "discprobe/guide.py", "line": 1063, "keyword": "only if the light and the burn report are fine"}, {"path": "discprobe/guide.py", "line": 1064, "keyword": "--output iso/grid.iso"}, {"path": "docs/MANUAL.en.md", "line": 354, "keyword": "will show dense spirals"}, {"path": "README.en.md", "line": 454, "keyword": "a spiral of a dozen arms"}]
   },
   {
     "id": "random-too-large",
@@ -1027,7 +1027,7 @@
     "steps": {"zh": ["测几何时用普通随机数据盘，或仅测纹理盘上已写的随机部分。"], "en": ["Measure geometry on a plain random-data disc or restrict the measurement to the random area of a texture-ring disc."]},
     "commands": ["python -m discprobe geo --drive <drive> --rings-layout <layout.rings.json>"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 548, "keyword": "Pure single-byte textures"}, {"path": "discprobe/guide.py", "line": 949, "keyword": "measure only its random part"}, {"path": "discprobe/guide.py", "line": 951, "keyword": "--rings-layout"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 549, "keyword": "Pure single-byte textures"}, {"path": "discprobe/guide.py", "line": 949, "keyword": "measure only its random part"}, {"path": "discprobe/guide.py", "line": 951, "keyword": "--rings-layout"}]
   },
   {
     "id": "timing-cache",
@@ -1037,7 +1037,7 @@
     "steps": {"zh": ["先用同一张盘比较 FUA 或挤缓存，再试不同读速。区分真实旋转后再拟合几何。"], "en": ["Reuse the disc and compare FUA or cache eviction, or try another read speed. Wait until you can distinguish real rotation before fitting geometry."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 55, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 245, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 586, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 587, "keyword": "Windows timer tick"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 55, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 246, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 586, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 587, "keyword": "Windows timer tick"}]
   },
   {
     "id": "timing-clv",
@@ -1047,7 +1047,7 @@
     "steps": {"zh": ["先试没用过的读速，CD 可试更高的读速。用完备选速度就试另一台光驱。", "蓝光有单独的 CLV 测几何路径。"], "en": ["Try an untried read speed. A higher one may give CAV on CD. Try another drive when the listed speeds are exhausted.", "Blu-ray has a separate CLV geometry route."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/guide.py", "line": 588, "keyword": "try an untried speed"}, {"path": "discprobe/guide.py", "line": 591, "keyword": "A higher CD speed"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "does not force CAV"}, {"path": "discprobe/guide.py", "line": 600, "keyword": "anchored Blu-ray geometry"}, {"path": "docs/MANUAL.en.md", "line": 250, "keyword": "phase method does not hold"}, {"path": "discprobe/diagnostics.py", "line": 57, "keyword": "Try one untried read speed"}, {"path": "discprobe/guide.py", "line": 593, "keyword": "keep a constant linear speed"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 588, "keyword": "try an untried speed"}, {"path": "discprobe/guide.py", "line": 591, "keyword": "A higher CD speed"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "does not force CAV"}, {"path": "discprobe/guide.py", "line": 600, "keyword": "anchored Blu-ray geometry"}, {"path": "docs/MANUAL.en.md", "line": 251, "keyword": "phase method does not hold"}, {"path": "discprobe/diagnostics.py", "line": 57, "keyword": "Try one untried read speed"}, {"path": "discprobe/guide.py", "line": 593, "keyword": "keep a constant linear speed"}]
   },
   {
     "id": "timing-jitter",
@@ -1057,7 +1057,7 @@
     "steps": {"zh": ["试其他读速或光驱。DVD 可比较每次读完整 ECC 块的结果。"], "en": ["Try another speed or drive. On DVD, compare reads of a whole ECC block."]},
     "commands": ["python -m discprobe timing --drive <drive> --sectors 16"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/guide.py", "line": 713, "keyword": "no jitter was measured"}, {"path": "discprobe/guide.py", "line": 717, "keyword": "jitter is noisy"}, {"path": "discprobe/guide.py", "line": 723, "keyword": "--sectors 16"}, {"path": "docs/MANUAL.en.md", "line": 257, "keyword": "angle noise"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 713, "keyword": "no jitter was measured"}, {"path": "discprobe/guide.py", "line": 717, "keyword": "jitter is noisy"}, {"path": "discprobe/guide.py", "line": 723, "keyword": "--sectors 16"}, {"path": "docs/MANUAL.en.md", "line": 258, "keyword": "angle noise"}]
   },
   {
     "id": "timing-no-period",
@@ -1097,7 +1097,7 @@
     "steps": {"zh": ["查看保存的命令错误，关闭其他光驱软件，重装盘并用同一张盘换读速或光驱重试。"], "en": ["Inspect the saved errors. Close other drive software, reload and retry the same disc at an untried speed or with another drive."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/guide.py", "line": 737, "keyword": "time limit"}, {"path": "discprobe/guide.py", "line": 739, "keyword": "Do not burn to fix a timeout"}, {"path": "docs/MANUAL.en.md", "line": 259, "keyword": "stops early"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 737, "keyword": "time limit"}, {"path": "discprobe/guide.py", "line": 739, "keyword": "Do not burn to fix a timeout"}, {"path": "docs/MANUAL.en.md", "line": 260, "keyword": "stops early"}]
   },
   {
     "id": "unreadable-after-burn",

@@ -292,7 +292,7 @@ def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None)
         if (record.get('source_starter') != evidence or record.get('burn_path') != evidence['burn_path']
                 or Path(record['path']).resolve() != path.parent or record.get('media') != 'dvd'):
             return refuse('starter_evidence_mismatch')
-        if record.get('reader_version') != 'v1' or record.get('reader_sha256') != photo.READER_SHA256:
+        if not photo.has_known_reader(record):
             return refuse('unknown_reader')
         shots = [shot for shot in record['photos'] if shot.get('status') == 'ok']
         for shot in shots:
@@ -315,12 +315,13 @@ def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None)
             return refuse('inconsistent_L')
         provenance = dict(kind='starter_preset', starter=str(path), starter_sha256=sha, source=doc['source'],
                           photo_json=str(reading),
-                          photo_sha256=digest(raw), reader_sha256=photo.READER_SHA256, reader_version='v1',
+                          photo_sha256=digest(raw), reader_sha256=record['reader_sha256'],
+                          reader_version=record['reader_version'],
                           photo_ids=agreement['photo_ids'], input_sha256=agreement['input_sha256'],
                           L_mm=offset, **{k: v for k, v in evidence.items() if k != 'starter_sha256'})
         bits = offset / (doc['fit']['bit_nm_assumed'] * 1e-6)
         decision = dict(written=True, origin='starter-preset', L_mm=offset, channel_bits=bits,
-                        sectors=bits / SECTOR_BITS, reader_version='v1', provenance=provenance,
+                        sectors=bits / SECTOR_BITS, reader_version=record['reader_version'], provenance=provenance,
                         provenance_sha256=photo._provenance_hash(provenance))
         if frozen is not None and decision != frozen:
             return refuse('invalid_saved_photo_L')

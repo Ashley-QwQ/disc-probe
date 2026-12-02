@@ -229,6 +229,7 @@ The progress line has a small turning disc, and a rainbow highlight sweeps over 
 | `NO_COLOR=1` | Turns off colour only, keeping animation |
 | `CI=1` | No animation |
 | `DISCPROBE_GEO_REFINE=slope` | `geo` adds dense points by the older slope rule instead of the default leave-one-out rule (slower on bent discs). For comparison only |
+| `DISCPROBE_PCAL_READER=v1` or `v2` | Selects the photo reader. The default is `v1`. `v2` corrects the sub-sample sign. Saved readings from either version remain eligible. Reread a mixed batch with one reader version |
 
 Nothing is drawn if stdout is not a terminal or `TERM=dumb`.
 
