@@ -443,6 +443,7 @@ function newBatch(name, manual = false) {
 }
 function fillBatches() {
   state.list = api.catalogue(state.kind).filter((it) => !it.imported || imported(it));
+  if (state.picked?.id) state.picked = state.list.find((it) => it.id === state.picked.id) ?? state.picked;
   const [lastKind, last] = api.lastBatch({ preferDrive: false }), recent = usage();
   let lastId;
   try { lastId = localStorage.getItem("dp-batch"); } catch {}
@@ -601,10 +602,13 @@ async function calibrateFirst() {
   const flight = pan ? (panFlight = { anims: [], reversing: false }) : null;
   const stillCal = () => root.dataset.mode === "cal" && !flight?.reversing;
   let panned = false;
-  const shown = cal.start(withInitialItem(item ? { ...item } : api.current().item), { returnTo: ({ id, batch } = {}) => {
+  const shown = cal.start(withInitialItem(item ? { ...item } : api.current().item), { fromWork: true, returnTo: ({ id, batch } = {}) => {
     // the batch just calibrated, by its library entry (its name may not match the disc in the drive)
     const saved = batch || (id && api.catalogue(state.kind).find((x) => x.id === id));
-    if (saved) { state.picked = saved; state.sub = subOf(state.kind, saved); }
+    if (saved) {
+      state.picked = saved; state.sub = subOf(state.kind, saved); state.touched = true;
+      state.detected = api.driveDisc?.() ?? state.detected;
+    }
     reopen({ unfile: panned });
   }, returnAnim: pan ? (finish, reverseDisc) => { panned = true; return panBack(finish, reverseDisc); } : null });
   if (pan) {
@@ -942,7 +946,7 @@ export function prepare(homeApi) {
   })();
   return ready;
 }
-export async function start(homeApi, { from = null, file = null, resume = null } = {}) {
+export async function start(homeApi, { from = null, file = null, resume = null, batch = null } = {}) {
   api = homeApi; $ = api.$;
   await Promise.race([prepare(homeApi), wait(600)]);     // pictures still loading after 0.6 s come in late
   if (!W) build();
@@ -963,6 +967,12 @@ export async function start(homeApi, { from = null, file = null, resume = null }
     W.name.value = resume.name || '';
     W.batch.value = resume.batch || '';
   }
+  if (batch) {
+    state.kind = batch.row;
+    state.sub = subOf(state.kind, batch);
+    state.picked = batch;
+    state.touched = true;
+  }
   paintDial(); fillBatches(); words_();
   // the camera flies at the drive: the lobby pushes in with the drive coming to the middle of the window;
   // the top view fades in over it with its disc in the middle and close, then settles (the disc moving
@@ -979,7 +989,7 @@ export async function start(homeApi, { from = null, file = null, resume = null }
   W.hidden = false;
   if (!motionOff()) prepareEnvelope();
   if (!push) { nextPending = false; $("next-text").textContent = T().next; }
-  if (!resume || state.reading) readDrive();
+  if (!resume || state.reading || batch) readDrive();
   W.classList.remove("leaving", "filing");
   if (push) {
     const [tx, ty] = discPoint();

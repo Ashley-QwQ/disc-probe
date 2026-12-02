@@ -28,6 +28,7 @@ import {wire} from '/wire.js';
 window.wire=wire; window.ready=true;
 </script></body></html>`;
 const moduleSource=`import {nextConfirm} from '/kit/nextconfirm.js';
+import {discProfileKind} from '/batches.mjs';
 import {expandBurnStop,closeBurnStop,paintStopButton,shortDiscWords,interruptedBurn} from '/burn-stop.js';
 import {checkBurn,confirmBurn,checkingText,discText,failureText,keepDiscForReview,measurementGateText,recheckText} from '/burn-preflight.js';
 import {ringButton} from '/kit/ringbutton.js';
@@ -196,6 +197,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.deepEqual(await run(`return window.jobs.find(j=>j.action==='photo').args.photos;`),['p1','p2']);
     await run(`await wire.next();`);
     assert.equal(await run(`return wire.state().realPhase;`),'saved');
+    assert.equal(await run(`return document.querySelector('#cal-ruler .step:last-child').dataset.s;`),'done');
     assert.equal(await run(`return window.jobs.filter(j=>j.action==='photo').length;`),1);
     assert.equal(await run(`return document.querySelector('#cal').textContent.includes('L = 2.5 frames');`),true);
     assert.equal(await run(`return document.querySelector('#cal').textContent.includes('沿轨常数已写入') && !document.querySelector('#cal').textContent.includes('尚未写入预设');`),true);

@@ -1863,6 +1863,10 @@
       return ["dvd", 0];
     },
     readDisc, driveDisc, discName, refreshLobbyDisc, findDiscDrive,
+    updateDriveDisc(drive, disc) {
+      const entry = backendState?.drives?.find(d => d.id === drive);
+      if (entry) { entry.disc = disc; paintDriveLine(); }
+    },
     waitForDiscCheck: (drive) => pendingReads.get(drive)?.catch(() => {}),
     // the footer bar for the running job: how far (0..1) and on what kind of disc (its colours)
     jobProgress(p, media = "dvd") {
@@ -2236,8 +2240,8 @@
     if (libraryDirty) { libraryDirty = false; api.syncState(); }
   }
   // new plan: the form page first (name, disc kind and batch), then the design page
-  async function newPlan(file = null) {
-    (await import("./newplan.js")).start(api, { from: $("lobby-new"), file });
+  async function newPlan(file = null, {batch = null, resume = null} = {}) {
+    return (await import("./newplan.js")).start(api, { from: resume ? null : $("lobby-new"), file, batch, resume });
   }
   async function openPlan() {
     const [c, item] = lastBatch();
@@ -2304,7 +2308,7 @@
   }, { capture: true });
   Object.assign(api, {
     toLobby: () => setHome("lobby"),
-    newWork: () => { setHome("lobby"); newPlan(); },
+    newWork: (batch, resume) => { setHome("lobby"); return newPlan(null, {batch, resume}); },
     // the plan's title asks for other discs: show the library with the plan waiting
     chooseBatch(plan) { choosingFor = plan; setHome("library"); },
     inspectBatch(kind, item, resume) {

@@ -6,15 +6,17 @@ const path = require('node:path');
 const home = path.join(__dirname, '../discprobe/web/home');
 const source = fs.readFileSync(path.join(home, 'burn.js'), 'utf8')
   .replace(/^import .*;$/mg, '').replace(/export /g, '').replace(/import\.meta\.url/g, '"file:///test"');
-const node = () => ({textContent:'', dataset:{}, style:{setProperty(){}}, classList:{toggle(){}}, setAttribute(){}, getAttribute(){}, replaceChildren(){}, after(){}, children:[{},{}], lastChild:{}});
+const node = () => ({textContent:'', dataset:{}, style:{setProperty(){}}, classList:{toggle(){}}, setAttribute(){}, getAttribute(){}, replaceChildren(){}, after(){}, children:[{},{}], lastChild:{},querySelector:q});
 const nodes = new Map();
 const q = key => { if(!nodes.has(key))nodes.set(key,node());return nodes.get(key); };
+q('details').querySelector = key => q('details ' + key);
 const heard = [];
 const sfx = {step:i=>heard.push('step'+i), done:()=>heard.push('done'), problem:()=>heard.push('problem'), failure:()=>heard.push('failure')};
 let confirmOptions;
-const sandbox = vm.createContext({document:{documentElement:node(),createElement:node}, console, q, node, assert, afterBurn:[], sfx, heard,
+const sandbox = vm.createContext({document:{documentElement:node(),createElement:node}, console, q, node, assert, afterBurn:[], sfx, heard,matchMedia:()=>({matches:false}),
   nextConfirm:(button,options)=>{confirmOptions=options;},getConfirmation:()=>confirmOptions});
-const preflight=fs.readFileSync(path.join(home,'burn-preflight.js'),'utf8').replace(/export /g,'');
+const batches=fs.readFileSync(path.join(home,'batches.mjs'),'utf8').replace(/export /g,'');
+const preflight=batches+fs.readFileSync(path.join(home,'burn-preflight.js'),'utf8').replace(/^import .*;$/mg,'').replace(/export /g,'');
 vm.runInContext(preflight,sandbox);
 vm.runInContext(fs.readFileSync(path.join(home,'burn-stop.js'),'utf8').replace(/^import .*;$/mg,'').replace(/export /g,''),sandbox);
 vm.runInContext(source, sandbox);
@@ -93,7 +95,7 @@ vm.runInContext(String.raw`
   ctx.preflight=true;ctx.burnDisc={present:true,kind:'DVD-ROM',closed:true};
   ctx.burnGate={code:'finalized',zh:'DVD-ROM 已封盘。请换一张空白盘。'};
   paint();assert.equal(W.next.hidden,true);assert.equal(getConfirmation().active,false);
-  assert.match(q('p').textContent,/DVD-ROM 已封盘。请换一张空白盘/);
+  assert.match(q('p').textContent,/DVD-ROM 已封盘。请换一张这批的空白盘/);
   ctx.burnDisc={present:true,blank:true,kind:'DVD-R',mid:'NEW'};
   ctx.burnGate={code:'other_batch',zh:'这张盘是 NEW，作品按 OLD 标定。',actual_mid:'NEW',expected_mid:'OLD'};
   paint();assert.match(q('p').textContent,/NEW.*OLD/);

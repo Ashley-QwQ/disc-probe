@@ -33,12 +33,14 @@ export function driveCalibrationCounts(drive, catalogue) {
   return { passed: batches.filter(calibrated).length, incomplete: batches.filter(batch => batch.s === "incomplete").length };
 }
 
+export const discProfileKind = kind => kind?.replace(/ (?:Sequential|Restricted Overwrite|Jump|SRM|RRM)$/i, "");
+
 export function discDisplayKind(disc, lang) {
   const kind = disc?.kind || (lang === "en" ? "disc" : "光盘");
   if (disc?.blank === false && /^DVD-ROM\b/i.test(kind)) {
     return lang === "en" ? "Recorded disc (drive reports DVD-ROM)" : "已刻好的光盘（光驱报告为 DVD-ROM）";
   }
-  return kind;
+  return discProfileKind(kind);
 }
 
 export function localDay(date = new Date()) {

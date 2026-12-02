@@ -3,6 +3,7 @@ import { expandBurnStop, closeBurnStop, stopWords, interruptedBurn } from './bur
 import { checkingText, discText, failureText, gateText, keepDiscForReview, otherBatchConsent, readBackText } from './burn-preflight.js';
 import { hasCapability } from './handshake.mjs';
 import { savedBurnWords } from './photowords.mjs';
+import { discProfileKind } from './batches.mjs';
 /**
  * BURN · Operate. Arrive with a finished ISO; review, consent, slide, then read back.
  * States: missing input, ready, writing, success, cancelled, failure. Long names wrap;
@@ -39,7 +40,8 @@ const STR = {
     consent:'The disc in the drive is blank. I understand the tray will close and the drive will write to it.', warning:'The tray will close when you start. Place the blank disc first and keep the drive still.', hold:'Slide to burn', holding:'Keep holding…', ready:'Waiting for confirmation', writing:'Burning the disc', running:'Keep the drive connected until writing is complete.', elapsed:'Elapsed', remaining:'Remaining', cancel:'Cancel burning', cancelWarn:'Cancelling leaves the disc partly written and unusable.', confirmCancel:'Confirm cancellation', keep:'Continue burning', stopping:'Stopping the write…', done:'Written', doneNote:'The drive reports the write is complete. That is all it means: the read-back is a sample (up to 96 blocks, not the whole disc), and the picture on the disc is not confirmed until you look at it under a light.', read:'Next: read back the disc', photo:'Photograph the disc', failed:'The write did not finish', notStarted:'Nothing was written; the disc is untouched', failedNote:'Check the drive connection, replace the disc with a blank one, then confirm again.', cancelled:'Burning cancelled', cancelledNote:'This disc is partly written. Replace it with a blank disc before trying again.', retry:'Prepare another blank disc', other:'Burn with another program', copy:'Copy file path', copied:'File path copied', copyFail:'Automatic copy is unavailable. Select and copy the path.', back:'Back to preview', mini:'View burn progress', missing:'Prepare a burn file and drive first', missingNote:'Go back to preview to make the burn file, then choose an available drive and speed.', details:'View file details', waiting:'Waiting for progress from the drive', percent:'complete', swapping:'Change the disc', finish:'Done: back to the desk', recheck:'Check the disc in the drive again', whyConsent:'Tick the confirmation above first', whySwap:'Put in a blank from this batch first', whyMissing:'Prepare the burn file and drive first', whyBurning:'Burning; the page can be closed', whyAgain:'Change the disc or check again first', copyCommand:'Copy the burn command', copiedCommand:'Burn command copied', otherCommandTitle:'Burn command', otherOnly:'Burn this CD with a command', swapStopped:'No disc change was seen for a while. Put a blank from this batch in, close the tray, then press Check the disc in the drive again.',
   }
 };
-let scene = null, api, ctx, W, task = null, visible = false, speed, toastTimer, swapping = null;
+let scene = null, api, ctx, W, task = null, visible = false, speed, toastTimer, recheckTimer, swapping = null;
+const waitingForBlank = gate => ['finalized','recorded','recorded_open','wrong_media','tray_open','no_disc','disc_loading'].includes(gate?.code);
 const T = () => {
   const t=STR[api?.lang() === 'en' ? 'en' : 'zh'];
   if(!ctx?.drive?.rewritable)return t;
@@ -57,6 +59,13 @@ const X = v => `${+(+v).toFixed(1)}×`;   // a write speed as people say it (IMA
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls)e.className=cls; if(text)e.textContent=text; return e; };
 const time = s => Number.isFinite(s) ? `${Math.floor(Math.max(0,s)/60)}:${String(Math.floor(Math.max(0,s)%60)).padStart(2,'0')}` : T().unknown;
 const ring = cls => { const n=el('span', `burn-ring live ${cls||''}`); n.innerHTML='<span></span>'; n.style.setProperty('--progress','0%'); return n; };
+function consentHint(t, lang) {
+  if (!matchMedia('(max-width: 850px)').matches) return t.whyConsent;
+  const box = (W.consent.checked ? W.batchConsent : W.consent).closest('label');
+  if (box.getBoundingClientRect().bottom > W.page.getBoundingClientRect().bottom)
+    return lang==='en'?'Scroll down to tick the confirmation':'向下滚动勾选确认';
+  return lang==='en'?'Tick the confirmation, then slide':'勾选确认后再滑动';
+}
 function build() {
   const css=el('link'); css.rel='stylesheet'; css.href=new URL('./burn.css',import.meta.url); document.head.append(css);
   const page=el('main','burn-page'); page.id='burn-page'; page.hidden=true;
@@ -67,7 +76,7 @@ function build() {
   const progress=ring(); q('.burn-disc').append(progress);
   const toast=el('div','burn-toast'); toast.setAttribute('role','status'); document.body.append(mini,toast);
   const medium=el('div','burn-medium');
-  medium.innerHTML='<p role="status"></p><label class="burn-batch-consent"><input type="checkbox"><span></span></label><button type="button" class="sbtn"></button>';
+  medium.innerHTML='<p role="status"></p><label class="burn-batch-consent"><input type="checkbox"><span></span></label><button type="button" class="sbtn"></button><details hidden><summary></summary><p></p></details>';
   q('.burn-facts').after(medium);
   W={page,q,mini,miniRing,progress,toast,consent:q('.burn-panel > .burn-consent input'),
     batchConsent:medium.querySelector('input'),medium,select:q('select'),art:q('.burn-art'),next:null};
@@ -134,8 +143,16 @@ function paint() {
   const hasInput=valid()&&!blocked, ready=status==='ready';
   W.medium.hidden=!ctx.preflight||!ready;
   const trayMessage=['tray_open','no_disc'].includes(gate?.code);
+  const gateMessage=gateText(gate,lang,ctx.burnDisc);
+  const nextDisc=gate?.code==='finalized'
+    ? gateMessage.replace('请换一张空白盘。','请换一张这批的空白盘。').replace('Insert a blank disc.','Insert a blank from this batch.')
+    : gateMessage;
   W.medium.querySelector('p').textContent=[ctx.checking ? checkingText(lang) : trayMessage ? '' : discText(ctx.burnDisc,lang),
-    ctx.checkError ? failureText(ctx.checkError,lang) : gateText(gate,lang)].filter(Boolean).join('\n');
+    ctx.checkError ? failureText(ctx.checkError,lang) : nextDisc].filter(Boolean).join('\n');
+  const profile=W.medium.querySelector('details'), rawKind=ctx.burnDisc?.kind;
+  profile.hidden=ctx.checking||!rawKind||rawKind===discProfileKind(rawKind);
+  profile.querySelector('summary').textContent=lang==='en'?'Details':'详情';
+  profile.querySelector('p').textContent=rawKind||'';
   W.batchConsent.closest('label').hidden=!mismatch||!!blocked;
   W.batchConsent.nextElementSibling.textContent=otherBatchConsent(lang);
   const erase=W.medium.querySelector('button');
@@ -221,7 +238,8 @@ function paint() {
   q('.burn-disc').setAttribute('role','progressbar');q('.burn-disc').setAttribute('aria-label',t.writing);q('.burn-disc').setAttribute('aria-valuemin','0');q('.burn-disc').setAttribute('aria-valuemax','100');q('.burn-disc').setAttribute('aria-valuenow',String(p));
   W.mini.hidden=visible||task?.status!=='burning'; if(!visible||!W.next)return;   // only a burn still running is worth a way back; a finished one sat over the next page's header
   W.next.disabled=!ctx.otherOnly && status!=='success' && (status!=='ready'||!hasInput||!W.consent.checked||mismatch&&!W.batchConsent.checked);
-  api.nextWhy?.(status==='burning'?t.whyBurning:status==='failed'||status==='cancelled'?t.whyAgain:!hasInput?(swapping||ctx.needSwap?t.whySwap:t.whyMissing):t.whyConsent);
+  api.nextWhy?.(status==='burning'?t.whyBurning:status==='failed'||status==='cancelled'?t.whyAgain
+    :!hasInput?(swapping||ctx.needSwap||waitingForBlank(gate)?t.whySwap:t.whyMissing):consentHint(t,lang));
   const text=api.$('next-text');if(text)text.textContent=ctx.otherOnly?(ctx.done?t.finish:t.back):status==='success'&&!ctx.iso?.target?(api.lang()==='en'?'Next: how did it look?':'下一步：结果怎么样？'):status==='success'?(ctx.readBack?t.read:ctx.iso?.target&&ctx.done?(api.lang()==='en'?'Next: take the photos':'下一步：拍照'):ctx.done?t.finish:t.back):status==='burning'?t.writing:t.hold;
   nextConfirm(W.next, {active:status==='ready' && !ctx.otherOnly && !blocked, disabled:W.next.disabled,
     lang:api.lang(), label:t.hold, done:beginBurn});
@@ -316,18 +334,25 @@ async function beginBurn() {
   } catch (error) {current.status='failed';current.errorInfo=error;current.notStarted=true;paint();}
 }
 function toast(message){W.toast.textContent=message;W.toast.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>W.toast.classList.remove('on'),2600);}
-async function recheckBurn() {
+async function recheckBurn(quiet = false) {
   const current=ctx;
-  if(current.checking)return;
-  current.checking=true;current.checkError='';current.burnGate=null;
-  W.consent.checked=false;W.batchConsent.checked=false;paint();
+  if(current.checkPending)return;
+  clearTimeout(recheckTimer);
+  current.checkPending=true;
+  if(!quiet){
+    current.checking=true;current.checkError='';
+    W.consent.checked=false;W.batchConsent.checked=false;paint();
+  }
   try { await current.recheck(); }
-  catch(error) { current.checkError=error; }
-  finally { current.checking=false; }
+  catch(error) { if(!quiet)current.checkError=error; }
+  finally { current.checkPending=false;current.checking=false; }
   if(!visible||ctx!==current)return;
   api.placeDisc(!!current.discIn);
   api.setTray(current.burnDisc?.tray==='open',!!current.discIn,undefined,true);
   fillSpeeds();words();
+  // On these responses the existing file can still be used after the disc is changed.
+  if(waitingForBlank(current.burnGate)&&!current.checkError)
+    recheckTimer=setTimeout(()=>recheckBurn(true),2000);
 }
 async function action(a) {
   if(a==='recheckClosed'&&task){task.closed=undefined;paint();return;}
@@ -394,12 +419,15 @@ export function start(homeApi,context) {
     return;
   }if(task?.status==='success'||ctx.otherOnly){if(ctx.readBack&&!ctx.otherOnly)ctx.readBack();else{leave();(ctx.done||ctx.back)?.();}}});
   on(W.back,'click',e=>{e.preventDefault();e.stopImmediatePropagation();leave();ctx.back?.();});
+  on(window,'resize',paint);
+  on(W.page,'scroll',()=>{if(W.next.disabled&&!W.consent.closest('label').hidden)api.nextWhy?.(consentHint(T(),api.lang()));});
   words();
   // Arrival is visual only: the tray in the picture opens, the real drive is not touched before confirmation.
   if(!task){if(ctx.preflight)recheckBurn();else if(ctx.needSwap)swapFlow();else if(ctx.swap){ctx.discIn=true;api.placeDisc(true);api.setTray(false,true,undefined,true);}else waitForDisc();} else if(task.status==='burning')setTimeout(()=>{if(visible)sceneOf().cut.show(true);},750);
 }
 export function leave() {
   if(!W||!visible)return;
+  clearTimeout(recheckTimer);
   closeBurnStop();
   const from=W.q('.burn-disc').getBoundingClientRect();
   nextConfirm(W.next);visible=false;W.events.abort();if(swapping){swapping=null;ctx.stopSwap?.();}scene?.fly.hide();scene?.cut.show(false);W.page.hidden=true;W.next.disabled=false;W.next.hidden=W.nextHidden;W.back.innerHTML=W.backLabel;W.back.hidden=W.backHidden;if(api.$('next-text'))api.$('next-text').textContent=W.nextLabel;root.dataset.mode='';paint();

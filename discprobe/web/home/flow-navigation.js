@@ -19,8 +19,13 @@ async function stored(id, value) {
 export async function install(api, {setHome}) {
   const root = document.documentElement, $ = api.$;
   const requested = routeFrom(location.hash);
-  const initial = root.dataset.mode === 'cal' ? {id: crypto.randomUUID(), view: 'cal'}
-    : history.state?.dpNav || {id: crypto.randomUUID(), view: requested || root.dataset.mode || root.dataset.home || 'lobby'};
+  const previous = history.state?.dpNav, attached = root.dataset.mode === 'cal';
+  const initial = attached && previous?.view !== 'cal' ? {id: crypto.randomUUID(), view: 'cal'}
+    : previous || {id: crypto.randomUUID(), view: requested || root.dataset.mode || root.dataset.home || 'lobby'};
+  if (attached && initial.parent?.view === 'newplan') {
+    const {form} = await stored(initial.parent.id).catch(() => null) || {};
+    if (form) (await import('./calibrate.js')).restoreWorkReturn(({batch}) => api.newWork(batch, form));
+  }
   const read = () => root.dataset.mode || root.dataset.home || 'lobby';
   let persist = Promise.resolve(), controller, internalAction = false;
   async function capture(entry) {
