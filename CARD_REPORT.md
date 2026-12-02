@@ -1,95 +1,98 @@
-# 社区提示卡交付报告
+# 窄屏和英文界面走查与修正
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+分支 `codex/web-narrow-en-1201`，基点 `616d2e8`。复用第一轮的 3 张截图与对应指标，补齐后核对了 13 个场景。前后各有 52 张浅色截图和 13 张英文窄屏夜色截图。390 px 下，布局视口和页面滚动宽度都等于 390 px 的组合由 12/39 增至 39/39。
 
-## 按提交交付
+## 提交
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `247261e` 修复场景画布撑宽视口的问题，使窄屏页头和页脚操作留在屏内。调整大厅的状态区、新作品的版本号、书架返回按钮、导出说明与视图切换，以及刻录页的键盘提示。
+- `e95258f` 往期作品按所选语言设置标题与无障碍名称，英文单件数量显示为 `1 work`。中文印刷标题保留英文副题。
+- `876f132` 加入 390×844 英文触屏回归，检查大厅、导出和刻录的视口宽度、可见文字及主操作。
+- `70a1509` 在窄屏收起新作品的页头字标时保留原 SVG 的定义，使表单抬头的 D 完整显示。
 
-## 数据及出处
+## 问题表
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+截图链接指向改前现场。两种语言都受影响时，选一张代表截图，其他组合可按下表的文件名查找。
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+| 页面 | 语言 | 宽度 | 现象 | 证据 | 严重程度 | 状态及归属 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 大厅 | 中、英 | 390 px | 布局视口被撑到 437 px，右侧工具和右下主按钮被裁。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/lobby-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 大厅 | 英 | 390 px | 状态区偏窄，找盘和引导文案多次折行并压到灯具轮廓。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/lobby-en-390x844-light.png) | 难看 | 已修，网页布局 |
+| 新作品 | 中、英 | 390 px | 布局视口为 437 px，下一步和表单右侧被裁。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/newwork-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 新作品 | 中、英 | 390 px | 版本号和选盘环叠在一起。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/newwork-en-390x844-light.png) | 难看 | 已修，网页布局 |
+| 新作品 | 中、英 | 390 px | 表单字标的 D 缺了彩色半盘，外观看成竖笔。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/newwork-en-390x844-light.png) | 难看 | 已修，网页布局 |
+| 新作品 | 中 | 390、1440 px | 表单标签写成「盘类型 / Disc type」。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/newwork-zh-1440x900-light.png) | 小毛病 | 未修，产品确认是否保留双语标签 |
+| 往期作品 | 中、英 | 390 px | 布局视口为 437 px，列表和右侧设置被裁。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/pastworks-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 往期作品 | 英 | 390、1440 px | 大标题仍是「往期作品」，英文只出现在副题。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/pastworks-en-1440x900-light.png) | 难看 | 已修，网页文案 |
+| 往期作品 | 英 | 390、1440 px | 单件计数显示 `1 works`。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/pastworks-en-390x844-light.png) | 小毛病 | 已修，随同标题文案提交 |
+| 书架 | 中 | 390 px | 返回按钮被同一行的工具挤窄，「上一步」折成两行。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/shelf-zh-390x844-light.png) | 难看 | 已修，网页布局 |
+| 导出 | 中、英 | 390 px | 布局视口为 437 px，主按钮和检查项右侧被裁。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/export-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 导出 | 中、英 | 390、1440 px | 预览说明挤进窄框并压住视图切换。 | [390](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/export-en-390x844-light.png) · [1440](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/export-en-1440x900-light.png) | 难看 | 已修，网页布局 |
+| 刻录空闲 | 中、英 | 390 px | 布局视口为 489 px，滑动确认和表单右侧被裁。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/burn-idle-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 刻录中 | 中、英 | 390 px | 布局视口为 489 px，刻录状态按钮超出可见区域。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/burn-running-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 刻完 | 中、英 | 390 px | 布局视口为 489 px，读回结果右侧和下一步按钮被裁。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/burn-done-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 刻录中与刻完 | 中、英 | 390 px | 收回视口宽度后复查发现，键盘模式的 `Enter` 在按钮内竖排。 | [中间截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/detail/burn-keyboard-intermediate.jpg) | 难看 | 已修，网页布局 |
+| 传真机新闻 | 中、英 | 390 px | 布局视口为 437 px，报纸栏和右上工具被裁。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/fax-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 传真机新闻 | 英 | 390、1440 px | 社区盘名混有「海存 POSO」「标准 74min CD」等来源原文，结果标签已是英文。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/fax-en-1440x900-light.png) · [可见文字](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/metrics.json) | 小毛病 | 未修，社区数据维护者确认通用盘名是否补英文显示名 |
+| 帮助／排障 | 中、英 | 390 px | 布局视口为 437 px，引导的关闭按钮和正文右边被裁。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/help-en-390x844-light.png) | 挡路 | 已修，网页布局 |
+| 编辑器 | 中、英 | 390 px | 有选中图层时，左侧工具列底端的手形工具只显示一部分。 | [截图](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/editor-en-390x844-light.png) | 难看 | 编辑器，未修 |
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+拍照／校准的首次等候页和学习页未见整页横向滚动。学习页的长命令仍可在代码块内横向滚动。「中文」语言入口保留原文，也是新增测试的唯一 CJK 白名单项。
 
-新增 id：
+## 前后截图
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
+截图目录为 [shots](C:/dp-rel/tmp/web-narrow-en-1201/shots)，原始指标见 [改前 metrics.json](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/metrics.json) 和 [改后 metrics.json](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/metrics.json)。每行的场景名在 `before/` 和 `after/` 中各有以下五个后缀，文件名格式为 `场景名-后缀.png`。
 
-修改 id（含仅补充来源/复用报告的记录）：
+- `zh-1440x900-light`
+- `en-1440x900-light`
+- `zh-390x844-light`
+- `en-390x844-light`
+- `en-390x844-dark`
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+| 页面 | 场景名 | 390×844 英文浅色改前 | 390×844 英文浅色改后 |
+| --- | --- | --- | --- |
+| 大厅 | `lobby` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/lobby-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/lobby-en-390x844-light.png) |
+| 新作品 | `newwork` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/newwork-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/newwork-en-390x844-light.png) |
+| 往期作品 | `pastworks` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/pastworks-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/pastworks-en-390x844-light.png) |
+| 书架 | `shelf` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/shelf-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/shelf-en-390x844-light.png) |
+| 导出 | `export` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/export-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/export-en-390x844-light.png) |
+| 刻录空闲 | `burn-idle` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/burn-idle-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/burn-idle-en-390x844-light.png) |
+| 刻录中 | `burn-running` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/burn-running-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/burn-running-en-390x844-light.png) |
+| 刻完 | `burn-done` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/burn-done-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/burn-done-en-390x844-light.png) |
+| 拍照／校准 | `photo` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/photo-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/photo-en-390x844-light.png) |
+| 学习 | `learn` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/learn-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/learn-en-390x844-light.png) |
+| 传真机新闻 | `fax` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/fax-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/fax-en-390x844-light.png) |
+| 帮助／排障 | `help` | [改前](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/help-en-390x844-light.png) | [改后](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/help-en-390x844-light.png) |
+| 编辑器 | `editor` | [记录](C:/dp-rel/tmp/web-narrow-en-1201/shots/before/editor-en-390x844-light.png) | [记录](C:/dp-rel/tmp/web-narrow-en-1201/shots/after/editor-en-390x844-light.png) |
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+截图使用 `node C:/dp-rel/tmp/web-narrow-en-1201/audit.mjs before` 和 `node C:/dp-rel/tmp/web-narrow-en-1201/audit.mjs after`，局部修正后补拍对应的窄屏图。用 `python -X utf8 -B C:/dp-rel/tmp/web-narrow-en-1201/check_shots.py` 逐张核对了 130 张 PNG 的尺寸。两组均记录到 0 张有未捕获 JS 错误的截图。
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+## 测试
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+浏览器仅用 `chrome-headless-shell`，`TEMP`、`TMP` 和 pytest 临时目录均设在本卡目录下。相关脚本 9/9 通过。
 
-## 下发与程序行为
-
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
-
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
+| 命令 | 结果 |
 | --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
+| `node tests/test_narrow_en_browser.mjs` | 3 页通过。大厅点按进新作品，导出点按触发模拟生成回调，刻录点按确认框后拖动滑块触发模拟刻录回调。 |
+| `node tests/test_pastworks_browser.mjs` | 2 种宽度、8 组作品纸版面通过，大厅文件盒入口和触摸滚动通过。 |
+| `node tests/test_shelf_nav_browser.mjs` | 10 条书架记录的导航与标定交接通过。 |
+| `node tests/test_brand_browser.mjs` | 3 个字标及字体场景通过。 |
+| `node tests/test_faxnews_browser.mjs` | 3 个传真报纸场景通过。 |
+| `node tests/test_photo_wire_browser.mjs` | 1 项浏览器集成用例通过，包括模拟手机页、照片状态与回退。 |
+| `node tests/test_web_retry_browser.mjs` | 12 个读取重试场景、2 个继续测量场景及只读恢复检查通过。 |
+| `node tests/test_flow_navigation_browser.mjs` | 1 个流程套件通过，覆盖历史导航、刷新、书架直达链接、CSP 及两种主题。 |
+| `node tests/test_newplan_disc_browser.mjs`，设 `NEWPLAN_STARTER_ONLY=1` | 4 个空白盘与起始标定组合通过。 |
 
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
+```powershell
+python -X utf8 -B -m pytest -n 2 --basetemp=C:/dp-rel/tmp/web-narrow-en-1201/pytest -o cache_dir=C:/dp-rel/tmp/web-narrow-en-1201/pytest-cache "--ignore-glob=*b[l]ind*" tests/test_web_guidance.py tests/test_troubleshoot.py
+```
 
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
+Python 测试 8 通过，0 失败，包含排障的双语数据、引用行号、检索和 CLI／HTTP 一致性。修改的文件没有排障来源引用需要重定位。
 
-## 未测及边界
+## 范围与待定
 
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
+- 走查用 `newplan_lab_fixture.py` 的空白虚拟盘和批次数据，补了一个历史作品与一个待拍照的 CD 批次。刻录中的进度和刻完后的抽样回读用页面回调注入。现有 `afterburn`、`grating_group` 等会生成 ISO 的完整浏览器流程未跑。新作品浏览器用例选了空白盘分支，跳过会生成 ISO 的已写盘场景。未接物理光驱、弹托盘、刻盘、生成 ISO 或联网上传。
+- 截图服务拦截作业入口，因而大厅和新作品有些截图显示检测中或检测失败。导出走的是待选批次的预览，真实 ISO 生成和灯下模型成像未测。拍照截图使用本机等候页，真实手机 LAN 连接、拍照和上传未测。
+- 编辑器按卡只记录。网页修正集中在布局和文案。中文印刷页的英文副题、社区提交的原盘名和品牌名保留。通用盘名是否增加英文显示名、中文新作品表单是否保留英文对照，分别由社区数据维护者和产品确认。
+- 续跑时 C、D 盘均达到恢复阈值。每轮仅起一个 Lab，结束后清理其目录。所有提交均在本卡分支完成，未推送、未合并。
 
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+STATUS: DONE
