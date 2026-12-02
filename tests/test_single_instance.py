@@ -449,8 +449,8 @@ def test_actual_winpack_batch_and_cli_share_one_server(lab, batch_first):
     spec.loader.exec_module(winpack)
     winpack.write_start(virtual.root)
     batch = virtual.root / "Start (Windows).bat"
-    guard, launch = batch.read_bytes().splitlines()
-    assert guard.startswith(b":; ") and b"-m discprobe webui --open" in launch
+    guard, *rest = batch.read_bytes().splitlines()
+    assert guard.startswith(b":; ") and any(b"-m discprobe webui --open" in line for line in rest)
     python = virtual.root / "python"
     subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(python), str(Path(sys.executable).parent)],
                    check=True, capture_output=True)

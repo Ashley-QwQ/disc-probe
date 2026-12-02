@@ -65,7 +65,17 @@ VARIANT_FILES = {"release-build.json", "package.json", "NOTICE.txt", READ_FIRST}
 START = (
     ":; printf '%s\\n' '这是 Windows 启动器。Linux 请运行 bash start-linux.sh。 / "
     "This is the Windows launcher. On Linux, run bash start-linux.sh.'; exit 1 #\n"
+    # Double-clicked inside the zip, Explorer copies only this file to a temporary folder: no Python beside it.
+    '@if not exist "%~dp0python\\python.exe" goto unzip\n'
     '@cd /d "%~dp0" && "%~dp0python\\python.exe" -X utf8 -B -m discprobe webui --open %*\n'
+    '@exit /b %errorlevel%\n'
+    ':unzip\n'
+    # cmd reads each line in the code page current at that moment, so the Chinese line comes after chcp.
+    '@chcp 65001 >nul\n'
+    '@echo 请先把整个压缩包解压到一个文件夹，再双击那个文件夹里的 Start 文件。\n'
+    '@echo Extract the whole zip to a folder first, then double-click the Start file in that folder.\n'
+    '@pause\n'
+    '@exit /b 1\n'
 )
 
 
