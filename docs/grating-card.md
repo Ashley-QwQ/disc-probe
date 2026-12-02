@@ -6,6 +6,8 @@ On a DVD grating card, the same part of the disc shows different pictures as you
 
 ## Make a card from your pictures
 
+In the DVD editor, hold Ctrl to select two or three picture layers, choose **Group**, and select **Grating** under **Group effect**. Then set the tilt direction and each picture's angle. See the [manual](MANUAL.en.md#burning-pictures-textures-and-colour) for the web editor's limits.
+
 Use a DVD geometry measured for your blanks. The command ships with 124 eligible textures used on the two recorded role cards. The index and channel report must both admit a texture. The command excludes textures containing byte `92` and requires the original limits of F512 below 1.5%, worst eight-sector frame lean at most 0.15, and absolute frame-end DSV of at most 100. These are recording-signal model checks.
 
 ```sh

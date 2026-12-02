@@ -4,7 +4,7 @@ Chinese original: [MANUAL.md](MANUAL.md) (in Chinese).
 
 How each command works, its parameters, outputs and self-test results. For an introduction and quick start, see [README](../README.en.md); for experiment records, see [KNOWLEDGE.md](KNOWLEDGE.md) (in Chinese).
 
-To open the web lobby, double-click `Start (Windows).bat` in the Windows full package, or run `./start-linux.sh` or `bash start-linux.sh` in the Linux full package.
+To open the web lobby, double-click `Start (Windows).bat` in the Windows portable package, or run `./start-linux.sh` or `bash start-linux.sh` in the Linux portable package. For offline design on this computer, run `python -m discprobe webui --local-only --no-drives` and open the address printed in the terminal. Choose **Quit** in the lobby or run `python -m discprobe webui stop` from the same workspace when finished.
 
 ## Disc library and past works
 
@@ -29,10 +29,16 @@ operation. Restoring that batch also restores the works moved with it.
 either delete command for irreversible removal. From the web confirmation,
 items always go to the trash and can be restored with Undo.
 
+## News fax and community hints
+
+Choose **News fax** in the lobby to fetch the paper. If the download fails, the fax shows the last paper or the bundled sample. Open **About this fax** to change the **Source address** or choose **Default** to reset it. The fax only downloads. Use `news` for a summary at the command line, optionally repeating `--source URL` to specify HTTPS sources. See the [fax documentation](fax-news.md) for data sources and caching.
+
+Run `community --media dvd --mid RITEKF1` to look up community hints by disc type and MID. The records come from community reports or DiscImageStudio built-in presets and serve as starting points for calibration. Browsing leaves the preset library as it was. Use `community --import ID` to import a specific record, or `--include-failed` to include reports where the settings failed.
+
 ## Safety
 
-- Only read commands are sent. A whitelist in `discprobe/scsi.py` rejects any other opcode before it reaches the device, so no write, close-disc or format command can be sent. The self-test checks that WRITE, CLOSE TRACK and FORMAT UNIT are refused.
-- The only command that changes drive state is `SET CD SPEED` (to adjust rotation speed), and it is sent only if you pass `--speed` or `--cav`.
+- The measurement path allows only a defined set of SCSI commands, including read-speed adjustment. `selftest` checks that this path rejects WRITE, CLOSE TRACK and FORMAT UNIT.
+- Burning, erasing, and running `calibrate` with a burn use a separate write path. Confirm the writer, disc and image before using it. Writing to an R disc is irreversible. Erasing an RW disc removes its existing contents.
 
 ## Preparation
 
@@ -128,7 +134,7 @@ python -m discprobe tutorial
 python -m discprobe guide
 ```
 
-At a terminal, the steps go all the way to the picture image and the burn, with your current step marked. The program does not do the burning and cannot see whether you have burned the disc, so the final step is never ticked. Once the `iso` folder contains a picture image, `guide` also explains how to look at the disc (not straight on) and what to do about different results. This part was put together from the existing documentation and commands and may need adjusting after someone follows it through in practice.
+At a terminal, the steps go all the way to the picture image and the burn. `guide` uses your measurements and image files to show your progress and leaves the final burn for you to confirm. Once the `iso` folder contains a picture image, `guide` explains how to look at the disc and what to do about different results.
 
 `info`, `timing`, `geo`, `random`, `image` and `disexport` also print the next step when they finish, and `timing`, `geo`, `random` and `image` list your progress before it (simulated drive results do not count as progress). `timing` also gives a verdict: change speed if it is not CAV, try a lower speed if jitter is above about 2°, and above about 5° the drive is probably not suitable (these two limits come from the hands-on reports table and are not strict boundaries). If `geo` stops part way, it gives advice based on why it stopped. When `geo` finishes, it also gives a one-line conclusion and converts the angle uncertainty (1σ within the measured range) to a distance at a radius of 50 mm. It is only classed as good when χ²/dof is no more than 2 and uncertainty is no more than 0.25°; above 0.25° it is usable but noisy, and above 0.6° it is too noisy, with a suggestion to change speed or drive in either case. χ²/dof alone is not enough, because a noisy drive also has large error bars, so its fit can still look good. These two limits come from complete measurements in this repository (clean runs are 0.10 to 0.15°, and the unusable 3226 rpm CD run is 0.77°) and a conversion of the jitter limits in `timing`. They are not strict boundaries, and most external reports do not include this number, so they have not been checked against those reports. χ²/dof above 2 means the deviation is larger than the noise, so it automatically compares constant and quadratic track pitch: if the quadratic model at least halves χ²/dof, it asks you to write a correction file first and includes it in the commands that follow; otherwise it says this is probably read noise and you can carry on. This comparison happens after closing the drive and does not affect the measurement. Like the other hints in this section, the verdict and next step only appear in a terminal; pipes and scripts get just the numbers.
 
@@ -221,7 +227,7 @@ The progress line has a small turning disc, and a rainbow highlight sweeps over 
 
 | Environment variable | Effect |
 |---|---|
-| `DISCPROBE_PLAIN=1` | Turns off all hints, progress, animation and Chinese, as in a pipe |
+| `DISCPROBE_PLAIN=1` | Uses the same plain output as a pipe. Use `--lang zh` to select Chinese explicitly |
 | `DISCPROBE_LANG=zh` or `en` | Chooses the language at a terminal |
 | `DISCPROBE_NO_ANIMATION=1` | Same as `--no-animation`: keeps colours and numbers, without animation or games |
 | `DISCPROBE_UNICODE=1` | Manually switches to finer graphics in a UTF-8 terminal; not needed for the terminals listed above |
@@ -229,6 +235,12 @@ The progress line has a small turning disc, and a rainbow highlight sweeps over 
 | `NO_COLOR=1` | Turns off colour only, keeping animation |
 | `CI=1` | No animation |
 | `DISCPROBE_GEO_REFINE=slope` | `geo` adds dense points by the older slope rule instead of the default leave-one-out rule (slower on bent discs). For comparison only |
+| `DISCPROBE_WORKERS` | Worker processes for image generation and similar tasks. A positive integer overrides automatic selection, and `1` runs in the current process |
+| `DISCPROBE_HOME` | Workspace root for works and related data |
+| `DISCPROBE_TEXLIB` | Optional read-only texture library directory. `--texlib` overrides it |
+| `DISCPROBE_COLOUR_TABLE`, `DISCPROBE_COLOUR_MATERIALS` | Colour design lookup table and materials file. `--table` and `--materials` override them |
+| `DISC_PROBE_NO_DRIVES=1` | Runs the web service for offline design, like `webui --no-drives` |
+| `DISCPROBE_NEWS_SOURCES` | Space-separated HTTPS sources for the news fax. `news --source` takes precedence |
 
 Nothing is drawn if stdout is not a terminal or `TERM=dumb`.
 
@@ -277,6 +289,8 @@ The following comes from a research report. I have verified the parts that cite 
   - remove the disc, put it back in and run again to check repeatability.
 
 ## Simulated drive
+
+To practise without a drive, run `python -m discprobe info --sim cav`, `python -m discprobe timing --sim cav` and `python -m discprobe geo --sim cav`. The results are marked as simulated. Images made with simulated geometry are for checking the software workflow.
 
 `discprobe/sim.py` simulates these behaviours: a CAV spindle (with about 2 ppm/s drift) or CLV (locking to the speed again after each seek), random seek times, a cache with read-ahead (FUA can be made ineffective), decoding delay, 60 µs host jitter and 1% large outliers. The disc geometry deliberately differs from the nominal values. The self-test runs the full procedure in five configurations and compares the results with the simulator's true geometry:
 
@@ -524,10 +538,14 @@ python -m discprobe geo --drive H:
 - By default the DVD and data-CD ladder starts in the 1% to 98% band of the
   recorded area. On DVD it looks for random data. After the usual rungs, it
   checks that the default picture and preset radii are covered. It can spend up
-  to 12 extra rung attempts or 120 seconds on missing radii. A partial result
-  lists the gaps in millimetres.
+  to 12 extra rung attempts or 120 seconds on missing radii. DVD defaults to 4×
+  (5540 kB/s), and CD to 8× (1411 kB/s). By default, dense sampling uses a
+  leave-one-out check: it sets each point aside in turn and compares the
+  curve's prediction with that reading. Use `DISCPROBE_GEO_REFINE=slope`
+  to compare with the older slope rule.
 - Keep the same measurement disc in the same drive to continue a constant-pitch
-  ladder. Use **Measure missing radii** in the calibration result, or run
+  ladder. Use **Measure missing radii** in the calibration result or
+  **Resume measurement** after an interruption, or run
   `geo --drive H: --resume results/geo-H-...`. It checks saved points before
   combining the old and new measurements and writes a new result folder.
 - The DVD and CD angle ladder saves `events.csv` and `targets.csv` after each
@@ -537,6 +555,13 @@ python -m discprobe geo --drive H:
   include `--media cd`. With at
   least three saved rungs, `geo --reapply RUN --out NEW` can refit those rungs
   offline. The refit retains its interrupted status.
+- If a band keeps failing, the web page can offer **Measure again, skipping
+  these radii** and list the exclusions. At the command line, run
+  `geo --drive H: --skip-mm 40-41` to start a new DVD or CD angle measurement
+  with automatic ranges. Repeat `--skip-mm` for more bands. Use it without
+  explicit ranges, a rings layout, a reference LBA, a resume or an offline refit. A skipped gap
+  can be used for drawing by interpolation only when readings lie close to both
+  edges. `summary.json` records measured and skipped ranges separately.
 - `geo --json` streams progress and measured rungs as JSON lines on standard
   output. The existing human-readable log goes to standard error in this mode.
 - To use only the random-data rings on a texture ring disc:
@@ -569,6 +594,15 @@ through conversion for RGB matrix and tone-curve profiles and for greyscale
 tone-curve profiles.
 An unreadable or unsupported profile triggers a notice and sRGB fallback.
 Untagged pictures are read as sRGB. See [Make a colour DVD](colour.md).
+
+Colour DVD textures depend on the phone, the flash position and the shooting
+height. Preview with `colour-design`, then use `compose` to make the design
+array and texture list. Pass them to `image --design-npy` and `--textures` in
+the saved order. Put the finished disc data-side up with its 12 o'clock arrow
+aligned to the printed guide. Hold the phone level with the 1× lens at the
+design height and the flash on. Generate a custom guide using the same
+lens-to-flash offset you used for design. See [disc-colour](../skills/disc-colour/SKILL.md)
+for command examples.
 
 In the editor, open **Download template** and choose a grid pitch. The ZIP has
 a transparent drawing canvas and a separate guide PNG for the current batch
@@ -607,10 +641,19 @@ preview shows room, add `--stamp-number --disc-number 5-16` and the same placeme
 options to your confirmed `burn` command. The recorder applies the patch as it
 reads the ISO. The source file stays reusable for the next disc number.
 
+**Grating group (DVD).** Hold Ctrl to select two or three picture layers,
+choose **Group**, and set **Group effect** to **Grating**. Choose a
+**Tilt direction** and a distinct angle between −15° and +15° for each image.
+Use **Show this one on the canvas** to switch the editor view. A work can have
+one grating group. Before generating the image, hide or remove layers and
+fills outside the group and remove any files added to the disc. The
+[grating card guide](grating-card.md) covers the `gratingcard` command and
+how to view the disc.
+
 Once the geometry has been measured from timing, it can be used directly to generate a burnable ISO (Windows Disc Image Burner can burn it), without taking photos or tracing points. Photos of the finished discs are in [`showcase/`](showcase/README.md).
 
 **Burning pictures (`image`):**
-- Generates a test grid by default; `--picture` uses a greyscale image (thresholded), keeping its proportions with its longer side spanning `--diameter-mm` (116 mm by default) and the remaining space left blank. Large images work too, but detail beyond this size is scaled away; `--design-npy` uses a 6000 × 6000 design array with 0.02 mm cells (viewed from the data side, y upwards).
+- Generates a test grid by default. `--picture` thresholds a greyscale image, keeps its proportions and makes its longer side span `--diameter-mm` (116 mm by default). `--design-npy` accepts an array spanning the 120 mm disc, viewed from the data side with y upwards. Array sizes 6000 × 6000, 12000 × 12000 and 24000 × 24000 give 20, 10 and 5 µm cells respectively. The size determines the pitch. If you pass `--cell-um`, it must match the array size.
 - Boolean designs use the two textures `--dark` and `--light` (`A5` and `92` are recommended). uint8 label designs use `--textures`, giving each texture in label order: a single byte (`A5`), a repeated sequence with its phase set by the data-frame column (`8B00`), random data (`RND`) or a random mix (`MIX:92,4F`).
 - Example:
   ```bash
@@ -644,6 +687,29 @@ page leaves the measurement-disc option selected by default.
    --disc-id <check-disc number> --photos one.jpg two.jpg three.jpg`.
 4. When the photos pass, use `image --geo <starter.json>` with artwork within
    26.2–57.0 mm. If the photos fail, return to measuring a random-data disc from the batch.
+
+### Photographing a check disc or target disc
+
+In the disc library, use **Burn a check disc / calibrate with photos** for DVD.
+For a measured data CD, choose **Calibrate with photos** and follow the page's
+instructions to generate and burn the target. Write a number on the inner rim
+with a marker and enter it in **Check disc number** or **Target disc number**.
+If the DVD already has a number, match it to the burn record. Record the
+software and mode used to burn the disc, including the CD sector layout.
+Photo correction needs a number that matches the disc and its burn record.
+
+Scan the code with your phone on the same local network or choose
+**Add a photo from this computer**. Include the whole disc and its centre,
+avoid white glare, rotate it between shots, and start with
+three photos. Adoption needs at least two distinct photos whose recorded disc
+angles differ by at least 10°. Among readable photos, at least two thirds must
+share a common offset range, with a unique largest group. The program points
+out outliers to reshoot. Add another photo or choose
+**Skip and keep the current result** to keep the timing result for now.
+For DVD, use `photo --media dvd --run RUN --list-burns` to find the original burn,
+then `photo --media dvd --run RUN --photos one.jpg two.jpg three.jpg --burn-record ID`.
+If the saved number is missing or differs, supply the number on the disc with
+`--disc-id`.
 
 ## CD-R: textures, timing and burning pictures
 
@@ -784,12 +850,15 @@ CD `tiles` use `0D`/`AA` as the number references, while `tilescan` and `tilepho
 
 Run `python -m discprobe selftest` to check scrambling, forward and inverse CIRC mapping, independent reverse reconstruction, corruption detection, the simulated ladder, synthetic scans and 3T to 11T / DSV consistency with the reference EFM. Software validation data is in [`evidence/cd-support/`](../evidence/cd-support/selftest-final.txt) and [`evidence/cd-support-20261104/`](../evidence/cd-support-20261104/validation.json). Real measurement results are in [`KNOWLEDGE.md`](KNOWLEDGE.md) (in Chinese) §12.
 
+`python -m discprobe simulate --picture my_picture.png --sheet sheet.png` uses the CPU to model the data-side view at several rotations. The model supports single-byte DVD textures. Brightness and contrast are approximate, and the model omits grooves and camera effects. Use `--output` for one view.
 
 ### DVD drive read-completion offset
 
 `geo` looks up the exact INQUIRY vendor, product and firmware in `presets/drives.json`,
 and prints the entry used. GH70N NYA2 uses 0 (burned-grid evidence); GUE0N T.02 uses 16
-(the reporter's scan and corrected burn in issue #33). Unknown drives default to 0;
+(the reporter's scan and corrected burn in issue #33). GT32N 1.00 also uses 16,
+based on six check-disc photos of a TDK DVD-R. A new burn with offset 16 has
+yet to confirm it. Unknown drives default to 0;
 that default is a convention, not a measurement. `--completion-sectors N` overrides it.
 A positive value means completion after the end of the containing ECC block.
 
