@@ -388,7 +388,7 @@ def run(args):
         ensure_new((output,output.with_suffix('.labels.npy'),output.with_suffix('.labels.textures.json'),
                     output.with_suffix('.view.md')))
         parser = _build_parser()[0]
-        image_args = parser.parse_args(['image','--geo',args.geo,'--no-photo-l',
+        image_args = parser.parse_args(['image',f'--geo={args.geo}','--no-photo-l',
                                        '--r-max',str(args.r_max),'--output',str(output)])
         fit = _geo_fit(image_args,'dvd')
         _require_fit_media(image_args,fit)

@@ -993,7 +993,7 @@ class PhotoStore:
             value = args.get(key)
             if value is not None:
                 if (not isinstance(value, str) or not 1 <= len(value) <= 500
-                        or value.startswith("-") or any(ord(c) < 32 for c in value)):
+                        or any(ord(c) < 32 for c in value)):
                     raise ValueError("invalid " + key)
-                argv += ["--" + key.replace("_", "-"), value]
+                argv.append(f"--{key.replace('_', '-')}={value}")
         return argv

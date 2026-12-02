@@ -1290,7 +1290,7 @@ class Console:
         argv = ["image"]
         if self.plan.media != "dvd":
             argv += ["--media", self.plan.media]
-        argv += ["--geo", geometry, "--picture", picture, "--output", output]
+        argv += [f"--geo={geometry}", f"--picture={picture}", f"--output={output}"]
         self.form = None
         self.screen = "step"
         return ("run", argv)
@@ -1974,7 +1974,7 @@ def _numbered(plan, t) -> int:
             argv = ["image"]
             if plan.media != "dvd":
                 argv += ["--media", plan.media]
-            argv += ["--geo", geometry, "--picture", clean_path(picture), "--output", clean_path(output)]
+            argv += [f"--geo={geometry}", f"--picture={clean_path(picture)}", f"--output={clean_path(output)}"]
             if ui.ask(tr("Run it now?"), True):
                 _run_command(argv, t)
                 plan = guide.workflow(plan.media, plan.out, notes=True)
