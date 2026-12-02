@@ -1,95 +1,122 @@
-# 社区提示卡交付报告
+# 网页首屏与切页加载
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+分支 `codex/web-load-1201`，基点 `616d2e8`。提交均在本地分支，无推送、合并或实体光驱操作。
 
-## 按提交交付
+大厅冷链减少约 49.5% 传输量，热链减少约 83.8%。学习页初次打开的传输量由 2,148,601 字节降到 98,479。编辑器模块首次进入时才请求，代价是这次切页会多传约 432 KB。下文的冷、热和限速均是单次采样。
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+## 实施与数字
 
-## 数据及出处
+- `2ca9bc7` 大厅只查最近作品的数据。编辑器首次使用时才加载，刻后报告在点击时才加载。该提交后大厅冷链 86 → 52 请求、3,363,432 → 2,843,220 字节；编辑器 7 → 34 请求、385,773 → 814,715 字节。刻录确认的依赖也有部分从大厅移到了刻录行。
+- `1138a58` 仅随包静态文件增加基于内容的强 ETag 和 `private, no-cache`。缓存先通过原有鉴权，再按文件内容复用。该提交前后大厅热链 2,843,220 → 545,599 字节；整条热链 8,182,393 → 4,014,272 字节，观测到 20 次线上 304。外部 GUI、令牌注入的手机 HTML 和 API 继续走原来的响应路径。
+- `751c72f` 地毯问候使用由一周中英文文案生成的 27 码位子集。实际请求的手写字体 1,150,924 → 2,800 字节。原字体供样稿和将来新增的字回退。
+- `5554f45` 用本机 fontTools 4.66.0 和 Brotli 1.2.0 转换样稿的两份可变字体。Archivo 658,596 → 189,368 字节，Mona Sans 774,188 → 307,112 字节，合计节省 936,304 字节的字体传输。还原 TTF 后验证字形编译、字形顺序和其余数据表。WOFF2 重算头部与偏移并去掉原字体的 DSIG。原 TTF 保留供现有打包与品牌生成流程使用，所以包里增加 496,480 字节。七个主流程页面原本就没有请求这两份 TTF。
+- `a3880d6` 学习文档中的大照片在离视口 200 px 时才请求，保留图片尺寸与无脚本时的原生懒加载。冷链上该照片的首屏请求 1 → 0。导航测试在两种语言、两种主题里验证进入时没有请求源，滚动到图片后可完整解码。
+- `92e97af` 对学习、刻录、光驱内部和校准道具的 28 张 PNG 尝试无损重压。24 张变小，5,281,537 → 4,551,260 字节，共少 730,277。逐张验证原模式像素、RGBA 像素和全部非 IDAT 块相等。量到的中文光照图 80,394 → 75,081 字节，延迟加载的实拍图 1,148,130 → 1,115,246 字节。
+- `b310aaf` 校准合成复用逐字节相同的三份源 PNG，省 207,353 字节。合成新渲染时优先用独立输入。分别以原脚本／原输入和新脚本／去重输入重建，58 个输出的 SHA-256 全部一致。三对重复均不在实测请求链里。
+- `e398989` 光栅组浏览器测试在再次点击返回前等待现有历史恢复就绪标记。首轮生成并校验了镜像，第二次返回超时；加就绪等待后整条线通过。
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+## 前后测量
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+Chrome Headless Shell 154，CDP，1440×900，中文，减弱动效和静音。经本地真实 HTTP 服务访问 `?mock` 的大厅，沿主流程进新作品、编辑器、导出；刻录行只打开现有组件的确认界面，使用虚拟盘片和 ISO 数据。拍照打开服务签发的令牌页面，学习打开《光盘怎么变成图》。每条链从大厅进入，冷链清理 HTTP 缓存；热链复用冷链浏览器配置；限速冷链清缓存后使用 20 Mbit/s、40 ms。后续页面在同一条链上仍可复用前页的资源。
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+耗时从入页事件到既有就绪标记。大厅等待导航和下一步可用；新作品等待模式和下一步；编辑器、导出和刻录等待模式和界面节点；拍照等待连接标记；学习等待图解 SVG。传输统计继续到字体就绪和静态请求趋静，额外等待上限 5 秒。字节数使用 CDP 的 `loadingFinished.encodedDataLength`，包括 CDP 计入的响应头，并按页面步骤归属。请求数包括浏览器缓存和无正文的请求。共享机器负载、样例 API 响应和异步资源完成时机有波动。原始基线保留为 `before.json`，最终为 `after.json`，中间测量为 `modules.json`、`cache.json`。
 
-新增 id：
+| 页面 | 缓存 | 请求数前→后 | 传输字节前→后 | 可用毫秒前→后 | 按类型的传输字节前→后 |
+|---|---|---:|---:|---:|---|
+| 大厅 | 冷 | 86→52 | 3,363,432→1,699,547 | 3,898→2,032 | API 1,219→1,219，CSS 157,635→159,101，HTML 171,732→171,968，JS 782,002→263,463，JSON 21,271→21,520，WEBP 212,549→213,130，字体 2,017,024→869,146 |
+| 大厅 | 热 | 86→52 | 3,363,432→545,986 | 5,573→646 | API 1,219→1,219，CSS 157,635→119,366，HTML 171,732→171,968，JS 782,002→229,420，JSON 21,271→21,520，WEBP 212,549→1,939，字体 2,017,024→554 |
+| 大厅 | 限速冷 | 86→52 | 3,363,432→1,699,547 | 4,622→1,456 | API 1,219→1,219，CSS 157,635→159,101，HTML 171,732→171,968，JS 782,002→263,463，JSON 21,271→21,520，WEBP 212,549→213,130，字体 2,017,024→869,146 |
+| 新作品 | 冷 | 10→10 | 534,220→534,967 | 386→515 | API 349,433→349,433，CSS 13,808→13,891，JS 74,955→75,121，JSON 5,069→5,152，WEBP 90,955→91,370 |
+| 新作品 | 热 | 10→10 | 534,220→477,633 | 563→167 | API 349,433→349,433，CSS 13,808→13,891，JS 74,955→75,121，JSON 5,069→5,152，WEBP 90,955→34,036 |
+| 新作品 | 限速冷 | 10→10 | 534,220→534,967 | 501→537 | API 349,433→349,433，CSS 13,808→13,891，JS 74,955→75,121，JSON 5,069→5,152，WEBP 90,955→91,370 |
+| 编辑器 | 冷 | 7→34 | 385,773→817,371 | 210→659 | API 49,130→49,130，CSS 2,334→2,500，JS 0→431,183，JSON 318,198→318,364，PNG 16,111→16,194 |
+| 编辑器 | 热 | 7→34 | 385,773→801,454 | 175→668 | API 49,130→49,130，CSS 2,334→2,500，JS 0→431,183，JSON 318,198→318,364，PNG 16,111→277 |
+| 编辑器 | 限速冷 | 7→34 | 339,976→817,371 | 199→648 | API 3,333→49,130，CSS 2,334→2,500，JS 0→431,183，JSON 318,198→318,364，PNG 16,111→16,194 |
+| 导出 | 冷 | 7→7 | 72,176→72,591 | 2,242→1,799 | API 2,193→2,193，CSS 7,816→7,899，JS 62,167→62,499 |
+| 导出 | 热 | 7→7 | 72,176→72,591 | 2,052→1,655 | API 2,193→2,193，CSS 7,816→7,899，JS 62,167→62,499 |
+| 导出 | 限速冷 | 7→7 | 72,176→72,591 | 1,846→1,350 | API 2,193→2,193，CSS 7,816→7,899，JS 62,167→62,499 |
+| 刻录确认 | 冷 | 11→16 | 731,022→802,476 | 241→651 | CSS 9,784→9,867，JS 0→70,541，JSON 1,879→1,962，SVG 548,219→548,468，WEBP 171,140→171,638 |
+| 刻录确认 | 热 | 11→16 | 731,022→802,476 | 355→79 | CSS 9,784→9,867，JS 0→70,541，JSON 1,879→1,962，SVG 548,219→548,468，WEBP 171,140→171,638 |
+| 刻录确认 | 限速冷 | 11→16 | 731,022→802,476 | 161→258 | CSS 9,784→9,867，JS 0→70,541，JSON 1,879→1,962，SVG 548,219→548,468，WEBP 171,140→171,638 |
+| 手机拍照 | 冷 | 6→6 | 968,314→103,183 | 294→167 | API 580→580，CSS 32,537→32,620，HTML 36,550→36,550，JS 32,796→32,879，字体 865,851→554 |
+| 手机拍照 | 热 | 6→6 | 968,314→70,563 | 147→84 | API 580→580，CSS 32,537→277，HTML 36,550→36,550，JS 32,796→32,879，字体 865,851→277 |
+| 手机拍照 | 限速冷 | 6→6 | 968,314→103,183 | 400→90 | API 580→580，CSS 32,537→32,620，HTML 36,550→36,550，JS 32,796→32,879，字体 865,851→554 |
+| 学习 | 冷 | 10→9 | 2,148,601→98,479 | 645→215 | CSS 42,440→10,346，HTML 8,577→8,883，JS 2,743→3,577，PNG 1,228,990→75,396，字体 865,851→277 |
+| 学习 | 热 | 10→9 | 2,148,601→91,087 | 716→62 | CSS 42,440→2,954，HTML 8,577→8,883，JS 2,743→3,577，PNG 1,228,990→75,396，字体 865,851→277 |
+| 学习 | 限速冷 | 10→9 | 2,148,601→98,479 | 1,087→165 | CSS 42,440→10,346，HTML 8,577→8,883，JS 2,743→3,577，PNG 1,228,990→75,396，字体 865,851→277 |
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
+## 优化前最大的 20 个静态文件
 
-修改 id（含仅补充来源/复用报告的记录）：
+文件均相对于 `discprobe/web/`。时间是冷链中对应步骤开始后的 CDP 请求时间。未观测表明该文件在这条链上没有请求。完整盘点见 `inventory.json`。
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+| 文件 | 文件字节 | 冷链加载时机和触发方 |
+|---|---:|---|
+| `fonts/SmileySans-Oblique.woff2` | 1,150,924 | 大厅 +2460 ms，`/home/lobby.css` |
+| `home/learn/media/mixed-textures-8369.png` | 1,148,130 | 学习 +346 ms，`/home/learn/how-disc-images-work.zh.html:57` |
+| `home/learn/media/grating-4-20-photo.png` | 1,123,232 | 未观测 |
+| `home/design/lamp-a3v3.bin` | 1,068,012 | 未观测 |
+| `fonts/SourceHanSansSC-Heavy-subset.woff2` | 777,448 | 大厅 +2459 ms，`/fonts/titles.css`；手机拍照 +604 ms，`/fonts/titles.css`；学习 +467 ms，`/fonts/titles.css` |
+| `fonts/MonaSans-VF.ttf` | 774,188 | 未观测 |
+| `fonts/Archivo-VF.ttf` | 658,596 | 未观测 |
+| `home/caltop/props/penrose_logo.png` | 609,444 | 未观测 |
+| `home/design/pose-swatches-custom.json` | 439,006 | 未观测 |
+| `home/learn/media/grating-4-21-model.png` | 353,769 | 未观测 |
+| `home/caltop/out_anim/under_dark.png` | 319,429 | 未观测 |
+| `home/design/swatches.json` | 299,726 | 编辑器 +173 ms，`/home/design/editor-ui.mjs:53` |
+| `home/caltop/out_pool/bg_dark.png` | 292,641 | 未观测 |
+| `home/interior/bg_paper.png` | 239,444 | 未观测 |
+| `home/caltop/anim/final_dark.webp` | 217,666 | 未观测 |
+| `home/row-dvd-ghost-light.svg` | 210,949 | 未观测 |
+| `home/row-dvd-ghost-dark.svg` | 210,949 | 未观测 |
+| `home/caltop/out_pool/lid_dark.png` | 210,543 | 未观测 |
+| `home/row-dvd.svg` | 210,541 | 刻录确认 +200 ms，`/home/:1063` |
+| `home/design.js` | 208,295 | 大厅 +2461 ms，`/home/:2268` |
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+## 1440×900 截图差分
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+截图根目录为 `C:/dp-rel/tmp/web-load-1201/shots/`。每张 1,296,000 像素，等待可见资源与字体后按 RGBA 逐像素对比，无容差。原始对比保存在 `before/`、`after/`，非零差用 `diff/` 中的洋红标出。夜色拍照单独设置 `prefers-color-scheme: dark`。为了复查首轮的随机样例名、光标、刻录箭头动画及导出图刚开始生成等差异，用基点资产和原静态处理，在同一配置另取截图，见 `repro-before/`、`repro-after/` 和 `repro-diff/`。复查固定样例条件、等待导出模拟完成，并对两侧都关掉 LCD 子像素文字渲染。
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+| 页面 | 浅色文件 | 夜色文件 | 原始差像素 浅／夜 | 复查差像素 浅／夜 |
+|---|---|---|---:|---:|
+| 大厅 | `lobby-light.png` | `lobby-dark.png` | 0／0 | —／— |
+| 新作品 | `newplan-light.png` | `newplan-dark.png` | 26／26 | 0／0 |
+| 编辑器 | `editor-light.png` | `editor-dark.png` | 988／959 | 0／0 |
+| 导出 | `export-light.png` | `export-dark.png` | 209,253／825 | 0／0 |
+| 刻录确认 | `burn-light.png` | `burn-dark.png` | 208／0 | 0／0 |
+| 手机拍照 | `phone-light.png` | `phone-dark.png` | 0／0 | —／— |
+| 学习 | `learn-light.png` | `learn-dark.png` | 28,759／30,046 | 5,188／6,457 |
 
-## 下发与程序行为
+首轮新作品仅差一列 26 像素的输入光标；编辑器差别在页头自动作品名；原浅色导出另有模拟生成中的黑色盘面，等模拟完成后两种主题均为 0。刻录浅色差在托盘上方的箭头，固定动画帧后为 0。大厅和手机两种主题原图已一致。
 
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
-
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
+新作品复查两侧填同一作品名并移开输入焦点，两种主题均为 0，见 `newplan-before/` 和 `newplan-after/`。学习页隔离重测仍有浅色 5,188 像素（0.400%）、夜色 6,457 像素（0.498%）不同，最大通道差 58／66。差异在少量文字边缘、图解线条与第一张插图边缘；标题、图解、图片和其他采样元素的边界框相同，滚动高度均为 3,766 px。插图本身的解码像素相同。学习页的两对截图与边界框 JSON 见 `learn-before/`、`learn-after/`，统计见 `pixel-controlled-proof.json`。最终有 12／14 组逐像素相等。
 
 ## 验收
 
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
+临时文件、日志、图片和 pytest 的 basetemp 都在 `C:/dp-rel/tmp/web-load-1201/`。所有浏览器命令使用 `tests/browser.mjs` 和明确指定的 Chrome Headless Shell。真实访问均为本机回环地址。
 
-| 命令/检查 | 结果 |
-| --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
+- `python -B -X utf8 -m pytest -n 2 "--ignore-glob=*b[l]ind*" --basetemp C:/dp-rel/tmp/web-load-1201/pytest -o cache_dir=C:/dp-rel/tmp/web-load-1201/pytest-cache tests/test_webui.py tests/test_web_security.py tests/test_gui_handshake.py tests/test_troubleshoot.py`，64 通过，22.46 秒。静态缓存覆盖弱匹配、标签列表、鉴权、相同大小和时间戳的文件改写，以及 HTML CSP 更新。
+- `node C:/dp-rel/tmp/web-load-1201/browser-cache.mjs`，实测更改模块前后 HTTP 200 → 304 → 200，浏览器实际运行 1 → 1 → 2。基点／当前的 `/api/version`、`/api/greetings`、`/api/missing` 响应状态、正文和除请求时间 `Date` 外的头均一致，总正文分别为 687、2,997、22 字节。见 `cache-proof.json`。
+- `node C:/dp-rel/tmp/web-load-1201/measure.mjs before` 与 `node C:/dp-rel/tmp/web-load-1201/measure-run.mjs after`，各 21 条性能数据。截图复查使用 `measure-visual.mjs`，逐像素统计见 `pixel-proof.json` 和 `pixel-repro-proof.json`。
+- `node C:/dp-rel/tmp/web-load-1201/font-render.mjs`，Chromium 中 Archivo 和 Mona Sans 各 9 组字重／字宽组合、地毯的 14 条中英文问候，画布像素与文字宽度全部一致。另运行 `node tests/test_pastworks_works.mjs`，6 组通过。
+- `python -B -X utf8 C:/dp-rel/tmp/web-load-1201/dedup.py`，58 文件匹配；`font.py`、`png.py` 以及 `fonts/proof.json`、`png-proof.json` 记录字体和图像验证。
 
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
+| 浏览器命令 | 结果 |
+|---|---|
+| `node tests/test_csp_browser.mjs` | 通过，56 秒；17 个静态 HTML、令牌手机与 Lab 页面均无 CSP 违规 |
+| `node tests/test_flow_navigation_browser.mjs` | 通过，75 秒；学习照片延后请求、回退和表单恢复 |
+| `node tests/test_newplan_disc_browser.mjs` | 通过，46 秒；7 种虚拟盘片和光驱场景 |
+| `node tests/test_pastworks_browser.mjs` | 通过，11 秒；大厅入口、文件页及桌面和手机滚动 |
+| `node tests/test_photo_wire_browser.mjs` | 通过，14 秒；1 组，含轮询、上传和失败恢复 |
+| `node tests/test_brand_browser.mjs` | 通过，6 秒；3 个视口的标题字体和图标 |
+| `node tests/test_afterburn_browser.mjs` | 通过，17 秒；24 项虚拟 Disc Lab 检查 |
+| `node tests/test_grating_group_browser.mjs` 首跑 | 退出 1；虚拟镜像已生成并通过校验，从预览立即再次点返回时等待编辑器超时。 |
+| `node tests/test_grating_group_browser.mjs` | 通过，111 秒；虚拟镜像生成和回退 |
 
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
+## 未做与需决定
 
-## 未测及边界
+- `row-*-ghost-*.svg` 名称成对，但内容比较没有逐字节重复。网页现在也用实体 SVG 派生轮廓，没有观察到请求这些旧文件。保留这些源文件及其导出用途。
+- 编辑器的 `design.js`、`design.css`、`home/design/` 保持原样。首次切入承担延迟加载的开销。如果首进编辑器的限速耗时比大厅冷启动更重要，可另评估在明确的进入意图出现时预取静态模块，以及把编辑器调色板与桌面资产继续拆分。思源黑体标题已经是覆盖动态作品名的子集，本轮沿用其字形范围。
+- 静态缓存每次重新验证，所以热链仍有 HTTP 请求。可选的版本化长缓存需要给引用链统一增量版本。当前方案在原 URL 上能立即看到改动，测试包含这一点。
+- 本机无 oxipng 或 optipng。PNG 采用现有 Pillow/zlib，限定本卡涉及的场景和学习图，保护编辑器目录，保留校准生成日志和品牌源资产。
 
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+STATUS: DONE
