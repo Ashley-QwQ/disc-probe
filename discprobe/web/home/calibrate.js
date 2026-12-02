@@ -321,7 +321,8 @@ export function photograph(homeApi, { item = null, media = "dvd", geo, capacityS
       ?? manualCapacity(capacitySectors) };
   // the burn page's own record of this write: the photo result names how the disc was burned (photo.photo_l)
   const span = media === 'cd' ? batch?.measured_mm : null;
-  flow.geo = { path, ...(span ? {measurement:{span_mm:[Math.max(24, span[0]), Math.min(58, span[1])]}} : {}) };
+  const photoSpan = span && [Math.max(24, span[0]), Math.min(58, span[1])].map(r => Number(r.toFixed(3)));
+  flow.geo = { path, ...(photoSpan ? {measurement:{span_mm:photoSpan}} : {}) };
   flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
   flow.starterCheck = starterCheck;
   if (saved) {

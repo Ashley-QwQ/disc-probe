@@ -187,8 +187,10 @@ try {
     assert.match(await text('#cal'), /Target disc number/);
   });
   const [inner, outer] = catalogue.cd[0].measured_mm;
+  await until(`document.querySelector('.pc-range text')`, 'photo page after returning to Chinese');
   const labels = await js(`Array.from(document.querySelectorAll('.pc-range text'), node => Number(node.textContent))`);
-  assert.ok(labels.includes(Math.max(24, inner)) && labels.includes(Math.min(58, outer)), JSON.stringify(labels));
+  const measured = [Math.max(24, inner), Math.min(58, outer)].map(radius => Number(radius.toFixed(3)));
+  assert.ok(measured.every(radius => labels.includes(radius)), JSON.stringify({measured, labels}));
   assert.deepEqual(await js('window.cdErrors'), []);
   console.log(JSON.stringify({measurement:measurementBurn.verification, target:targetBurn.verification,
     measurementDisc:box.discs[0], targetDisc:box.discs[1], targetImage:target.args.output}));
