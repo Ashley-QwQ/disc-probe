@@ -46,7 +46,7 @@ function build() {
     // the disc turning while the drive works: one grey arc near the rim going round (designer: "光驱正忙")
     `<svg class="cs-spin" viewBox="0 0 ${W} ${H}" aria-hidden="true" style="--spin-o:${(meta.disc.centre_px[0] / W * 100).toFixed(2)}% ${(meta.disc.centre_px[1] / H * 100).toFixed(2)}%"><path d="${spinArc()}"/></svg>` +
     `<span class="cs-label" hidden></span></div>` +
-    `<p class="cs-big" hidden><b></b><span></span></p>`;
+    `<p class="cs-big" hidden><span class="cs-progress-label" hidden></span><b></b><span class="cs-time"></span></p>`;
   document.body.append(el);
   [art, sled, glow, label, big] = ["art", "sled", "glow", "label", "big"].map(name => el.querySelector(`.cs-${name}`));
   g = el.querySelector(".cs-over").getContext("2d");
@@ -54,7 +54,7 @@ function build() {
   rainbow = g.createRadialGradient(cx, cy, 0, cx, cy, outer * meta.scale.px_per_mm);
   for (let mm = 0; mm <= outer; mm += 0.5) rainbow.addColorStop(mm / outer, rainbowAt(mm));
   percent = big.querySelector("b");
-  time = big.querySelector("span");
+  time = big.querySelector(".cs-time");
   percentFlip = flipNumber(percent, {lang:api.lang()});
   timeFlip = flipNumber(time, {lang:api.lang(), live:false});
   listeners = new AbortController();
@@ -140,6 +140,9 @@ function draw(now = performance.now()) {
   } else label.hidden = true;
   big.hidden = !Number.isFinite(s.percent);
   if (!big.hidden) {
+    const progressLabel = big.firstElementChild;
+    progressLabel.textContent = s.progressLabel || "";
+    progressLabel.hidden = !s.progressLabel;
     const value = `${Math.round(s.percent)}%`;
     if (percent.dataset.flipValue !== value) percentFlip.set(value);
     drawTime(s.left || "");

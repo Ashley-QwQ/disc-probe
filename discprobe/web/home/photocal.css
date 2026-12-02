@@ -104,6 +104,9 @@
 .pc-qr { display: block; width: 104px; height: 104px; flex: none; padding: 8px; background: white; color-scheme: light; border-radius: 4px; }
 .pc-phone-empty .pc-qr { width: min(224px,100%); height: auto; aspect-ratio: 1; }
 .pc-section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.pc-read-choices { max-block-size: 14em; overflow: auto; }
+.pc-read-choices label { display: block; overflow-wrap: anywhere; }
+.pc-read-choices input { accent-color: var(--ink); }
 .pc-photo-count { color: var(--ink-2); font: 13px var(--mono); }
 .pc-strip { display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; padding: 4px; margin: -4px; scrollbar-width: thin; }
 .pc-thumb { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; background: none; border: 0; width: 76px; padding: 0; flex: none; text-align: left; font-size: 13px !important; }

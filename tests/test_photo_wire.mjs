@@ -6,6 +6,7 @@ import * as photowords from '../discprobe/web/home/photowords.mjs';
 import * as burnStop from '../discprobe/web/home/burn-stop.js';
 import * as jobClock from '../discprobe/web/home/kit/countdown.mjs';
 import * as burnPreflight from '../discprobe/web/home/burn-preflight.js';
+import {photosForRead} from '../discprobe/web/home/photo-limits.mjs';
 
 // Execute the actual flow with a small host and a photo-page adapter. No drive, server or timers run.
 const source = readFileSync(new URL('../discprobe/web/home/calibrate.js',import.meta.url),'utf8');
@@ -13,6 +14,7 @@ const strip = source.replace(/^import .*;.*$/gm,'').replace(/^export /gm,'');
 const escapeHTML = v => String(v ?? '').replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVerdict='ok', phone=null, photos=[], gate, savedShift={written:true,frames:2.5}}={}) {
   const nodes = new Map(), timers = new Map(), calls = [], show = [], pages = [];
+  let timerId = 0;
   class Element {
     constructor() { this.dataset={}; this.hidden=false; this.disabled=false; this.style={removeProperty(){}}; this.children=[]; this.events={}; this.textContent=''; this.html=''; }
     classList={add(){},remove(){},toggle(){},contains(){return false;}};
@@ -53,16 +55,18 @@ function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVer
   let opts;
   const context = vm.createContext({...guidance,...photowords,...burnStop,...jobClock,...burnPreflight,photoSeconds:photowords.seconds,hasCapability:()=>false,document,location:{search:''},URLSearchParams,console,
     flipValue:el=>el.textContent,nextConfirm:(btn,options={})=>{btn.hidden=!!options.active;btn.confirmOptions=options;},ringButton:()=>({progress(){},done(){},destroy(){}}),
-    setTimeout:(fn,ms)=>{const id=timers.size+1;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),clearInterval(){},performance,
+    setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),clearInterval(){},performance,
     loadDisc:{desk(){}},calchart:{resultChart:()=>''},sfx:{done(){},problem(){},failure(){}},
     floorLog:()=>({mount(){},start(){},end(){},title(){}}),
     curveEditor:(host,options)=>{f.curveOptions=options;return {};},
     photoPage:(host,o)=>{
       opts=o;
       const visible=[...o.photos];
-      const p={reasons:[],destroy(){this.destroyed=true;},state:()=>({photos:visible,focus:false}),setReasons(v){this.reasons=v;},setPhotoId(){},
+      const p={reasons:[],destroy(){this.destroyed=true;},state:()=>({photos:visible,focus:false}),photosForRead:()=>photosForRead(visible),setReasons(v){this.reasons=v;},setPhotoId(){},
         setDevices(values){p.devices=values;},setPhoneLink(value){p.link=value;},addPhotos:async values=>{p.added=values;visible.push(...values);if(values.length)o.onPhotos?.();},back(){o.onBack();},use:()=>o.onUse({id:'p1'},[30,38,47,55])};
-      o.paperHost.paper=new Element(); o.onStateChange({canUse:true}); pages.push(p); return p;
+      o.paperHost.paper=new Element(); o.onStateChange({canUse:true}); pages.push(p);
+      if(visible.length)queueMicrotask(()=>o.onPhotos?.());
+      return p;
     },
   });
   vm.runInContext(strip+`; globalThis.wire={set(a,f){api=a;$=id=>document.getElementById(id);flow=f;discWentIn=true;st={show:v=>globalThis.shows.push(v),set(){},time(){}};},job:realJob,paint:realPaint,next:realNext,save:realSave,back,enterPhoto,closePhoto,photoRun,photoStamp,pollPhotos,queuePhotoRead,readPhoto,getUI:()=>photoUI};`,context);
@@ -222,7 +226,7 @@ for(const missing of ['/api/phone-link','/api/photos']) {
   assert.equal(x.f.savedPhotoShift.reason,'no_photo');
 }
 for (const reason of ['different_run','different_drive','verdict_not_ok','missing_L']) {
-  const x=fixture({media:'cd',savedShift:{written:false,reason}});
+  const x=fixture({media:'cd',photos:[{id:'p1',url:'/1'}],savedShift:{written:false,reason}});
   x.f.preset='presets/previous.json';
   x.wire.enterPhoto(); await flush(); await x.wire.next();
   assert.equal(x.f.realPhase,'saved');
@@ -231,7 +235,7 @@ for (const reason of ['different_run','different_drive','verdict_not_ok','missin
   assert.doesNotMatch(x.nodes.get('cal').innerHTML,/沿轨常数已写入|尚未写入预设/);
 }
 for(const photoVerdict of ['unsure','rejected']) {
-  const x=fixture({photoVerdict}); x.wire.enterPhoto(); await flush(); await x.wire.next();
+  const x=fixture({photoVerdict,photos:[{id:'p1',url:'/1'}]}); x.wire.enterPhoto(); await flush(); await x.wire.next();
   const u=x.wire.getUI();
   assert.equal(x.f.realPhase,'photo'); assert.equal(x.f.geo,x.geo);
   assert.equal(u.retry.hidden,false); assert.equal(u.skip.hidden,false);
@@ -240,7 +244,7 @@ for(const photoVerdict of ['unsure','rejected']) {
   assert.ok(!x.calls.some(c=>c.action==='disexport'));
 }
 {
-  const x=fixture({failJob:true}); x.wire.enterPhoto(); await flush(); await x.wire.next();
+  const x=fixture({failJob:true,photos:[{id:'p1',url:'/1'}]}); x.wire.enterPhoto(); await flush(); await x.wire.next();
   assert.equal(x.wire.getUI().status,'unavailable');
   assert.equal(x.pages[0].destroyed,true); assert.equal(x.timers.size,0);
 }

@@ -3,11 +3,11 @@
  * Optional rim: {cx, cy, radiusPx}, in original image pixels, supplied by the
  * host's rim detector (60 mm disc radius). Without it the guides are explicitly
  * an unregistered preview; this module does not implement the photo reader.
- * phoneQrSvg may be a host-generated SVG string; it is displayed as an inert
- * image, never inserted as markup. All callbacks receive independent arrays.
+ * phoneQrSvg is displayed as an inert image. Callbacks receive independent arrays.
  */
 import { deviceList } from './kit/devices.js';
 import { cdShootingTips, photoReasonWords, photoStage, shootingTips, sliderWords } from './photowords.mjs';
+import { MAX_READ_PHOTOS, MIN_RIM_CLICKS, MAX_RIM_CLICKS, addRimClick, photosForRead } from './photo-limits.mjs';
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 export const DEFAULT_RINGS = Object.freeze([30, 38, 47, 55]);
 export function ringHandles(radius) {
@@ -153,7 +153,8 @@ export function photoPage(host, opts = {}) {
     s1: '1 · Rings', s1how: 'Do the thin green circles lie on the fine rings burned on the disc, all the way round?',
     ringsOk: 'They match', ringsClick: 'No, I will mark them', ringsNone: 'The program did not find the disc in this photo: mark it.',
     clickHow: 'Zoom in and click the outermost burned ring about 8 times, spread all round; Shift-click the centre.',
-    register: 'Fit the rings', clear: 'Clear clicks', reset: 'Use the program\u2019s fit',
+    register: 'Fit the rings', undo: 'Undo last click', clear: 'Clear clicks', reset: 'Use the program\u2019s fit',
+    outside: 'Click inside the photo.',
     locked: '\u2713 The rings lock onto the disc.', notLocked: 'The rings do not lock: the scale may be off, and L with it. Click the outermost ring again, more carefully.',
     s2: '2 · Where is the arrow', s2how: 'The program finds the likeliest positions and draws each as an arrow outline A\u2013D. Pick the one on the real 12 o\u2019clock arrow.',
     find: 'Let the program look', onArrow: k => `${k} sits on the arrow`, noArrow: 'Cannot see the arrow: use the strongest',
@@ -161,14 +162,15 @@ export function photoPage(host, opts = {}) {
     ok: (L, f) => `Read: L = ${L} mm${f ? ` (${f} frames)` : ''}. Another photo from a different angle must agree before it counts.`,
     okUnlocked: 'Read, but the rings did not lock, so it cannot be used. Fit the rings again.',
     retake: s => ({too_few_votes: 'Too few places show the pattern. This photo does not have enough signal; retake it.', poor_angle_coverage: 'The pattern shows on one side only. Turn the disc and take another.'}[s] || 'The parts of the photo disagree. Retake it.'),
-    busy: 'Working\u2026', clicks: n => `${n} on the ring`, hubSet: ' · centre set', saved: 'Saved.', legacy: 'Sliders (for debugging)'
+    busy: 'Working\u2026', clicks: n => `Ring clicks ${n} / ${MIN_RIM_CLICKS}–${MAX_RIM_CLICKS}`, hubSet: ' · centre set', saved: 'Saved.', legacy: 'Sliders (for debugging)'
   } : {
     title: '自动读不出时：手动校准', why: '你只做两件人眼擅长的检查，搜索和读数都由程序做。这样也读不出的照片，就需要重拍。',
     start: '用选中的这张开始',
     s1: '1 · 套圈', s1how: '看照片上的绿色细圈，是不是整圈都压在盘上刻出来的细环上。',
     ringsOk: '对上了', ringsClick: '没对上，我来点', ringsNone: '程序没在这张照片里找到盘，请你来标。',
     clickHow: '放大照片，沿最外圈刻出来的细环点 8 下左右，绕一整圈分散开；按住 Shift 点一下盘心。',
-    register: '重新套圈', clear: '清空点', reset: '用程序的定位',
+    register: '重新套圈', undo: '撤销最后一点', clear: '清空点', reset: '用程序的定位',
+    outside: '请在照片内点选。',
     locked: '\u2713 细环锁住了。', notLocked: '细环没锁住：比例可能不准，读出的 L 也会跟着偏。再仔细点一遍最外圈细环。',
     s2: '2 · 找箭头', s2how: '程序找出最可能的几个位置，各画成一个箭头轮廓 A\u2013D。选压在盘上真实 12 点箭头上的那个。',
     find: '让程序找', onArrow: k => `${k} 压在箭头上`, noArrow: '看不到箭头，用最强的',
@@ -176,7 +178,7 @@ export function photoPage(host, opts = {}) {
     ok: (L, f) => `读出来了：L = ${L} mm${f ? `（${f} 帧）` : ''}。还要另一张不同角度的照片读出一致的数，才算数。`,
     okUnlocked: '读出来了，但细环没锁住，不能用。请重新套圈。',
     retake: s => ({too_few_votes: '能读出条纹的地方太少。这张照片信号不够，人工也补不出来，请重拍。', poor_angle_coverage: '读出条纹的地方只在盘的一边。转一下盘，再拍一张。'}[s] || '照片各处读出的位置对不上，请重拍。'),
-    busy: '正在算\u2026', clicks: n => `已点 ${n} 下`, hubSet: ' · 已点盘心', saved: '已保存。', legacy: '滑块（调试用）'
+    busy: '正在算\u2026', clicks: n => `已点 ${n} / ${MIN_RIM_CLICKS}–${MAX_RIM_CLICKS}`, hubSet: ' · 已点盘心', saved: '已保存。', legacy: '滑块（调试用）'
   };
   const sliderEnabled = typeof opts.manualAlignment === 'function' && typeof opts.onManualSaved === 'function';
   if (opts.paperHost) {
@@ -194,7 +196,8 @@ export function photoPage(host, opts = {}) {
     }
   }
   if (opts.automaticRead) {
-    t.afterBody = en ? 'Photos are read together automatically. Turn the disc between shots.' : '照片会一起自动读取。每张之间转动一下盘。';
+    t.afterBody = en ? `Up to ${MAX_READ_PHOTOS} photos are read together automatically. Turn the disc between shots.`
+      : `一次最多自动读取 ${MAX_READ_PHOTOS} 张照片。每张之间转动一下盘。`;
     t.reader = en ? 'Keep the whole disc in frame. If a photo needs retaking, its reason appears below.' : '把整张盘拍进画面。需要重拍时，原因会显示在下面。';
   }
   const abort = new win.AbortController(), ownedUrls = new Set();
@@ -202,6 +205,7 @@ export function photoPage(host, opts = {}) {
   const measured = Array.isArray(opts.measuredMm) && opts.measuredMm.length === 2 && opts.measuredMm.every(Number.isFinite)
     && opts.measuredMm[0] >= 24 && opts.measuredMm[1] <= 58 && opts.measuredMm[0] < opts.measuredMm[1] ? [...opts.measuredMm] : [24, 52];
   let destroyed = false, active = -1, photos = [], dragging = null, space = false, task = 0;
+  let pickedForRead = null, pickerCount = 0;
   let view = {cx: 0, cy: 0, pxPerMm: 1, zoom: 1, panX: 0, panY: 0};
   let focus = false, curves = true, enhance = false, tool = 'select', busy = false;
   let manual = null, scoreTimer, recognized = null, recognizeKey = 0;
@@ -250,7 +254,13 @@ export function photoPage(host, opts = {}) {
         <p class="pc-range-key">${t.measured}　 ${t.narrow}</p>
         <div class="pc-before"><section><h2>${t.after}</h2><p>${t.afterBody}</p><p>${t.reader}</p></section><section><h2>${t.skipTitle}</h2><p>${t.skipBody}</p></section></div>
         <div class="pc-after">
-        <section><div class="pc-section-title"><h2>${t.photos}</h2><span class="pc-photo-count"></span></div><div class="pc-strip"></div></section>
+        <section><div class="pc-section-title"><h2>${t.photos}</h2><span class="pc-photo-count"></span></div><div class="pc-strip"></div>
+        ${opts.automaticRead ? `<p class="pc-read-limit">${en ? `Automatic read limit: ${MAX_READ_PHOTOS} photos.` : `自动读取每次最多 ${MAX_READ_PHOTOS} 张。`}</p>
+          <details class="pc-read-picker" hidden><summary>${en ? 'Choose photos for this read' : '选择这次要读的照片'}</summary>
+            <p class="pc-read-count" role="status"></p>
+            ${button('read-latest', en ? 'Use the newest photos' : '选用最新照片', null, 'pc-small')}
+            <div class="pc-read-choices"></div>
+          </details>` : ''}</section>
           <section class="pc-add-section"><div class="pc-phone-small"></div></section>
           <details class="pc-more"><summary>${en ? 'More' : '更多'}</summary>
           ${button('add', t.add, 'upload', 'pc-wide')}
@@ -260,8 +270,8 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
             <div class="pc-guided-step" data-step="1" hidden><h3>${G.s1}</h3><p>${G.s1how}</p>
               <p class="pc-guided-ring"></p>
               <div class="pc-guided-row">${button('g-ok', G.ringsOk, null, 'pc-small')}${button('g-click', G.ringsClick, null, 'pc-small')}</div>
-              <div class="pc-guided-clicking" hidden><p>${G.clickHow} <b class="pc-guided-count"></b></p>
-                <div class="pc-guided-row">${button('g-register', G.register, null, 'pc-small')}${button('g-clear', G.clear, null, 'pc-small')}${button('g-reset', G.reset, null, 'pc-small')}</div></div>
+              <div class="pc-guided-clicking" hidden><p>${G.clickHow} <b class="pc-guided-count" aria-live="polite"></b></p>
+                <div class="pc-guided-row">${button('g-register', G.register, null, 'pc-small')}${button('g-undo', G.undo, null, 'pc-small')}${button('g-clear', G.clear, null, 'pc-small')}${button('g-reset', G.reset, null, 'pc-small')}</div></div>
             </div>
             <div class="pc-guided-step" data-step="2" hidden><h3>${G.s2}</h3><p>${G.s2how}</p>
               <div class="pc-guided-row">${button('g-find', G.find, null, 'pc-small')}</div><div class="pc-guided-cands"></div></div>
@@ -529,7 +539,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
   function paintGuided(p, scale, left, top) {
     const L = guided.lines, w = L?.width || p.width, h = L?.height || p.height;
     const sx = p.width / w * scale, sy = p.height / h * scale;
-    guided.xf = {left, top, sx, sy};
+    guided.xf = {left, top, sx, sy, width:w, height:h};
     const pt = ([x, y]) => `${(left + x*sx).toFixed(1)},${(top + y*sy).toFixed(1)}`;
     const line = (pts, close) => 'M' + pts.map(pt).join('L') + (close ? 'Z' : '');
     const g = svgNode('g', {class:'pc-guided-layer', 'aria-hidden':'true'});
@@ -550,7 +560,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
     overlay.append(g);
   }
   function guidedStep(n) {
-    for (const el of root.querySelectorAll('.pc-guided-step')) el.hidden = +el.dataset.step > n;
+    for (const el of paper.querySelectorAll('.pc-guided-step')) el.hidden = +el.dataset.step > n;
   }
   function guidedMsg(text) { const m = $('.pc-guided-msg'); if (m) m.textContent = text || ''; }
   function guidedRing() {
@@ -593,12 +603,15 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
   }
   function guidedCount() {
     const el = $('.pc-guided-count'); if (el && guided) el.textContent = G.clicks(guided.clicks.length) + (guided.hub ? G.hubSet : '');
-    const reg = $('[data-pc="g-register"]'); if (reg && guided) reg.disabled = guided.clicks.length < 5 || !guided.hub;
+    const reg = $('[data-pc="g-register"]'); if (reg && guided) reg.disabled = guided.clicks.length < MIN_RIM_CLICKS || !guided.hub;
+    const undo = $('[data-pc="g-undo"]'); if (undo && guided) undo.disabled = !guided.clicks.length;
   }
   function guidedClick(event, at) {
     const xf = guided?.xf; if (!xf) return false;
     const x = (at.x - xf.left) / xf.sx, y = (at.y - xf.top) / xf.sy;
-    if (event.shiftKey) guided.hub = [x, y]; else guided.clicks.push([x, y]);
+    if (x < 0 || x > xf.width || y < 0 || y > xf.height) { guidedMsg(G.outside); return true; }
+    if (event.shiftKey) guided.hub = [x, y]; else if (!addRimClick(guided.clicks, [x, y])) return true;
+    guidedMsg('');
     guidedCount(); paint(); return true;
   }
   async function guidedAction(name) {
@@ -607,6 +620,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
     try {
       if (name === 'g-ok') { guidedClicking(false); guidedStep(2); }
       else if (name === 'g-click') { guidedClicking(true); }
+      else if (name === 'g-undo') { guided.clicks.pop(); guidedCount(); paint(); }
       else if (name === 'g-clear') { guided.clicks = []; guided.hub = null; guidedCount(); paint(); }
       else if (name === 'g-reset') { guidedMsg(G.busy); guided.lines = await guidedCall('reset'); guided.clicks = []; guided.hub = null; guided.cands = guided.result = null; delete guided.chosen; guidedMsg(''); guidedRing(); guidedCount(); guidedStep(1); paint(); }
       else if (name === 'g-register') {
@@ -838,7 +852,12 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
       const b = doc.createElement('button'); b.type = 'button'; b.className = 'pc-thumb'; b.dataset.photo = index;
       b.setAttribute('aria-pressed',String(index === active));
       const frame = doc.createElement('span'); frame.className = 'pc-thumb-frame';
-      const img = doc.createElement('img'); img.src = p.src; img.alt = p.name; frame.append(img);
+      if (p.image) {
+        const img = doc.createElement('img'); img.src = p.src; img.alt = p.name; frame.append(img);
+      } else {
+        b.disabled = true;
+        frame.textContent = index + 1;
+      }
       if (p.stage) {
         const badge = doc.createElement('i'); badge.className = 'pc-thumb-badge'; badge.dataset.stage = p.stage.stage;
         badge.textContent = mark[p.stage.stage] || '·'; badge.setAttribute('aria-hidden', 'true'); frame.append(badge);
@@ -852,9 +871,34 @@ ${p.stage.why[lang]}` : number;
     });
     strip.insertAdjacentHTML('beforeend',button('add',t.addMore,'plus','pc-thumb-add pc-icon-only'));
     $('.pc-photo-count').textContent = t.count(photos.length);
+    paintReadPicker();
+  }
+  function paintReadPicker() {
+    const picker = $('.pc-read-picker');
+    if (!picker) return;
+    picker.hidden = photos.length <= MAX_READ_PHOTOS;
+    if (picker.hidden) return;
+    const chosen = new Set(photosForRead(photos, pickedForRead));
+    picker.querySelector('.pc-read-count').textContent = en
+      ? `${photos.length} photos · ${chosen.size} selected (up to ${MAX_READ_PHOTOS}). Clear a selection to include another.`
+      : `共 ${photos.length} 张，已选 ${chosen.size} 张（最多 ${MAX_READ_PHOTOS} 张）。换照片时先取消一张。`;
+    const choices = picker.querySelector('.pc-read-choices');
+    if (pickerCount !== photos.length) {
+      pickerCount = photos.length;
+      choices.replaceChildren(...photos.map((photo, index) => {
+        const label = doc.createElement('label');
+        const input = doc.createElement('input'); input.type = 'checkbox'; input.dataset.readPhoto = index;
+        label.append(input, en ? `Photo ${index+1} · ${photo.name}` : `第 ${index+1} 张 · ${photo.name}`);
+        return label;
+      }).reverse());
+    }
+    for (const input of choices.querySelectorAll('input')) {
+      input.checked = chosen.has(photos[+input.dataset.readPhoto]);
+      input.disabled = !input.checked && chosen.size >= MAX_READ_PHOTOS;
+    }
   }
   function choose(index) {
-    if (!photos[index] || manual?.saving) return;
+    if (!photos[index]?.image || manual?.saving) return;
     if (index === active && manual) return;
     closeAlignment();
     guidedClose();
@@ -926,15 +970,27 @@ ${p.stage.why[lang]}` : number;
       const photoImage = new win.Image();
       const ok = await new Promise(resolve => { photoImage.onload = () => resolve(true); photoImage.onerror = () => resolve(false); photoImage.src = src; });
       if (destroyed) return;
-      if (!ok || !photoImage.naturalWidth) { if (ownedUrls.has(src)) { win.URL.revokeObjectURL(src); ownedUrls.delete(src); } message(t.badFile); continue; }
-      const width = photoImage.naturalWidth, height = photoImage.naturalHeight;
+      const preview = ok && photoImage.naturalWidth ? photoImage : null;
+      if (!preview && !(opts.automaticRead && value?.id)) {
+        if (ownedUrls.has(src)) { win.URL.revokeObjectURL(src); ownedUrls.delete(src); }
+        message(t.badFile); continue;
+      }
+      // The server can read some formats the browser cannot preview, including HEIC.
+      const width = preview?.naturalWidth ?? 0, height = preview?.naturalHeight ?? 0;
       if (!rim || ![rim.cx,rim.cy,rim.radiusPx].every(Number.isFinite) || rim.radiusPx <= 0 || rim.cx < 0 || rim.cy < 0 || rim.cx > width || rim.cy > height) rim = null;
-      photos.push({id:value?.id,src,file,name:name || `${t.photo} ${photos.length+1}`,label,reason:value?.reason || '',rim:rim ? {...rim} : null,rings:[...rings],baseline:[...rings],offsetMm:null,image:photoImage,width,height});
+      photos.push({id:value?.id,src,file,name:name || `${t.photo} ${photos.length+1}`,label,reason:value?.reason || '',rim:rim ? {...rim} : null,rings:[...rings],baseline:[...rings],offsetMm:null,image:preview,width,height});
       added = true;
       message('');
-      if (preserveSelection && active >= 0) paintStrip(); else choose(photos.length-1);
     }
-    if (added) opts.onPhotos?.();
+    if (added) {
+      const lastPreview = photos.findLastIndex(photo => photo.image);
+      if (lastPreview >= 0 && !(preserveSelection && active >= 0)) choose(lastPreview);
+      else {
+        if (lastPreview < 0) opts.paperHost?.classList.add('pc-has-photo');
+        paintStrip();
+      }
+      opts.onPhotos?.();
+    }
   }
   async function runAuto() {
     if (busy || !selected() || typeof opts.autoAlign !== 'function') return;
@@ -969,7 +1025,8 @@ ${p.stage.why[lang]}` : number;
       case 'skip': callHost(opts.onSkip); break;
       case 'use': if (manual) saveAlignment(); else if (selected()) callHost(opts.onUse,descriptor(selected()),[...selected().rings]); break;
       case 'align': toggleAlignment(); break;
-      case 'g-open': case 'g-ok': case 'g-click': case 'g-clear': case 'g-reset': case 'g-register': case 'g-find': case 'g-save': guidedAction(b.dataset.pc); break;
+      case 'read-latest': pickedForRead = null; paintReadPicker(); opts.onReadSelection?.(); break;
+      case 'g-open': case 'g-ok': case 'g-click': case 'g-undo': case 'g-clear': case 'g-reset': case 'g-register': case 'g-find': case 'g-save': guidedAction(b.dataset.pc); break;
       case 'g-pick': guidedPick(+b.dataset.index); break;
       case 'focus': setFocus(true); break;
       case 'exit': setFocus(false); break;
@@ -999,6 +1056,13 @@ ${p.stage.why[lang]}` : number;
   on(root,'change',event => {
     if (event.target.matches('.pc-file')) { addPhotos([...event.target.files]); event.target.value = ''; }
     if (event.target.matches('[data-radius]')) { changeRing(+event.target.dataset.radius,event.target.value === '' ? NaN : +event.target.value); event.target.value = selected().rings[+event.target.dataset.radius].toFixed(1); }
+    if (event.target.matches('[data-read-photo]')) {
+      const photo = photos[+event.target.dataset.readPhoto];
+      pickedForRead ??= new Set(photosForRead(photos));
+      if (!event.target.checked) pickedForRead.delete(photo);
+      else if (pickedForRead.size < MAX_READ_PHOTOS) pickedForRead.add(photo);
+      paintReadPicker(); opts.onReadSelection?.();
+    }
   });
   const point = event => { const r = stage.getBoundingClientRect(); return {x:event.clientX-r.left,y:event.clientY-r.top}; };
   on(stage,'dragover',event => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; root.classList.add('pc-drop-over'); });
@@ -1055,7 +1119,14 @@ ${p.stage.why[lang]}` : number;
   on(win,'blur',() => { space = false; cancelDrag(true); syncButtons(); paint(); });
   const resize = new win.ResizeObserver(() => layout()); resize.observe(stage);
   syncButtons();
-  const ready = addPhotos(opts.photos || []).then(() => { if (!destroyed && Number.isInteger(opts.activePhoto)) choose(opts.activePhoto); });
+  const ready = addPhotos(opts.photos || []).then(() => {
+    if (destroyed) return;
+    if (opts.readSelection) {
+      pickedForRead = new Set(opts.readSelection.map(index => photos[index]).filter(Boolean));
+      paintReadPicker();
+    }
+    if (Number.isInteger(opts.activePhoto)) choose(opts.activePhoto);
+  });
   return {
     ready,
     setDevices,
@@ -1071,6 +1142,7 @@ ${p.stage.why[lang]}` : number;
     privacy: () => privacy,
     setPhoneLink,
     addPhotos,
+    photosForRead: () => photosForRead(photos, pickedForRead).map(descriptor),
     setPhotoId(photo, id) { const p = photos.find(p => photo.file ? p.file === photo.file : p.src === photo.src); if (p) p.id = id; },
     setReasons(perPhoto) { for (const p of photos) { const result = perPhoto.find(r => r.id === p.id); if (result) { const reason = photoReasonWords(result); p.reason = reason.zh === reason.en ? reason.en : reason[en ? 'en' : 'zh']; } } paintStrip(); },
     // The server's listing: each photo's stage (received, queued, reading, read) with times, never a camera-time guess.
@@ -1089,6 +1161,6 @@ ${p.stage.why[lang]}` : number;
     back() { if (focus) setFocus(false); else callHost(opts.onBack); },
     use() { if (manual) return saveAlignment(); if (selected() && !busy) return callHost(opts.onUse,descriptor(selected()),[...selected().rings]); },
     destroy() { if (destroyed) return; destroyed = true; win.clearTimeout(helpTimer); win.clearTimeout(scoreTimer); if (opts.paperHost) doc.documentElement.classList.remove('pc-photo-focus'); task++; abort.abort(); resize.disconnect(); cancelDrag(); for (const url of ownedUrls) win.URL.revokeObjectURL(url); ownedUrls.clear(); paper.remove(); opts.paperHost?.classList.remove('pc-embedded-paper','pc-has-photo','pc-slider-open'); root.remove(); },
-    state() { const p = selected(); return {mode:p ? 'aligning' : 'no-photo',lang:opts.lang === 'en' ? 'en' : 'zh',photos:photos.map(descriptor),activePhoto:active,ringsMm:p ? [...p.rings] : [...initialRings],measuredMm:[...measured],offsetMm:p?.offsetMm ?? null,rimRegistered:!!p?.rim,focus,zoom:view.zoom,pan:{x:view.panX,y:view.panY},curves,enhance,busy}; },
+    state() { const p = selected(); return {mode:p ? 'aligning' : 'no-photo',lang:opts.lang === 'en' ? 'en' : 'zh',photos:photos.map(descriptor),readSelection:pickedForRead ? photos.flatMap((p,i)=>pickedForRead.has(p)?[i]:[]) : null,activePhoto:active,ringsMm:p ? [...p.rings] : [...initialRings],measuredMm:[...measured],offsetMm:p?.offsetMm ?? null,rimRegistered:!!p?.rim,focus,zoom:view.zoom,pan:{x:view.panX,y:view.panY},curves,enhance,busy}; },
   };
 }
