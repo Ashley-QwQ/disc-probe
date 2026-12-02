@@ -249,6 +249,19 @@ try {
       {headers: {'X-Discprobe-Token': page.searchParams.get('token')}}).then(r => r.json());
     return events.some(e => e.type === 'tray');
   }, 'no new tray watch', 15000));
+  // walk 3: "check again" while the tray watch holds the drive answered 409 drive_busy; it now waits for the watch
+  await click('.burn-actions [data-a="recheck"]');
+  await check('a check by hand while the tray is watched does not find the drive busy', async () => {
+    await until(`!${sel('.burn-medium p')}.textContent.includes('正在检查') && ${sel('.burn-medium p')}.textContent.includes('已封盘')`, 'check by hand finished', 15000);
+    assert.doesNotMatch(await text('.burn-medium p') + await text('.burn-result p'), /另一个窗口或命令|drive_busy/);
+  });
+  await check('after the check by hand the tray is watched again', () => waitFor(async () => {
+    const page = new URL(url), watch = (await state()).jobs.find(j => j.action === 'swap' && j.exit == null);
+    if (!watch) return false;
+    const {events} = await fetch(new URL(`/api/jobs/${watch.id}`, page),
+      {headers: {'X-Discprobe-Token': page.searchParams.get('token')}}).then(r => r.json());
+    return events.some(e => e.type === 'tray');
+  }, 'no tray watch after the check by hand', 15000));
   execFileSync(python, ['-X', 'utf8', '-B', '-m', 'disclab', 'swap', '--lab', lab], {env, windowsHide: true});
   const ready = `${sel('.burn-consent')}.getBoundingClientRect().height > 0`;
   await check('physical swap in Lab triggers another preflight automatically', () => until(ready, 'blank did not become ready', 8000));
