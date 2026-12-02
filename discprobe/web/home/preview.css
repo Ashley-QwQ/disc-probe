@@ -11,8 +11,11 @@
 .ws.pv .col-r { display: grid; align-content: start; overflow-y: auto; overflow-x: hidden; }
 .ws.pv .col-r > * { min-width: 0; }
 .ws.pv .cv { left: calc(var(--edge) + 20px); }
-/* what the view shows, in one line, at the same place under the disc for every view */
-.ws.pv .cv-note { top: auto; bottom: 8px; left: 50%; transform: translateX(-50%); max-width: min(90%, 40em); white-space: normal; text-align: center; }
+/* Keep the view switch above the canvas and the caption clear of the zoom control. */
+.ws.pv .viewsw { top: 0; bottom: auto; }
+.ws.pv .cv-note { top: auto; bottom: 42px; left: 50%; right: auto; transform: translateX(-50%); width: max-content;
+  max-width: min(90%, 40em); max-height: none; white-space: normal; text-align: center; pointer-events: none;
+  background: color-mix(in srgb, var(--paper) 90%, transparent); }
 /* the checklist before burning: done is a tick in ink, what needs the person a copper dot, not known a ring */
 .pv-list ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .pv-list li { position: relative; padding-left: 18px; line-height: 1.35; }
@@ -64,7 +67,7 @@
   .ws.pv .cv { top: var(--preview-top); left: var(--edge); right: var(--edge); bottom: auto; height: var(--preview-height); }
   .ws.pv .col-r { top: calc(var(--preview-top) + var(--preview-height) + 12px); left: var(--edge); right: var(--edge); width: auto; }
   .ws.pv .viewsw { max-width: 100%; flex-wrap: wrap; }
-  .ws.pv .viewsw button { padding-inline: 8px; font-size: 13px; }
+  .ws.pv .viewsw button { padding-inline: 8px; font-size: 13px; white-space: normal; }
   .ws.pv .cv-note { margin-bottom: 0; padding: 4px 8px; font-size: 13px; }
   :root[data-mode="preview"] .next { padding-inline: 12px; font-size: 16px; white-space: normal; text-align: left; }
   :root[data-mode="preview"] .next-why { position: absolute; bottom: 100%; right: 0; max-width: 100%; padding: 2px 8px; background: var(--paper); }
