@@ -1,95 +1,87 @@
-# 社区提示卡交付报告
+# 灯下视图 WebGPU · webgpu-lamp-1201
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+黑白灯下视图可选用 WebGPU，拖动时直接出全尺寸单采样帧，停稳后细采样。SwiftShader 对照的最大 RGB 通道误差为 1，透明度全部一致。本机软件适配器下，现有 CPU 快帧仍然更快，建议暂时保持默认关闭。彩色部分交付核心数据和浏览器渲染方案。
 
-## 按提交交付
+## 提交
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `0241981` 增加黑白灯下 WGSL、WebGPU 资源管理、回退接线及 Node 和浏览器测试。设计页和带编辑文档的预览页共用已有的 `LampPreview`，保留 200–2048 px 的目标尺寸范围。覆盖图、材料表按作品版本和所需网格驻留，稳定尺寸下的姿态变化只更新参数 uniform。全尺寸快帧和停稳细帧使用同一个覆盖网格。
+- 每个样本的光学计算、线性平均及通常的像素编码走 WGSL。CPU 保留原有 98 分位曝光计算，GPU 标记可能因 float32 舍入跨过覆盖格、光谱区间或盘面遮罩边界的像素，CPU 用原公式重算这些像素。零旋转时复用一维覆盖格索引。已有 CPU 输出的八组回归与基点逐字节一致。
+- 保留最新待算请求、作品版本失效、160 ms 停稳和上一帧留屏。设备初始化或渲染失败会触发原 CPU 调度，本页控制台只记录一条应用回退消息。
 
-## 数据及出处
+## 开关与体验
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+在本地网页地址加 `?lampGpu=1` 后刷新。地址已有查询参数时用 `&lampGpu=1`。也可以在当前本地站点的控制台运行 `localStorage.setItem('dp-lamp-gpu', '1')` 后刷新。用 `?lampGpu=0` 可覆盖站点设置，用 `localStorage.removeItem('dp-lamp-gpu')` 可清除持久设置。
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+打开黑白作品，在设计页与预览页切到「灯下」，拖动手机或灯，再停下看细化。在设计页可以在控制台查看最近帧的后端、尺寸、采样和 worker 耗时。
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
-
-新增 id：
-
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
+```js
+(await import('/home/design.js')).editorActions().editor.lamp?.stats.slice(-12)
 ```
 
-修改 id（含仅补充来源/复用报告的记录）：
+## 计时
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+chrome-headless-shell 154.0.8037.57。CPU 基线禁用 GPU。WebGPU 运行报告 `vendor=google`、`architecture=swiftshader`、`isFallbackAdapter=true`。Windows 启动用了 `--use-angle=d3d11-warp` 让 ANGLE 使用软件渲染，WebGPU 用 `--use-webgpu-adapter=swiftshader` 并核对实际适配器。硬件 GPU 未测。 [Chromium 的 ANGLE 开关定义](https://chromium.googlesource.com/chromium/src/+/master/ui/gl/gl_switches.cc)
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+固定工作负载为同一张 24×24 图案、四个相邻姿态。CPU 基线模拟两个 DPR 1 视口，按可用方形边长的 88% 请求盘面。GPU worker 使用相同的 792 px 和 343 px 请求尺寸。下面是 worker 的帧耗时，热态范围取后三次，快帧与细帧各自计时。worker 计时包含首个所需覆盖网格的合成及 GPU 上传或读回，细帧栏不含 160 ms 停稳等待。
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+| 视口和帧 | CPU 尺寸 / k | CPU 首帧 / 热态（ms） | SwiftShader 尺寸 / k | SwiftShader 首帧 / 热态（ms） |
+|---|---:|---:|---:|---:|
+| 1440×900 快帧 | 384 / 1 | 87 / 14–21 | 792 / 1 | 687 / 114–122 |
+| 1440×900 细帧 | 792 / 3 | 473 / 315–360 | 792 / 3 | 441 / 419–426 |
+| 390×900 快帧 | 343 / 1 | 67 / 10 | 343 / 1 | 571 / 25–26 |
+| 390×900 细帧 | 343 / 6 | 371 / 206–211 | 343 / 6 | 266 / 259–261 |
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+GPU 路径稳态下，从提出新姿态到快帧的 ImageBitmap 可用，桌面为 119–128 ms，390 宽为 26–28 ms。从提出新姿态到细帧可用分别为 590–598 ms、426–429 ms。已提交的 GPU 细帧计算会完成，过时结果会丢弃。拖动时遇到这样的计算可能要等一帧。
 
-## 下发与程序行为
+隔离相同覆盖、尺寸和采样的单次渲染，包含 GPU dispatch、两次读回、曝光及边界校正，不含 worker 建立和消息开销。此处记录单次观测，大帧和细帧的 CPU 时间受同机任务影响。
 
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
+| 边长 / k | CPU（ms） | SwiftShader（ms） |
+|---|---:|---:|
+| 792 / 1 | 91.6 | 148.6 |
+| 792 / 3 | 449.1 | 432.4 |
+| 343 / 1 | 26.6 | 31.5 |
+| 343 / 6 | 536.2 | 271.8 |
 
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
+彩色基线使用真实拟合表。往返从发出 POST 到浏览器解码出 ImageBitmap，交互端另有约 180 ms 防抖。
 
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
+| 视口 | 彩色请求边长 | 原 CPU 路径（ms） | CPU 核心分段（ms） |
+|---|---:|---:|---|
+| 1440×900 | 800 | 首次 10,219，热态 5,642–6,142 | 首次原生合成 4,153，光学及覆盖计算 5,555–6,058，PNG 28–31 |
+| 390×900 | 300 | 2,790–2,846，沿用桌面的合成缓存 | 光学及覆盖计算 2,774–2,829，PNG 4.5–4.6 |
 
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
+## 像素一致性
 
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
+用随包的 `design/lamp-a3v3.*`，以相同覆盖图逐像素比较。共 9 组、1,793,412 像素。颜色统计在 0–255 的所有 RGB 通道样本上取绝对误差，p99.9 用最近秩，透明度另比。门槛为最大误差 ≤3、p99.9 ≤1、透明度全等、曝光分位相对误差 <0.1%。考虑到着色器 float32 累加和 sRGB 量化，允许少量几个码值的差异，同时独立限制可能明显的大片差异和遮罩位移。测得最大曝光相对误差为 2.95×10⁻⁷。最大一组重算了 133 个边界像素。
 
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
+| 覆盖作品 | 转角 | 边长 / k | SwiftShader 对 CPU 最大误差 | p99.9 | 透明度不同像素 | CPU 校正像素 |
+|---|---:|---:|---:|---:|---:|---:|
+| 混合纹理格，含 RND、周期拉伸和半覆盖 | 0° | 200 / 1 | 1 | 0 | 0 | 0 |
+| 混合纹理格，纸色及 +0.5 EV | 17° | 200 / 3 | 0 | 0 | 0 | 19 |
+| 混合纹理格，桌灯、δ 缩放及 −1 EV | 200° | 201 / 2 | 1 | 0 | 0 | 19 |
+| 混合纹理格，桌灯及直角 | 90° | 343 / 1 | 1 | 0 | 0 | 114 |
+| 抖动图片作品 | 17° | 792 / 1 | 1 | 0 | 0 | 18 |
+| 抖动图片作品 | 17° | 792 / 3 | 1 | 0 | 0 | 133 |
+| 抖动图片作品 | 17° | 343 / 1 | 1 | 0 | 0 | 8 |
+| 抖动图片作品 | 17° | 343 / 6 | 0 | 0 | 0 | 72 |
+| `test_lamp_optics.py` 的灰度图与材质圆环 | 30° | 256 / 3 | 1 | 0 | 0 | 4 |
 
-## 网页位置和需要人工审查的选择
+## 彩色浏览器方案
 
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
+彩色仍从 `ColourPreview` 请求 `/api/editor-preview`。本轮交方案。两小时内能做的近似移植无法满足与核心的逐像素门槛，拟合与旧作品需要共同验证。
 
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
+1. 从 `editor_preview.Renderer.render` 提取可复用的只读准备阶段，继续让核心验证和迁移作品、按作品机位合成原生标签，并解析拟合表、旧作品和缺规格回退。拟合调色、ICC、抖动与原生栅格在核心可用。浏览器已有的黑白双槽及 8 位份额不能表示彩色覆盖。通过可选 API 能力按文档摘要、表来源和分辨率准备一次数据。原 PNG 接口保留作准绳及回退。
+2. GPU 输入使用核心计数的稀疏覆盖。核心 `coverage_iter` 按 `f=max(1,n//size)` 将原生 (n×n) 标签压成块，必须保留每块实际出现的所有材料及整数计数。20 µm 原生标签为 6000²、34.3 MiB。800 px 时块网格为 857²，58 槽密集 uint16 约 81 MiB，300 px 时约 10 MiB。可用每块一个 uint32 偏移加紧凑的槽号及计数，旋转只更改查块坐标。覆盖表估算占用过大时用 PNG 回退，高分辨率原生标签直接上传的代价约为 10 µm 137 MiB、5 µm 549 MiB。
+3. 同包返回实际主表及规格回退所需的曲线、各自的 δ 横轴、CMF、XYZ 矩阵、曝光参考及签名。测得随包拟合表 58×341×3 float32 为 237,336 B，A3 回退表 261×341×3 为 1,068,012 B，各自的 CMF 为 81×3。主表 δ 缩放实测为 0.93，显式姿态缩放优先。自定义表须按真实横轴插值。拟合路径跳过槽 0，应用原有超表角度斜线及填色。沿用核心 RGB PNG 的遮罩和背景规则。
+4. 接到同一开关，仅拦截彩色「灯下」，沿用现有 `ColourPreview` 版本作废和姿态排序。针对拟合、旧作品、混合回退、缩放和斜线边界比对核心 PNG。分别量预处理、下载上传、热态帧、曝光读回及呈现。彩色 GPU 原型和这些对照未测。
 
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
+## 验收与待决定
 
-## 验收
+- 在 `TEMP`、`TMP` 指向 `C:/dp-rel/tmp/webgpu-lamp` 时运行 `node tests/test_lamp_gpu_browser.mjs --baseline`。两个视口各得到 4 张 CPU 快帧、4 张 CPU 细帧和 4 次彩色 HTTP 往返。
+- `node tests/test_lamp_gpu_browser.mjs` 通过。SwiftShader 9/9 逐像素用例通过，两个尺寸各 4 组 worker 全尺寸快帧及细帧；三个覆盖对象各驻留一次，版本清理后剩 0。主动销毁 WebGPU 设备后，后续绘制拒绝。浏览器测试仅用仓库的 `tests/browser.mjs` 启动 chrome-headless-shell。
+- `node tests/test_lamp_gpu_browser.mjs --fallback` 通过。无适配器时跳过 GPU 对照，开关开启后实测落回 384 px CPU 快帧，应用日志一条。Node 另验证初始化异常、设备丢失信号后以原 CPU 尺寸继续最新姿态，以及重复信号只记一次。
+- `node tests/test_lamp_gpu.mjs`、`node tests/test_editor_lamp.mjs` 均通过。额外在 Node 中从 `git show 616d2e8:discprobe/web/home/design/lamp-optics.mjs` 加载基线，同尺寸和采样下的 8 组 RGBA 及曝光值完全一致。
+- `python -X utf8 -B -m pytest -q -n 2 --basetemp C:/dp-rel/tmp/webgpu-lamp/pytest "--ignore-glob=*b[l]ind*" tests/test_lamp_optics.py tests/test_editor_preview.py`，12 通过，64.20 s。核心 HTTP 和 CLI 的输出 PNG 字节一致。故障排查引用所指文件的行号未移位。
+- 日志在 `C:/dp-rel/tmp/webgpu-lamp/{baseline,swiftshader,fallback,pytest}.log`。各次大测试开始前 C、D 均高于 3 GB。未接光驱、未刻录，未使用 RTX 2060。
+- 默认开关待真实浏览器验收后决定。硬件 GPU 帧耗时、整页人工观感和高 DPR 手机未测。若真机全尺寸快帧的延迟有收益，再决定是否默认启用。
 
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
-| --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
-
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
-
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
-
-## 未测及边界
-
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+STATUS: DONE
