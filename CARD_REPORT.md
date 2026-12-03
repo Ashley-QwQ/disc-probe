@@ -1,95 +1,73 @@
-# 社区提示卡交付报告
+# 编辑器视觉层级 · 交卡报告
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+分支 `codex/editor-hier-1202`，基点 `eca28c7`。
 
-## 按提交交付
+## 提交与改动
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `bf63b62`（W26）。刻录网格、画布视图、彩色图与影调标签、拍摄高度、光栅组效果与方向、手动配色等分段开关的选中态使用纸面次底加墨色细线。工具、图层图标、材质、手机型号单选和移动端面板按钮也各有清晰的选中与悬停反馈。原有 ARIA 状态继续由控件更新。
+- `bf63b62`（W27）。手机设置、拍摄高度、生成彩色预览排在教程前面，两处拍照说明都默认折叠，展开状态存在编辑器页面内。「生成彩色预览」和手动填充都使用现有的次要按钮外框，预览暂不可用时在按钮下方给出原因。右下角启用的「下一步」保留实心主按钮层级。
+- `bf63b62`（W18）。文件内容读完后按作品类型初始化面板，补上保存的黑白作品直接打开时的时序缺口。彩色面板顶部沿用「只刻黑白图不用这一步」提示。浏览器测试检查了黑白作品重开、教程默认折叠、展开状态跨面板重绘及收起。
+- 本报告为单独提交。开发与交卡只在本地工作分支进行。
 
-## 数据及出处
+## 首屏坐标
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+1440×900，右栏滚动量为 0。表中是控件上沿相对视口的 CSS 像素。纸色与夜色的坐标相同。星号表示该控件未完整落在当前右栏首屏内。
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+| 作品与语言 | 手机标题 | 闪光灯位置输入 | 确认闪光灯位置 | 按手机型号选择 | 拍摄高度 | 生成彩色预览 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 彩色 · 中 | 634 → 188 | 734 → 288 | 774* → 328 | 820* → 374 | 980* → 516 | 1087* → 605 |
+| 彩色 · 英 | 738 → 188 | 875* → 325 | 915* → 365 | 961* → 411 | 1139* → 571 | 1246* → 660 |
+| 空作品 · 中 | 709 → 274 | 810* → 375 | 850* → 415 | 896* → 461 | 1013* → 560 | 1144* → 649 |
+| 空作品 · 英 | 813* → 274 | 950* → 411 | 990* → 451 | 1036* → 497 | 1171* → 615 | 1321* → 704 |
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+- 确认位置、型号入口、高度与生成按钮在以上八种桌面组合中都完整可见。空作品的预览按钮按原有条件禁用。英文空作品的按钮提示在 1440×900 右栏底部可部分看到，滚动可读完整。
+- 390×844 打开相应面板后，彩色作品生成按钮的上沿从中文 1170、英文 1234 移到 677、696，均完整可见。空作品从 1206、1291 移到 699、739，分别在面板底缘部分可见和刚到面板底缘，滚动后可读按钮及提示。
+- 32 组对照的「下一步」上沿坐标一致，桌面 y=802，手机 y=772。黑白作品在桌面保存作品入口从「彩色图」切到「影调」，手机对照用「影调」面板。光栅组对照用「图层」面板和组内选中项。
 
-新增 id：
+## 并排截图
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
+左为 `eca28c7`，右为改后。用相同的本地样图、保存作品和浏览器参数。手机截图先点开对应侧栏，彩色截图选中图片以显示可用的生成按钮。共 32 张对照、64 张原图。[改前坐标和样式](<C:/dp-rel/tmp/editor-hier-1202/screens/before/measurements.json>) · [改后坐标和样式](<C:/dp-rel/tmp/editor-hier-1202/screens/after/measurements.json>)
 
-修改 id（含仅补充来源/复用报告的记录）：
+| 作品 | 视口 | 纸色 · 中 | 纸色 · 英 | 夜色 · 中 | 夜色 · 英 |
+| --- | --- | --- | --- | --- | --- |
+| 彩色作品 | 1440×900 | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/colour-light-zh-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/colour-light-en-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/colour-dark-zh-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/colour-dark-en-1440x900.png>) |
+| 彩色作品 | 390×844 | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/colour-light-zh-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/colour-light-en-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/colour-dark-zh-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/colour-dark-en-390x844.png>) |
+| 黑白作品 | 1440×900 | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/bw-light-zh-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/bw-light-en-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/bw-dark-zh-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/bw-dark-en-1440x900.png>) |
+| 黑白作品 | 390×844 | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/bw-light-zh-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/bw-light-en-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/bw-dark-zh-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/bw-dark-en-390x844.png>) |
+| 新建空作品 | 1440×900 | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/empty-light-zh-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/empty-light-en-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/empty-dark-zh-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/empty-dark-en-1440x900.png>) |
+| 新建空作品 | 390×844 | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/empty-light-zh-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/empty-light-en-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/empty-dark-zh-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/empty-dark-en-390x844.png>) |
+| 光栅组 | 1440×900 | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/grating-light-zh-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/grating-light-en-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/grating-dark-zh-1440x900.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/grating-dark-en-1440x900.png>) |
+| 光栅组 | 390×844 | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/grating-light-zh-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/grating-light-en-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/grating-dark-zh-390x844.png>) | [对照](<C:/dp-rel/tmp/editor-hier-1202/screens/paired/grating-dark-en-390x844.png>) |
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+## 搜索与验收
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+`rg` 搜索了分段组、图标按钮、右栏标签和选项类名，画布视图、光栅和手机控件的数据属性，教程和预览的中英文原文，以及移除的 `rememberColourIntro`、`COLOUR_INTRO_SEEN`、`colourIntroSeen`、`dp-colour-intro-seen`。对 `tests/` 搜索命中下表对应测试，并在 `discprobe/web/` 搜索确认移除项已无调用。编辑器的用户可见文字沿用原文。[完整 rg 命令和命中记录](<C:/dp-rel/tmp/editor-hier-1202/logs/rg.txt>)
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+浏览器测试逐个用 `D:/studio/kit/browsers/` 下的 chrome-headless-shell 154.0.8037.57，统一由 `tests/browser.mjs` 启动。运行日志均通过浏览器回退检查。
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
-
-## 下发与程序行为
-
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
-
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
+| 命令或入口 | 结果 |
 | --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
+| `node tests/test_editor_rig.mjs` | 通过，手机与高度门槛、5 个标准和 255 个自定义机位的色表、W18 默认标签与提示 |
+| `node tests/test_editor.mjs` | 通过，工程迁移、已知选区与共享测试向量 |
+| `node tests/test_editor_en_browser.mjs` | 通过，72 个状态、127 次操作、0 个布局或交互发现 |
+| `node tests/test_editor_bw_browser.mjs` | 通过，两种直接填充、拟真预览切换、390 px 手形工具触控 |
+| `node tests/test_editor_desk_browser.mjs` | 通过，35 项检查、8 张截图、0 个错误 |
+| `node tests/test_editor_w245_browser.mjs` | 通过，18 项验收、0 个错误 |
+| `node tests/test_editor_texlib_browser.mjs` | 通过，58 个预览候选、预览对照与重开、方向箭头、撤销、ICC，0 个浏览器错误 |
+| `node tests/test_touch_group_browser.mjs` | 通过，中英手机触控与桌面指针共 3 个场景，包含分组、角度及无障碍状态 |
+| `node tests/test_web_limits_browser.mjs` | 1 通过，编辑器范围限制、提示及修复 |
+| `test_grating_group_browser.mjs` 的编辑器部分 | 用不接光驱的本地页面夹具执行原断言，分组、默认角度、可见性、重复角度校验、撤销和重做均通过 |
+| `node capture.mjs states` | 纸色和夜色均通过默认、选中、悬停、键盘焦点、禁用验证 |
+| `python -X utf8 -B -m pytest -n 2 -p no:cacheprovider --basetemp=C:/dp-rel/tmp/editor-hier-1202/pytest "--ignore-glob=*b[l]ind*" tests/test_editor_pose_swatches.py::test_web_rig_panel_node` | 1 通过，4.38 秒 |
+| `python -X utf8 -B -m discprobe selftest` | 通过，1518 项 `ok`、0 项 `FAIL`，退出码 0，耗时 768.16 秒。Windows 按例跳过 Linux SG_IO，日志含模拟失败用例输出 |
+| `git diff --check`、Impeccable `detect --json` | 通过，机械检查 0 项发现 |
 
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
+[主测试结果](<C:/dp-rel/tmp/editor-hier-1202/logs/results.json>) · [补充测试结果](<C:/dp-rel/tmp/editor-hier-1202/logs/supplemental.json>) · [键盘及控件状态](<C:/dp-rel/tmp/editor-hier-1202/screens/states/measurements.json>) · [selftest 日志](<C:/dp-rel/tmp/editor-hier-1202/logs/selftest.txt>)
 
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
+## 未测与待决定
 
-## 未测及边界
+- `test_grating_group_browser.mjs` 的导出、生成中刷新和刻录页往返未测。该段会生成约 4 GB 的整盘镜像，按卡保留为未测。光栅组界面已由上表的浏览器测试和中英截图覆盖。
+- 真实光驱、实盘刻录以及光学效果未测。截图和预览交互用本地测试夹具。
+- 当前无需人工决定。跑大测试前和交卡时均核对 C、D 盘，交卡检查分别剩余 16.19 GB、106.19 GB。
 
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+STATUS: DONE
