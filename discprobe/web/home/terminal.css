@@ -1,39 +1,45 @@
 /* The terminal (terminal.js): a console that slides down over the lobby, dressed as the machine's shell. */
 .term { position: fixed; z-index: 3; left: 50%; top: calc(var(--edge) + var(--row) + 16px); bottom: calc(var(--foot) + 16px); width: min(1100px, calc(100vw - 2 * var(--edge)));
-  translate: -50% 0; --term-bg: #0c0c0c; --term-fg: #cccccc; --term-ps: #8ae234; --term-dim: #8a8a8a; --term-warn: #e9c46a; --term-err: #f07178; --term-ok: #8ae234; }
+  translate: -50% 0; color-scheme: light;
+  --shadow-terminal: 0 24px 60px rgb(40 30 15 / .16), 0 0 0 1px var(--rule) inset;
+  --term-ps: #235831; --term-warn: #75500e; --term-err: #89232b; --term-ok: #235831; }
+:root[data-theme="dark"] .term {
+  --paper: var(--lit-paper); --paper-2: color-mix(in srgb, var(--lit-paper), var(--lit-ink) 7%);
+  --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3: var(--lit-ink-3); --copper: var(--lit-copper);
+  --rule: color-mix(in srgb, var(--lit-ink) 22%, transparent);
+  --shadow-terminal: 0 24px 60px rgb(0 0 0 / .4), 0 0 0 1px var(--rule) inset; }
 .term[hidden] { display: none; }
-.term[data-shell="win"] { --term-bg: #012456; --term-fg: #eeedf0; --term-ps: #eeedf0; --term-dim: #9fb3d1; --term-warn: #f9f1a5; --term-err: #ff8f8f; --term-ok: #a6e3a1; }
-/* the monitor around it: a dark bezel, a thin bar with the title and two controls */
+.term[data-shell="win"] { --term-ps: #012456; }
+/* The bezel is one shade deeper than the screen. */
 .term-bezel { position: relative; height: 100%; display: grid; grid-template-rows: auto 1fr; padding: 10px 12px 14px; border-radius: var(--radius);
-  background: #1b1c1d; box-shadow: var(--shadow-terminal); }
-.term-bar { display: flex; align-items: center; gap: 16px; padding: 0 4px 8px; color: #b9bcbf; font: 600 13px var(--font); }
+  background: var(--paper-2); box-shadow: var(--shadow-terminal); }
+.term-bar { display: flex; align-items: center; gap: 16px; padding: 0 4px 8px; color: var(--ink-2); font: 600 13px var(--font); }
 .term-title { margin-right: auto; }
 .term-real { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .term-real input { accent-color: var(--copper); }
-.term-close { min-height: 30px; padding: 0 10px; border: 1px solid #3a3d40; border-radius: var(--radius); background: none; color: #d8dbde; font: 600 13px var(--font); cursor: pointer; }
-.term-close:hover, .term-close:focus-visible { border-color: var(--copper); color: #fff; outline: none; }
+.term-close { min-height: 30px; padding: 0 10px; border: 1px solid var(--ink-3); border-radius: var(--radius); background: none; color: var(--ink); font: 600 13px var(--font); cursor: pointer; }
+.term-close:hover, .term-close:focus-visible { border-color: var(--copper); background: var(--paper); }
 /* the console face */
-.term-screen { position: relative; overflow-y: auto; padding: 12px 14px; border-radius: var(--radius); background: var(--term-bg); color: var(--term-fg);
-  font: 15px / 1.45 var(--font-terminal); cursor: text; scrollbar-width: thin; scrollbar-color: #555 transparent; }
+.term-screen { position: relative; overflow-y: auto; padding: 12px 14px; border-radius: var(--radius); background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--rule) inset;
+  font: 15px / 1.45 var(--font-terminal); cursor: text; scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink-3), var(--ink-2) 25%) transparent; }
 .term-row { white-space: pre-wrap; word-break: break-word; min-height: 1.45em; }
-.term-row.echo { color: var(--term-fg); }
-.term-row.dim { color: var(--term-dim); }
+.term-row.echo { color: var(--ink); }
+.term-row.dim { color: var(--ink-2); }
 .term-row.warn { color: var(--term-warn); }
 .term-row.error { color: var(--term-err); }
 .term-row.ok { color: var(--term-ok); }
 .term-line { display: flex; align-items: baseline; white-space: pre; }
 .term-ps { color: var(--term-ps); }
 .term[data-shell="bash"] .term-ps { font-weight: 700; }
-.term-in { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; outline: none; caret-color: var(--term-fg); }
-/* the worn-screen look (optional): fine scan lines, a few scratches, the glass darker at the corners, a faint glow */
+.term-in { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; outline: none; caret-color: currentColor; }
+/* The optional worn-screen look uses faint ink for the glass and scan lines. */
 .term-fx { position: absolute; inset: 40px 12px 14px; border-radius: var(--radius); pointer-events: none; opacity: 0; transition: opacity 240ms; }
 .term.real .term-fx { opacity: 1;
   background:
-    linear-gradient(103deg, transparent 31.7%, rgba(255, 255, 255, .07) 31.8% 31.95%, transparent 32.1%),
-    linear-gradient(77deg, transparent 63.2%, rgba(255, 255, 255, .05) 63.3% 63.4%, transparent 63.55%),
-    linear-gradient(168deg, transparent 54%, rgba(255, 255, 255, .045) 54.08% 54.16%, transparent 54.3%),
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, rgba(255, 0, 0, .025) 0 1px, rgba(0, 255, 0, .025) 1px 2px, rgba(0, 0, 255, .025) 2px 3px),
-    radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, .45) 100%); }
-.term.real .term-screen { text-shadow: 0 0 .3em color-mix(in srgb, var(--term-fg) 45%, transparent); }
+    linear-gradient(103deg, transparent 31.7%, color-mix(in srgb, var(--ink) 5%, transparent) 31.8% 31.95%, transparent 32.1%),
+    linear-gradient(77deg, transparent 63.2%, color-mix(in srgb, var(--ink) 4%, transparent) 63.3% 63.4%, transparent 63.55%),
+    linear-gradient(168deg, transparent 54%, color-mix(in srgb, var(--ink) 3%, transparent) 54.08% 54.16%, transparent 54.3%),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ink) 2%, transparent) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 58%, color-mix(in srgb, var(--ink) 5%, transparent) 100%); }
 @media (max-width: 720px) { .term { top: 76px; height: calc(100vh - 170px); } .term-screen { font-size: 13px; } }
