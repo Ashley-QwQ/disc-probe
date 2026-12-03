@@ -2133,6 +2133,7 @@ async function openProject(file, handle = null, work = null, dirty = false) {
   else if (editor?.hasColour() && editor.rigSet()) S.lookY = editor.rigSet().camera[1];
   if (editor?.hasColour()) editor.rigSync();
   S.name = baseName(file.name); S.handle = handle; S.work = work;
+  editor?.resetPanel();
   changed();
   S.dirty = dirty || !!lost.length;
   if (!W || !isOn()) return;

@@ -9,7 +9,6 @@ import {hasColourPicture} from './export-rules.mjs';
 import {colourIntro,colourPictureWords,colourRigSteps,offsetMM,rigReady,rigSteps,rigWords,rigLabel} from './editor-rig.mjs';
 import {colourShootGuide,mountColourShootStyles} from './colour-shoot-guide.mjs';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const COLOUR_INTRO_SEEN='dp-colour-intro-seen';
 const paths={
   undo:'<path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10"/>',redo:'<path d="M15 5l5 5-5 5M20 10H10a5 5 0 0 0 0 10"/>',
   move:'<path d="M5 3l13 8-6 1-3 6z"/>',rectangle:'<rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2"/>',
@@ -179,25 +178,17 @@ export const controls={
       w.right.addEventListener('toggle',e=>{
         if(!e.target.isConnected)return;
         if(e.target.matches('.colour-shoot-guide'))this.panelState().shootGuide=e.target.open;
-        if(e.target.matches('.ed-colour-intro')){
-          this.panelState().colourIntroOpen=e.target.open;
-          if(!e.target.open)this.rememberColourIntro();
-        }
+        if(e.target.matches('.ed-colour-intro'))this.panelState().colourIntroOpen=e.target.open;
       },true);
     }
     if(this.panelState().tab==='colour-picture'&&!this.colourPalette&&!this.colourPaletteLoading&&!this.colourPaletteError)
       this.loadColourPalette();
-  },
-  rememberColourIntro(){
-    this.colourIntroSeen=true;
-    try{globalThis.window?.localStorage.setItem(COLOUR_INTRO_SEEN,'1');}catch{}
   },
   materialClick(e){
     const w=this.h.dom(),state=this.panelState();
     if(e.target.closest('[data-ed-dismiss-colour-intro]')){
       w.right.querySelector('.ed-colour-intro').open=false;
       state.colourIntroOpen=false;
-      this.rememberColourIntro();
       (w.right.querySelector('[data-ed-offset]')??w.right.querySelector('.ed-colour-intro summary'))?.focus();
       return;
     }
@@ -240,11 +231,6 @@ export const controls={
     const reason=!picture?(available?w.pickPicture:w.needsPicture):picture.locked?w.lockedPicture:!open?poseStatus:
       this.colourPaletteError?words.unavailable:!this.colourPalette?words.loading:'';
     const table=this.colourPalette?.table??s.assignments.find(a=>a.layer===s.selected&&a.colour)?.colour.table;
-    if(this.colourIntroSeen===undefined){
-      try{this.colourIntroSeen=globalThis.window?.localStorage.getItem(COLOUR_INTRO_SEEN)==='1';}
-      catch{this.colourIntroSeen=false;}
-    }
-    const intro=colourIntro(lang,this.rigExample?.(),state.colourIntroOpen??!this.colourIntroSeen);
     const steps=colourRigSteps(rig,this.rigData,lang,{
       offsetDraft:state.offsetDraft,state:this.rigState,error:this.rigError,
     });
@@ -252,14 +238,15 @@ export const controls={
     const skip=hasColourPicture(s)?'':`<p class="note quiet ed-bw-skip">${lang==='zh'
       ?'只刻黑白图不用这一步：在画布上选区后点“填深色 / 填浅色”，或到“影调”里调灰度。'
       :'Burning black and white only? Skip this: select an area and choose Fill dark / Fill light, or adjust the greys under Tone.'}</p>`;
-    return skip+intro+steps+`<section class="ed-rig-step">
+    return skip+steps+`<section class="ed-rig-step">
       <h3>${w.preview}</h3>
-      ${reason?`<p id="ed-colour-action-help" class="note" role="status">${reason}</p>`:''}
       <button class="sbtn ed-apply" type="button" data-ed-action="fill" data-ed-colour-preview
         ${reason?'disabled aria-describedby="ed-colour-action-help"':''}>${w.generate}</button>
+      ${reason?`<p id="ed-colour-action-help" class="note" role="status">${reason}</p>`:''}
       <label class="ed-inline"><input data-ed="directionArrow" type="checkbox" ${state.directionArrow?'checked':''}>${this.arrowWords.label}</label>
       <p class="note ed-colour-estimate">${w.validation}</p>
     </section>`+
+    colourIntro(lang,this.rigExample?.(),state.colourIntroOpen)+
     colourShootGuide(this.shootingSetup(),lang,state.shootGuide)+
     `<details class="ed-help"><summary>${words.about}</summary>
       <p class="note quiet">${words.advice}</p>
@@ -317,6 +304,7 @@ export const controls={
   },
   // UI preferences belong to a work without changing its saved document or undo history.
   panelState(){this.panelStates??=new WeakMap();let state=this.panelStates.get(this.s);if(!state){state={tab:this.s.media==='dvd'&&(hasColourPicture(this.s)||!this.s.layers.some(l=>l.kind==='image'))?'colour-picture':'tone',rigExpanded:false,directionArrow:true};this.panelStates.set(this.s,state);}return state;},
+  resetPanel(){this.panelStates?.delete(this.s);},
   hasFillSelection(){const mask=this.s.selections.find(m=>m.id===this.s.activeMask);return !!mask&&O.bytes(mask.bits).some(v=>v!==0);},
   // The selected picture's tone and dither (tone.mjs): what its greys become on the burn grid.
   pictureLayer(){const l=this.s.layers.find(l=>l.id===this.s.selected);return l&&l.kind==='image'&&l.px&&!l.shape?l:null;},
