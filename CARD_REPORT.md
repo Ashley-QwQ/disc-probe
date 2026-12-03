@@ -1,95 +1,113 @@
-# 社区提示卡交付报告
+# Next 阴影、首页标题和模块加载验收
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+工作树为 `C:/dp-rel/wt/next-shadow-1202`，分支为 `codex/next-shadow-1202`，基点为 `eca28c7`。
 
-## 按提交交付
+## 提交
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `88eea29` 修正共用 Next 阴影，更新无光驱时的标题，为网页模块加一次重试和刷新提示，并更新相关测试、排障引用行号。
+- `37c48c7` 让失败后的动画清理始终作用于发起请求的表单。
+- `fb1ee51` 让截取首页源码的 pytest 用例按 ES 模块运行。
+- 本报告单独记录验收结果。
 
-## 数据及出处
+## W28 与共用页脚
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+旧阴影来自 `footer.css` 的 `.bar > #next` 和 `.next-confirm .kit-slide-track`，经 `--footer-lift` 取桌面投影 `--glass-desk`。横向偏移为 `-44 × --mm`，大厅默认 `--mm: 2.4px`，实测 **−105.6 px**。大厅页脚的渐变层用途是让底部内容可读。
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+共用页脚现在把主控件的阴影横向偏移设为 **0 px**。普通 Next 和刻录确认滑块各自用自己的盒子投影，保留各主题的颜色、模糊半径和纵向偏移。禁用只保留边缘效果，隐藏随控件消失。测量核对了 **27 对**控件边界和 **25 对**启用态投影，另两对是编辑页禁用按钮和刻录页禁用滑块。纸色大厅的纵向偏移和模糊半径分别为 **57.6 px** 和 **24 px**。
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+首页无光驱时的中英文标题如下。
 
-新增 id：
+- 中文「可以先做设计，刻录时再接光驱」
+- English “Design now, connect a drive when you're ready to burn.”
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
+## 截图
 
-修改 id（含仅补充来源/复用报告的记录）：
+- 改前 `C:/dp-rel/tmp/next-shadow-1202/screenshots/before/`
+- 改后 `C:/dp-rel/tmp/next-shadow-1202/screenshots/after/`
+- 每组 **27 张 PNG**。大厅、新建、编辑、预览、刻录替身在 1440×900 下各有纸色与夜色、中英两版，共 20 张。另有每页纸色中文的 390×844 截图共 5 张，以及 2 张禁用态。两组目录都有 `measurements.json`。
+- 刻录页用前端替身和测试数据开启确认滑块，未触发写入。大厅截图用示例光驱状态，无光驱标题由双语单测核对。
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+## W30 模块加载
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+`home/kit/load-module.mjs` 在首次加载失败时用 `_dp_retry` 查询参数请求一次。调用者共用加载结果，包括重试成功后的模块实例。两次失败时抛出 `module_load_failed`，首页经 `kit/errors.mjs` 显示「页面文件没加载出来。刷新一下页面。」和英文对应提示。新建页在失败后恢复表单状态。预览与编辑器、刻后与刻录共享同一模块实例。
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+- 改动的入口和调用方为 `index.html`、`dev-photo.html`、`flow-navigation.js`、`lobby.js`、`newplan.js`、`design.js`、`preview.js`、`burn.js`、`afterburn.js`、`calibrate.js`、`checkburn.js`、`faxnews.js`、`faxsfx.mjs`、`guide.js`、`pastworks.js`、`pastworks/works.mjs`、`presetio.js`。
+- 保留了 worker、开发照片页的本地 Blob 导入和 Node 模拟脚本的原生 `import()`。浏览器直接加载的静态依赖没有单独的缓存绕过。
+- 浏览器拦截通过 **4 个场景**。编辑模块与启动声音模块各经历一次请求失败，带新查询参数的第二次请求成功，随后能进入编辑与预览。编辑模块连续两次失败时，中英文刷新提示均可见，关闭提示后仍停留在原表单。
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+## 搜索和测试
 
-## 下发与程序行为
+- 在 `tests/` 搜索两句旧标题全文，中英文均为 **0 处**。`test_lobby_state.mjs` 原先只断言有文字，现已断言两句新标题。
+- 对上述模块以及 `api.js`、`calchart.js`、`import-data.js`、`keys.js`、`sfx.js`、`terminal.js`、`errors.mjs`、`handshake.mjs`、`mock-works.mjs`、`pattern.mjs`、`removal.mjs`、`save.mjs`、`works.mjs`、`lobby-state.js`、`footer.css` 搜索了 `tests/`。`faxsfx.mjs` 在测试里无直接匹配。完整命中在 `verification/module-grep-all.txt`。
+- `test_photo_wire_browser.mjs` 的手工 import 列表已补上加载器。`test_photo_wire.mjs` 给 VM 源码指定原模块 URL。两者和 `test_burn_page.cjs` 继续替换特定的声音与图表模块。`test_web_errors.mjs` 补上新规则的样本。`test_curve_edit_browser.mjs` 改写的是原有的 `curve-edit.js`，`test_geo_progress.mjs` 和 `test_geo_unsteady.mjs` 的截取段均兼容。
+- 运行 `relocate_citations.py .` 移动了 10 条引用，随后验收 `tests/test_troubleshoot.py`。
+- Chrome 只用 `D:/studio/kit/browsers/` 下的 chrome-headless-shell 154.0.8037.57。日志位于 `C:/dp-rel/tmp/next-shadow-1202/verification/`。逐个运行 Node 测试，pytest 使用 `-n 2`、`--ignore-glob=*b[l]ind*` 和卡片目录下的 `--basetemp`。
 
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
+- Node 首轮 **50 / 53** 脚本通过。按脚本串行运行 `node --test --test-concurrency=1 --test-timeout=180000 <文件>`。编辑器性能脚本单独运行并通过。下表保留首轮结果，复验日志另存。
+- `test_burn_cancel_browser.mjs` 首轮 **32 项断言通过**，随后 Windows 锁住 Chromium 日志，退出码为 1。把浏览器日志放到 profile 外后复跑，**32 项通过，退出码 0**。
+- `test_disc_files_browser.mjs` 首轮等待进入编辑页时超时。用相同用例加上诊断记录复跑，**3 项通过**。保留相同的启动等待和断言。`test_faxnews_browser.mjs` 首轮第二个场景停在 `PENDING`，加诊断记录复跑，纸色、夜色和 390 px 三个场景均通过。两次诊断保留首轮断言。
+- `test_module_retry_browser.mjs` 在最后一次表单修正后复验，**4 个场景通过**。所有浏览器验收日志中均无退回 Edge 的警告。
+- 含 `test_gui_handshake.py`、`test_web_guidance.py`、`test_web_security.py`、`test_webui.py` 和 `test_troubleshoot.py` 的 pytest 首轮 **68 通过、1 失败、64 子测试通过**。失败用例的源码片段包含 `import.meta.url`，已按 ES 模块执行。单独复跑该用例 **1 通过**。
+- `python -X utf8 -B -m discprobe selftest` 退出码 **0**，日志含 **1518** 条 `ok` 和结尾 `all checks passed`。它也通过了中文 CLI 帮助检查。
+- 截图与浏览器验收使用模拟服务、前端刻录替身或虚拟光驱。首轮刻录取消测试遗留的虚拟实验目录在 `C:/dp-rel/tmp/next-shadow-1202/discprobe-burncancel/browser-jDhKmy/lab`。自动审批以策略拦截拒绝了对该目录的递归清理，已保留失败现场。
+- 实现与验证均已在本地分支提交。没有需要用户决定的实现选择。
 
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
+### Node 脚本逐项结果
 
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
+| Node 脚本 | 首轮 |
 | --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
+| `editor_speed_browser` | 通过，315.1s |
+| `test_afterburn_browser` | 通过，40.3s |
+| `test_brand_browser` | 通过，11.4s |
+| `test_burn_cancel_browser` | 失败，见上文，56.5s |
+| `test_burn_page` | 通过，6.2s |
+| `test_calchart` | 通过，0.7s |
+| `test_calibration_capacity` | 通过，0.8s |
+| `test_csp_browser` | 通过，73.2s |
+| `test_curve_edit_browser` | 通过，56.6s |
+| `test_design_export` | 通过，1.1s |
+| `test_disc_files_browser` | 失败，见上文，47.9s |
+| `test_disclab_errors` | 通过，1.7s |
+| `test_editor_bw_browser` | 通过，21.0s |
+| `test_editor_desk_browser` | 通过，23.0s |
+| `test_editor_en_browser` | 通过，51.9s |
+| `test_editor_fit_browser` | 通过，30.4s |
+| `test_editor_texlib_browser` | 通过，37.2s |
+| `test_faxnews_browser` | 失败，见上文，17.8s |
+| `test_flow_navigation_browser` | 通过，124.8s |
+| `test_generation_progress_browser` | 通过，25.7s |
+| `test_geo_progress` | 通过，0.9s |
+| `test_geo_unsteady` | 通过，0.8s |
+| `test_gui_handshake` | 通过，1.0s |
+| `test_gui_handshake_browser` | 通过，4.9s |
+| `test_ime_activity` | 通过，14.0s |
+| `test_kit_browser` | 通过，22.3s |
+| `test_lobby_state` | 通过，1.0s |
+| `test_module_retry_browser` | 通过，40.7s |
+| `test_motion_browser` | 通过，60.0s |
+| `test_narrow_en_browser` | 通过，11.1s |
+| `test_newplan_disc_browser` | 通过，81.5s |
+| `test_novice_flow_browser` | 通过，67.4s |
+| `test_pastworks` | 通过，0.5s |
+| `test_pastworks_browser` | 通过，19.2s |
+| `test_pastworks_works` | 通过，0.7s |
+| `test_photo_wire` | 通过，1.0s |
+| `test_photo_wire_browser` | 通过，22.7s |
+| `test_preset_geometry` | 通过，0.4s |
+| `test_presetio` | 通过，0.4s |
+| `test_presetio_browser` | 通过，18.6s |
+| `test_review_library_newwork` | 通过，20.8s |
+| `test_rw_discs_browser` | 通过，129.7s |
+| `test_rwb_flow` | 通过，0.4s |
+| `test_shelf_nav_browser` | 通过，9.9s |
+| `test_start_guide` | 通过，0.3s |
+| `test_touch_group_browser` | 通过，16.4s |
+| `test_walk2_preview_browser` | 通过，13.6s |
+| `test_web_errors` | 通过，0.5s |
+| `test_web_errors_browser` | 通过，9.7s |
+| `test_web_guidance` | 通过，0.4s |
+| `test_web_limits` | 通过，0.6s |
+| `test_web_limits_browser` | 通过，7.1s |
+| `test_web_retry_browser` | 通过，19.2s |
 
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
-
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
-
-## 未测及边界
-
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+STATUS: DONE
