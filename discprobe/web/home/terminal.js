@@ -96,11 +96,11 @@ function words() {
 }
 
 // ---------------------------------------------------------------- output
-// the core's colours and its progress line (core-render.js), in ink on the terminal's paper
+// the core's colours and its progress line (core-render.js), in this machine's shell palette
 function print(text, cls = "", ansi = null) {
   const line = document.createElement("div");
   line.className = "term-row" + (cls ? " " + cls : "");
-  if (ansi) line.append(painted(ansi, PALETTE.light, { light: true })); else showNotice(line,text,api.lang());
+  if (ansi) line.append(painted(ansi, PALETTE[kind()])); else showNotice(line,text,api.lang());
   W.out.append(line);
   while (W.out.childElementCount > 2000) W.out.firstElementChild.remove();
   W.screen.scrollTop = W.screen.scrollHeight;
@@ -109,7 +109,7 @@ function print(text, cls = "", ansi = null) {
 let prog = null;          // the job's progress line
 function progress(e) {
   if (!prog || !prog.line.isConnected)
-    prog = progressLine(print("", "progress"), { reduce: () => api.reduce, alive: () => !!job, pal: () => PALETTE.light, light: true });
+    prog = progressLine(print("", "progress"), { reduce: () => api.reduce, alive: () => !!job, pal: () => PALETTE[kind()] });
   prog.update(e);
 }
 
