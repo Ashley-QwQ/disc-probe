@@ -290,6 +290,7 @@ async function walkthrough(w, h, language) {
   await evaluate('delete window.fileToOpen');
   await press('.filebtns [data-a="open"]');
   await ready('edit.state().selected === null && edit.state().layers.length === 2 && !edit.state().dirty');
+  assert.equal(await evaluate('edit.editor.panelState().tab'), 'tone', 'an opened black-and-white work starts on Tone');
   await state('18-open-work');
   await press('.lay:nth-child(1) .nm');
   await mobilePanel('tone');
@@ -299,8 +300,19 @@ async function walkthrough(w, h, language) {
   await press('#ed-tone-panel summary');
   await state('19-tone', '#ed-tone-panel summary');
   await press(tab('colour-picture'));
+  assert.ok(await evaluate(`(() => {
+    const panel = document.querySelector('#ed-colour-picture-panel');
+    const intro = panel.querySelector('.ed-colour-intro');
+    const preview = panel.querySelector('[data-ed-colour-preview]');
+    return !intro.open && !!(preview.compareDocumentPosition(intro) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })()`), 'the collapsed tutorial follows the preview controls');
+  await press(picture + '.ed-colour-intro > summary');
+  await ready('edit.editor.panelState().colourIntroOpen === true');
+  await evaluate('edit.editor.right()');
+  await ready('document.querySelector(".ed-colour-intro").open');
   await state('20-colour-intro', picture + '.ed-colour-intro');
   await press(picture + '[data-ed-dismiss-colour-intro]');
+  await ready('!document.querySelector(".ed-colour-intro").open');
   await enter(picture + '[data-ed-offset="0"]', '0');
   await enter(picture + '[data-ed-offset="1"]', '0');
   await press(picture + '.ed-rig-offset button');
@@ -394,7 +406,6 @@ try {
       localStorage.setItem('dp-theme','light');
       localStorage.setItem('dp-motion','off');
       localStorage.setItem('dp-sound','off');
-      localStorage.removeItem('dp-colour-intro-seen');
     }
   `});
   await walkthrough(1440, 900, 'en');

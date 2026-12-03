@@ -102,8 +102,7 @@ try{
     dt.items.add(file);picker.files=dt.files;picker.dispatchEvent(new Event('change',{bubbles:true}));
   })()`);
   await until(()=>run('A.state().layers.some(l=>l.name==="Illustration.png"||l.name==="Illustration")'));
-  await run(`document.querySelector('[data-ed-tab=colour-picture]').click();
-    document.querySelector('[data-ed-dismiss-colour-intro]').click();`);
+  await run(`document.querySelector('[data-ed-tab=colour-picture]').click();`);
   assert(await run(`document.querySelector('[data-ed-colour-preview]').disabled&&
     document.querySelector('#ed-colour-action-help').textContent.includes('先选手机型号或确认闪光灯位置，再选拍摄高度')`));
   await run(`(()=>{
