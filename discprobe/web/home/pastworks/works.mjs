@@ -1,3 +1,4 @@
+import {loadModule} from "../kit/load-module.mjs";
 // The works library as the page sees it: a client for the core's /api/works routes
 // (docs/goals/pastworks/SPEC.md) and the pure helpers the past-works page and the design page share.
 // No DOM at import time, so plain Node can test it against the mock (mock-works.mjs).
@@ -238,7 +239,7 @@ export async function worksFor(api, { capable = true } = {}) {
   if (local) {
     // Callers that arrive while the mock module loads must share one mock store, so the
     // pending promise is cached, not only its result.
-    pendingMock ??= import("./mock-works.mjs").then(({ createMockWorks }) => {
+    pendingMock ??= loadModule("./mock-works.mjs", import.meta.url).then(({ createMockWorks }) => {
       const mock = createMockWorks();
       return (shared ??= Object.assign(createWorksClient({ fetch: mock.fetch }), { mock }));
     });

@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import {detailHTML, errorHTML, explain, showError, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
 import { expandBurnStop, closeBurnStop, paintStopButton, shortDiscWords, interruptedBurn } from './burn-stop.js';
@@ -17,12 +18,13 @@ import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, sa
 import { hasCapability } from "./handshake.mjs";
 import { cutaway } from "./drive-scene.js";
 import { floorLog } from "./floor-log.js";
-import * as sfx from "./sfx.js";
 import { stage } from "./calstage.js";
 import * as loadDisc from "./loaddisc.js";
-import * as calchart from "./calchart.js";      // the measurement charts as engineering drawings (the designer's review)
 import { photoPage } from "./photocal.js";
 import { curveEditor } from "./curve-edit.js";
+
+const sfx = await loadModule("./sfx.js", import.meta.url, {quiet: true});
+const calchart = await loadModule("./calchart.js", import.meta.url, {quiet: true});
 const DEMO = Number(new URLSearchParams(location.search).get("demo")) || 40;   // simulated jobs run this many times faster (?demo=N)
 const R0 = 22, R1 = 58.5;             // data area, mm: the radius the head sweeps while burning
 
@@ -244,7 +246,7 @@ async function burnCheckDisc() {
     await realJob("checkdisc", { geo, output });
     const iso = await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);
     iso.target = true; iso.geo = geo;
-    const burnPage = await import("./burn.js");
+    const burnPage = await loadModule("./burn.js", import.meta.url);
     const id = api.selectedDrive(), drive = { id, name: id, speeds: [] };
     const otherOnly = cd && api.platform?.() === "win32";
     const otherCommand = otherOnly ? (await api.backend.request(

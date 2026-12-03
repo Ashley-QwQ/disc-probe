@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import {navigation, routeFrom} from './navigation.mjs';
 
 // IndexedDB holds portable .discdesign text (including images); History state only holds small route IDs.
@@ -25,19 +26,19 @@ export async function install(api, {setHome, calibration}) {
   const workEntry = calibration && await stored(`calibration:${calibration}`).catch(() => null);
   if (workEntry) {
     const {form} = await stored(workEntry).catch(() => null) || {};
-    if (form) (await import('./calibrate.js')).restoreWorkReturn(({batch}) => api.newWork(batch, form));
+    if (form) (await loadModule('./calibrate.js', import.meta.url)).restoreWorkReturn(({batch}) => api.newWork(batch, form));
   }
   const read = () => root.dataset.mode || root.dataset.home || 'lobby';
   let persist = Promise.resolve(), controller, internalAction = false;
   async function capture(entry) {
     const view = entry.view, place = api.current();
     const snap = {view, col: place.col, batch: place.item?.id};
-    if (view === 'newplan') snap.form = (await import('./newplan.js')).navigationState();
-    if (view === 'cal') snap.photo = (await import('./calibrate.js')).navigationState?.() || null;
+    if (view === 'newplan') snap.form = (await loadModule('./newplan.js', import.meta.url)).navigationState();
+    if (view === 'cal') snap.photo = (await loadModule('./calibrate.js', import.meta.url)).navigationState?.() || null;
     let project;
     if (['design', 'preview', 'burn'].includes(view)) {
       try {
-        const actions = (await import('./design.js')).editorActions();
+        const actions = (await loadModule('./design.js', import.meta.url)).editorActions();
         snap.plan = actions.state();
         // The serializer reads the active plan. Finish before any restore changes it.
         snap.name = snap.plan.name;
@@ -45,7 +46,7 @@ export async function install(api, {setHome, calibration}) {
         snap.dirty = snap.plan.dirty;
         project = new Blob([await actions.projectText()], { type: 'application/json' });
       } catch {}
-      if (view !== 'design') snap.preview = (await import('./preview.js')).navigationState();
+      if (view !== 'design') snap.preview = (await loadModule('./preview.js', import.meta.url)).navigationState();
     }
     const portable = {...snap}; delete portable.plan;
     if (project) portable.text = project;
@@ -62,10 +63,10 @@ export async function install(api, {setHome, calibration}) {
   }
   async function dismiss() {
     const mode = root.dataset.mode;
-    if (mode === 'newplan') (await import('./newplan.js')).suspendNavigation();
-    else if (mode === 'preview') (await import('./preview.js')).leave(false);
-    else if (mode === 'cal') (await import('./calibrate.js')).suspendNavigation();
-    else if (mode === 'burn') (await import('./burn.js')).leave();
+    if (mode === 'newplan') (await loadModule('./newplan.js', import.meta.url)).suspendNavigation();
+    else if (mode === 'preview') (await loadModule('./preview.js', import.meta.url)).leave(false);
+    else if (mode === 'cal') (await loadModule('./calibrate.js', import.meta.url)).suspendNavigation();
+    else if (mode === 'burn') (await loadModule('./burn.js', import.meta.url)).leave();
     else if (mode) {
       // Existing owners perform their cleanup, save/return handling and animation.
       internalAction = true;
@@ -86,9 +87,9 @@ export async function install(api, {setHome, calibration}) {
     }
     const view = entry.view;
     if (view === 'lobby' || view === 'library') { setHome(view); return; }
-    if (view === 'newplan') { await (await import('./newplan.js')).start(api, {resume: saved.form}); return; }
+    if (view === 'newplan') { await (await loadModule('./newplan.js', import.meta.url)).start(api, {resume: saved.form}); return; }
     if (view === 'cal') {
-      const calibrate = await import('./calibrate.js');
+      const calibrate = await loadModule('./calibrate.js', import.meta.url);
       if (saved.photo?.geo) {
         // back to that batch's photo page, with Back leading to the batch in the library as before
         const list = saved.col ? api.catalogue(saved.col) : [], item = list.find(i => i.id === saved.photo.batch) || null;
@@ -101,11 +102,11 @@ export async function install(api, {setHome, calibration}) {
       }
       calibrate.start(api, {keep: true}); return;
     }
-    if (view === 'presets') { (await import('./presetio.js')).open(); return; }
-    if (view === 'pastworks') { await (await import('./pastworks.js')).start(api); return; }
-    if (view === 'faxnews') { await (await import('./faxnews.js')).start(api); return; }
+    if (view === 'presets') { (await loadModule('./presetio.js', import.meta.url)).open(); return; }
+    if (view === 'pastworks') { await (await loadModule('./pastworks.js', import.meta.url)).start(api); return; }
+    if (view === 'faxnews') { await (await loadModule('./faxnews.js', import.meta.url)).start(api); return; }
     if (['design', 'preview', 'burn'].includes(view)) {
-      const design = await import('./design.js');
+      const design = await loadModule('./design.js', import.meta.url);
       if (saved.plan) design.start(api, {plan: saved.plan, fly: false});
       else {
         design.start(api, {newPlan: true, fly: false, name: saved.name, noDisc: !saved.batch});
@@ -115,7 +116,7 @@ export async function install(api, {setHome, calibration}) {
         internalAction = true;
         try { $('next').click(); } finally { internalAction = false; }
         for (let n = 0; root.dataset.mode !== 'preview' && n < 120; n++) await new Promise(r => setTimeout(r, 25));
-        await (await import('./preview.js')).resumeNavigation(api, saved.preview);
+        await (await loadModule('./preview.js', import.meta.url)).resumeNavigation(api, saved.preview);
         // Only opens the confirmation page. No press-and-hold or job is replayed.
         if (view === 'burn' && !$('next').disabled) {
           internalAction = true;

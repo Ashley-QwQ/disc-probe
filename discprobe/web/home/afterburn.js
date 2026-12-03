@@ -1,11 +1,15 @@
+import {loadModule} from "./kit/load-module.mjs";
 import {explain, showNotice} from './kit/errors.mjs';
 // Operate: inspect a saved burn. Opening this page never sends a drive command.
-import { worksFor } from './pastworks/works.mjs';
-import { afterChecks, leave as leaveBurn, start as startBurn } from './burn.js';
 import { checkBurn, confirmBurn } from './burn-preflight.js';
 import { afterBurn, troubleChecks, cdPhoto } from './guidance.mjs';
 import { burnChecklist } from './checkburn.js';
 import { colourShootGuide, mountColourShootStyles } from './design/colour-shoot-guide.mjs';
+
+const [{worksFor}, {afterChecks, leave: leaveBurn, start: startBurn}] = await Promise.all([
+  loadModule('./pastworks/works.mjs', import.meta.url, {quiet: true}),
+  loadModule('./burn.js', import.meta.url, {quiet: true}),
+]);
 
 export function closedFromReport(report) {
   const disc = report?.disc_state?.disc;
@@ -99,7 +103,7 @@ function render() {
   if(choice==='correct')branch.append(el('h2','',L('已存进作品库','Saved in the library')),el('p','',L('已记录你看到了图，位置正确。以后同批盘可以复用这次测量。','Your observation is saved. Reuse this measurement for later discs from the same batch.')));
   if(choice==='invisible'){
     branch.append(el('h2','',L('先看光照，再看报告','Check the light, then the report')),el('p','',words(afterBurn[0])),
-      button('打开光照说明（带图）','Open illustrated lighting guide',async b=>(await import('./guide.js')).open(b)));
+      button('打开光照说明（带图）','Open illustrated lighting guide',async b=>(await loadModule('./guide.js', import.meta.url)).open(b)));
   }
   if(choice==='distorted'){
     branch.append(el('h2','',L('先核对这条路径','Check this path first')),el('p','',words(troubleChecks[2].body)));
@@ -109,13 +113,14 @@ function render() {
       button('生成检查盘并去刻录','Generate a check disc and review burning',()=>attempt(checkDisc)));
     else branch.append(el('p','',words(cdPhoto)),button('拍照读取这次测量的沿轨偏移','Read the along-track offset from photos',()=>attempt(async()=>{
       if(!geo)throw Error(L('这次刻录没有关联测量，先从作品库核对。','No measurement is linked to this burn. Check the work first.'));
-      const current=data;leave();(await import('./calibrate.js')).photograph(api,{media:'cd',geo,burnCheck:r.report,returnTo:()=>open(api,current.work_id,r.burn_id)});
+      const current=data, cal=await loadModule('./calibrate.js', import.meta.url);
+      leave();cal.photograph(api,{media:'cd',geo,burnCheck:r.report,returnTo:()=>open(api,current.work_id,r.burn_id)});
     })));
     branch.append(button('打开作品，修正后重新生成','Open the work to regenerate after correction',()=>attempt(edit)),
       el('p','',words(troubleChecks[2].reburn)));
     const last=el('details');last.append(el('summary','',L('前面都没问题，才重新测量','Remeasure only after those checks pass')),
       el('p','',L('保留测量盘；先核对光照、报告、盘批次和光驱。仅在这些都没问题且线条仍扭曲时，才继续检查几何。','Keep the measurement disc. Check lighting, reports, batch and drive first. Investigate the geometry further only if all those are fine and lines still twist.')),
-      button('核对后进入标定','Open calibration after checking',()=>attempt(async()=>{leave();(await import('./calibrate.js')).start(api,{returnTo:()=>open(api,data.work_id,r.burn_id)});})));branch.append(last);
+      button('核对后进入标定','Open calibration after checking',()=>attempt(async()=>{const cal=await loadModule('./calibrate.js', import.meta.url);leave();cal.start(api,{returnTo:()=>open(api,data.work_id,r.burn_id)});})));branch.append(last);
   }
   if(choice==='gaps')branch.append(el('h2','',L('查看刻录报告','Review the burn report')),el('p','',words(troubleChecks[1].body)),el('p','',words(afterBurn[2])),
     button('打开作品，换速度重新准备刻录','Open the work to prepare another write speed',()=>attempt(edit)));
@@ -143,21 +148,22 @@ async function observe(choice) {
   saving=false;render();
 }
 async function edit() {
-  const work=await client.get(data.work_id), text=await client.design(data.work_id);leave();
-  (await import('./design.js')).start(api,{fly:false,work:{...work,text}});
+  const work=await client.get(data.work_id), text=await client.design(data.work_id);
+  const design=await loadModule('./design.js', import.meta.url);
+  leave();design.start(api,{fly:false,work:{...work,text}});
 }
 async function preview() {
   if(!thumbURL)throw Error(L('保存的预览还没有读到，请稍后再试。','The saved preview is not loaded yet. Try again shortly.'));
   const image=new Image();image.src=thumbURL;await image.decode();
   const canvas=el('canvas');canvas.width=canvas.height=512;canvas.getContext('2d').drawImage(image,0,0);
-  const current=data;leave();
-  (await import('./preview.js')).start(api,{media:current.media,reviewSaved:true,project:{name:current.name,render:()=>canvas},
+  const current=data, previewPage=await loadModule('./preview.js', import.meta.url);
+  leave();previewPage.start(api,{media:current.media,reviewSaved:true,project:{name:current.name,render:()=>canvas},
     back:()=>open(api,current.work_id,current.record.burn_id),next:()=>open(api,current.work_id,current.record.burn_id)});
 }
 async function measurement() {
   const m=await api.backend.request(basePath()+`/measurement?burn=${encodeURIComponent(data.record.burn_id)}`);
   const box=el('section','ab-measurement');box.append(el('h2','',L('这次测量：覆盖和检查','This measurement: coverage and checks')),el('p','burn-data',m.path));
-  const chart=await import('./calchart.js');box.insertAdjacentHTML('beforeend',chart.resultChart(m.measurement,{zh:api.lang()!=='en'}));
+  const chart=await loadModule('./calchart.js', import.meta.url);box.insertAdjacentHTML('beforeend',chart.resultChart(m.measurement,{zh:api.lang()!=='en'}));
   const details=el('details');details.append(el('summary','',L('测量原始检查','Original measurement checks')),el('pre','burn-data',JSON.stringify(m,null,2)));box.append(details);
   page.querySelector('.ab-measurement')?.remove();page.querySelector('.ab-branch').append(box);box.scrollIntoView({block:'nearest'});
 }
@@ -192,9 +198,9 @@ async function checkDisc() {
         onProgress({status:'failed',errorInfo:error,started:!!jobId});}})();
       return {cancel(){if(jobId)api.backend.cancel(jobId);}};
     },
-    async photograph(){leaveBurn();(await import('./calibrate.js')).photograph(api,{media:'dvd',geo,burnCheck:iso.burnResult??null,returnTo:()=>open(api,current.work_id,r.burn_id)});},
-    async photographSaved(){leaveBurn();const resume=()=>startBurn(api,ctx);
-      (await import('./calibrate.js')).photographSaved(api,{geo,returnTo:resume,burnAgain:resume});},
+    async photograph(){const cal=await loadModule('./calibrate.js', import.meta.url);leaveBurn();cal.photograph(api,{media:'dvd',geo,burnCheck:iso.burnResult??null,returnTo:()=>open(api,current.work_id,r.burn_id)});},
+    async photographSaved(){const cal=await loadModule('./calibrate.js', import.meta.url);leaveBurn();const resume=()=>startBurn(api,ctx);
+      cal.photographSaved(api,{geo,returnTo:resume,burnAgain:resume});},
   };
   leave();startBurn(api,ctx);
 }

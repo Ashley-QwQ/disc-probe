@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import { isActionEnter } from "./kit/shared.js";
 // The news fax (prototype): a fax on the lobby desk that, when clicked, phones the person's own news source,
 // downloads today's paper and prints it. The call hides the download: the handset lifts, the keys dial with
@@ -17,7 +18,7 @@ import { isActionEnter } from "./kit/shared.js";
 // keys and the output slot. The page draws the display's words, the key presses, the printout and the paper.
 
 import { pageFlight, TOP_START } from "./flight.mjs";
-import { prepareLobby, pushLobby } from "./lobby.js";
+const {prepareLobby, pushLobby} = await loadModule("./lobby.js", import.meta.url, {quiet: true});
 import * as sfx from "./faxsfx.mjs";
 import { DEFAULT_SOURCE, withToken, PaperError, readPaper, readSkin, layOut, pick, resolveRef, compareVersions } from "./faxnews-data.mjs";
 import { receive as receiveCommunity, mountList as mountCommunity } from "./community.mjs";
@@ -592,7 +593,7 @@ function paintAds() {
 // a background preset, printed as a small disc (design/pattern.mjs draws the pattern, slot 0 = ink)
 async function drawPattern(cv, p) {
   try {
-    const { render } = await import("./design/pattern.mjs");
+    const {render} = await loadModule("./design/pattern.mjs", import.meta.url);
     const n = cv.width, cell = 120 / n;
     const out = render({ version: 1, ...p, origin_mm: [0, 0], phase_mm: [0, 0], materials: [0, 1], ...(p.coordinates === "polar" ? { reference_radius_mm: 40 } : {}) },
       { width: n, height: n, cell_mm: cell, left_mm: -60, top_mm: -60, annulus_mm: [7.5, 59] });

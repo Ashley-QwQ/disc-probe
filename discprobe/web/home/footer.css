@@ -2,6 +2,9 @@
 footer.bar {
   --footer-lift: var(--glass-edge), var(--glass-far, var(--glass-desk));
   --footer-pressed: var(--glass-edge), calc(-11 * var(--mm)) calc(6 * var(--mm)) calc(4 * var(--mm)) var(--glass-ink);
+  /* Keep the primary action's penumbra directly below its own box. */
+  --footer-next-lift: var(--glass-edge), 0 calc(24 * var(--mm)) calc(10 * var(--mm)) var(--glass-ink);
+  --footer-next-pressed: var(--glass-edge), 0 calc(6 * var(--mm)) calc(4 * var(--mm)) var(--glass-ink);
   --footer-disabled: color-mix(in srgb, var(--paper) 85%, var(--paper-2));
 }
 
@@ -71,15 +74,22 @@ footer.bar {
 .bar .kit-slide-track[data-disabled="true"] .kit-slide-knob .kit-icon { stroke: currentColor; }
 
 .bar > :is(#next, .next-side), .bar .next-confirm .kit-slide-track {
-  box-shadow: var(--footer-lift);
   transition: box-shadow min(150ms, var(--t)) var(--ease), transform min(150ms, var(--t)) var(--ease);
 }
+
+.bar > .next-side { box-shadow: var(--footer-lift); }
+.bar > #next, .bar .next-confirm .kit-slide-track { box-shadow: var(--footer-next-lift); }
+.bar > #next:disabled, .bar .next-confirm .kit-slide-track[data-disabled="true"] {
+  box-shadow: var(--glass-edge);
+}
+
 .bar > :is(#next, .next-side):active:enabled {
-  box-shadow: var(--footer-pressed);
   transform: translateY(1px);
 }
+.bar > .next-side:active:enabled { box-shadow: var(--footer-pressed); }
+.bar > #next:active:enabled,
 .bar .next-confirm .kit-slide-track[data-disabled="false"]:is([data-dragging="true"], :has(.kit-slide-knob:active)) {
-  box-shadow: var(--footer-pressed);
+  box-shadow: var(--footer-next-pressed);
 }
 
 .bar > #next-why {

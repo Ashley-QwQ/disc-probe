@@ -265,6 +265,10 @@
   #quit:disabled { opacity: .45; cursor: default; }
   :root[data-exited] body > :not(#quit-status) { display: none !important; }
   :root[data-exited] #quit-status { margin: 0; padding: var(--edge); }
+  #module-load-notice { position: fixed; z-index: 12; left: 50%; bottom: calc(var(--foot) + 16px);
+    transform: translateX(-50%); width: max-content; max-width: min(30rem, calc(100% - 2 * var(--edge)));
+    margin: 0; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--paper);
+    max-height: 45vh; overflow: auto; overflow-wrap: anywhere; }
   .drive-entry { display: none; }
   /* the library is reached from the lobby; on a page (design, preview, calibration...) the button did nothing, so it
      is not shown there. The batch name in a work's title still opens the library with a way back. */
@@ -810,6 +814,7 @@
   </nav>
 </header>
 <p id="quit-status" role="status" hidden></p>
+<div id="module-load-notice" role="alert" hidden></div>
 
 <main class="shelf-main">
   <section class="shelf-nav" id="shelf-nav" data-i18n-aria="batches">
@@ -895,11 +900,11 @@
 </footer>
 
 <script type="module">
+  import {loadModule} from "./kit/load-module.mjs";
   import {errorToast, explain, showError, showNotice} from "./kit/errors.mjs";
   import { handshake, hasCapability } from "./handshake.mjs";
   import { savedBurnWords } from "./photowords.mjs";
   import { plannedSkipWords, skippedRadiiWords, skipRadiiBands, skipRadiiLabel, skipRadiiRetry } from "./guidance.mjs";
-  import { confirmRemoval } from "./kit/removal.mjs";
   await handshake();
   import * as backend from "./api.js";
   import { flipWatch } from "./kit/flipnum.js";
@@ -1023,6 +1028,11 @@
     },
   };
   let lang = root.dataset.lang === "zh" ? "zh" : "en";
+  addEventListener("dp-module-load-error", ({detail: error}) => {
+    const notice = $("module-load-notice");
+    notice.hidden = false;
+    errorToast(notice, explain(error, lang), lang, () => { notice.hidden = true; });
+  });
   const T = () => STR[lang];
   const day = (iso) => iso ? new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" }).format(new Date(iso + "T12:00")) : "—";
   function applyStatic() {
@@ -1274,7 +1284,7 @@
   }
   $("settings").addEventListener("click", (e) => { e.stopPropagation(); showSettings($("set-menu").hidden); });
   $("set-menu").addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-motion]"); if (b) setMotion(b.dataset.motion);
-    const snd = e.target.closest("[data-sound]"); if (snd) import("./sfx.js").then((m) => { m.setSound(snd.dataset.sound === "on"); paintSettings(); }); });
+    const snd = e.target.closest("[data-sound]"); if (snd) loadModule("./sfx.js", import.meta.url).then((m) => { m.setSound(snd.dataset.sound === "on"); paintSettings(); }); });
   document.addEventListener("click", () => { if (!$("set-menu").hidden) showSettings(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("set-menu").hidden) { e.preventDefault(); showSettings(false); $("settings").focus(); } });
   addEventListener("dp-lang", () => { if (!$("set-menu").hidden) paintSettings(); });
@@ -1849,7 +1859,7 @@
     if (inLobby()) $("next-text").textContent = lobbyNextWords();
   }
   async function openCalibration() {
-    const cal = await import("./calibrate.js");
+    const cal = await loadModule("./calibrate.js", import.meta.url);
     if (root.dataset.mode === "cal") return;
     if (cal.hasJob()) cal.start(api, { keep: true });
     else {
@@ -1935,19 +1945,19 @@
     }
     if (choosingFor && item.kind !== "drive" && item.kind !== "new") {     // the library, picking discs for an open plan
       const plan = choosingFor; choosingFor = null;
-      (await import("./design.js")).useBatch(api, plan, item, col);
+      (await loadModule("./design.js", import.meta.url)).useBatch(api, plan, item, col);
       return;
     }
     if (item.kind === "drive") { identifyDisc(); return; }
     if (needsCdPhoto(item, col)) {
-      await import("./calibrate.js");
+      await loadModule("./calibrate.js", import.meta.url);
       if (!inLibrary() || DATA[col][idx] !== item) return;
       await photographBatch(item);
       return;
     }
-    if (calibrated(item)) { (await import("./design.js")).start(api); return; }
+    if (calibrated(item)) { (await loadModule("./design.js", import.meta.url)).start(api); return; }
     if (librarySkipBands(item.calibration_issue).length) { await openSavedMeasurement(item, true); return; }
-    const flow = await import("./calibrate.js");
+    const flow = await loadModule("./calibrate.js", import.meta.url);
     flow.start(api);
   });
   $("job-name").addEventListener("click", openCalibration);
@@ -1961,7 +1971,7 @@
     const item = DATA[col][idx];
     const row = item.kind === "drive" ? item.disc?.media : col;
     const media = ["cd", "bd"].includes(row) ? row : "dvd";
-    const cal = await import("./calibrate.js");
+    const cal = await loadModule("./calibrate.js", import.meta.url);
     const newItem = item.kind === "new" ? item : {kind:"new", row:media, name:"", mid:"", s:"new"};
     if (stillShowing(item)) {
       const row = col, index = idx;
@@ -1974,7 +1984,7 @@
     }
   });
   $("library-design").addEventListener("click", async () => {
-    const item = DATA[col][idx], design = await import("./design.js");
+    const item = DATA[col][idx], design = await loadModule("./design.js", import.meta.url);
     if (stillShowing(item)) design.start(api);
   });
   $("library-export").addEventListener("click", () => libraryAction($("library-export"), async () => {
@@ -1984,14 +1994,14 @@
     const sectors = item.capacity_sectors;
     const result = await backend.request("/api/presets", {operation:"export", path,
       ...(hasCapability("library-batch-details") ? {name:name.slice(0, 120), ...(sectors > 0 ? {sectors} : {})} : {})});
-    (await import("./presetio.js")).downloadPreset(result.preset);
+    (await loadModule("./presetio.js", import.meta.url)).downloadPreset(result.preset);
     $("library-feedback").textContent = libraryWords().exported;
   }));
   $("library-check").addEventListener("click", () => libraryAction($("library-check"), async () => {
     const item = DATA[col][idx], preparing = libraryWords().preparing;
     $("library-feedback").textContent = preparing;
     try {
-      await (await import("./design.js")).checkBatch(api, item, () => {
+      await (await loadModule("./design.js", import.meta.url)).checkBatch(api, item, () => {
         root.dataset.mode = "";
         $("next").disabled = false;
         api.goTo(...api.locate(item));
@@ -2003,11 +2013,11 @@
     } finally { if ($("library-feedback").textContent.startsWith(preparing)) $("library-feedback").textContent = ""; }
   }));
   $("library-remeasure").addEventListener("click", async () => {
-    const item = DATA[col][idx], cal = await import("./calibrate.js");
+    const item = DATA[col][idx], cal = await loadModule("./calibrate.js", import.meta.url);
     if (stillShowing(item)) cal.start(api, {item});
   });
   $("library-check-photo").addEventListener("click", async () => {
-    const item = DATA[col][idx], cal = await import("./calibrate.js");
+    const item = DATA[col][idx], cal = await loadModule("./calibrate.js", import.meta.url);
     if (stillShowing(item)) {
       if (DATA.drive.some(d => d.id === item.drive_id)) chosenDrive = item.drive_id;
       cal.photographSaved(api, {item, geo:item.geo, returnTo:() => {
@@ -2026,7 +2036,7 @@
     if (librarySkipBands(item.calibration_issue).length) await openSavedMeasurement(item, true);
   });
   async function openSavedMeasurement(item, skip = false) {
-    const cal = await import("./calibrate.js");
+    const cal = await loadModule("./calibrate.js", import.meta.url);
     if (!stillShowing(item)) return;
     if (DATA.drive.some(drive => drive.id === item.drive_id)) chosenDrive = item.drive_id;
     else if (skip && item.drive_id) {
@@ -2078,6 +2088,7 @@
     const {id} = DATA[col][idx];
     const preview = await backend.request("/api/library", {operation:"preview", id});
     const w = libraryWords();
+    const {confirmRemoval} = await loadModule("./kit/removal.mjs", import.meta.url, {quiet: true});
     const choice = await confirmRemoval({
       title:w.title(preview.name), body:w.body,
       files:[w.files, preview.files], shared:[w.shared, preview.retained], works:[w.works, preview.works.map(work => work.name)],
@@ -2257,16 +2268,17 @@
   }
   // new plan: the form page first (name, disc kind and batch), then the design page
   async function newPlan(file = null, {batch = null, resume = null} = {}) {
-    return (await import("./newplan.js")).start(api, { from: resume ? null : $("lobby-new"), file, batch, resume });
+    const page = await loadModule("./newplan.js", import.meta.url).catch(() => null);
+    return page?.start(api, { from: resume ? null : $("lobby-new"), file, batch, resume });
   }
   async function openPlan() {
     const [c, item] = lastBatch();
     col = c; idx = Math.max(0, DATA[c].indexOf(item));
-    (await import("./design.js")).start(api, { newPlan: true, fly: false, pick: true });
+    (await loadModule("./design.js", import.meta.url)).start(api, { newPlan: true, fly: false, pick: true });
   }
   // A CD batch whose geometry is measured still needs a target and photos for its along-track constant.
   async function photographBatch(item) {
-    const cal = await import("./calibrate.js");
+    const cal = await loadModule("./calibrate.js", import.meta.url);
     // the library's place follows, so a reload (navigation snapshot) and Back both find this batch
     const at = DATA.cd.indexOf(item); if (at >= 0) { col = "cd"; idx = at; }
     if (DATA.drive.some(d => d.id === item.drive_id)) chosenDrive = item.drive_id;
@@ -2280,28 +2292,28 @@
   // The lobby says when a batch was left one step short, so someone who closed the page after the geometry
   // finds the photo step again without knowing it sits in the library.
   async function paintPending() {
-    const lobby = await import("./lobby.js");
+    const lobby = await loadModule("./lobby.js", import.meta.url);
     const item = DATA.cd.find(b => b.kind !== "new" && needsCdPhoto(b, "cd"));
     lobby.paintPending(item ? libraryBatchName(item, "cd", lang) : null, () => { if (inLobby()) photographBatch(item); });
   }
   // the greeting's second line: the last plan
   let visitedDesign = false;
   async function paintRecent() {
-    const lobby = await import("./lobby.js");
+    const lobby = await loadModule("./lobby.js", import.meta.url);
     try {
-      const lib = await import('./pastworks/works.mjs'), client = await lib.worksFor(api);
+      const lib = await loadModule('./pastworks/works.mjs', import.meta.url, {quiet: true}), client = await lib.worksFor(api);
       const latest = lib.latestBurn(await client.list());
       if (latest) {
         const record = latest.discs.findLast(r => r.type === "burn" && !r.measurement);
         const prefix = record.preview_available === false || latest.source_design_missing
           ? (lang === "en" ? "Burn report: " : "刻录报告：")
           : (lang === "en" ? "Burn report and preview: " : "刻录报告和预览：");
-        lobby.paintRecent([{name: prefix + latest.name}], () => import("./afterburn.js").then(m => m.open(api, latest.id, record.burn_id)));
+        lobby.paintRecent([{name: prefix + latest.name}], () => loadModule("./afterburn.js", import.meta.url).then(m => m.open(api, latest.id, record.burn_id)));
         return;
       }
     } catch (e) { console.warn('recent burn', e); }
     if (visitedDesign) {
-      const design = await import("./design.js");
+      const design = await loadModule("./design.js", import.meta.url);
       lobby.paintRecent(design.recentPlans(), (plan) => design.start(api, { plan, fly: false }));
     } else {
       lobby.paintRecent([]);
@@ -2315,7 +2327,7 @@
     e.preventDefault();
     const f = [...(e.dataTransfer?.files ?? [])][0];
     if (!f) return;
-    if (/\.discdesign$|\.json$/i.test(f.name)) { const [c, item] = lastBatch(); col = c; idx = Math.max(0, DATA[c].indexOf(item)); import("./design.js").then((d) => d.start(api, { newPlan: true, fly: false, projectFile: f })); }
+    if (/\.discdesign$|\.json$/i.test(f.name)) { const [c, item] = lastBatch(); col = c; idx = Math.max(0, DATA[c].indexOf(item)); loadModule("./design.js", import.meta.url).then((d) => d.start(api, { newPlan: true, fly: false, projectFile: f })); }
     else if (f.type.startsWith("image/")) newPlan(f);
   });
   $("library").addEventListener("click", () => { if (!root.dataset.mode) setHome("library"); });
@@ -2325,7 +2337,7 @@
     if (root.dataset.mode || root.dataset.home !== "library") return;
     e.stopImmediatePropagation();
     if (inspectingBatch) { const resume = inspectingBatch; inspectingBatch = null; resume(); return; }
-    if (choosingFor) { const plan = choosingFor; choosingFor = null; (await import("./design.js")).start(api, { plan, fly: false }); return; }
+    if (choosingFor) { const plan = choosingFor; choosingFor = null; (await loadModule("./design.js", import.meta.url)).start(api, { plan, fly: false }); return; }
     setHome("lobby");
   }, { capture: true });
   Object.assign(api, {
@@ -2367,9 +2379,12 @@
   });
 
   applyStatic();
-  if ((await import("./handshake.mjs")).hasCapability("presets-io")) (await import("./presetio.js")).init($("presetio-entry")).catch(() => {});
+  if (hasCapability("presets-io")) {
+    const presets = await loadModule("./presetio.js", import.meta.url).catch(() => null);
+    presets?.init($("presetio-entry")).catch(() => {});
+  }
   // the mute switch (M): sounds are on by default and quiet; the words on the page always say the same
-  const sfx = await import("./sfx.js");
+  const sfx = await loadModule("./sfx.js", import.meta.url);
   const paintSound = () => {
     const on = sfx.soundOn();
     $("sound").setAttribute("aria-pressed", String(on));
@@ -2390,9 +2405,9 @@
     if ($("next-why").dataset.mode !== (root.dataset.mode ?? "")) $("next-why").textContent = "";
   }).observe(root, { attributes: true, attributeFilter: ["data-mode"] });
   root.dataset.home = "lobby";
-  (await import("./keys.js")).install({ $ });   // Esc back, Enter next, W A S D, O settings, ? the list
-  try { (await import("./guide.js")).init(api); } catch (e) { console.error("guide", e); }   // before the lobby's art is fetched: its line and the settings row need none
-  try { await (await import("./lobby.js")).init(api); } catch (e) { console.error("lobby", e); }
+  (await loadModule("./keys.js", import.meta.url)).install({ $ });   // Esc back, Enter next, W A S D, O settings, ? the list
+  try { (await loadModule("./guide.js", import.meta.url)).init(api); } catch (e) { console.error("guide", e); }   // before the lobby's art is fetched: its line and the settings row need none
+  try { await (await loadModule("./lobby.js", import.meta.url)).init(api); } catch (e) { console.error("lobby", e); }
   // Reopen an active calibration or the latest result that still needs attention.
   const calibrations=(backendState?.jobs||[]).filter(j=>j.action==='calibrate');
   const lastCalibration=calibrations.at(-1);
@@ -2402,7 +2417,7 @@
       ? lastCalibration : null);
   if (resume) {
     chosenDrive = resume.drive ?? chosenDrive;
-    (await import("./calibrate.js")).attach(api, resume);
+    (await loadModule("./calibrate.js", import.meta.url)).attach(api, resume);
   }
   // what the drive holds, read once in the background (read-only, a second or two) so the footer can say it
   else refreshLobbyDisc();
@@ -2412,7 +2427,7 @@
   if (!backend.mock && hasCapability("running-measurement")) setInterval(refreshLibraryProgress, 1000);
   paintPending(); paintRecent();
   render(1, true);
-  await (await import('./flow-navigation.js')).install(api, {setHome, calibration: resume?.id});
+  await (await loadModule('./flow-navigation.js', import.meta.url)).install(api, {setHome, calibration: resume?.id});
 </script>
 </body>
 </html>

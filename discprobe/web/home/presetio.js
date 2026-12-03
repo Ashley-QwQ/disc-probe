@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import {explain, showError, showNotice} from './kit/errors.mjs';
 // The sheet delegates all parsing, geometry and filesystem work to the shared core.
 const STR = {
@@ -145,7 +146,7 @@ export async function init(entry, fetcher = fetch) {
   entry.hidden = true;
   try { catalogue = await request(fetcher); } catch { return null; } // old server: no dead entry
   if (catalogue.version !== 1) return null;
-  const { pushLobby } = await import('./lobby.js');
+  const { pushLobby } = await loadModule('./lobby.js', import.meta.url);
   entry.hidden = false;
   const sheet = document.createElement('section');
   sheet.className = 'presetio'; sheet.hidden = true;

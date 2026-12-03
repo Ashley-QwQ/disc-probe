@@ -11,7 +11,9 @@ import {photosForRead} from '../discprobe/web/home/photo-limits.mjs';
 
 // Execute the actual flow with a small host and a photo-page adapter. No drive, server or timers run.
 const source = readFileSync(new URL('../discprobe/web/home/calibrate.js',import.meta.url),'utf8');
-const strip = source.replace(/^import .*;.*$/gm,'').replace(/^export /gm,'');
+const strip = source.replace(/^import .*;.*$/gm,'').replace(/^export /gm,'')
+  .replace(/^const (?:sfx|calchart) = await loadModule\(.*$/gm, '')
+  .replaceAll('import.meta.url', JSON.stringify(new URL('../discprobe/web/home/calibrate.js', import.meta.url).href));
 const escapeHTML = v => String(v ?? '').replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVerdict='ok', phone=null, photos=[], gate, savedShift={written:true,frames:2.5}}={}) {
   const nodes = new Map(), timers = new Map(), calls = [], show = [], pages = [];

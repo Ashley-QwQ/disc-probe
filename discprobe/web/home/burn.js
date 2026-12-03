@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import {errorToast, showError, showNotice} from './kit/errors.mjs';
 import { nextConfirm } from "./kit/nextconfirm.js";
 import { expandBurnStop, closeBurnStop, stopWords, interruptedBurn } from './burn-stop.js';
@@ -26,7 +27,7 @@ import { discProfileKind } from './batches.mjs';
  */
 import { afterBurn } from "./guidance.mjs";
 import { cutaway, flyer } from "./drive-scene.js";
-import * as sfx from "./sfx.js";
+const sfx = await loadModule("./sfx.js", import.meta.url, {quiet: true});
 function burnFailed(r) {
   const v=r?.verification;
   return !!r && (r.result && r.result!=='completed' || r.disc_state?.status==='failed' ||
@@ -484,7 +485,7 @@ export function start(homeApi,context) {
   W.events=new AbortController();const signal=W.events.signal, on=(node,event,fn)=>node.addEventListener(event,fn,{signal,capture:true});
   on(W.next,'click',async e=>{e.preventDefault();e.stopImmediatePropagation();if(task?.status==='success'&&!ctx.iso?.target){
     W.next.disabled=true;
-    try { const review=await import('./afterburn.js'); await review.fromBurn(api,ctx); }
+    try { const review=await loadModule('./afterburn.js', import.meta.url); await review.fromBurn(api,ctx); }
     catch(e){toast(explainBurnFailure(e,api.lang()));paint();}
     return;
   }if(task?.status==='success'||ctx.otherOnly){if(ctx.readBack&&!ctx.otherOnly)ctx.readBack();else{leave();(ctx.done||ctx.back)?.();}}});

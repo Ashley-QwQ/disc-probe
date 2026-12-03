@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import {errorToast, explain, showNotice} from "./kit/errors.mjs";
 import { responseError } from "./api.js";
 import { isActionEnter, observeActivity, dataURLBlob } from "./kit/shared.js";
@@ -1977,9 +1978,9 @@ const baseName = (n) => n.replace(/\.discdesign$/i, "").replace(/\.json$/i, "");
 // asks overwrite or keep both). Undefined when this core keeps no works: the file picker below saves it.
 async function saveToWorks(plan = S, reportError = error => toast(explain(error, api.lang()))) {
   if (plan.importIssues?.length) { toast(limitWords(api.lang()).repair); return false; }
-  const client = await (await import("./pastworks/works.mjs")).worksFor(api, { capable: hasCapability("works") });
+  const client = await (await loadModule("./pastworks/works.mjs", import.meta.url)).worksFor(api, { capable: hasCapability("works") });
   if (!client) return undefined;
-  const { saveToLibrary } = await import("./pastworks/save.mjs");
+  const { saveToLibrary } = await loadModule("./pastworks/save.mjs", import.meta.url);
   if (plan !== S) return false;
   const name = plan.name ?? T().untitled;
   try {
@@ -1996,7 +1997,7 @@ async function saveToWorks(plan = S, reportError = error => toast(explain(error,
 // the work's design is what the disc carries; the image job then takes its id and the core records the ISO
 // and sets iso_ready when the job succeeds. Null when this core keeps no works.
 async function workForISO() {
-  const client = await (await import("./pastworks/works.mjs")).worksFor(api, { capable: hasCapability("works") });
+  const client = await (await loadModule("./pastworks/works.mjs", import.meta.url)).worksFor(api, { capable: hasCapability("works") });
   if (!client || client.mock) return null;                  // the demo's library cannot hear the core's job
   const plan = S;
   if (!plan.work?.id || plan.dirty) {
@@ -2008,8 +2009,8 @@ async function workForISO() {
 // after a successful ISO: the geometry it was made with, and the stamps the core moved (pastworks/save.mjs)
 async function afterWorkISO(link, geo) {
   try {
-    const client = await (await import("./pastworks/works.mjs")).worksFor(api, { capable: hasCapability("works") });
-    await (await import("./pastworks/save.mjs")).afterISO({ client, plan: link.plan, before: link.before, geo });
+    const client = await (await loadModule("./pastworks/works.mjs", import.meta.url)).worksFor(api, { capable: hasCapability("works") });
+    await (await loadModule("./pastworks/save.mjs", import.meta.url)).afterISO({ client, plan: link.plan, before: link.before, geo });
   } catch { /* the ISO is made; the record is the core's */ }
 }
 async function saveProject(as = false) {
@@ -2998,7 +2999,7 @@ async function toPreview() {
   finally { previewOpening = false; }
 }
 async function openPreview() {
-  const P = S, preview = await import("./preview.js");
+  const P = S, preview = await loadModule("./preview.js", import.meta.url);
   // the newest finished geo run, for a plan with no batch (named in the checklist, never used silently)
   const served = await fetch(`/api/state?media=${P.media}`).then((r) => r.ok ? r.json() : null).catch(() => null);
   if (!isOn() || S !== P) return;
@@ -3068,7 +3069,7 @@ async function openPreview() {
       if ((!P.work?.id || P.dirty) && !await saveToWorks(P)) return;
       if (!stillHere()) return;
       document.dispatchEvent(new Event("dp-image-work-saved"));
-      const cal = await import("./calibrate.js");
+      const cal = await loadModule("./calibrate.js", import.meta.url);
       if (!stillHere()) return;
       api.useForPlan?.(P.media, P.item?.kind === "new" ? null : P.item ?? null);
       const batch = P.item && P.item.kind !== "unset" ? P.item : api.current().item;
@@ -3118,7 +3119,7 @@ async function toBurn(iso, back, plan = S, done = null) {
   // the drive is looked at first (a few seconds on a real one): meanwhile this is the burn page, not the
   // lobby, so Next must not read "new work"
   root.dataset.mode = "burn"; $("next").disabled = true; $("next-text").textContent = t.burnLooking; api.nextWhy?.("");
-  const burn = await import("./burn.js");
+  const burn = await loadModule("./burn.js", import.meta.url);
   const mock = new URLSearchParams(location.search).has("mockburn");
   // Which drive: the one this project's geometry was measured on (geo-H-…), else the first one listed.
   let drive = { id: "", name: "", speeds: mock ? (plan.media === "cd" ? [4, 8, 16] : [4, 8]) : [] }, problem = "", needSwap = false;
@@ -3181,13 +3182,13 @@ async function toBurn(iso, back, plan = S, done = null) {
       // the burn page steps aside first: its panel and its Next ("done: back to the desk") must not stay
       // under the photo page
       burn.leave();
-      const cal = await import("./calibrate.js");
+      const cal = await loadModule("./calibrate.js", import.meta.url);
       cal.photograph(api, { item: plan.item, media: plan.media, geo: iso.geo ?? plan.geo, burnCheck: iso.burnResult ?? null,
         returnTo: async () => { await api.syncState?.(); back?.(); } });
     },
     photographSaved: mock || !iso.target ? null : async () => {
       burn.leave();
-      const cal = await import("./calibrate.js");
+      const cal = await loadModule("./calibrate.js", import.meta.url);
       const resume = () => burn.start(api, ctx);
       cal.photographSaved(api, {item:plan.item, geo:iso.geo ?? plan.geo, returnTo:resume, burnAgain:resume});
     },

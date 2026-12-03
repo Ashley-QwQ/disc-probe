@@ -17,21 +17,27 @@
 <body><div class="top"><button id="back" type="button">上一步</button></div><main id="cal" class="cal"></main>
 <div class="bar"><div id="job" hidden><span id="job-name"></span><span id="job-time"></span></div><button id="next" class="next"><span id="next-text"></span></button></div>
 <script type="module">
+  import {loadModule} from './kit/load-module.mjs';
+  import {explain, showError} from './kit/errors.mjs';
   const params = new URLSearchParams(location.search), root = document.documentElement;
+  const lang = params.get('lang') === 'en' ? 'en' : 'zh';
+  addEventListener('dp-module-load-error', ({detail}) => showError(document.getElementById('cal'), explain(detail, lang), lang));
   root.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
   // The live page's own styles, so this step looks as it does in the app.
   const index = await (await fetch('./index.html')).text();
   document.getElementById('index-style').textContent = index.match(/<style>([\s\S]*?)<\/style>/)[1];
-  const backend = await import('./api.js');
+  const backend = await loadModule('./api.js', import.meta.url);
   const full = await (await fetch('./calibrate.js')).text();
   const at = name => new URL(name, location.href).href;
   // Keep calibrate.js's own imports (resolved against this page), except the scene, sound and chart
   // modules, which this page replaces with stand-ins below. A new import then cannot break this page.
-  const STUBBED = ['./loaddisc.js', './calchart.js', './sfx.js', './floor-log.js', './drive-scene.js', './calstage.js'];
+  const STUBBED = ['./loaddisc.js', './floor-log.js', './drive-scene.js', './calstage.js'];
   const kept = (full.match(/^import .*;.*$/gm) || [])
     .filter(line => !STUBBED.some(name => line.includes(`"${name}"`) || line.includes(`'${name}'`)))
     .map(line => line.replace(/(["'])(\.\/[^"']+)\1/, (_, q, name) => `'${at(name)}'`));
-  const source = full.replace(/^import .*;.*$/gm, '');
+  const source = full.replace(/^import .*;.*$/gm, '')
+    .replace(/^const (?:sfx|calchart) = await loadModule\(.*$/gm, '')
+    .replaceAll('import.meta.url', JSON.stringify(at('./calibrate.js')));
   const head = kept.join('\n') + `
 const loadDisc={desk(){}}; const calchart={resultChart:()=>''}; const sfx={done(){},problem(){},failure(){}};
 const floorLog=()=>({mount(){},start(){},end(){},title(){},progress(){},log(){}});
@@ -48,7 +54,6 @@ export function openPhotoStep(homeApi, {run, media}) {
 }`;
   const url = URL.createObjectURL(new Blob([head + source + tail], {type: 'text/javascript'}));
   const cal = await import(url);
-  const lang = params.get('lang') === 'en' ? 'en' : 'zh';
   root.lang = lang === 'en' ? 'en' : 'zh-CN';
   cal.openPhotoStep({lang: () => lang, selectedDrive: () => null, burnerLayer: document.body, nextWhy(text) { document.getElementById('next').title = text || ''; },
     jobProgress() {}, platform: () => 'win32', backend}, {run: params.get('run'), media: params.get('media') === 'dvd' ? 'dvd' : 'cd'});

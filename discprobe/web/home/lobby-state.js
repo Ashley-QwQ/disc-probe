@@ -14,7 +14,7 @@ export function lobbyStatus(state, lang = "zh") {
   if (!state) return en ? "Your first disc starts at the drive" : "第一张盘从光驱开始";
   if (state.error) return en ? "Drive status is unavailable. Check the local service." : "暂时读不到光驱状态，请检查本机服务";
   const drives = state.drives ?? [];
-  if (!drives.length) return en ? "No drive found. Connect one to start." : "还没找到光驱，接好后就能开始";
+  if (!drives.length) return en ? "Design now, connect a drive when you're ready to burn." : "可以先做设计，刻录时再接光驱";
   const drive = lobbyDrive(state);
   const busy = (state.jobs ?? []).some(j => j.drive === drive.id && j.exit === null);
   if (busy) return en ? "The drive is busy. Let it finish." : "光驱正在工作，等它完成";
