@@ -1637,6 +1637,22 @@ TEXT = {
     "about a minute": "约一分钟",
     "Burn the ISO on a blank from the batch you measured, then look at the data side in the dark.": "把 ISO 刻到同批空盘上，然后在暗处看数据面。",
     "as long as your burner takes": "取决于你的刻录软件",
+    "Invalid grating design document.": "光栅作品文件无效。",
+    "The grating card requires a DVD design.": "光栅效果只能用在 DVD 上。",
+    "Invalid grating design layer.": "光栅作品的图层无效。",
+    "Invalid grating raster dimensions.": "光栅图层的栅格尺寸无效。",
+    "Invalid picture in grating design.": "读不了光栅作品里的图片。",
+    "Invalid grating design groups.": "光栅作品里的编组无效。",
+    "The work must contain one grating group.": "作品必须有一个光栅组。",
+    "Invalid grating tilt axis.": "光栅组的倾轴无效。",
+    "Choose two or three picture layers for the grating group.": "光栅组里要放两张或三张图片。",
+    "Hide the layers and remove the fills outside the grating group.": "请隐藏光栅组外的图层，并移除组外的填充。",
+    "Remove the files added to the grating disc.": "请移除添加到光栅盘的文件。",
+    "Invalid grating layer height.": "光栅图层的高度无效。",
+    "Grating pictures must stay inside the workspace.": "光栅图片须保存在工作区内。",
+    "The design supplies the pictures, titles, axis and placement.": "作品已经指定图片、图名、倾轴和摆放位置。",
+    "saved editor work containing one DVD grating group": "保存的作品文件，内含一个 DVD 光栅组",
+    "measured DVD geometry JSON or run folder (with --design, defaults to the saved workspace geometry)": "DVD 几何 JSON 或量测目录（用 --design 时默认从工作区取作品所存的几何）",
 }
 
 BLOCKS = {

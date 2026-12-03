@@ -2605,6 +2605,19 @@ class Handler(BaseHTTPRequestHandler):
                     raise APIError("PNG, JPEG, WebP or BMP required", 415)
                 self._json(200, self.server.backend.grating_picture(self._body(WEB_BYTES)))
                 return
+            if urlsplit(self.path).path == "/api/grating-compose":
+                from .grating_design import store_pictures
+                if self.headers.get_content_type() != "application/json":
+                    raise APIError("application/json required", 415)
+                document = json.loads(self._body(COMPOSE_BYTES))
+                backend = self.server.backend
+                try:
+                    with backend.template_lock:
+                        result = store_pictures(document, backend.root, GRATING_DIR)
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise APIError(str(exc)) from exc
+                self._json(200, result)
+                return
             if urlsplit(self.path).path == "/api/template-preview":
                 from .template_grid import PNG_LIMIT, preview_png
                 if self.headers.get_content_type() != "image/png":

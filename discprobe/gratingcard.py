@@ -132,18 +132,20 @@ class Lookup:
         return self.xyz[:, hi-1]*(1-weight[..., None]) + self.xyz[:, hi]*weight[..., None]
 
 
-def source_pixels(paths, width):
+def source_pixels(sources, width):
     """Fit each source to a common centred box, retaining its aspect and opacity."""
     from PIL import Image, ImageOps
 
     images = []
-    for path in paths:
-        with Image.open(texlib.safe(path)) as original:
-            picture = ImageOps.exif_transpose(original).convert('RGBA')
-            scale = min(width/picture.width, GRID/picture.height)
-            new_size = tuple(max(1,round(size*scale)) for size in picture.size)
-            picture = picture.resize(new_size,Image.Resampling.LANCZOS)
-            images.append(picture)
+    for source in sources:
+        if isinstance(source, Image.Image):
+            picture = source
+        else:
+            with Image.open(texlib.safe(source)) as original:
+                picture = ImageOps.exif_transpose(original).convert('RGBA')
+        scale = min(width/picture.width, GRID/picture.height)
+        new_size = tuple(max(1,round(size*scale)) for size in picture.size)
+        images.append(picture.resize(new_size, Image.Resampling.LANCZOS))
     height = max(image.height for image in images)
     frames, coverage = [], []
     for im in images:
@@ -364,18 +366,37 @@ def run(args):
     from .__main__ import _build_parser, _geo_fit, _image_geometry, _require_fit_media
 
     try:
-        if (len(args.angles) not in (2,3) or len(set(args.angles)) != len(args.angles)
-                or not all(math.isfinite(a) and abs(a) <= 15 for a in args.angles)):
+        design = None
+        geo = args.geo
+        if args.design is not None:
+            from .grating_design import prepare
+
+            if args.images or any(v is not None for v in (args.replay, args.titles, args.axis, args.centre, args.width)):
+                raise ValueError(tr('The design supplies the pictures, titles, axis and placement.'))
+            document = read_json(args.design)
+            design = prepare(document)
+            angles, axis, centre, width = design.angles, design.axis, design.centre, design.width
+            if geo is None:
+                geo = document.get('geo')
+                if isinstance(geo, str) and geo and geo.lower() not in ('latest', 'pick'):
+                    from .works import data_root
+                    geo = str(texlib.safe(data_root() / geo))
+        else:
+            angles, axis = args.angles, args.axis or 'x'
+            centre = (39., 0.) if args.centre is None else args.centre
+            width = 24. if args.width is None else args.width
+        if (len(angles) not in (2,3) or len(set(angles)) != len(angles)
+                or not all(math.isfinite(a) and abs(a) <= 15 for a in angles)):
             raise ValueError(tr('Choose two or three distinct target angles between −15° and +15°.'))
         if (not math.isfinite(args.r_max) or not 25. <= args.r_max <= 58.
-                or not math.isfinite(args.width) or not 120 / GRID <= args.width <= 120
-                or not all(math.isfinite(v) for v in args.centre)):
+                or not math.isfinite(width) or not 120 / GRID <= width <= 120
+                or not all(math.isfinite(v) for v in centre)):
             raise ValueError(tr('Invalid card dimensions.'))
-        if args.geo.lower() in ('latest','pick'):
+        if not isinstance(geo, str) or not geo or geo.lower() in ('latest','pick'):
             raise ValueError(tr('Give the path to a DVD geometry JSON or run folder.'))
-        if (args.replay and args.images) or (not args.replay and len(args.images) != len(args.angles)):
+        if not design and ((args.replay and args.images) or (not args.replay and len(args.images) != len(angles))):
             raise ValueError(tr('Give one picture per angle, or supply an archived input with --replay.'))
-        if args.titles and len(args.titles) != len(args.angles):
+        if args.titles and len(args.titles) != len(angles):
             raise ValueError(tr('Give one title per angle.'))
         if bool(args.camera) != bool(args.flash):
             raise ValueError(tr('Give both lens and flash positions to override the table pose.'))
@@ -389,7 +410,7 @@ def run(args):
         ensure_new((output,output.with_suffix('.labels.npy'),output.with_suffix('.labels.textures.json'),
                     output.with_suffix('.view.md')))
         parser = _build_parser()[0]
-        image_args = parser.parse_args(['image',f'--geo={args.geo}','--no-photo-l',
+        image_args = parser.parse_args(['image',f'--geo={geo}','--no-photo-l',
                                        '--r-max',str(args.r_max),'--output',str(output)])
         fit = _geo_fit(image_args,'dvd', report_io=True)
         _require_fit_media(image_args,fit)
@@ -399,7 +420,7 @@ def run(args):
         cam, flash = args.camera, args.flash
         if args.replay:
             labels, specs = replay(args.replay)
-            labels_for_views = [tr('Archived view') + f' {i+1}' for i in range(len(args.angles))]
+            labels_for_views = [tr('Archived view') + f' {i+1}' for i in range(len(angles))]
         else:
             lookup = args.lookup or DEFAULT_LOOKUP
             index = args.index or lookup.with_name(DEFAULT_INDEX.name)
@@ -407,16 +428,17 @@ def run(args):
             cam = cam or table.camera.tolist()
             flash = flash or table.flash.tolist()
             annulus = (float(table.annulus[0]),min(float(table.annulus[1]),args.r_max))
-            pixels, weights, specs = solve(table,args.images,args.angles,args.axis,cam,flash,annulus,args.centre,args.width)
+            sources = design.pictures() if design else args.images
+            pixels, weights, specs = solve(table,sources,angles,axis,cam,flash,annulus,centre,width)
             labels, specs = dither(pixels,weights,specs,0)
-            labels_for_views = [Path(name).stem for name in args.images]
+            labels_for_views = design.titles if design else [Path(name).stem for name in args.images]
         if missing := set(specs)-checked:
             raise ValueError(tr('Missing passing channel evidence for texture:') + ' ' + sorted(missing)[0])
         if not args.replay:
             add_arrow(labels,specs,annulus)
             if not gate_passed(arrow_channel()):
                 raise ValueError(tr('The random orientation arrow did not pass the channel gate.'))
-        view = describe(args.axis,args.angles,args.titles or labels_for_views,cam,flash)
+        view = describe(axis,angles,args.titles or labels_for_views,cam,flash)
         result = write_card(args,labels,specs,output,image_args,view)
     except (ValueError,TypeError,KeyError) as exc:
         sys.exit(str(exc))
