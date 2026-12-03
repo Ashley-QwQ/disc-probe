@@ -834,7 +834,7 @@ def test_home_refreshes_completed_writes_including_replayed_jobs():
     handler = home[handler_start:home.index('  $("quit").addEventListener', handler_start)]
     assert handler.index("await refreshFinishedDisc(event)") < handler.index("root.dataset.mode")
     script = r'''
-const assert = require('node:assert/strict');
+import assert from 'node:assert/strict';
 (async () => {
   const bar = {dataset: {}, setAttribute() {}}, state = {}, detail = {};
   const elements = {'drivebar': bar, 'drivebar-state': state, 'drivebar-disc': detail};
@@ -894,7 +894,7 @@ const assert = require('node:assert/strict');
   assert.equal(reads - before, 1);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
-    result = subprocess.run([node], input=script, capture_output=True, text=True, encoding="utf-8", timeout=15)
+    result = subprocess.run([node, "--input-type=module"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
