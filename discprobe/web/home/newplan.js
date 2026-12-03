@@ -588,7 +588,7 @@ let panFlight = null, cardFlight = null;
 async function calibrateFirst() {
   if (going) return;
   going = true;
-  const form = state, refreshed = api.syncState?.();
+  const form = state, page = W, refreshed = api.syncState?.();
   const pan = !motionOff();
   const calibrating = loadModule("./calibrate.js", import.meta.url).catch(() => null);
   if (pan && !await bagging(false)) { going = false; return; }
@@ -605,7 +605,7 @@ async function calibrateFirst() {
   state.picked = item;
   const cal = await calibrating;
   if (!cal || state !== form || !isOn()) {
-    W.classList.remove("filing", "leaving");
+    page.classList.remove("filing", "leaving");
     going = false;
     return;
   }
@@ -1170,7 +1170,7 @@ async function next() {
   nameIssue(issue);
   if (issue) { W.name.focus(); return; }
   going = true;
-  const form = state;
+  const form = state, page = W;
   clearEnvelopes();                               // nothing from the calibration hand-off may follow into design
   const name = trimWorkName(proposed), item = chosen();
   hideMatches(); remember(item);
@@ -1179,7 +1179,7 @@ async function next() {
   if (!await bagging()) { going = false; return; }
   const design = await designing;
   if (!design || state !== form || !isOn()) {
-    W.classList.remove("filing", "leaving");
+    page.classList.remove("filing", "leaving");
     going = false;
     return;
   }
