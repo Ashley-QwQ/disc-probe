@@ -26,7 +26,9 @@ failing DeviceIoControl does in spti.py.
 from __future__ import annotations
 
 import ctypes
+import errno
 import string
+import threading
 import time
 from ctypes import wintypes
 
@@ -271,15 +273,23 @@ def _recorders() -> tuple[list[tuple[str, list[str], _Dispatch]], list[str]]:
     finally:
         master.release()
     out, errors = [], []
-    for uid in ids:
-        rec = _create(CLSID_MSFT_DISC_RECORDER2)
-        try:
-            v = rec.call("InitializeDiscRecorder", uid)
-            _oleaut32.VariantClear(ctypes.byref(v))
-            out.append((uid, rec.get_str_array("VolumePathNames"), rec))
-        except OSError as e:
-            errors.append(e.strerror or str(e))
-            rec.release()
+    try:
+        for uid in ids:
+            rec = _create(CLSID_MSFT_DISC_RECORDER2)
+            try:
+                v = rec.call("InitializeDiscRecorder", uid)
+                _oleaut32.VariantClear(ctypes.byref(v))
+                out.append((uid, rec.get_str_array("VolumePathNames"), rec))
+            except OSError as e:
+                errors.append(e.strerror or str(e))
+                rec.release()
+    except BaseException:
+        for _, _, rec in out:
+            try:
+                rec.release()
+            except Exception:
+                pass
+        raise
     return out, errors
 
 
@@ -294,6 +304,7 @@ class ImapiDevice:
         if len(letter) != 1 or letter not in string.ascii_uppercase:
             raise ValueError(f"expected a drive letter such as E:, got {drive!r}")
         self.name = f"{letter}:"
+        self._thread_id = threading.get_ident()
         self._com = _com_init()
         self._rec = self._ex = self._buf = None
         self._locked = self._mcn_off = False
@@ -341,13 +352,20 @@ class ImapiDevice:
 
     def execute(self, cdb: bytes, data_len: int = 0, direction: int = DATA_IN,
                 timeout_s: int = 30) -> ScsiResult:
+        if not self._ex or not self._buf:
+            raise OSError(errno.EBADF, "device is closed")
+        if not 1 <= len(cdb) <= 16:
+            raise ValueError(f"CDB length {len(cdb)} is outside 1..16")
+        if data_len < 0:
+            raise ValueError("transfer length must not be negative")
         check_allowed(cdb)
         if direction == DATA_OUT:
             raise PermissionError("data-out commands are not used by this probe")
         if data_len > BUFFER_BYTES:
             raise ValueError(f"transfer of {data_len} bytes exceeds the {BUFFER_BYTES}-byte buffer")
-        if not 1 <= len(cdb) <= 16:
-            raise ValueError(f"CDB length {len(cdb)} is outside 1..16")
+        timeout_s = max(1, int(timeout_s))
+        if 0 < data_len <= 4096 and direction != DATA_NONE:
+            ctypes.memset(self._buf, 0, data_len)
         ctypes.memmove(self._cdb, cdb, len(cdb))
         ctypes.memset(self._sense, 0, SENSE_BYTES)
         self._fetched.value = 0
@@ -361,6 +379,12 @@ class ImapiDevice:
             hr = self._no_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s)
             t1 = time.perf_counter_ns()
         if hr < 0:
+            u_hr = hr & 0xFFFFFFFF
+            if u_hr in (0x80070079, 0x800705B4, 0xC0AA020D):
+                raise TimeoutError(f"IDiscRecorder2Ex command 0x{cdb[0]:02X} timed out: {_hex(hr)}")
+            if (u_hr & 0xFFFF0000) == 0x80070000:
+                win_err = u_hr & 0xFFFF
+                raise OSError(win_err, f"IDiscRecorder2Ex command 0x{cdb[0]:02X} failed: {_hex(hr)}", None, win_err)
             raise OSError(hr, f"IDiscRecorder2Ex command 0x{cdb[0]:02X} failed: {_hex(hr)}")
         has_sense = hr == S_IMAPI_COMMAND_HAS_SENSE_DATA
         n = min(self._fetched.value, data_len) if data_len else 0
@@ -369,26 +393,28 @@ class ImapiDevice:
         return ScsiResult(CHECK_CONDITION if has_sense else 0, data, sense, t0, t1)
 
     def close(self) -> None:
+        on_thread = threading.get_ident() == getattr(self, "_thread_id", None)
         rec = self._rec
-        if rec is not None and rec.ptr:
-            for name, flag in (("EnableMcn", self._mcn_off), ("ReleaseExclusiveAccess", self._locked)):
-                if flag:
-                    try:
-                        v = rec.call(name)
-                        _oleaut32.VariantClear(ctypes.byref(v))
-                    except OSError:
-                        pass
-            self._mcn_off = self._locked = False
-        if self._ex:
-            _release(self._ex)
-            self._ex = None
-        if rec is not None and rec.ptr:
-            rec.release()
-        self._rec = None
+        if on_thread:
+            if rec is not None and rec.ptr:
+                for name, flag in (("EnableMcn", self._mcn_off), ("ReleaseExclusiveAccess", self._locked)):
+                    if flag:
+                        try:
+                            v = rec.call(name)
+                            _oleaut32.VariantClear(ctypes.byref(v))
+                        except OSError:
+                            pass
+                self._mcn_off = self._locked = False
+            if self._ex:
+                _release(self._ex)
+                self._ex = None
+            if rec is not None and rec.ptr:
+                rec.release()
+            self._rec = None
         if self._buf:
             _kernel32.VirtualFree(self._buf, 0, MEM_RELEASE)
             self._buf = None
-        if self._com:
+        if on_thread and self._com:
             _ole32.CoUninitialize()
             self._com = False
 

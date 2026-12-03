@@ -103,6 +103,7 @@ def _owner(path):
 
 
 _held = threading.local()
+_poll_lock = threading.Lock()
 _virtual_root = None  # Set by Disc Lab's device hook only in virtual-drive processes.
 _PARENT_LEASE = "DISCPROBE_PARENT_DRIVE_LEASE"
 
@@ -124,22 +125,31 @@ def _lane(path, name):
 
 
 @contextmanager
-def _acquire(path, *, create=True):
-    try:
-        with file_lock(path, create=create) as stream:
-            yield stream
-    except FileLocked:
-        raise DriveBusy(_owner(path)) from None
+def _acquire(path, *, create=True, retries=0):
+    attempt = 0
+    while True:
+        try:
+            with file_lock(path, create=create) as stream:
+                yield stream
+                return
+        except FileLocked:
+            owner = _owner(path)
+            if attempt < retries and not owner:
+                attempt += 1
+                import time
+                time.sleep(0.01)
+                continue
+            raise DriveBusy(owner) from None
 
 
 @contextmanager
-def _gate(path, *, create=True):
-    with _acquire(path, create=create) as stream:
+def _gate(path, *, create=True, retries=5):
+    with _acquire(path, create=create, retries=retries) as stream:
         # A child can outlive a killed parent. Once we hold the gate, old
         # children cannot start, and existing children still exclude us.
         for lane in ('worker', 'native'):
             try:
-                with _acquire(_lane(path, lane), create=False):
+                with _acquire(_lane(path, lane), create=False, retries=retries):
                     pass
             except FileNotFoundError:
                 pass
@@ -150,6 +160,7 @@ def _save_owner(stream, owner):
     stream.seek(1)
     stream.write(json.dumps(owner).encode('utf-8'))
     stream.truncate()
+    stream.flush()
 
 
 def child_env(drive):
@@ -195,22 +206,25 @@ def drive_locks(drives=()):
         paths = list(root.iterdir())
     except FileNotFoundError:
         return list(rows.values())
-    for path in sorted(paths):
-        key = path.stem
-        if not re.fullmatch(r"(?:[A-Z]|[a-f\d]{64})\.lock", path.name) or path.is_symlink():
-            continue
-        try:
-            with _gate(path, create=False):
-                continue  # Stale owner bytes after a crash do not count.
-        except FileNotFoundError:
-            continue
-        except DriveBusy as busy:
-            owner = busy.owner
-            drive = names.get(key) or owner.get("drive") or (key + ":" if len(key) == 1 else key)
-            pid = owner.get("pid")
-            action = owner.get("action")
-            rows[key] = dict(drive=drive, locked=True, pid=pid if type(pid) is int else None,
-                             action=action if isinstance(action, str) and action in _ACTIONS else None)
+    with _poll_lock:
+        for path in sorted(paths):
+            key = path.stem
+            if not re.fullmatch(r"(?:[A-Z]|[a-f\d]{64})\.lock", path.name) or path.is_symlink():
+                continue
+            for probe in (path, _lane(path, 'worker'), _lane(path, 'native')):
+                try:
+                    with _acquire(probe, create=False, retries=3):
+                        pass
+                except FileNotFoundError:
+                    continue
+                except DriveBusy as busy:
+                    owner = busy.owner
+                    drive = names.get(key) or owner.get("drive") or (key + ":" if len(key) == 1 else key)
+                    pid = owner.get("pid")
+                    action = owner.get("action")
+                    rows[key] = dict(drive=drive, locked=True, pid=pid if type(pid) is int else None,
+                                     action=action if isinstance(action, str) and action in _ACTIONS else None)
+                    break
     return list(rows.values())
 
 
@@ -224,7 +238,7 @@ def drive_operation(drive, action):
         return
     parent = _parent_lease(path)
     lane = _lane(path, 'worker') if parent else path
-    lock = _acquire(lane) if parent else _gate(path)
+    lock = _acquire(lane, retries=5) if parent else _gate(path, retries=5)
     with lock as stream:
         if parent:
             _check_parent(path, parent)
@@ -247,7 +261,7 @@ def drive_operation(drive, action):
 def require_available(drive):
     """Give an immediate refusal before spawning a child. The child still acquires its own lock."""
     path = _lock_path(drive)
-    with _gate(path):
+    with _gate(path, retries=5):
         pass
 
 

@@ -15,7 +15,7 @@ import errno
 import os
 import time
 
-from .scsi import DATA_IN, DATA_OUT, ScsiResult, check_allowed, parse_sense
+from .scsi import DATA_IN, DATA_NONE, DATA_OUT, ScsiResult, check_allowed, parse_sense
 
 SG_IO = 0x2285
 SG_DXFER_NONE = -1
@@ -153,8 +153,9 @@ class SgDevice:
                 break
             except OSError as e:
                 failures.append((cand, e))
-                if len(failures) == 1 and e.errno == errno.EBUSY and self.name.startswith("sr"):
-                    sg = _sg_for_sr(self.path)
+                real = os.path.realpath(self.path)
+                if len(failures) == 1 and e.errno == errno.EBUSY and os.path.basename(real).startswith("sr"):
+                    sg = _sg_for_sr(real)
                     if sg:
                         candidates.append(sg)
         if self._fd is None:
@@ -172,6 +173,8 @@ class SgDevice:
 
     def execute(self, cdb: bytes, data_len: int = 0, direction: int = DATA_IN,
                 timeout_s: int = 30) -> ScsiResult:
+        if self._fd is None:
+            raise OSError(errno.EBADF, "device is closed")
         if not 1 <= len(cdb) <= 16:
             raise ValueError("CDB length must be between 1 and 16 bytes")
         if data_len < 0:
@@ -181,6 +184,9 @@ class SgDevice:
             raise PermissionError("data-out commands are not used by this probe")
         if data_len > BUFFER_BYTES:
             raise ValueError(f"transfer of {data_len} bytes exceeds the {BUFFER_BYTES}-byte buffer")
+        xfer_len = 0 if direction == DATA_NONE else data_len
+        if 0 < xfer_len <= 4096:
+            ctypes.memset(self._buf, 0, xfer_len)
 
         hdr = self._hdr
         ctypes.memset(ctypes.byref(hdr), 0, ctypes.sizeof(hdr))
@@ -189,20 +195,24 @@ class SgDevice:
         ctypes.memset(self._sense, 0, SENSE_BYTES)
 
         hdr.interface_id = ord("S")
-        hdr.dxfer_direction = SG_DXFER_FROM_DEV if data_len else SG_DXFER_NONE
+        hdr.dxfer_direction = SG_DXFER_FROM_DEV if xfer_len else SG_DXFER_NONE
         hdr.cmd_len = len(cdb)
         hdr.mx_sb_len = SENSE_BYTES
-        hdr.dxfer_len = data_len
-        hdr.dxferp = ctypes.addressof(self._buf) if data_len else None
+        hdr.dxfer_len = xfer_len
+        hdr.dxferp = ctypes.addressof(self._buf) if xfer_len else None
         hdr.cmdp = ctypes.addressof(self._cdb)
         hdr.sbp = ctypes.addressof(self._sense)
         hdr.timeout = max(1, int(timeout_s * 1000))
 
-        t0 = time.perf_counter_ns()
-        rc = _libc.ioctl(self._fd, SG_IO, ctypes.byref(hdr))
-        t1 = time.perf_counter_ns()
-        if rc != 0:
+        while True:
+            t0 = time.perf_counter_ns()
+            rc = _libc.ioctl(self._fd, SG_IO, ctypes.byref(hdr))
+            t1 = time.perf_counter_ns()
+            if rc == 0:
+                break
             err = ctypes.get_errno()
+            if err == errno.EINTR:
+                continue
             raise OSError(err, f"{name}: SG_IO failed (limit {timeout_s}s): {os.strerror(err)}. Reload this same disc and retry; save diagnostics if it repeats.")
 
         if hdr.host_status or hdr.driver_status & ~0x08:
@@ -210,14 +220,21 @@ class SgDevice:
                           f"{name}: SG_IO failed (limit {timeout_s}s): "
                           f"host status 0x{hdr.host_status:04X}, driver status 0x{hdr.driver_status:04X}. "
                           "Reload this same disc and retry; save diagnostics if it repeats.")
-        transferred = max(0, min(data_len, data_len - hdr.resid))
+        transferred = max(0, min(xfer_len, xfer_len - hdr.resid))
         data = ctypes.string_at(ctypes.addressof(self._buf), transferred) if transferred else b""
         sense = None
         if hdr.status or hdr.driver_status & 0x08 or hdr.sb_len_wr:
             sense = parse_sense(ctypes.string_at(ctypes.addressof(self._sense), min(hdr.sb_len_wr, SENSE_BYTES)))
-        # Like SPTI CHECK CONDITION, driver sense must reach callers as a failed
-        # result, so media-removal and not-ready handling cannot mistake it for success.
-        status = hdr.status or (0x02 if hdr.driver_status & 0x08 or sense is not None else 0)
+        # Keep GOOD status for benign NO SENSE (0) and RECOVERED ERROR (1) sense replies
+        # unless the device returned a non-zero SCSI status or autosense CHECK flag.
+        if hdr.status:
+            status = hdr.status
+        elif hdr.driver_status & 0x08:
+            status = 0x02
+        elif sense is not None and sense.key not in (0, 1):
+            status = 0x02
+        else:
+            status = 0
         return ScsiResult(status, data, sense, t0, t1)
 
     def close(self) -> None:
@@ -230,3 +247,9 @@ class SgDevice:
 
     def __exit__(self, *exc):
         self.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass

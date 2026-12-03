@@ -8,6 +8,7 @@ beyond the ctypes call itself.
 from __future__ import annotations
 
 import ctypes
+import errno
 import string
 import time
 from ctypes import wintypes
@@ -135,11 +136,21 @@ class SptiDevice:
 
     def execute(self, cdb: bytes, data_len: int = 0, direction: int = DATA_IN,
                 timeout_s: int = 30) -> ScsiResult:
+        if not self._handle or not self._buf:
+            raise OSError(errno.EBADF, "device is closed")
+        if not 1 <= len(cdb) <= 16:
+            raise ValueError("CDB length must be between 1 and 16 bytes")
+        if data_len < 0:
+            raise ValueError("transfer length must not be negative")
         name = check_allowed(cdb)
         if direction == DATA_OUT:
             raise PermissionError("data-out commands are not used by this probe")
         if data_len > BUFFER_BYTES:
             raise ValueError(f"transfer of {data_len} bytes exceeds the {BUFFER_BYTES}-byte buffer")
+        xfer_len = 0 if direction == DATA_NONE else data_len
+        timeout_s = max(1, int(timeout_s))
+        if 0 < xfer_len <= 4096:
+            ctypes.memset(self._buf, 0, xfer_len)
         req = self._req
         ctypes.memset(ctypes.byref(req), 0, ctypes.sizeof(req))
         sptd = req.sptd
@@ -147,9 +158,9 @@ class SptiDevice:
         sptd.CdbLength = len(cdb)
         sptd.SenseInfoLength = SENSE_BYTES
         sptd.SenseInfoOffset = SPTD_WITH_SENSE.sense.offset
-        sptd.DataIn = DATA_IN if data_len else DATA_NONE
-        sptd.DataTransferLength = data_len
-        sptd.DataBuffer = self._buf if data_len else None
+        sptd.DataIn = DATA_IN if xfer_len else DATA_NONE
+        sptd.DataTransferLength = xfer_len
+        sptd.DataBuffer = self._buf if xfer_len else None
         sptd.TimeOutValue = timeout_s
         for i, b in enumerate(cdb):
             sptd.Cdb[i] = b
@@ -162,7 +173,7 @@ class SptiDevice:
             err = ctypes.get_last_error()
             raise OSError(err, f"{name}: DeviceIoControl failed (limit {timeout_s}s): {ctypes.FormatError(err).strip().rstrip('.')}. "
                           "Reload this same disc and retry; save diagnostics if it repeats.")
-        data = ctypes.string_at(self._buf, min(sptd.DataTransferLength, data_len)) if data_len else b""
+        data = ctypes.string_at(self._buf, min(sptd.DataTransferLength, xfer_len)) if xfer_len else b""
         sense = parse_sense(bytes(req.sense)) if sptd.ScsiStatus else None
         return ScsiResult(sptd.ScsiStatus, data, sense, t0, t1)
 
@@ -179,3 +190,9 @@ class SptiDevice:
 
     def __exit__(self, *exc):
         self.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
