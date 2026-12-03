@@ -13,6 +13,19 @@ export const PALETTE = {
           "var(--ink-2)", "#a4313c", "#2b6339", "#75500e", "#2d5191", "#823785", "#09626e", "var(--ink)"],
 };
 
+// A 24-bit colour on the light terminal: kept when it already reads on paper, otherwise dimmed just enough,
+// all three channels by one factor in linear light, so the hue stays (the core's violet, its image
+// previews). The target is 5.4:1 against the darker of the two papers (#ebe7e0, the lamp-lit #ece6d8),
+// which still leaves 4.5:1 under the worn-screen overlay.
+const PAPER_Y = .78, MAX_Y = (PAPER_Y + .05) / 5.4 - .05;
+export function onPaper(r, g, b) {
+  const lin = (v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+  const rgb = [r, g, b].map(lin), y = .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
+  if (y <= MAX_Y) return `rgb(${r}, ${g}, ${b})`;
+  const out = rgb.map((v) => v * MAX_Y / y).map((v) => Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055)));
+  return `rgb(${out.join(", ")})`;
+}
+
 // a line with SGR codes to spans: bold, dim, the 16 colours and 24-bit colour (the core's rainbow)
 export function painted(ansi, pal = PALETTE.bash, { light = false } = {}) {
   const frag = document.createDocumentFragment();
@@ -44,7 +57,7 @@ export function painted(ansi, pal = PALETTE.bash, { light = false } = {}) {
       else if (n >= 90 && n <= 97) fg = pal[n - 82];
       else if (n === 38 && c[i + 1] === 2) {
         fg = `rgb(${c[i + 2]}, ${c[i + 3]}, ${c[i + 4]})`;
-        if (light) fg = `color-mix(in srgb, ${fg} 25%, var(--ink))`;
+        if (light) fg = onPaper(c[i + 2], c[i + 3], c[i + 4]);
         i += 4;
       }
       else if (n === 38 && c[i + 1] === 5) { const k = c[i + 2]; fg = k < 16 ? pal[k] : null; i += 2; }

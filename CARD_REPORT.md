@@ -85,4 +85,8 @@ python -X utf8 -B -m pytest -n 2 '--ignore-glob=*b[l]ind*' --basetemp='C:/dp-rel
 
 使用模拟盘和替身数据，实盘和完整盘镜像未测。浏览器验收使用了指定的本机无头浏览器。截图之外的屏幕尺寸未单独截图。开工和大测试前均检查 C、D 两盘，最低约为 15.04 GiB 和 106.19 GiB。没有需要用户决定的问题。
 
+## 审卡补改（网页会话）
+
+24 位颜色原来一律 `color-mix(… 25%, var(--ink))`，等于压成 75% 墨色，核心的紫色强调、图片预览（`imagecheck.py`、`banner.py` 的半块字符）都变成近灰。改成 `onPaper()`：已经够深的颜色原样保留；不够的在线性光里三通道同比例压暗，色相不变，只压到对两种纸（`#ebe7e0`、灯下纸 `#ece6d8`）中较暗那张 5.4:1。目标定 5.4 而不是 4.5，是因为复跑 `check-terminal.mjs` 时发现打开旧屏幕质感后叠层会把 4.6:1 的颜色拉到 3.97:1。4000 个随机颜色最低 5.45:1。复跑 `check-terminal.mjs`（16 张截图、地板日志 50,934 字节逐字节相同、对比度检查）、`test_geo_progress.mjs`、`test_ime_activity.mjs` 都通过。
+
 STATUS: DONE
