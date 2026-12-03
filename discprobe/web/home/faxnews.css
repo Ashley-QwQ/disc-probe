@@ -22,8 +22,9 @@
 .fx-lcd[data-state="dead"], .fx-lcd[data-state="bad"], .fx-lcd[data-state="missing"] { animation: fx-blink 1s steps(2, start) 3; }
 @keyframes fx-blink { to { opacity: .25; } }
 /* key legends, and a key held down (darker, a little smaller: its 3 mm travel can't be seen from above) */
+/* the 6 px corner follows the baked keys under it (a physical shape, not the UI radius token) */
 .fx-keys { position: absolute; inset: 0; pointer-events: none; }
-.fx-key { position: absolute; display: grid; place-items: center; border-radius: var(--radius); font: 700 22px/1 var(--font); font-style: normal;
+.fx-key { position: absolute; display: grid; place-items: center; border-radius: 6px; font: 700 22px/1 var(--font); font-style: normal;
   color: var(--ink-3); transition: background-color 60ms, transform 60ms; }
 .fx-key.down { background: rgb(0 0 0 / .2); transform: scale(.93); color: var(--ink-2); }
 .fx-key.start.down { border-radius: 50%; }
