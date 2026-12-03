@@ -23,7 +23,7 @@
 :root[data-theme="dark"] .presetio [data-layer="doc_paper"],
 :root[data-theme="dark"] .presetio[data-compact="true"] .presetio-document { --paper: var(--lit-paper); --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3: var(--lit-ink-3); --rule: rgb(34 35 31 / .22); --copper: var(--lit-copper); --rule-strong: rgb(34 35 31 / .45); }
 .presetio button { font: 600 30px / 1.35 var(--font); color: var(--ink); min-height: 76px; padding: 14px 24px; max-width: 100%;
-  border: 1.5px solid var(--rule-strong); border-radius: 4px; background: transparent; cursor: pointer; }
+  border: 1.5px solid var(--rule-strong); border-radius: var(--radius); background: transparent; cursor: pointer; }
 .presetio button:hover { border-color: var(--copper); color: var(--copper); }
 .presetio :focus-visible { outline: 3px solid var(--copper); outline-offset: 5px; }
 .presetio button:disabled { opacity: .45; cursor: default; color: var(--ink); border-color: var(--rule-strong); }
@@ -31,7 +31,7 @@
 .presetio .presetio-primary:disabled { color: var(--paper); }
 .presetio .presetio-primary:hover:not(:disabled) { background: var(--copper); border-color: var(--copper); color: var(--paper); }
 .presetio .presetio-close, .presetio-title { position: fixed; z-index: 2; top: var(--edge); margin: 0;
-  min-height: var(--row); padding: 12px 18px; border: 0; border-radius: 4px; background: var(--paper); color: var(--ink);
+  min-height: var(--row); padding: 12px 18px; border: 0; border-radius: var(--radius); background: var(--paper); color: var(--ink);
   font: 600 15px / 1.6 var(--font); box-shadow: var(--glass-edge), var(--glass-desk); }
 .presetio .presetio-close { right: var(--edge); }
 .presetio-title { left: var(--edge); display: flex; align-items: center; gap: .4em; }
@@ -52,11 +52,11 @@
 .presetio h3 { margin: 0; font-size: 46px; line-height: 1.2; font-weight: 800; font-stretch: 112%; overflow-wrap: anywhere; }
 .presetio p { margin: 24px 0; color: var(--ink-2); }
 .presetio label { color: var(--ink-2); font-size: 30px; }
-.presetio-drop { border: 1.5px dashed var(--rule-strong); border-radius: 4px; padding: 24px; margin: 20px 0 28px; }
+.presetio-drop { border: 1.5px dashed var(--rule-strong); border-radius: var(--radius); padding: 24px; margin: 20px 0 28px; }
 .presetio-drop[data-over="true"] { border-color: var(--copper); background: rgb(196 120 60 / .06); }
 .presetio-file { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 24px; cursor: pointer; }
 .presetio-file input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.presetio-pick { display: inline-flex; align-items: center; min-height: 76px; padding: 12px 24px; border-radius: 4px;
+.presetio-pick { display: inline-flex; align-items: center; min-height: 76px; padding: 12px 24px; border-radius: var(--radius);
   background: var(--ink); color: var(--paper); font: 600 30px / 1.35 var(--font); }
 .presetio-file:hover .presetio-pick { background: var(--copper); }
 .presetio-file:has(input:focus-visible) .presetio-pick { outline: 3px solid var(--copper); outline-offset: 5px; }
@@ -87,7 +87,7 @@
 .presetio-fields label:nth-child(5) { grid-column: 1 / -1; }
 .presetio-fields input { display: block; box-sizing: border-box; width: 100%; min-height: 64px; margin-top: 12px; padding: 12px;
   font: 26px / 1.35 var(--mono); font-variant-numeric: tabular-nums; background: transparent; color: var(--ink);
-  border: 1.5px solid var(--rule-strong); border-radius: 4px; }
+  border: 1.5px solid var(--rule-strong); border-radius: var(--radius); }
 .presetio-fields input[name="displayName"] { font-family: var(--font); }
 .presetio-fields select { font-size: 26px; min-height: 64px; }
 .presetio-fields input:disabled { opacity: .5; }

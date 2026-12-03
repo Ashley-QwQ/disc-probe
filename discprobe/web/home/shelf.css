@@ -30,7 +30,7 @@
   max-height: min(26vh, 232px);
   overflow-y: auto;
   border: 1px solid var(--rule-strong);
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 .shelf-list li + li { border-top: 1px solid var(--rule); }
 .shelf-batch {
@@ -95,7 +95,7 @@
 .library-actions .btn:disabled { opacity: .48; cursor: default; background: transparent; }
 .library-actions:has(> :not([hidden], :empty)), .library-actions:has(> button:not([hidden])) { margin-top: 12px; }
 .batch-rename { margin-top: 12px; }
-.batch-rename input { display: block; width: 100%; padding: 8px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 4px; }
+.batch-rename input { display: block; width: 100%; padding: 8px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
 #library-feedback { margin: 0; color: var(--ink-2); }
 .shelf-main [hidden] { display: none; }
 

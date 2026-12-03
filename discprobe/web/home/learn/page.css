@@ -1,3 +1,5 @@
+@import url("../kit/style-tokens.css");
+
 @font-face {
   font-family: Archivo;
   src: url("../../fonts/Archivo-VF-latin.woff2") format("woff2");
@@ -9,8 +11,8 @@
   color-scheme: light;
   --paper: #ebe7e0; --paper-2: #e4dfd7; --ink: #1d1b18; --ink-2: #5d5850;
   --rule: #cfc9bf; --copper: #a8693c;
-  --font: Archivo, system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
-  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font: var(--font-body);
+  --mono: var(--font-data);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -29,9 +31,9 @@ a:hover { color: var(--copper); }
 :focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }
 code, pre { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 code { font-size: .9em; }
-pre { max-width: 100%; overflow: auto; margin: 1em 0; padding: 14px; background: var(--paper-2); border-radius: 4px; }
+pre { max-width: 100%; overflow: auto; margin: 1em 0; padding: 14px; background: var(--paper-2); border-radius: var(--radius); }
 p > img { display: block; width: 100%; height: auto; }
-details { margin: 1em 0; padding: 12px 16px; border: 1px solid var(--rule); border-radius: 4px; }
+details { margin: 1em 0; padding: 12px 16px; border: 1px solid var(--rule); border-radius: var(--radius); }
 summary { font-weight: 600; cursor: pointer; }
 .learn-table { overflow-x: auto; }
 table { border-collapse: collapse; font-variant-numeric: tabular-nums; }

@@ -15,7 +15,7 @@ const metadata = JSON.parse(readFileSync(new URL('presetio/desk/desk.json', home
 const screenshotDir = resolve(process.env.PRESETIO_SHOTS_DIR || '.impeccable/review'); mkdirSync(screenshotDir, {recursive: true});
 const fixture = join(dir, 'sheet.html');
 const html = `<!doctype html><html data-home="library" data-motion="off" data-lang="en"><meta charset="utf-8"><base href="${home.href}">
-<style>${style}</style><link rel="stylesheet" href="${new URL('presetio.css', home)}">
+<style>${style}</style><link rel="stylesheet" href="./kit/style-tokens.css"><link rel="stylesheet" href="${new URL('presetio.css', home)}">
 <body><button id="entry">预设导入导出 / Presets</button><pre id="result" hidden>PENDING</pre>
 <script type="module">
 import {init,open} from '${new URL('presetio.js', home)}';

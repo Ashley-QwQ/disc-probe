@@ -10,7 +10,7 @@
 .curve-controls th, .curve-controls td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--rule); }
 .curve-controls td:first-child { border-left: 1px solid var(--rule); }
 .curve-controls tr[data-modified="true"] td:first-child { border-left-color: var(--copper); }
-.curve-controls input { box-sizing: border-box; width: 7em; min-height: 44px; padding: 8px; text-align: right; border: 1px solid var(--rule-strong); border-radius: 4px; background: var(--paper); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; caret-color: var(--ink); }
+.curve-controls input { box-sizing: border-box; width: 7em; min-height: 44px; padding: 8px; text-align: right; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; caret-color: var(--ink); }
 .curve-unit { margin-left: 6px; color: var(--ink-2); }
 .curve-controls input:focus-visible, .curve-edit button:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
 .curve-edit button:disabled { opacity: .5; cursor: default; }
