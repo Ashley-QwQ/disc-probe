@@ -1,95 +1,88 @@
-# 社区提示卡交付报告
+# 大厅终端浅色验收
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+工作分支 `codex/terminal-light-1202`，基点 `039b055`。
 
-## 按提交交付
+## 实现
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+`75d3b28` 修改了 `terminal.css`、`terminal.js` 和 `core-render.js`。
 
-## 数据及出处
+- 纸色用 `--paper-2`（`#e4dfd7`）做机壳，`--paper`（`#ebe7e0`）做屏幕。夜色用 `--lit-paper`（`#ece6d8`）做屏幕，以灯下纸混入 7% 的 `--lit-ink` 做机壳（约 `#ded8cb`）。夜色终端局部映射 `--ink`、`--ink-2`、`--ink-3` 和 `--copper` 到对应的 `--lit-*`，并用 22% 的灯下墨色做 `--rule`。
+- PowerShell 提示符用深蓝 `#012456`，bash 提示符用深绿 `#235831`，保留原来的字重差异。正文和输入光标用 `--ink`。细滚动条用 75% 的 `--ink-3` 混合 25% 的 `--ink-2`。圆角沿用 `var(--radius)`。
+- 两种 shell 共用新增的 `PALETTE.light`。白和亮白随主题映射为正文墨色。SGR 2 用 `--ink-2` 表示减弱，有指定前景色时混入 30% 的 `--ink-2`。24 位 SGR 文字颜色保留 25% 的原色并混入 75% 的正文墨色。进度的旋转符、扫光、彩条和闪烁数字从 OKLCH 明度 `0.46` 起算，原有扫光分档为 `0`、`0.05`、`0.10`。
+- 旧屏幕保留三条浅墨划痕（5%、4%、3%）、2% 的扫描线和最深 5% 的暗角，移除彩色竖线和文字发光。
+- `terminal.css` 局部覆写 `--shadow-terminal`，保留 `0 24px 60px` 的方向和范围。纸色取页面纸影的 `rgb(40 30 15 / .16)`，夜色取 `rgb(0 0 0 / .4)`，机壳和屏幕的分界用细线。共享的 `kit/style-tokens.css` 包含原始定义。
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
+## 对比度
 
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
+采用 WCAG sRGB 相对亮度公式，屏幕色取自 Chrome 的计算样式。每格为「关闭质感 / 打开质感时的保守下限」，单位为比 1。打开质感的下限用 0% 到 17.64% 的墨色叠加估算，17.64% 对应五层纹理都达到最高不透明度并叠在一起。
 
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
+| 前景 | 纸色前景 | 纸色对比度 | 夜色前景 | 夜色对比度 |
+| --- | --- | ---: | --- | ---: |
+| 正文、回显和光标 | `#1d1b18` | 13.94 / 9.78 | `#22231f` | 12.71 / 9.04 |
+| PowerShell 提示符 | `#012456` | 12.28 / 8.90 | `#012456` | 12.16 / 8.81 |
+| bash 提示符 | `#235831` | 6.78 / 5.50 | `#235831` | 6.72 / 5.42 |
+| dim | `#5d5850` | 5.72 / 4.76 | `#55554c` | 6.05 / 4.94 |
+| warn | `#75500e` | 5.86 / 4.86 | `#75500e` | 5.80 / 4.79 |
+| error | `#89232b` | 7.28 / 5.91 | `#89232b` | 7.22 / 5.85 |
+| ok | `#235831` | 6.78 / 5.50 | `#235831` | 6.72 / 5.42 |
+| 30 黑 | `#1d1b18` | 13.94 / 9.78 | `#22231f` | 12.71 / 9.04 |
+| 31 红 | `#89232b` | 7.28 / 5.91 | `#89232b` | 7.22 / 5.85 |
+| 32 绿 | `#235831` | 6.78 / 5.50 | `#235831` | 6.72 / 5.42 |
+| 33 黄 | `#684b14` | 6.54 / 5.33 | `#684b14` | 6.48 / 5.25 |
+| 34 蓝 | `#203f79` | 8.32 / 6.51 | `#203f79` | 8.24 / 6.41 |
+| 35 品红 | `#663376` | 7.41 / 5.92 | `#663376` | 7.34 / 5.85 |
+| 36 青 | `#07535c` | 7.10 / 5.73 | `#07535c` | 7.03 / 5.64 |
+| 37 白 | `#1d1b18` | 13.94 / 9.78 | `#22231f` | 12.71 / 9.04 |
+| 90 亮黑 | `#5d5850` | 5.72 / 4.76 | `#55554c` | 6.05 / 4.94 |
+| 91 亮红 | `#a4313c` | 5.53 / 4.69 | `#a4313c` | 5.47 / 4.64 |
+| 92 亮绿 | `#2b6339` | 5.78 / 4.82 | `#2b6339` | 5.73 / 4.74 |
+| 93 亮黄 | `#75500e` | 5.86 / 4.86 | `#75500e` | 5.80 / 4.79 |
+| 94 亮蓝 | `#2d5191` | 6.32 / 5.20 | `#2d5191` | 6.26 / 5.12 |
+| 95 亮品红 | `#823785` | 6.01 / 5.00 | `#823785` | 5.95 / 4.94 |
+| 96 亮青 | `#09626e` | 5.71 / 4.79 | `#09626e` | 5.66 / 4.72 |
+| 97 亮白 | `#1d1b18` | 13.94 / 9.78 | `#22231f` | 12.71 / 9.04 |
+| 24 位 DVD 紫样例 | `#4c364a` | 8.79 / 6.77 | `#503c4f` | 8.02 / 6.24 |
+| 24 位颜色的最亮输入（白） | ≈ `#565452` | 6.13 / 5.04 | ≈ `#595a57` | 5.57 / 4.62 |
+| 滚动条滑块 | ≈ `#7f7970` | 3.50 / 3.13 | ≈ `#717065` | 4.01 / 3.49 |
 
-新增 id：
+彩虹逐一检查了 48 个色相和 3 个扫光明度，共 144 种颜色。下表给出每个明度中对比度最低的颜色。
 
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
+| OKLCH 明度 | 最低对比度的颜色 | 纸色对比度 | 夜色对比度 |
+| --- | --- | ---: | ---: |
+| 0.46 | `#006d63` | 5.06 / 4.33 | 5.01 / 4.27 |
+| 0.51 | `#00796f` | 4.30 / 3.77 | 4.26 / 3.71 |
+| 0.56 | `#3c8566` | 3.60 / 3.21 | 3.56 / 3.16 |
+
+## 地板日志回归
+
+比对脚本从 `039b055` 读取基点的渲染模块，用当前工作区的同一份 `floor-log.js` 分别跑两个版本。固定时钟后，比较动画开、关各五帧的真实 DOM 序列化输出，并比较默认 Tango 及旧 Campbell 调色的 SGR 前景、索引色、真彩、粗体、dim、重置与 100% 完成色。两份 UTF-8 序列化结果均为 50,934 字节，逐字节相同，SHA-256 为 `cdbb5033d17cf2c1ffbab07dc3b004b1fc75d8cccf286c5fafe8fd5412029f2a`。
+
+[复现脚本](C:/dp-rel/tmp/terminal-light-1202/check-terminal.mjs) · [基点输出](C:/dp-rel/tmp/terminal-light-1202/floor-before.json) · [当前输出](C:/dp-rel/tmp/terminal-light-1202/floor-after.json) · [测量数据](C:/dp-rel/tmp/terminal-light-1202/verification.json)
+
+## 搜索和测试
+
+- 在 `tests/` 用 `rg --glob-case-insensitive --glob '!*b[l]ind*' -il 'terminal|term-|core-render|PALETTE|012456' -- tests` 搜索，共 27 个文件命中。终端及输出相关的命中为 `test_ime_activity.mjs`、`test_geo_progress.mjs`、`test_webui.py`、`test_geo_speed.py` 和 `test_info_dl.py`。其余为编辑器、色表、光学材料或打包文件中的同名词。
+- 追加搜索 `terminal.css`、`terminal.js`、`core-render.js`、`style-tokens.css`、`progressLine`、`painted(`、`floor-log.js`、`openTerminal` 和 `function key(e)`。命中终端核心渲染与 IME 两个已有测试。另有传真、预设测试引用共享样式，以及编辑器基准脚本中的同名 `painted`。在 `troubleshoot.json` 查了四个可能改动的文件名，无行号引用。
+- `node tests/test_geo_progress.mjs` 通过。进度事件能限制到 0%–100%，已有视图复用和倒计时检查通过。
+- `node tests/test_ime_activity.mjs` 通过。42 次键盘事件覆盖 14 个实际入口，审查了 15 处原始 Enter 判断。显式指定卡片允许的 `chrome-headless-shell`，关闭 GPU。
+- 开发中的 4 项终端后端检查通过。交卡前运行下列相关 Python 测试一次，55 项通过，另有 3 项子测试通过。
+
+```powershell
+python -X utf8 -B -m pytest -n 2 '--ignore-glob=*b[l]ind*' --basetemp='C:/dp-rel/tmp/terminal-light-1202/pytest-final' -o cache_dir='C:/dp-rel/tmp/terminal-light-1202/pytest-cache' -q tests/test_webui.py tests/test_geo_speed.py tests/test_info_dl.py -k 'terminal or job_log_comes_from or state_takes_the_disc_type_per_request or page_scripts_are_typed_javascript or test_geo_speed or test_info_dl'
 ```
 
-修改 id（含仅补充来源/复用报告的记录）：
+- 运行一次 `python -X utf8 -B -m discprobe selftest`，设 `TEMP`、`TMP` 和 `DISCPROBE_TEST_TMP` 到卡片目录，并用 `PYTHONPATH` 加载临时的路径过滤。日志有 1,517 条 `ok`。退出码为 1，唯一失败的检查组是 `test_focal_geometry`。该组的 `test_flash_vector_turn_and_custom_ruler` 与 `test_frozen_photo_and_video_placement_geometry` 依赖受限路径，过滤层拦截了访问。自检中由既有编辑器测试写到工作区的临时报告已移入卡片临时目录。
 
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
+[自检日志](C:/dp-rel/tmp/terminal-light-1202/selftest.log) · [路径过滤脚本](C:/dp-rel/tmp/terminal-light-1202/selftest-guard/sitecustomize.py)
 
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
+## 截图
 
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
+在工作区运行 `node C:/dp-rel/tmp/terminal-light-1202/check-terminal.mjs`，用 `DP_TEST_BROWSER` 明确指定卡片允许的无头浏览器。基点和当前实现各 8 张，覆盖纸色、夜色、PowerShell、bash 与旧屏幕质感开关，均为 1440 × 900、像素比 1。截图从真实大厅点击终端入口，输入 `help`，由本地替身接口提供 16 色、24 位色和 67% 的进度。截图关闭动效以固定对照帧。逐组断言标题、输出文本，以及面板、标题栏、屏幕、输入框的坐标和尺寸与基点一致。
 
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
+[并排复查页](C:/dp-rel/tmp/terminal-light-1202/shot-review.html) · [基点截图](C:/dp-rel/tmp/terminal-light-1202/shots/before/) · [当前截图](C:/dp-rel/tmp/terminal-light-1202/shots/after/)
 
-## 下发与程序行为
+## 范围
 
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
+使用模拟盘和替身数据，实盘和完整盘镜像未测。浏览器验收使用了指定的本机无头浏览器。截图之外的屏幕尺寸未单独截图。开工和大测试前均检查 C、D 两盘，最低约为 15.04 GiB 和 106.19 GiB。没有需要用户决定的问题。
 
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
-| --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
-
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
-
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
-
-## 未测及边界
-
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
-
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+STATUS: DONE
