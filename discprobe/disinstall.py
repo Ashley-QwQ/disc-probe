@@ -143,13 +143,13 @@ def _install_validated(preset: dict, path: str | None, replace: bool, family: st
     else:
         kept = sorted(key for key in items[index] if key not in preset)
         merged = {**items[index], **preset}
-        dropped_fields = _drop_unusable_fields(merged, "sectors" in preset) if family != "bd" else []
+        dropped_fields = _drop_unusable_fields(merged, family == "cd", family=family)
         if dropped_fields:
             kept = [key for key in kept if key not in dropped_fields]
         items[index] = merged
         action = "replaced"
     if was_disabled:
-        disabled.remove(preset["id"])
+        document[disabled_key] = [item for item in disabled if item != preset["id"]]
         if action == "unchanged":
             action = "enabled"
     changed = created or upgraded or action != "unchanged"
@@ -173,28 +173,32 @@ def _install_validated(preset: dict, path: str | None, replace: bool, family: st
             "dropped": dropped, "kept": kept, "dropped_fields": dropped_fields}
 
 
-def _drop_unusable_fields(preset: dict, cd: bool | None = None) -> list[str]:
+def _drop_unusable_fields(preset: dict, cd: bool | None = None, *, family: str | None = None) -> list[str]:
     """Remove fields that would make the merged preset invalid for DiscImageStudio.
 
     A preset merged from an older one can carry values the current app refuses. It validates the
     whole file on load and falls back to the built-in presets when that fails, so one stale field
     would hide every user preset. `usableSectors` must be positive, within the total, and a
-    multiple of 1 on CD and 16 elsewhere (DiscPresetJsonStore.ValidateUsableSectors); optional
-    text must not be blank when it is present. The fields are dropped rather than refused: they
-    are not ours, and a preset that would otherwise install is worth keeping.
+    multiple of 1 on CD, 16 on DVD and 32 on BD (DiscPresetJsonStore.ValidateUsableSectors);
+    optional text must not be blank when it is present. The fields are dropped rather than refused:
+    they are not ours, and a preset that would otherwise install is worth keeping.
     """
     dropped = []
     # What we just exported says which kind this is. A leftover from the other kind must not decide it.
-    cd = "sectors" in preset if cd is None else cd
-    other = "totalSectors" if cd else "sectors"
+    if family is None:
+        is_cd = "sectors" in preset if cd is None else bool(cd)
+        family = "cd" if is_cd else "dvd"
+    else:
+        is_cd = family == "cd"
+    other = "totalSectors" if is_cd else "sectors"
     if other in preset:
         del preset[other]
         dropped.append(other)
     if "usableSectors" in preset:
-        total = preset.get("sectors" if cd else "totalSectors")
+        total = preset.get("sectors" if is_cd else "totalSectors")
         usable = preset["usableSectors"]
-        alignment = 1 if cd else 16
-        if (not isinstance(usable, int) or isinstance(usable, bool) or not isinstance(total, int)
+        alignment = {"cd": 1, "dvd": 16, "bd": 32}[family]
+        if (not _integer(usable) or not _integer(total)
                 or usable <= 0 or usable > total or usable % alignment):
             del preset["usableSectors"]
             dropped.append("usableSectors")
@@ -319,7 +323,7 @@ def _pitch_positive(linear: float, quadratic: float, cubic: float) -> bool:
 def _read(path: str) -> tuple[dict | None, str | None, list[str]]:
     """The parsed document, its text, and the syntax the rewrite will not keep."""
     try:
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             text = f.read()
     except FileNotFoundError:
         return None, None, []
@@ -444,6 +448,8 @@ def _prepare_document(document: dict, path: str) -> tuple[bool, int]:
     blu_ray = document.get("bluRayPresets")
     if blu_ray is not None and not isinstance(blu_ray, list):
         raise InstallError(f"{path} has a bluRayPresets value that is not a list")
+    if isinstance(blu_ray, list) and any(not isinstance(item, dict) for item in blu_ray):
+        raise InstallError(f"{path} has a bluRayPresets entry that is not an object")
     for key in ("disabledCdPresetIds", "disabledDvdPresetIds", "disabledBluRayPresetIds"):
         value = document.get(key)
         if value is not None and not isinstance(value, list):

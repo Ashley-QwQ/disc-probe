@@ -30,7 +30,8 @@ import json
 import math
 import os
 import shutil
-import time
+
+from . import disinstall
 
 # ISO/IEC 30190 Blu-ray: one recording unit is 2760 run-in bits, 496 * 1932 channel bits of
 # payload and 1104 run-out bits; 32 sectors to a unit; 74.50 nm per channel bit.
@@ -183,18 +184,18 @@ def check(total_sectors: int, inner_mm: float, outer_mm: float, layer_count: int
                                 "useable")
 
 
-def parameters(fit: dict, total_sectors: int, *, inner_mm: float | None = None,
-               outer_mm: float | None = None, pitch_um: float | None = None,
-               bit_nm: float = BD_CHANNEL_BIT_LENGTH_NM,
-               usable_sectors: int | None = None,
-               measured_sectors: int | None = None, pullback_isa0: bool = False,
-               twist_deg: float | None = None, twist_at_mm: float | None = None) -> dict:
-    """The `parameters` object of a Blu-ray preset, from a `model: "clv"` geo fit.
-
-    `inner_mm`, `outer_mm` and `pitch_um` override what the run measured; any of them that is
-    left out is measured or derived, and one derived value is enough to close the set.
-    """
-    anchors = fit.get("dis_equivalent") if fit.get("media") == "bd" else None
+def _resolve_parameters(fit: dict, total_sectors: int, *, inner_mm: float | None = None,
+                        outer_mm: float | None = None, pitch_um: float | None = None,
+                        bit_nm: float = BD_CHANNEL_BIT_LENGTH_NM,
+                        usable_sectors: int | None = None,
+                        measured_sectors: int | None = None, pullback_isa0: bool = False,
+                        twist_deg: float | None = None,
+                        twist_at_mm: float | None = None) -> tuple[dict, float, float]:
+    media = fit.get("media")
+    if media not in (None, "bd"):
+        raise BdPresetError(f"this geo result is for {media!r}, not a Blu-ray run; a DVD or CD preset "
+                            "comes from `disexport` without --media bd")
+    anchors = fit.get("dis_equivalent") if media == "bd" else None
     anchors = anchors if isinstance(anchors, dict) else {}
     p = pitch_um if pitch_um is not None else fit.get("pitch_um")
     if p is None:
@@ -206,20 +207,30 @@ def parameters(fit: dict, total_sectors: int, *, inner_mm: float | None = None,
             raise BdPresetError("this run measured neither a pitch nor a linear speed, so there is no "
                                 "pitch to write down (anchor one with --pitch-um or --linear-mm-s)")
         p = pitch_um_from_slope(slope, v, bit_nm)
+    p = float(p)
+    if not math.isfinite(p) or p <= 0:
+        raise BdPresetError(f"track pitch must be positive and finite, got {p!r}")
+    p_base = p
     r0 = inner_mm if inner_mm is not None else fit.get("r0_mm")
     if r0 is None:
         r0 = anchors.get("inner_radius_mm")      # ... and u = r0/b
     if r0 is None:
         raise BdPresetError("this geo fit has no r0_mm")
+    r0 = float(r0)
+    if not math.isfinite(r0) or r0 <= 0:
+        raise BdPresetError(f"inner radius must be positive and finite, got {r0!r}")
     if pullback_isa0 and measured_sectors and total_sectors > measured_sectors:
         # A spare area is a fixed few percent of the disc; a disc that simply was not filled can be
         # most of the way short, and moving its sector 0 inwards would be wrong by millimetres.
         if measured_sectors < ISA0_MIN_FRACTION * total_sectors:
+            try:
+                moved = f"move it by {r0 - pullback_inner_mm(r0, p, total_sectors - measured_sectors, bit_nm):.3f} mm"
+            except BdPresetError:
+                moved = "pull it past the centre of the disc"
             raise BdPresetError(
                 f"this disc was measured up to sector {measured_sectors:,} of {total_sectors:,}: that is "
                 f"too short to be a spare area, so the missing sectors are probably unrecorded rather "
-                f"than reserved, and pulling them back in front of sector 0 would move it by "
-                f"{r0 - pullback_inner_mm(r0, p, total_sectors - measured_sectors, bit_nm):.3f} mm. "
+                f"than reserved, and pulling them back in front of sector 0 would {moved}. "
                 f"Leave --pullback-isa0 off for a disc that was not filled")
         r0 = pullback_inner_mm(r0, p, total_sectors - measured_sectors, bit_nm)
     if twist_deg:
@@ -227,14 +238,35 @@ def parameters(fit: dict, total_sectors: int, *, inner_mm: float | None = None,
         # Correcting the pitch therefore has to carry r0 with it: c stays what was measured.
         disc_end = outer_mm if outer_mm is not None else outer_radius_mm(r0, p, total_sectors, bit_nm)
         eps = twist_pitch_ppm(r0, disc_end, p, twist_deg, at_mm=twist_at_mm or disc_end) * 1e-6
+        if not math.isfinite(eps) or 1.0 + eps <= 0:
+            raise BdPresetError(f"twist correction ({twist_deg:g} deg) implies a non-positive track pitch")
         p = p * (1.0 + eps)
         if inner_mm is None:                    # a measured r0 scales with the pitch; a given one does not
             r0 = r0 * math.sqrt(1.0 + eps)
     r_out = outer_mm if outer_mm is not None else outer_radius_mm(r0, p, total_sectors, bit_nm)
     usable = usable_sectors_for(total_sectors, usable_sectors)
     check(total_sectors, r0, r_out, usable_sectors=usable)
-    return {"totalSectors": int(total_sectors), "layerCount": 1, "innerRadiusMm": float(r0),
-            "outerRadiusMm": float(r_out), "startAngleDegrees": 0.0, "usableSectors": int(usable)}
+    params = {"totalSectors": int(total_sectors), "layerCount": 1, "innerRadiusMm": float(r0),
+              "outerRadiusMm": float(r_out), "startAngleDegrees": 0.0, "usableSectors": int(usable)}
+    return params, p_base, float(p)
+
+
+def parameters(fit: dict, total_sectors: int, *, inner_mm: float | None = None,
+               outer_mm: float | None = None, pitch_um: float | None = None,
+               bit_nm: float = BD_CHANNEL_BIT_LENGTH_NM,
+               usable_sectors: int | None = None,
+               measured_sectors: int | None = None, pullback_isa0: bool = False,
+               twist_deg: float | None = None, twist_at_mm: float | None = None) -> dict:
+    """The `parameters` object of a Blu-ray preset, from a `model: "clv"` geo fit.
+
+    `inner_mm`, `outer_mm` and `pitch_um` override what the run measured; any of them that is
+    left out is measured or derived, and one derived value is enough to close the set.
+    """
+    params, _, _ = _resolve_parameters(
+        fit, total_sectors, inner_mm=inner_mm, outer_mm=outer_mm, pitch_um=pitch_um,
+        bit_nm=bit_nm, usable_sectors=usable_sectors, measured_sectors=measured_sectors,
+        pullback_isa0=pullback_isa0, twist_deg=twist_deg, twist_at_mm=twist_at_mm)
+    return params
 
 
 def preset(fit: dict, total_sectors: int, preset_id: str, name: str, description: str, *,
@@ -300,20 +332,32 @@ def default_path() -> str:
     return os.path.join(base, "DiscImageStudio", FILE_NAME)
 
 
-def read_catalog(path: str) -> dict:
-    """The preset file, or an empty schema-4 one when it does not exist yet."""
-    if not os.path.exists(path):
-        return {"schemaVersion": SCHEMA_VERSION, **{name: [] for name in CATALOG_LISTS}}
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
+def _read_catalog_with_meta(path: str) -> tuple[dict, bool, bool]:
+    """Read `disc-presets.json`, tolerating BOM/comments/trailing commas; return (doc, created, crlf)."""
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            text = f.read()
+    except FileNotFoundError:
+        return {"schemaVersion": SCHEMA_VERSION, **{name: [] for name in CATALOG_LISTS}}, True, False
+    except OSError as e:
+        raise BdPresetError(f"cannot read {path}: {e.strerror or e}") from None
+    crlf = "\r\n" in text
     if not text.strip():
-        return {"schemaVersion": SCHEMA_VERSION, **{name: [] for name in CATALOG_LISTS}}
+        return {"schemaVersion": SCHEMA_VERSION, **{name: [] for name in CATALOG_LISTS}}, False, crlf
     try:
         document_in = json.loads(text)
-    except json.JSONDecodeError as e:
-        raise BdPresetError(f"{path} is not plain JSON ({e.msg} at line {e.lineno}); DiscImageStudio "
-                            "accepts comments there, but this tool does not rewrite a file it cannot "
-                            "read back unchanged, so the file was left alone") from None
+    except json.JSONDecodeError:
+        try:
+            uncommented = disinstall._strip_comments(text)
+        except disinstall._UnclosedComment:
+            raise BdPresetError(
+                f"{path} has a /* comment with no closing */; the file was left alone.") from None
+        trimmed = disinstall._strip_trailing_commas(uncommented)
+        try:
+            document_in = json.loads(trimmed)
+        except json.JSONDecodeError as e:
+            raise BdPresetError(
+                f"{path} is not valid JSON ({e.msg} at line {e.lineno}); the file was left alone") from None
     if not isinstance(document_in, dict) or not isinstance(document_in.get(BD_PRESET_LIST), list):
         raise BdPresetError(f"{path} has no {BD_PRESET_LIST} list, so it is not the DiscImageStudio "
                             f"preset file this tool knows (it writes a file with schemaVersion 4 and a "
@@ -323,8 +367,20 @@ def read_catalog(path: str) -> dict:
         raise BdPresetError(f"{path} says schemaVersion {version}; this tool writes schema "
                             f"{SCHEMA_VERSION}. Open DiscImageStudio once so it migrates the file, "
                             "then run this again")
+    if any(not isinstance(item, dict) for item in document_in[BD_PRESET_LIST]):
+        raise BdPresetError(f"{path} has a {BD_PRESET_LIST} entry that is not an object")
     for name in CATALOG_LISTS:
-        document_in.setdefault(name, [])
+        value = document_in.get(name)
+        if value is None:
+            document_in[name] = []
+        elif not isinstance(value, list):
+            raise BdPresetError(f"{path} has a {name} value that is not a list")
+    return document_in, False, crlf
+
+
+def read_catalog(path: str) -> dict:
+    """The preset file, or an empty schema-4 one when it does not exist yet."""
+    document_in, _, _ = _read_catalog_with_meta(path)
     return document_in
 
 
@@ -341,9 +397,14 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
     """
     target = os.path.abspath(path or default_path())
     entry = catalog_entry(preset_obj)
-    catalog = read_catalog(target)
+    try:
+        disinstall.check_identity(entry["id"], entry["displayName"])
+    except disinstall.InstallError as e:
+        raise BdPresetError(str(e)) from None
+    check(entry["totalSectors"], entry["innerRadiusMm"], entry["outerRadiusMm"],
+          usable_sectors=entry.get("usableSectors"))
+    catalog, created, crlf = _read_catalog_with_meta(target)
     items = catalog[BD_PRESET_LIST]
-    created = not os.path.exists(target)
     action, index = "added", None
     for i, existing in enumerate(items):
         if isinstance(existing, dict) and existing.get("id") == entry["id"]:
@@ -357,41 +418,48 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
                 action = "exists"
             break
     version = catalog.get("schemaVersion", SCHEMA_VERSION)
-    backup = None
-    if action in ("unchanged", "exists"):
-        if action == "exists":
-            raise BdPresetError(f"{target} already has a preset called '{entry['id']}' with other "
-                                "values; pass --replace to overwrite it")
+    if action == "exists":
+        raise BdPresetError(f"{target} already has a preset called '{entry['id']}' with other "
+                            "values; pass --replace to overwrite it")
+    disabled_key = "disabledBluRayPresetIds"
+    disabled = catalog.get(disabled_key)
+    was_disabled = isinstance(disabled, list) and entry["id"] in disabled
+    if action == "unchanged" and not was_disabled:
         return {"path": target, "action": action, "created": False, "backup": None, "from_schema": version}
     if action == "replaced":
-        items[index] = entry
-    else:
+        merged = {**items[index], **entry}
+        disinstall._drop_unusable_fields(merged, False, family="bd")
+        items[index] = merged
+    elif action == "added":
         items.append(entry)
+    if was_disabled:
+        catalog[disabled_key] = [item for item in disabled if item != entry["id"]]
+        if action == "unchanged":
+            action = "enabled"
+    backup = None
     if not created:
-        backup = f"{target}.{time.strftime('%Y%m%d-%H%M%S')}.bak"
-        suffix = 1
-        while os.path.exists(backup):
-            backup = f"{target}.{time.strftime('%Y%m%d-%H%M%S')}-{suffix}.bak"
-            suffix += 1
-        shutil.copy2(target, backup)
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    temporary = target + ".tmp"
-    with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(catalog, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(temporary, target)
+        backup = disinstall._backup_path(target)
+        try:
+            shutil.copy2(target, backup)
+        except OSError as e:
+            raise BdPresetError(f"cannot back up {target}: {e.strerror or e}") from None
+    try:
+        disinstall._write_atomic(target, disinstall._render(catalog, crlf))
+    except OSError as e:
+        raise BdPresetError(f"cannot write {target}: {e.strerror or e}") from None
     return {"path": target, "action": action, "created": created, "backup": backup, "from_schema": version}
 
 
 def _twist_report(fit: dict, total_sectors: int, inner_mm, outer_mm, pitch_um, bit_nm,
-                  usable_sectors, measured, pullback_isa0, twist_deg, twist_at_mm, twisted: dict) -> dict:
+                  usable_sectors, measured, pullback_isa0, twist_deg, twist_at_mm, twisted: dict,
+                  *, base_pitch_um: float = BD_NOMINAL_PITCH_UM) -> dict:
     """What the dial reading changed: the pitch it implies and how far the two radii moved."""
     plain = parameters(fit, total_sectors, inner_mm=inner_mm, outer_mm=outer_mm, pitch_um=pitch_um,
                        bit_nm=bit_nm, usable_sectors=usable_sectors, measured_sectors=measured,
                        pullback_isa0=pullback_isa0)
     at = twist_at_mm or plain["outerRadiusMm"]
-    turns = twist_turns(plain["innerRadiusMm"], at, 0.32)
-    ppm = twist_pitch_ppm(plain["innerRadiusMm"], plain["outerRadiusMm"], 0.32, twist_deg, at_mm=at)
+    turns = twist_turns(plain["innerRadiusMm"], at, base_pitch_um)
+    ppm = twist_pitch_ppm(plain["innerRadiusMm"], plain["outerRadiusMm"], base_pitch_um, twist_deg, at_mm=at)
     return {"twist_deg": twist_deg,
             "twist_turns": turns,
             "twist_pitch_ppm": ppm,
@@ -405,9 +473,14 @@ def export(geo_summary: str, total_sectors: int, out_path: str, preset_id: str, 
            pullback_isa0: bool = False, twist_deg: float | None = None,
            twist_at_mm: float | None = None) -> dict:
     """Build the preset for one CLV run and, when `out_path` is given, write the importable document."""
+    if os.path.isdir(geo_summary):
+        geo_summary = os.path.join(geo_summary, "summary.json")
     with open(geo_summary, encoding="utf-8") as f:
         run = json.load(f)
     fit = run.get("fit", {})
+    if fit.get("media") not in (None, "bd"):
+        raise BdPresetError("this geo result is not a Blu-ray run; a DVD or CD preset comes from "
+                            "`disexport` without --media bd")
     angular = fit.get("model") != "clv"
     if angular:
         anchors = fit.get("dis_equivalent") if fit.get("media") == "bd" else None
@@ -425,16 +498,10 @@ def export(geo_summary: str, total_sectors: int, out_path: str, preset_id: str, 
     # boundary; DiscImageStudio needs totalSectors to be one, so the preset covers the last whole unit.
     requested = int(total_sectors)
     total_sectors = requested - requested % BD_SECTORS_PER_RECORDING_UNIT
-    params = parameters(fit, total_sectors, inner_mm=inner_mm, outer_mm=outer_mm, pitch_um=pitch_um,
-                        bit_nm=bit_nm, measured_sectors=measured, pullback_isa0=pullback_isa0,
-                        twist_deg=twist_deg, twist_at_mm=twist_at_mm)
-    anchors = fit.get("dis_equivalent") if fit.get("media") == "bd" else None
-    anchors = anchors if isinstance(anchors, dict) else {}
-    p = pitch_um if pitch_um is not None else fit.get("pitch_um")
-    if p is None:
-        p = anchors.get("pitch_um_estimate")     # the angle ladder measures v = p/b
-    if p is None:
-        p = pitch_um_from_slope(fit["slope_ms2_per_lba"], fit["v_m_s"], bit_nm)
+    params, p_base, p = _resolve_parameters(
+        fit, total_sectors, inner_mm=inner_mm, outer_mm=outer_mm, pitch_um=pitch_um,
+        bit_nm=bit_nm, usable_sectors=usable_sectors, measured_sectors=measured,
+        pullback_isa0=pullback_isa0, twist_deg=twist_deg, twist_at_mm=twist_at_mm)
     if angular:
         chi2 = fit.get("chi2_per_dof")
         desc = (f"Drive-timing calibration (discprobe, angle ladder: u = r0/b, v = p/b); "
@@ -462,7 +529,7 @@ def export(geo_summary: str, total_sectors: int, out_path: str, preset_id: str, 
                        "outer_from_pitch_mm": outer_radius_mm(params["innerRadiusMm"], p, total_sectors, bit_nm),
                        **(_twist_report(fit, total_sectors, inner_mm, outer_mm, pitch_um, bit_nm,
                                         usable_sectors, measured, pullback_isa0, twist_deg, twist_at_mm,
-                                        params)
+                                        params, base_pitch_um=p_base)
                           if twist_deg else {})},
            "source": {"geo": os.path.basename(geo_summary.replace("\\", "/"))},
            "written": None}

@@ -151,10 +151,12 @@ def parse(text, filename="disc-presets.json", media=None):
             if not isinstance(data.get(key), list):
                 raise ValueError(f"{key} must be a list")
         for key, kind in LISTS.items():
-            values = data.get(key, [])
+            raw_values = data.get(key)
+            values = [] if raw_values is None else raw_values
             if not isinstance(values, list):
                 raise ValueError(f"{key} must be a list")
-            disabled = data.get(disinstall.FAMILIES[kind][1], [])
+            raw_disabled = data.get(disinstall.FAMILIES[kind][1])
+            disabled = [] if raw_disabled is None else raw_disabled
             if not isinstance(disabled, list) or any(not isinstance(x, str) or not x.strip() for x in disabled):
                 raise ValueError(f"disabled {kind} ids must be a text list")
             items.extend((p, kind, p.get("id") in disabled if isinstance(p, dict) else False) for p in values)
@@ -252,16 +254,24 @@ def import_file(text, filename, directory="presets", *, selected=None, dry_run=F
         if path.exists() or ('correction' in document and correction_path.exists()):
             report['duplicates'].append(dict(index=i, path=str(path), reason='already exists; left unchanged'))
             continue
+        wrote_correction = False
         try:
             if 'correction' in document:
                 with correction_path.open('x', encoding='utf-8') as stream:
                     json.dump(row['correction'], stream, indent=2, allow_nan=False)
                     stream.write('\n')
+                wrote_correction = True
             with path.open("x", encoding="utf-8") as stream:
                 json.dump(document, stream, ensure_ascii=False, indent=2, allow_nan=False)
                 stream.write('\n')
         except FileExistsError:
+            if wrote_correction:
+                correction_path.unlink(missing_ok=True)
             report["duplicates"].append(dict(index=i, path=str(path), reason="already exists; left unchanged"))
+        except BaseException:
+            if wrote_correction:
+                correction_path.unlink(missing_ok=True)
+            raise
         else:
             report["written"].append(dict(index=i, path=str(path)))
     return report
@@ -310,19 +320,24 @@ def build_export(path, *, sectors=None, correction=None, media=None, preset_id="
         validate(original, kind)
         return dict(preset=original, media=kind, source=data.get("source", {}), fit=data.get("fit", {}))
     fit = data.get("fit") or {}
-    kind = media or fit.get("media", "dvd")
+    kind = media or fit.get("media") or ("bd" if fit.get("model") == "clv" else "dvd")
     blocker = guide.install_blocker(str(path), allow_simulated=not for_install)
     if blocker:
         raise ValueError("Cannot export geo: " + blocker)
-    total = sectors or ((data.get("setup") or {}).get("last_lba", -1) + 1)
+    if sectors is not None:
+        total = sectors
+    else:
+        last_lba = (data.get("setup") or {}).get("last_lba")
+        total = last_lba + 1 if type(last_lba) is int else -1
     if type(total) is not int or total <= 0:
         raise ValueError("geo export needs --sectors (whole disc capacity)")
-    if kind == "bd" or fit.get("model") == "clv":
+    if kind == "bd":
         if correction:
             raise ValueError("BD cannot represent an angle correction")
         out = bdexport.export(str(path), total, None, preset_id, name)
         out["preset"] = bdexport.catalog_entry(out["preset"])
-        kind = "bd"
+    elif fit.get("model") == "clv":
+        raise ValueError(f"cannot export a {kind} constant-linear-speed (CLV) fit as a DiscImageStudio preset")
     else:
         span = fit.get("measured_span_mm") or [fit.get("r0_mm_at_bit", 24.5), 58.0]
         out = disexport.export(str(path), total, correction, None, *span, preset_id, name)
