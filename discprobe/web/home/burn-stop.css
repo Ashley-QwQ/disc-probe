@@ -1,4 +1,4 @@
-.burn-stop { width:min(420px,80vw); padding:16px; background:var(--paper); border:1px solid var(--rule-strong); border-radius:4px; }
+.burn-stop { width:min(420px,80vw); padding:16px; background:var(--paper); border:1px solid var(--rule-strong); border-radius:var(--radius); }
 .job:has(.burn-stop) { position:relative; }
 .job > .burn-stop { position:absolute; bottom:calc(100% + 16px); right:0; z-index:20; }   /* above the bar: the progress stays in view */
 .burn-stop-risk { margin:0 0 16px; color:var(--burn-danger); font-weight:700; animation:burn-stop-risk 1.2s ease-in-out infinite; }

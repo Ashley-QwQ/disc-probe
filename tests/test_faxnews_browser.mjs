@@ -20,7 +20,7 @@ const faxAssets = Object.fromEntries(['fax.json', 'skins/kraft-office.json', 'sk
 const screenshotDir = resolve(process.env.FAX_SHOTS_DIR || join(tmpdir(), 'faxnews-shots')); mkdirSync(screenshotDir, {recursive: true});
 const fixture = join(dir, 'fax.html');
 const html = `<!doctype html><html data-theme="paper"><meta charset="utf-8"><base href="${home.href}">
-<style>${style}</style>
+<style>${style}</style><link rel="stylesheet" href="./kit/style-tokens.css">
 <body><header class="top"><button id="back" class="back" hidden>back</button><span id="wm-ver">v0.1.2.1</span></header>
 <section id="lobby" class="lobby"><div id="lobby-art"><button id="fax-in-lobby" style="position:absolute;left:300px;top:500px;width:120px;height:90px">fax</button></div></section>
 <pre id="result" hidden>PENDING</pre>

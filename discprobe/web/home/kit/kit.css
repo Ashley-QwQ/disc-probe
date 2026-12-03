@@ -1,6 +1,8 @@
 /* Original CSS. Interaction studies after ObsidianUI flip-text / text-stream,
    status-bars and active-sessions, MIT; see LICENSE.obsidianui.txt.
    Rewamp is a behaviour reference only; no Rewamp CSS is used. */
+@import url("./style-tokens.css");
+
 .kit-status, .kit-devices, .kit-slide, .kit-ring-button {
   color: var(--ink);
   font-family: var(--font);
