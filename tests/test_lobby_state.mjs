@@ -4,7 +4,9 @@ import { lobbyStatus } from '../discprobe/web/home/lobby-state.js';
 const state = (disc, jobs = []) => ({drives: [{id: 'fake', disc}], selectedDrive: 'fake', jobs});
 for (const lang of ['zh', 'en']) {
   assert.ok(lobbyStatus(null, lang));
-  assert.ok(lobbyStatus({drives: []}, lang));
+  assert.equal(lobbyStatus({drives: []}, lang), lang === 'en'
+    ? "Design now, connect a drive when you're ready to burn."
+    : "可以先做设计，刻录时再接光驱");
   assert.ok(lobbyStatus({error: true}, lang));
   const unknown = lobbyStatus(state({present: true, kind: 'DVD-R', blank: null}), lang);
   assert.match(unknown, lang === 'zh' ? /不知道/ : /unknown/);

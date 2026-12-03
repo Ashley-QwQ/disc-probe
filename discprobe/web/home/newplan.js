@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import { isActionEnter } from "./kit/shared.js";
 // The new-plan page: what opens when "new work" is clicked in the lobby.
 //
@@ -13,12 +14,15 @@ import { isActionEnter } from "./kit/shared.js";
 // the drive from above on the lit desk, the paper sheet and its shadow, the envelope's back and front.
 // All motion is transform / opacity only.
 
-import * as presets from "./presetio.js";
-import { driveTarget, prepareLobby, pushLobby } from "./lobby.js";
 import { receive as receiveCommunity, hint as communityHint, safeGithub } from "./community.mjs";
 import { calibrated, calibratedBatch, localDay, sameMaker } from "./batches.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { trimWorkName, workNameError } from "./pastworks/work-name.mjs";
+
+const [{driveTarget, prepareLobby, pushLobby}, presets] = await Promise.all([
+  loadModule("./lobby.js", import.meta.url, {quiet: true}),
+  loadModule("./presetio.js", import.meta.url, {quiet: true}).catch(() => null),
+]);
 
 const STR = {
   zh: {
@@ -308,7 +312,7 @@ function build() {
     const original = chosen(), formState = state;
     let importedItem = null;
     state.picked = original; state.touched = true;
-    if (presets.open(opener, {state: 1, manual, media: state.kind,
+    if (presets?.open(opener, {state: 1, manual, media: state.kind,
       onImported: async (result) => {
         await api.syncState?.();
         if (state !== formState) return;
@@ -539,7 +543,7 @@ function paintLeft() {
   const newBatchCheck = canCheckNewBatch(it);
   W.q(".np-cal-go").hidden = !it || (hasGeometry(it) && !newBatchCheck);
   W.q(".np-cal-go").textContent = newBatchCheck ? (api.lang() === 'zh' ? '标定新批次' : 'Calibrate a new batch') : t.calGo;
-  W.q(".np-own").hidden = !!it && hasGeometry(it) || !presets.ready();
+  W.q(".np-own").hidden = !!it && hasGeometry(it) || !presets?.ready();
   W.q(".np-disc-help").textContent = driveNotice(t);
   paintCommunity();
 }
@@ -584,9 +588,9 @@ let panFlight = null, cardFlight = null;
 async function calibrateFirst() {
   if (going) return;
   going = true;
-  const form = state, refreshed = api.syncState?.();
+  const form = state, page = W, refreshed = api.syncState?.();
   const pan = !motionOff();
-  const calibrating = import("./calibrate.js");
+  const calibrating = loadModule("./calibrate.js", import.meta.url).catch(() => null);
   if (pan && !await bagging(false)) { going = false; return; }
   await refreshed;
   if (state !== form || !isOn()) { going = false; return; }
@@ -600,6 +604,11 @@ async function calibrateFirst() {
   }
   state.picked = item;
   const cal = await calibrating;
+  if (!cal || state !== form || !isOn()) {
+    page.classList.remove("filing", "leaving");
+    going = false;
+    return;
+  }
   api.useForPlan(state.kind, isLibrary(item) ? item : null);
   if (pan) root.classList.add("pan-in");                      // its layers wait off to the right
   const flight = pan ? (panFlight = { anims: [], reversing: false }) : null;
@@ -1161,13 +1170,19 @@ async function next() {
   nameIssue(issue);
   if (issue) { W.name.focus(); return; }
   going = true;
+  const form = state, page = W;
   clearEnvelopes();                               // nothing from the calibration hand-off may follow into design
   const name = trimWorkName(proposed), item = chosen();
   hideMatches(); remember(item);
   // the envelope rises, the sheet slides in, both drop out of the frame
-  const designing = import("./design.js");       // fetched and parsed while the envelope animates
+  const designing = loadModule("./design.js", import.meta.url).catch(() => null); // loaded while the envelope animates
   if (!await bagging()) { going = false; return; }
   const design = await designing;
+  if (!design || state !== form || !isOn()) {
+    page.classList.remove("filing", "leaving");
+    going = false;
+    return;
+  }
   api.useForPlan(state.kind, item);
   // useForPlan locates only library objects. Supply the form's exact item for the editor's first read,
   // then delegate subsequent reads (e.g. calibration) to the home API as usual.

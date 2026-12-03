@@ -28,6 +28,7 @@ import {wire} from '/wire.js';
 window.wire=wire; window.ready=true;
 </script></body></html>`;
 const moduleSource=`import {nextConfirm} from '/kit/nextconfirm.js';
+import {loadModule} from '/kit/load-module.mjs';
 import {discDisplayKind, discProfileKind} from '/batches.mjs';
 import {expandBurnStop,closeBurnStop,paintStopButton,shortDiscWords,interruptedBurn} from '/burn-stop.js';
 import {checkBurn,confirmBurn,checkingText,discText,explainBurnFailure,keepDiscForReview,measurementGateText,readBackText,recheckText} from '/burn-preflight.js';
@@ -46,7 +47,7 @@ const realTimeout=window.setTimeout.bind(window);
 window.setTimeout=(fn,ms,...args)=>{if(ms===25000){window.helpTimer=fn;window.helpBorn=Date.now();}return realTimeout(fn,ms,...args);};
 const loadDisc={desk(){}}; const calchart={resultChart:()=>''}; const sfx={done(){},problem(){},failure(){}};
 const floorLog=()=>({mount(){},start(){},end(){},hide(){},title(){},progress(){},log(){}});
-${calibrate.replace(/^import .*;.*$/gm,'')}
+${calibrate.replace(/^import .*;.*$/gm,'').replace(/^const (?:sfx|calchart) = await loadModule\(.*$/gm, '')}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function alignmentRequest(path,payload) {
   const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});

@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 // The start guide: one sheet that says the four things before a first disc, shows where the person is from
 // what is on disk (never from what this page believes), and what to check when no picture shows.
 // Opened from the lobby, the settings menu and, the first time, a line in the lobby greeting.
@@ -204,11 +205,11 @@ async function searchTrouble(event) {
 function paintMedia() { sheet.querySelectorAll("[data-media]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.media === media))); }
 async function paintImport() {
   const btn = $("[data-act=dis]");
-  const ok = await import("./presetio.js").then((m) => m.ready()).catch(() => false);
+  const ok = await loadModule("./presetio.js", import.meta.url).then((m) => m.ready()).catch(() => false);
   if (!sheet.hidden && btn?.isConnected) { btn.disabled = !ok; $(".sg-miss").textContent = ok ? "" : L(disShortcut.missing); }
 }
 async function importPreset(btn) {
-  const m = await import("./presetio.js").catch(() => null);
+  const m = await loadModule("./presetio.js", import.meta.url).catch(() => null);
   if (!m?.open(btn)) $(".sg-miss").textContent = L(disShortcut.missing);
 }
 function go(kind) {

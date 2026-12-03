@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import {explain, showError} from './kit/errors.mjs';
 import { hasCapability } from './handshake.mjs';
 import { calibrationLabel, calibrationURL, learnLabel, learnURL } from './learn-link.mjs';
@@ -98,7 +99,7 @@ export function burnChecklist(api, workId, burnId, signal) {
         if (item.link?.id === 'start-guide-light') {
           const guide = el('button', words(item.link.label));
           guide.type = 'button';
-          guide.onclick = async () => (await import('./guide.js')).open(guide);
+          guide.onclick = async () => (await loadModule('./guide.js', import.meta.url)).open(guide);
           detail.append(el('br'), guide);
         }
         checks.append(label, detail);

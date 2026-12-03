@@ -7,7 +7,8 @@ const {explain} = require('../discprobe/web/home/kit/errors.mjs');
 const {photoCountAdvice} = require('../discprobe/web/home/photowords.mjs');
 const home = path.join(__dirname, '../discprobe/web/home');
 const source = fs.readFileSync(path.join(home, 'burn.js'), 'utf8')
-  .replace(/^import .*;$/mg, '').replace(/export /g, '').replace(/import\.meta\.url/g, '"file:///test"');
+  .replace(/^import .*;$/mg, '').replace(/^const sfx = await loadModule\(.*$/gm, '')
+  .replace(/export /g, '').replace(/import\.meta\.url/g, '"file:///test"');
 const node = () => ({textContent:'', dataset:{}, style:{setProperty(){}}, classList:{toggle(){}}, setAttribute(){}, getAttribute(){}, replaceChildren(){}, append(text){this.textContent+=text;}, after(){}, children:[{},{}], lastChild:{},querySelector:q});
 const nodes = new Map();
 const q = key => { if(!nodes.has(key))nodes.set(key,node());return nodes.get(key); };

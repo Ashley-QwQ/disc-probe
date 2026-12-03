@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import {explain, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
 // The archive and the fall share one background, one camera coordinate, and one clock.
@@ -527,7 +528,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     details.append(meta);
     if ((w.discs ?? []).some(d => d.type === 'burn')) {
       details.append(action(lang() === 'en' ? 'Review burn and preview' : '查看刻后结果和预览', () =>
-        leaveFor(async () => (await import('./afterburn.js')).open(api, w.id))));
+        leaveFor(async () => (await loadModule('./afterburn.js', import.meta.url)).open(api, w.id))));
     }
     if (w.status === "failed" && w.note) {
       const reason = el("div", "pw-d-reason");
@@ -676,7 +677,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   }
   async function binWork(w) {
     if (document.querySelector(".dp-removal[open]")) return;
-    const { confirmRemoval } = await import("./kit/removal.mjs");
+    const {confirmRemoval} = await loadModule("./kit/removal.mjs", import.meta.url);
     const s = say();
     if (!await confirmRemoval({title:s.binTitle(w.name), body:s.binBody,
       actions:[[s.cancel, ""], [s.binConfirm, "delete"]]})) return;
@@ -706,11 +707,11 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   async function openSelected() {
     const e = selected;
     if (!e) return;
-    if (e.plan) return leaveFor(() => openPlan ? openPlan(e.plan) : import("./design.js").then((d) => d.start(api, { plan: e.plan, fly: false })));
+    if (e.plan) return leaveFor(() => openPlan ? openPlan(e.plan) : loadModule("./design.js", import.meta.url).then((d) => d.start(api, { plan: e.plan, fly: false })));
     leaveFor(async () => {
       const text = await works.design(e.work.id).catch((err) => { if (err?.status === 404) return null; throw err; });
       if (openWork) await openWork(e.work, text);
-      else (await import("./design.js")).start(api, { fly: false, work: { ...e.work, text } });
+      else (await loadModule("./design.js", import.meta.url)).start(api, { fly: false, work: { ...e.work, text } });
     });
   }
 
@@ -939,7 +940,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
 
 let singleton, prepared;
 export function prepare(api) {
-  if (!prepared) prepared = Promise.all([stylesheet(), import("./design.js"), import("./pastworks/works.mjs")]).then(async ([, design, lib]) => {
+  if (!prepared) prepared = Promise.all([stylesheet(), loadModule("./design.js", import.meta.url), loadModule("./pastworks/works.mjs", import.meta.url)]).then(async ([, design, lib]) => {
     const works = await lib.worksFor(api, { capable: hasCapability("works") });
     singleton = createPastWorks(api, { thumbnail: design.planThumbnail, works, mock: !!works?.mock, recent: design.recentPlans });
     return design;

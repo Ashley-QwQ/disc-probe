@@ -165,9 +165,9 @@ function fitLabel(n, i) {
 function hover(key, on) {
   const t = M.targets[key];
   on ||= L.root.querySelector(`.lb-hit[data-target="${key}"]`) === document.activeElement;
-  if (on && key === "newplan") import("./newplan.js").then((m) => m.prepare(api)).catch(() => {});   // ready before the click
-  if (on && key === "filebox") import("./pastworks.js").then((m) => m.prepare(api)).catch(() => {});
-  if (on && key === "faxnews") import("./faxnews.js").then((m) => m.prepare(api)).catch(() => {});
+  if (on && key === "newplan") loadModule("./newplan.js", import.meta.url, {quiet: true}).then((m) => m.prepare(api)).catch(() => {});   // ready before the click
+  if (on && key === "filebox") loadModule("./pastworks.js", import.meta.url, {quiet: true}).then((m) => m.prepare(api)).catch(() => {});
+  if (on && key === "faxnews") loadModule("./faxnews.js", import.meta.url, {quiet: true}).then((m) => m.prepare(api)).catch(() => {});
   if (t.layer !== "base") L.layer[t.layer]?.classList.toggle("lift", on);
   if (key === "lamp") L.root.classList.toggle("lamp-hot", on);
   L.root.querySelectorAll(`[data-target="${key}"]`).forEach((n) => n.classList.toggle("hot", on));
@@ -202,12 +202,12 @@ function act(key) {
   if (key === "screen") { openTerminal(); return; }
   const hit = L.root.querySelector(`.lb-hit[data-target="${key}"]`);
   if (key === "faxnews") {                 // the news fax (faxnews.js, prototype)
-    import("./faxnews.js").then((m) => m.start(api, { from: hit })).catch((e) => { console.error("fax", e); toast(T().soon); });
+    loadModule("./faxnews.js", import.meta.url).then((m) => m.start(api, { from: hit })).catch((e) => { console.error("fax", e); if (e.code !== "module_load_failed") toast(T().soon); });
     return;
   }
-  if (key === "parcel") { import("./faxnews.js").then((m) => m.openParcel(api, hit)).catch(() => {}); return; }
+  if (key === "parcel") { loadModule("./faxnews.js", import.meta.url).then((m) => m.openParcel(api, hit)).catch(() => {}); return; }
   if (key === "fax") {                     // the letter tray: DIS presets in and out (presetio.js; hidden on an old server)
-    import("./presetio.js").then((m) => { if (!m.open(document.activeElement)) toast(T().soon); }).catch(() => toast(T().soon));
+    loadModule("./presetio.js", import.meta.url).then((m) => { if (!m.open(document.activeElement)) toast(T().soon); }).catch((e) => { if (e.code !== "module_load_failed") toast(T().soon); });
     return;
   }
   toast(T().soon);
@@ -230,7 +230,7 @@ function paintParcel(arrived = true) {
 // the monitor: its screen lights up (the baked screen_on layer, when the art has it), then the terminal
 // slides down; closing it turns the screen off again
 async function openTerminal() {
-  const term = await import("./terminal.js");
+  const term = await loadModule("./terminal.js", import.meta.url);
   if (term.isOpen()) return;
   lightScreen(true);
   await new Promise((r) => setTimeout(r, api.reduce ? 0 : 320));
@@ -394,14 +394,14 @@ export async function init(homeApi) {
   L = { root: sec, art: $("lobby-art"), hello: $("lobby-hello"), recent: $("lobby-recent"), toast: document.createElement("div") };
   L.toast.className = "lb-toast"; L.toast.setAttribute("role", "status");
   sec.append(L.toast);
-  import("./import-data.js").then(module => module.init(api, sec)).catch(() => {});
+  loadModule("./import-data.js", import.meta.url, {quiet: true}).then(module => module.init(api, sec)).catch(() => {});
   // Own this entry in capture phase: index.html's old file-picker listener stays dormant.
   // The same native button answers the printed label/hotspot and the lobby keyboard path.
   $("lobby-open").addEventListener("click", async (e) => {
     e.preventDefault(); e.stopImmediatePropagation();
     if (root.dataset.mode === "pastworks") return;
     const button = $("lobby-open"); button.setAttribute("aria-busy", "true");
-    try { await (await import("./pastworks.js")).start(api, { from: button }); }
+    try { await (await loadModule("./pastworks.js", import.meta.url)).start(api, { from: button }); }
     catch (error) { console.error("past works", error); toast(explain(error,api.lang(),{fallback:{text:api.lang() === "en" ? "Could not open past works." : "没能打开往期作品。"}})); }
     finally { button.removeAttribute("aria-busy"); }
   }, { capture: true });
@@ -440,10 +440,11 @@ export async function init(homeApi) {
     }
   });
   const prepareNew = () => {
-    if (!root.dataset.mode && root.dataset.home === "lobby") import("./newplan.js").then(m => m.prepare(api)).catch(() => {});
+    if (!root.dataset.mode && root.dataset.home === "lobby") loadModule("./newplan.js", import.meta.url, {quiet: true}).then(m => m.prepare(api)).catch(() => {});
   };
   $("next")?.addEventListener("pointerenter", prepareNew);
   $("next")?.addEventListener("focus", prepareNew);
 }
 export const relabel = () => words();
 import {errorToast, explain} from './kit/errors.mjs';
+import {loadModule} from "./kit/load-module.mjs";

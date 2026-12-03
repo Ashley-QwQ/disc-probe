@@ -1,6 +1,8 @@
 // Match messages from the bundled core and older supported cores. Keep the
 // received message intact for Details, including any values and file names.
 export const errorRules = [
+  [/^module_load_failed$/, '页面文件没加载出来。', 'A page file could not be loaded.',
+    '刷新一下页面。', 'Refresh the page.'],
   [/^disk_full$|Not enough disk space/i, '目标磁盘空间不足。', 'Not enough disk space on the target drive.',
     '清理 iso/ 里旧的刻录文件，或把输出改到有足够空间的磁盘。', 'Remove old burn files from iso/ or choose a drive with enough free space.'],
   [/^permission_denied$|Permission denied for this path/i, '没有权限访问此路径。', 'Permission denied for this path.',

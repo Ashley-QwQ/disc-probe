@@ -5,7 +5,7 @@ import { drawFileGuides } from "./design/disc-files.mjs";
 import { skippedRadiiWords } from "./guidance.mjs";
 import { photoCountAdvice } from "./photowords.mjs";
 import { geometryId, importedPresetWords } from "./batches.mjs";
-import { editorActions, projectGeo } from "./design.js";
+import {loadModule} from "./kit/load-module.mjs";
 ﻿// The preview page: look at the disc as it will be written, then make the burn file. A mode of the
 // home page like design.js, and laid out like it: title at the top left, the disc in the middle with
 // the view switch at its top right, the burn file in the right column.
@@ -25,7 +25,10 @@ import { bwModeLabel } from "./design/editor-materials.mjs";
 import { ColourPreview } from "./design/colour-preview.mjs";
 import { colourPictureWords } from "./design/editor-rig.mjs";
 import { colourShootGuide, mountColourShootStyles } from "./design/colour-shoot-guide.mjs";
-import * as sfx from "./sfx.js";
+const [{editorActions, projectGeo}, sfx] = await Promise.all([
+  loadModule("./design.js", import.meta.url, {quiet: true}),
+  loadModule("./sfx.js", import.meta.url, {quiet: true}),
+]);
 
 let simulation = null, makeRing = null, canvasActive = true;
 let restoration = null;

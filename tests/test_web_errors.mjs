@@ -22,6 +22,7 @@ test('a failed job start keeps the HTTP status, code and diagnostic', async () =
 
 // Verbatim core messages, with representative substituted values for f-strings.
 const samples = [
+  ['module_load_failed'],
   ['disk_full', 'Not enough disk space on D:.'],
   ['permission_denied', 'Permission denied for this path.'],
   ['file_in_use', 'The file is in use.'],
@@ -127,6 +128,7 @@ test('bilingual messages retain both halves as detail and select the visible lan
 });
 
 test('the status code and a structured burn gate retain diagnostics', () => {
+  assert.equal(explain({code:'module_load_failed',message:'Could not load /home/design.js'},'en').next,'Refresh the page.');
   assert.equal(explain({code:'drive_busy',message:'Conflict'},'en').trouble,'web-drive-busy');
   const burnGate = {zh:'读不到盘。',en:'Cannot read the disc.',detail:'sense: 3/11/00'};
   assert.equal(explainBurnFailure({burnGate},'zh').text,burnGate.zh);
