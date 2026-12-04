@@ -126,8 +126,16 @@ class Bend:
         order = np.argsort(radius)
         x, y, s = (np.asarray(a)[order] for a in (radius, residual, sigma))
         # Very close initial rungs constrain the base geometry, not spline curvature.
-        keep = np.r_[True, np.diff(x) > 0.02]
-        self.x, self.y, self.sigma = x[keep], y[keep], s[keep]
+        # Thin greedily against the last kept radius so dense CD spacing does not collapse all points.
+        kept = [0] if len(x) else []
+        for i in range(1, len(x)):
+            if x[i] - x[kept[-1]] > 0.02:
+                kept.append(i)
+        if len(kept) < 2 and len(x) >= 2 and x[-1] > x[0]:
+            kept = [0, len(x) - 1]
+        self.x, self.y, self.sigma = x[kept], y[kept], s[kept]
+        if len(self.x) < 2:
+            raise ValueError("Bend needs at least two distinct radii")
         degree = min(3, len(self.x) - 1)
         self.spline = UnivariateSpline(self.x, self.y, w=1 / self.sigma, k=degree, s=len(self.x))
         self.tangent = self.spline.derivative()
@@ -161,12 +169,20 @@ def repeated_spline(radius, first, again, sigma):
     for factor in (0., .03, .1, 0.25, 0.5, 1., 2., 4., 8., 16.):
         sa = UnivariateSpline(x, a, w=1 / sig, s=factor * len(x))
         sb = UnivariateSpline(x, b, w=1 / sig, s=factor * len(x))
-        score = float(np.mean(np.r_[(sa(x) - b) ** 2, (sb(x) - a) ** 2]))
-        scores.append((score, factor))
+        pa, pb = sa(x), sb(x)
+        if not (np.all(np.isfinite(pa)) and np.all(np.isfinite(pb))):
+            continue
+        score = float(np.mean(np.r_[(pa - b) ** 2, (pb - a) ** 2]))
+        if np.isfinite(score):
+            scores.append((score, factor))
+    if not scores:
+        raise ValueError("no finite smoothing spline found")
     score, factor = min(scores)
     mean = (a + b) / 2
     spline = UnivariateSpline(x, mean, w=np.sqrt(2) / sig, s=factor * len(x))
     residual = mean - spline(x)
+    if not np.all(np.isfinite(residual)):
+        raise ValueError("selected smoothing spline produced non-finite residuals")
     t, c, k = spline._eval_args
     return dict(t=t.tolist(), c=c.tolist(), k=int(k)), {
         'smoothing_factor': factor, 'repeat_cv_rms_deg': float(np.sqrt(score)),

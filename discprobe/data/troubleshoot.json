@@ -27,7 +27,7 @@
     "steps": {"zh": ["空盘用 info 查容量；计时用已有的可读数据盘。没有可用数据盘时才生成并刻一张随机数据盘。"], "en": ["Use info on the blank to get capacity. Use a readable data disc for timing. Make and burn a random-data disc if no usable one is available."]},
     "commands": ["python -m discprobe info --drive <drive>", "python -m discprobe random --output iso/random.iso"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 436, "keyword": "blank media has nothing to read"}, {"path": "discprobe/guide.py", "line": 740, "keyword": "no existing data disc is available"}, {"path": "discprobe/guide.py", "line": 1362, "keyword": "available sector count"}, {"path": "discprobe/zh.py", "line": 696, "keyword": "这张盘上没有数据"}, {"path": "discprobe/guide.py", "line": 655, "keyword": "nothing is recorded on this blank"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 444, "keyword": "blank media has nothing to read"}, {"path": "discprobe/guide.py", "line": 740, "keyword": "no existing data disc is available"}, {"path": "discprobe/guide.py", "line": 1362, "keyword": "available sector count"}, {"path": "discprobe/zh.py", "line": 696, "keyword": "这张盘上没有数据"}, {"path": "discprobe/guide.py", "line": 655, "keyword": "nothing is recorded on this blank"}]
   },
   {
     "id": "burn-browser-closed",
@@ -537,7 +537,7 @@
     "steps": {"zh": ["用 timing 查看是否检测到预读。如果 FUA 能读盘，程序会自动采用 FUA。若仍提示预读缓存，请用另一台光驱测量同一张盘。"], "en": ["Run timing to check for read-ahead. The probe switches to FUA when it verifies that FUA gets uncached reads. If it still reports read-ahead, try the same disc in another drive."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "discprobe/geo.py", "line": 802, "keyword": "could not measure LBA"}, {"path": "discprobe/timing.py", "line": 37, "keyword": "from its read-ahead cache"}]
+    "sources": [{"path": "discprobe/geo.py", "line": 808, "keyword": "could not measure LBA"}, {"path": "discprobe/timing.py", "line": 37, "keyword": "from its read-ahead cache"}]
   },
   {
     "id": "geo-never-settled",
@@ -1037,7 +1037,7 @@
     "steps": {"zh": ["先用同一张盘比较 FUA 或挤缓存，再试不同读速。区分真实旋转后再拟合几何。"], "en": ["Reuse the disc and compare FUA or cache eviction, or try another read speed. Wait until you can distinguish real rotation before fitting geometry."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 55, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 290, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 603, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 604, "keyword": "Windows timer tick"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 805, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 814, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 55, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 290, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 603, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 604, "keyword": "Windows timer tick"}]
   },
   {
     "id": "timing-clv",
@@ -1067,7 +1067,7 @@
     "steps": {"zh": ["先用固定低读速重测同一张盘。DVD 可试 4x，并看 timing 报告的实际转速。", "先别加 --force，它只继续诊断采样。换读速或光驱后仍读不稳，且需要重刻测量盘时，试另一个受支持的刻录速度。"], "en": ["Retest the same disc at a fixed low read speed. For DVD try 4x and check the actual rotation reported by timing.", "Skip --force, which only continues diagnostic sampling. If reads stay unreliable after trying another read speed or drive and the measuring disc needs replacing, try another supported write speed."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 741, "keyword": "no period found"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "have no clear period"}, {"path": "discprobe/timing.py", "line": 905, "keyword": "phase test would not give disc angles"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "Lower speed usually means less noise"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "the speed jumps near the outer edge"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "only continues diagnostic sampling"}, {"path": "discprobe/guide.py", "line": 1065, "keyword": "Try another burn speed"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 754, "keyword": "no period found"}, {"path": "discprobe/timing.py", "line": 834, "keyword": "have no clear period"}, {"path": "discprobe/timing.py", "line": 919, "keyword": "phase test would not give disc angles"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "Lower speed usually means less noise"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "the speed jumps near the outer edge"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "only continues diagnostic sampling"}, {"path": "discprobe/guide.py", "line": 1065, "keyword": "Try another burn speed"}]
   },
   {
     "id": "timing-reference-period",
@@ -1077,7 +1077,7 @@
     "steps": {"zh": ["固定读速，再测一次。"], "en": ["Set a fixed read speed and repeat timing."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 873, "keyword": "reference has no clear period"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "a multiple such as"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 886, "keyword": "reference has no clear period"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "a multiple such as"}]
   },
   {
     "id": "timing-spindle-settling",
@@ -1087,7 +1087,7 @@
     "steps": {"zh": ["查看 timing 的读速和周期，试固定的读速后重测。"], "en": ["Check the speed and periods reported by timing. Repeat with a fixed read speed."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/zh.py", "line": 582, "keyword": "Spindle did not reach a steady speed"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "the speed may be changing"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "check the rotation speed"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 582, "keyword": "Spindle did not reach a steady speed"}, {"path": "discprobe/timing.py", "line": 834, "keyword": "the speed may be changing"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "check the rotation speed"}]
   },
   {
     "id": "timing-timeout",

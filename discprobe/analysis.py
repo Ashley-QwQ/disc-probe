@@ -111,7 +111,8 @@ def estimate_period(times_ns: list[int], t_min_s: float = 0.003, t_max_s: float 
 
     # Least-squares fit t = t0 + n*T on the revolution numbers, with outliers removed.
     keep = list(range(len(t)))
-    t0 = 0.0
+    acc = sum(cmath.exp(1j * TWO_PI * f * x) for x in t)
+    t0 = (cmath.phase(acc) / (TWO_PI * f)) % period if abs(acc) > 0 else 0.0
     residuals: list[float | None] = [None] * len(t)
     for _ in range(3):
         ns = [round((t[i] - t0) / period) for i in keep]
@@ -142,9 +143,9 @@ def circular_stats(angles_rad: list[float]) -> tuple[float, float, float]:
         return float("nan"), 0.0, float("nan")
     cs = statistics.fmean(math.cos(a) for a in angles_rad)
     sn = statistics.fmean(math.sin(a) for a in angles_rad)
-    r = math.hypot(cs, sn)
+    r = min(1.0, math.hypot(cs, sn))
     mean = math.atan2(sn, cs) % TWO_PI
-    std = math.sqrt(-2.0 * math.log(r)) if r > 0 else float("inf")
+    std = math.sqrt(max(0.0, -2.0 * math.log(r))) if r > 0 else float("inf")
     return mean, r, std
 
 

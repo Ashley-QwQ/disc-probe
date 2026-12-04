@@ -43,10 +43,17 @@ def inquiry_key(identity):
 
 
 def drive_registry_paths(root=None):
-    """The workspace registry and the one beside the source package, in lookup order."""
+    """The workspace registry and the bundled/source registries, in lookup order."""
     source = Path(__file__).resolve().parents[1]
-    roots = [Path(root)] if root is not None else dict.fromkeys([Path.cwd(), source])
-    return [folder / 'presets' / 'drives.json' for folder in roots]
+    pkg = Path(__file__).resolve().parent
+    if root is not None:
+        return [Path(root) / 'presets' / 'drives.json']
+    candidates = [
+        Path.cwd() / 'presets' / 'drives.json',
+        source / 'presets' / 'drives.json',
+        pkg / '_presets' / 'drives.json',
+    ]
+    return list(dict.fromkeys(candidates))
 
 
 def drive_entry(identity, root=None):
@@ -145,12 +152,15 @@ def _event_phases(stream, rows, summary):
             fit = analysis.estimate_period(rt, prior_s=period, prior_window=.02)
             if not fit or fit.coherence < MEASURE_COHERENCE:
                 continue
-            ph = analysis.robust_circular_mean(analysis.phase_offsets(fit, xt))
-            if ph['mean_deg'] is None:
-                continue
-            error = abs((ph['mean_deg'] - row['phase_deg'] + 180) % 360 - 180)
-            if error <= .02:
-                candidates.append((error, ph))
+            offsets = analysis.phase_offsets(fit, xt)
+            for fn in (analysis.robust_median_mean, analysis.robust_circular_mean):
+                ph = fn(offsets)
+                if ph['mean_deg'] is None:
+                    continue
+                error = abs((ph['mean_deg'] - row['phase_deg'] + 180) % 360 - 180)
+                if error <= .02:
+                    candidates.append((error, ph))
+                    break
         if not candidates:
             raise ValueError(f"events.csv cannot reproduce accepted rung LBA {row['lba']}; keep the raw files together")
         ph = min(candidates, key=lambda x: x[0])[1]
@@ -201,7 +211,9 @@ def _reapply(path, raw, document, value):
             rows = [{**t, 'lba': int(t['lba'])} for t in checkpoint['targets']]
         else:
             with target_file.open(encoding='utf-8', newline='') as stream:
-                rows = [{**{k: float(v) for k, v in row.items() if v}, 'lba': int(row['lba'])}
+                rows = [{**{k: float(v) for k, v in row.items() if v},
+                         'lba': int(row['lba']),
+                         **({'used': int(float(row['used']))} if row.get('used') else {})}
                         for row in csv.DictReader(stream)]
         if len(rows) < 3:
             raise ValueError("targets.csv needs at least three accepted rungs")

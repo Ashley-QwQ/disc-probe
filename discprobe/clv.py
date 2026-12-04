@@ -361,10 +361,14 @@ def fit_t2(samples, *, sector_mm: float, pitch_um: float | None = None, v_m_s: f
     r_first = math.sqrt(r0 * r0 + pitch * 1e-3 * sector_mm * first_lba / math.pi)
     r0_sigma = None
     if cov is not None:
-        # r0 = v*sqrt(b)/(2*pi) with v = k/sqrt(a): slope and intercept move together, and leaving
-        # the cross term out has been measured to undersell the tolerance by a third on a nine-zone
-        # simulation whose truth was known.
-        variance = ((cov[0, 0] / (4 * a * a)) + (cov[1, 1] / (4 * b * b)) - (cov[0, 1] / (2 * a * b)))
+        if pitch_um is not None:
+            # r0 = v*sqrt(b)/(2*pi) with v = k/sqrt(a): slope and intercept move together, and leaving
+            # the cross term out has been measured to undersell the tolerance by a third on a nine-zone
+            # simulation whose truth was known.
+            variance = ((cov[0, 0] / (4 * a * a)) + (cov[1, 1] / (4 * b * b)) - (cov[0, 1] / (2 * a * b)))
+        else:
+            # With fixed/anchored linear speed v, r0 = v*sqrt(b)/(2*pi) is independent of slope a.
+            variance = cov[1, 1] / (4 * b * b)
         r0_sigma = r0 * math.sqrt(max(variance, 0.0))
     break_fit = _break_fit(x[keep], y[keep])
     return ClvFit(r0_mm=r0, pitch_um=pitch, v_m_s=v, slope_ms2_per_lba=float(a), intercept_ms2=float(b),
@@ -529,6 +533,9 @@ class ClvLadder:
 
     def run(self) -> dict:
         self.tp.setup()
+        family = getattr(self.tp, "family", None)
+        if family in ("cd", "dvd", "bd") and family != self.media:
+            raise timing.NoReadableDisc(f"--media {self.media} was given, but the disc in the drive is {family.upper()}.")
         self.summary["setup"] = self.tp.summary.get("setup")
         self.summary["identity"] = self.tp.summary.get("identity")
         self.summary["args"] = self.tp.summary.get("args")
@@ -545,12 +552,10 @@ class ClvLadder:
         self.summary["cache"] = self.tp.summary.get("cache")
         self.tp.settle_spindle()
         self.summary["settle"] = self.tp.summary.get("settle")
-        # The spindle was settled halfway out, and the ladder then jumps to the innermost zone where a
-        # drive reading at a constant linear speed has to turn much faster. On the UJ272 that ramp read
-        # 0.49 coherence at the 0.05 zone, dropping the one radius the extrapolated r0 leans on most.
-        # Time that zone once and throw it away, so the pass that counts starts already relocked.
-        self.tp.period_test(zones=(self.zones[0],), announce_rotation=False)
+        # Run the rotation precheck before the inner-zone relock warmup so seeking to mid/outer
+        # zones does not undo the spindle lock at zones[0].
         self.precheck_by_measuring()
+        self.tp.period_test(zones=(self.zones[0],), announce_rotation=False)
         self.tp.period_test(zones=self.zones, announce_rotation=False)
         self.summary["period"] = self.tp.summary.get("period")
         samples = [Sample(lba=int(z["lba"]), period_ms=float(z["period_ms"]),

@@ -24,7 +24,7 @@ def capacity_words(report):
     return dict(geometric_total_sectors=whole[0] if whole else None,
                 geometric_source=whole[1] if whole else 'unknown; do not substitute readable length',
                 blank_writable_sectors=writable,
-                readable_sectors=readable['last_lba'] + 1 if 'last_lba' in readable else None,
+                readable_sectors=readable['last_lba'] + 1 if type(readable.get('last_lba')) is int and positive_sectors(readable['last_lba'] + 1) else None,
                 random_mirror_sectors=None,
                 uses={'disexport --sectors': 'explicit mapping total; match DiscImageStudio; verify against blank writable capacity before writing',
                       'random --sectors': 'random-mirror file length (DVD default 2295104), not blank capacity',
@@ -93,10 +93,22 @@ def catalogue_capacity(mid: str | None, media: str, root: Path | None = None) ->
     """
     if not mid:
         return None
-    path = (root or Path.cwd()) / 'presets' / 'catalogue.json'
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+    if root is not None:
+        paths = [root / 'presets' / 'catalogue.json']
+    else:
+        paths = list(dict.fromkeys([
+            Path.cwd() / 'presets' / 'catalogue.json',
+            Path(__file__).resolve().parents[1] / 'presets' / 'catalogue.json',
+            Path(__file__).resolve().parent / '_presets' / 'catalogue.json',
+        ]))
+    data = None
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+            break
+        except (OSError, ValueError):
+            continue
+    if data is None:
         return None
     entry = data.get(mid) if isinstance(data, dict) else None
     if not isinstance(entry, dict) or entry.get('media', media) != media:
