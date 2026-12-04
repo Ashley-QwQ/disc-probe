@@ -387,7 +387,11 @@ ${stderr}`;
   await evaluate('document.getElementById("back").click()');
   await until(`document.documentElement.dataset.mode === "design" && document.querySelectorAll('.grp [data-a="angle"]').length === 2`, 'back to the editor', 60000);
   assert.deepEqual(await evaluate(`${angles}.map(i => i.value)`), ['0', '6']);
+  assert.deepEqual(await evaluate('window.gcErrors'), []);
   // Open the production after-burn page with a stand-in record and the genuine ISO metadata.
+  await cdp('Page.navigate', {url: url + '#/lobby'});
+  await until(`location.hash === '#/lobby' && document.documentElement.dataset.home === 'lobby' &&
+    !document.documentElement.dataset.mode && document.documentElement.dataset.navigation === 'ready'`, 'lobby for saved burn review');
   await evaluate(`(async () => {
     const {setWorksForTest} = await import('./pastworks/works.mjs');
     const afterburn = await import('./afterburn.js');
@@ -413,6 +417,9 @@ ${stderr}`;
     guide.scrollIntoView({block: 'nearest', behavior: 'instant'});
   })()`);
   assert.equal(await evaluate('window.isoGuideRequest'), '/api/iso?path=' + encodeURIComponent(ready.iso.path));
+  await until(`document.documentElement.dataset.mode === 'afterburn' &&
+    document.querySelector('.after-burn .grating-shoot-guide[open]')?.getBoundingClientRect().width > 0 &&
+    document.querySelector('.after-burn .ab-disc')?.naturalWidth > 0`, 'visible saved burn guide and thumbnail');
   await captureThemes('grating-preview-afterburn');
   await evaluate(`(async () => {
     const {afterburn, id, api} = reviewFixture;

@@ -1,44 +1,64 @@
-# 光栅组角度预览、串扰提示和观盘图
+# 光栅预览网页收尾
 
-工作分支为 `codex/grating-preview-1203`，基点为 `6c08cd1`。
+分支 `codex/grating-preview-web-1203`，基点 `b3ae6e6`。上一张卡的验收记录已存入 [CARD_REPORT-1203.md](evidence/grating-preview/CARD_REPORT-1203.md)。
 
 ## 提交
 
-- `76ba72d` 把光栅预测接到 ISO 的同一套求解权重上，加入 CLI、API 1.14、编辑器角度预览和刻录后观盘图。补齐中英文说明、回归测试及排错引用行号。
-- `a0bc756` 保存固定时钟的 ISO 比对脚本、比对结果及中文浅色和深色截图。
-- 本提交记录验收结果。
+- `a738fb3`
+  1. 网页 API 在准备阶段按目标角度生成快帧，取盘面有效环带的 Y 第 98 百分位，再从各角度取最大值。倒数限制在 1–16，整个预览的快帧和精细帧共用该增益。CLI `--preview-out` 使用同一算法，并在 `metrics.json` 写入 `exposure_gain`。对比度和串扰继续用原始 Y 拟合。模型图标注「已自动提亮」及英文对应文字，保留模型估计说明。
+  2. 目标图注缩为「目标 · 第 N 张」，角度由滑条、帧状态及指标显示。两列用同一条网格行承载图注，图注换行时两张图仍从同一高度开始。
+  3. 观盘图将盘心偏移写成左／右、12 点／6 点和绝对距离。距离四舍五入到毫米，灯的方位四舍五入到度。中英文均按摆盘、眼位和灯位分句。
+  4. 刻后页通过 `api.backend.request` 取 ISO 的观看记录。模拟请求失败时，DVD 回到通用拍摄说明。
+- 本提交从大厅打开替身刻后记录，并在观盘图与缩略图均可见时取证。归档固定时间的 ISO 比对、11 张截图和验收记录。
 
-## 交付
+## 模型和 ISO
 
-- 编辑器光栅组内可打开「角度预览」。拖动倾角时计算最长边至多 80 px 的快帧，停手后计算至多 320 px 的精细帧。画框里并排显示最近角度的目标图和当前角度的模型模拟。每个目标角度显示对比度、每张其他图的串扰和超阈值提醒。
-- 纹理模型沿用 `illumination`、纹理响应表、`target_mixes` 和最终保留的材质权重。指标基于亮度图案拟合。串扰达到 25% 或目标对比度低于 15% 时给出模型提醒。相同图案按至少 50% 串扰处理，互补图案的反相响应不计为正向串扰。
-- `disc-probe gratingcard --design work.discdesign --preview-angles -6.5 0 3 --preview-out preview` 可独立输出 RGB PNG 和 `metrics.json`，无需几何文件或光驱。
-- API 能力名为 `grating-preview`。`POST /api/grating-preview` 按作品版本求解一次，角度请求复用权重，过期请求可被取代或显式取消。网页的光栅组预览和生成共享后端光栅组栅格化。
-- 生成完成、重新加载后的生成结果和刻后页，可从对应 ISO 的观看记录取得盘面朝向、眼距、灯位、摇盘轴和角度顺序。画面沿用编辑器的纸色、墨色与铜琥珀强调色。
+两张图是分处画框两半的星形与字母 A。目标角度为 0° 和 +6°。3 点与 12 点版本使用相同图案、尺寸和角度。
 
-## 验收
+| 盘面位置 | 共享增益 | 0° 对比度 / 串扰 | +6° 对比度 / 串扰 |
+| --- | ---: | ---: | ---: |
+| 3 点 | 16.0 | 34.35% / 25.35% | 27.78% / 15.45% |
+| 12 点 | 16.0 | 0.49% / 13.72% | 0.57% / 43.37% |
 
-临时文件放在 `C:/dp-rel/tmp/grating-preview-1203/`。开跑前及大测试前检查 C、D 盘空间。浏览器由 `tests/browser.mjs` 以 `D:/studio/kit/browsers/` 下的 chrome-headless-shell 154.0.8037.57 启动。
+对两个作品分别运行 `gratingcard --design <作品> --preview-angles -15 0 6 --preview-out <目录> --json`。数值取自 CLI 的 `metrics.json`，与网页取整后的指标一致。3 点版本三张 PNG 解码为线性 sRGB 后，画框的平均亮度依次为 0.3043、0.3624、0.3526。偏角帧在同一增益下仍较暗。
 
-- **预测和 API。** `tests/test_grating_preview.py` 的 5 项检查覆盖相同帧和互补帧的串扰、低对比度、预测与 ISO 的权重逐项一致、模型 XYZ 响应、CLI 输出、API 1.14 能力声明、错误输入与并发取消。
-- **ISO 逐字节比对。** `python -X utf8 -B evidence/grating-preview/iso_parity.py evidence/grating-preview/iso-parity.json`。对同一组三帧作品用默认光栅纹理分别在 `6c08cd1` 和当前代码生成 ISO9660 镜像，时间固定在 2026-12-02 12:00:00 UTC。两个 16,777,216 字节的 ISO 逐字节相同，标签数组也相同。两份 ISO 的 SHA-256 均为 `0488d3cb9ead987d74f059ca151b3aeb94624fb9864322591172fea8b51823b5`。
-- **浏览器验收。** `node tests/test_grating_group_browser.mjs` 通过。真实拖动控件出现快帧和精细帧、两张图的指标及串扰提醒。375 px 宽英文界面无横向溢出。虚拟盘的 ISO 在生成中重载后继续完成。观盘图的眼距为 223.56 mm，灯方位为 0°、高度 221.74 mm，按 X 轴从 0° 摇到 +6°。证据为 [浅色截图](evidence/grating-preview/grating-preview-paper-zh.png) 与 [深色截图](evidence/grating-preview/grating-preview-dark-zh.png)，均为中文、1440 × 900。浏览器测试无 Edge 回退。
-- **排错引用。** 按共用规矩运行行号迁移脚本，`tests/test_troubleshoot.py` 的 5 项检查通过。
-- **自检。** `python -X utf8 -B -m discprobe selftest` 退出码为 0，末尾为 `all checks passed`，包括新增 CLI 参数的中文帮助。
-- **全量 pytest。** `python -X utf8 -B -m pytest -q -p xdist -n 3 tests tests/scipy_oracle_checks.py -p no:cacheprovider "--ignore-glob=*b[l]ind*" --basetemp C:/dp-rel/tmp/grating-preview-1203/pytest-final -p card_path_guard -o tmp_path_retention_policy=failed -rs` 退出码为 0，486.11 秒内 1,654 项通过、210 项子检查通过、2 项跳过。`test_checkdisc.py` 缺少可选参考文件，`test_photo.py` 的可选原始照片测试会用受限名称创建临时目录，由临时目录中的 `card_path_guard` 跳过。3 条运行时警告来自 `pcal.py` 的照片测试。首轮通过环境变量加载插件，发布打包测试的子 pytest 继承变量，但其独立模块路径无法加载插件，导致 1 项失败。改为只在父命令用 `-p` 载入后，打包测试的 2 项单独复测和全量终检均通过。
+`python -X utf8 -B evidence/grating-preview/iso_parity.py <输出 JSON>` 通过。固定 ISO9660 时间为 2026-12-02 12:00:00 UTC，与 `6c08cd1` 分别生成 16,777,216 字节的镜像。ISO 逐字节相同，标签数组相同。两份镜像的 SHA-256 均为 `0488d3cb9ead987d74f059ca151b3aeb94624fb9864322591172fea8b51823b5`。[ISO 比对记录](evidence/grating-preview/iso-parity.json)
 
-## 网页关联测试
+## 回归
 
-在 `tests/` 搜索了 `design.js`、`design.css`、`preview.js`、`afterburn.js`、`colour-shoot-guide`、`editor-lamp`、`lamp-controls`、`projectText`、`makeGratingFile`、`gratingProblem`、`gratingNote`、`refreshGroupRows`、`groupedRows`、`angleInput`、`colourShootGuide`、`grating-compose`、`grating-preview`、`1.13`，以及原有的「刻录文件已生成」「怎么看、怎么拍」与对应英文。保留原有界面文字。更新了 API 版本断言和光栅组浏览器验收，没有发现需要更新导入替换表的源码截取测试。
+- 定向 pytest 使用 `-n 1`，运行 `tests/test_grating_preview.py tests/test_gratingcard.py tests/test_gui_handshake.py`，28 项通过，19 项子检查通过。覆盖共享增益、上下限、偏角亮度、串扰和对比度不变、CLI 输出及 API 并发取消。
+- 全量命令为 `python -X utf8 -B -m pytest -q -p xdist -n 3 tests tests/scipy_oracle_checks.py -p no:cacheprovider "--ignore-glob=*b[l]ind*" --basetemp C:/dp-rel/tmp/grating-preview-web-1203/pytest-final -p card_path_guard -o tmp_path_retention_policy=failed -rs`。耗时 913.68 秒，1,657 项通过、210 项子检查通过、2 项跳过。跳过项是缺少可选参考文件的校验盘测试，以及临时路径命中受限名称的可选照片测试。三条运行时警告来自 `pcal.py` 的照片测试。
+- `python -X utf8 -B -m discprobe selftest` 退出码为 0，终行 `all checks passed`。
+- 浏览器逐个运行，使用 `D:/studio/kit/browsers/` 下的 chrome-headless-shell 154.0.8037.57。无 Edge 回退。
+  - `node tests/test_grating_group_browser.mjs` 通过。验证滑条快帧与精细帧、图注等高、低对比度提示、生成中重载恢复和刻后通用说明回退。
+  - `node tests/test_narrow_en_browser.mjs` 通过，3 个手机宽度页面可触达主操作。
+  - `node tests/test_editor_en_browser.mjs` 通过，72 个英文状态、125 次控件操作、0 项问题。
+  - `node tests/test_editor_texlib_browser.mjs` 通过，彩色拍摄提醒和材质库流程通过。
+  - `node tests/test_afterburn_browser.mjs` 通过，24 项 Disc Lab／浏览器检查。
+- `node tests/test_editor_rig.mjs` 通过，检查了中英文的正负方向词、整数距离和方位。
 
-- `node tests/` 下以下 10 个脚本通过。`test_burn_page.cjs`、`test_design_export.mjs`、`test_editor_lamp.mjs`、`test_editor_rig.mjs`、`test_geo_progress.mjs`、`test_gui_handshake.mjs`、`test_ime_activity.mjs`、`test_lamp_gpu.mjs`、`test_preset_geometry.mjs`、`test_start_guide.mjs`。
-- 除光栅组主验收外，以下 19 个浏览器脚本通过。`test_afterburn_browser.mjs`、`test_csp_browser.mjs`、`test_disc_files_browser.mjs`、`test_editor_bw_browser.mjs`、`test_editor_desk_browser.mjs`、`test_editor_en_browser.mjs`、`test_editor_fit_browser.mjs`、`test_editor_texlib_browser.mjs`、`test_flow_navigation_browser.mjs`、`test_generation_progress_browser.mjs`、`test_lamp_gpu_browser.mjs`、`test_motion_browser.mjs`、`test_narrow_en_browser.mjs`、`test_newplan_disc_browser.mjs`、`test_review_library_newwork.mjs`、`test_touch_group_browser.mjs`、`test_walk2_preview_browser.mjs`、`test_web_errors_browser.mjs`、`test_web_limits_browser.mjs`。
-- `node tests/editor_speed_browser.mjs C:/dp-rel/tmp/grating-preview-1203/editor-speed --verify-export` 通过导出投影及 compose/run 交接检查。
-- 命中的 `test_grating_design.py`、`test_grating_preview.py`、`test_gui_handshake.py` 和 `test_web_guidance.py` 已纳入全量 pytest。
+### 网页规则检索
+
+用 `rg --fixed-strings --glob '!*b[l]ind*' --iglob '!*b[l]ind*' -f <词表> -- tests` 搜了模块、标识和双语原文。包括 `grating-preview.mjs`、`GratingPreview`、`colour-shoot-guide.mjs`、`colourShootGuide`、`afterburn.js`、`.colour-shoot-guide`、`grating-guide-eye`、`grating-guide-lamp`、`grating-preview`，以及「目标图」「模型模拟」「数据面朝向眼睛」「眼睛离盘心」「盘放平时」「用一盏小灯」「灯的方位从」「顺时针数」和 “Target picture”, “Model simulation”, “Face the data side”, “Keep your eye”, “With the disc flat”, “Use one small lamp”, “Place it at”, “mm to the right”, “mm towards 12 o’clock”。
+
+命中 `test_grating_group_browser.mjs`、`test_editor_rig.mjs`、`test_editor_en_browser.mjs`、`test_editor_texlib_browser.mjs`、`test_grating_preview.py`、`test_gui_handshake.py`。更新了旧图注及观盘图断言。另运行刻后流程浏览器测试和指定窄屏浏览器测试。
+
+## 截图
+
+中文 1440 × 900，像素比 1。英文窄屏用 `test_narrow_en_browser.mjs` 的 390 × 844。生成完成页使用实际生成的 ISO，刻后页使用替身记录和该 ISO 的观看数据。
+
+| 场景 | 纸色 | 夜色 |
+| --- | --- | --- |
+| 3 点，第 1 张，0° | [纸色](evidence/grating-preview/grating-preview-paper-zh.png) | [夜色](evidence/grating-preview/grating-preview-dark-zh.png) |
+| 3 点，第 2 张，+6° | [纸色](evidence/grating-preview/grating-preview-angle2-paper-zh.png) | [夜色](evidence/grating-preview/grating-preview-angle2-dark-zh.png) |
+| 12 点，低对比度提示 | [纸色](evidence/grating-preview/grating-preview-low-contrast-paper-zh.png) | [夜色](evidence/grating-preview/grating-preview-low-contrast-dark-zh.png) |
+| 生成完成，展开观盘图 | [纸色](evidence/grating-preview/grating-preview-export-paper-zh.png) | [夜色](evidence/grating-preview/grating-preview-export-dark-zh.png) |
+| 刻后页，展开观盘图 | [纸色](evidence/grating-preview/grating-preview-afterburn-paper-zh.png) | [夜色](evidence/grating-preview/grating-preview-afterburn-dark-zh.png) |
+
+[英文窄屏](evidence/grating-preview/grating-preview-narrow-en.png) · [并排复查页](../../tmp/grating-preview-web-1203/shot-review.html)
 
 ## 未测与待决定
 
-- 实盘观看效果未测。模型图的范围是作品画框，反映抖动分配前的平均纹理响应。串扰和对比度阈值是界面提醒用的模型估计值。
-- 无需另行决定的事项。
+实盘观看未测。截图中的对比度和串扰为模型估计，两帧的结果列在上表。无待决定事项。
 
 STATUS: DONE
