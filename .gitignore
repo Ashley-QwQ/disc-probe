@@ -15,3 +15,6 @@ research-prompt*.md
 /*.iso
 # Offline focal maps are regenerated into DISC_PROBE_FOCAL_CACHE_DIR.
 delta_map_1x.npy
+
+# tools/related_tests.py --build-map output
+tools/related_map/map.json
