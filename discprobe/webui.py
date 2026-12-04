@@ -893,7 +893,9 @@ class Backend:
         self.closed = False
         self.folder = self.root / ".webui-jobs"
         from .editor_preview import Renderer
+        from .grating_preview_api import GratingPreviews
         self.editor_renderer = Renderer()
+        self.grating_previews = GratingPreviews()
 
     def state(self, media=None):
         """The workflow for one disc type. The page asks for the type of the work it has open; the server's
@@ -1469,7 +1471,14 @@ class Backend:
         """Report a finished, self-checked ISO under iso/ without reading its sectors."""
         path, info = self._iso_stat(value)
         size = info.st_size
-        return dict(path=path.relative_to(self.root).as_posix(), bytes=size, sectors=size // 2048)
+        result = dict(path=path.relative_to(self.root).as_posix(), bytes=size, sectors=size // 2048)
+        viewing = path.with_suffix('.view.json').resolve()
+        if viewing.is_relative_to(self.root):
+            record = guide._load(str(viewing))
+            if (isinstance(record, dict) and record.get('size') == size
+                    and record.get('mtime_ns') == info.st_mtime_ns and isinstance(record.get('view'), dict)):
+                result['grating_view'] = record['view']
+        return result
 
     def _template_source(self, payload, fields):
         if not isinstance(payload, dict) or payload.keys() - fields:
@@ -2604,6 +2613,22 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get_content_type() not in WEB_TYPES:
                     raise APIError("PNG, JPEG, WebP or BMP required", 415)
                 self._json(200, self.server.backend.grating_picture(self._body(WEB_BYTES)))
+                return
+            if urlsplit(self.path).path == "/api/grating-preview":
+                from .grating_preview_api import Cancelled, Expired
+                from PIL import Image
+                if self.headers.get_content_type() != "application/json":
+                    raise APIError("application/json required", 415)
+                payload = json.loads(self._body(COMPOSE_BYTES))
+                try:
+                    result = self.server.backend.grating_previews.handle(payload)
+                except Cancelled:
+                    raise APIError("Grating preview request was replaced.", 409, code="grating_preview_replaced")
+                except Expired:
+                    raise APIError("Open the grating preview again.", 409, code="grating_preview_expired")
+                except (ValueError, KeyError, TypeError, OSError, Image.DecompressionBombError) as exc:
+                    raise APIError(str(exc)) from exc
+                self._json(200, result)
                 return
             if urlsplit(self.path).path == "/api/grating-compose":
                 from .grating_design import store_pictures

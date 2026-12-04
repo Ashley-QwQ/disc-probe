@@ -8,6 +8,14 @@ On a DVD grating card, the same part of the disc shows different pictures as you
 
 In the DVD editor, hold Ctrl to select two or three picture layers, choose **Group**, and select **Grating** under **Group effect**. Then set the tilt direction and each picture's angle. See the [manual](MANUAL.en.md#burning-pictures-textures-and-colour) for the web editor's limits.
 
+Open **Angle preview** in the group. Drag the tilt slider to compare the closest target picture with a model simulation. The simulation shows quick frames during movement and refines them when you pause. Each target angle has an estimated contrast and a crosstalk value for each other picture. Crosstalk is the other picture's share of the fitted luminance modulation of the pair. Contrast estimates how strongly the intended pattern shows through the local brightness. The editor flags crosstalk at 25% or higher and contrast below 15%. After generating the burn file, open **Viewing the grating disc** for the eye and lamp positions and the tilt sequence.
+
+```sh
+disc-probe gratingcard --design work.discdesign --preview-angles -6.5 0 3 --preview-out preview
+```
+
+This writes one RGB PNG per requested angle and `metrics.json` for the target angles. The preview uses the same recording weights as ISO generation and can run without a drive or a geometry file. The model covers the artwork box and estimates the aggregate texture response before the recording dither, with no recorded-disc measurement.
+
 Use a DVD geometry measured for your blanks. The command ships with 124 eligible textures used on the two recorded role cards. The index and channel report must both admit a texture. The command excludes textures containing byte `92` and requires the original limits of F512 below 1.5%, worst eight-sector frame lean at most 0.15, and absolute frame-end DSV of at most 100. These are recording-signal model checks.
 
 ```sh

@@ -7,6 +7,7 @@
 export const DRAG_SIZE = 384;            // px of a frame while the pose moves
 export const FINE_SAMPLES = 2000;        // samples across the disc a still frame averages (simulate.FINE_SAMPLES)
 export const MAX_SAMPLES = 6e6;          // per frame: about a third of a second in the worker
+export const LAMP_SETTLE_MS = 160;
 
 export function lampGpuEnabled(location = globalThis.location) {
   if (!location) return false;
@@ -28,7 +29,7 @@ export function target(screen, interacting, gpu = false) {
 
 export class LampPreview {
   constructor({ onChange = () => {}, worker = () => new Worker(new URL("./lamp-worker.mjs", import.meta.url), { type: "module" }),
-    bitmap = image => createImageBitmap(image), settle = 160, now = () => performance.now(), gpu = lampGpuEnabled() } = {}) {
+    bitmap = image => createImageBitmap(image), settle = LAMP_SETTLE_MS, now = () => performance.now(), gpu = lampGpuEnabled() } = {}) {
     Object.assign(this, { onChange, makeWorker: worker, bitmap, settle, now, gpu });
     this.phase = "idle"; this.cache = new Map(); this.id = 0; this.shown = null; this.stats = [];
   }

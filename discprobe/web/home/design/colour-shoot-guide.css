@@ -11,3 +11,5 @@
 .colour-shoot-guide p { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; }
 .colour-shoot-guide a { color: var(--ink); text-underline-offset: 3px; }
 .colour-shoot-guide code { font-family: var(--mono); overflow-wrap: anywhere; }
+.grating-shoot-guide svg { width:min(100%, 170px); }
+.grating-shoot-guide .grating-guide-order { overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }

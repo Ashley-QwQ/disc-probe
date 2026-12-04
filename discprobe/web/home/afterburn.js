@@ -5,6 +5,7 @@ import { checkBurn, confirmBurn } from './burn-preflight.js';
 import { afterBurn, troubleChecks, cdPhoto } from './guidance.mjs';
 import { burnChecklist } from './checkburn.js';
 import { colourShootGuide, mountColourShootStyles } from './design/colour-shoot-guide.mjs';
+import { hasCapability } from './handshake.mjs';
 
 const [{worksFor}, {afterChecks, leave: leaveBurn, start: startBurn}] = await Promise.all([
   loadModule('./pastworks/works.mjs', import.meta.url, {quiet: true}),
@@ -49,13 +50,19 @@ export async function fromBurn(homeApi,context) {
   if (!found) throw Error(homeApi.lang()==='en'?'No saved burn record was found. Keep the burn log and save the work before leaving.':'没有找到已保存的刻录记录。请保留刻录日志，存好作品后再离开。');
   // Load before stepping aside so an I/O error leaves the existing result accessible.
   await c.afterBurn(found.work.id,found.record.burn_id);
-  leaveBurn();return open(homeApi,found.work.id,found.record.burn_id,context.iso.colourGuide??null);
+  const setup=context.iso.grating_view?{grating:context.iso.grating_view}:context.iso.colourGuide??null;
+  leaveBurn();return open(homeApi,found.work.id,found.record.burn_id,setup);
 }
 export async function open(homeApi,id,burnId=null,setup=undefined) {
   api=homeApi;client=await worksFor(api);
   const nextData=await client.afterBurn(id,burnId);
   leave();data=nextData;
-  // Archived reports do not store the exact rig used for that ISO.
+  if(setup===undefined && nextData.record.iso_path && hasCapability('grating-preview')){
+    const isoPath=String(nextData.record.iso_path).replaceAll('\\','/');
+    const iso=await fetch(`/api/iso?path=${encodeURIComponent(isoPath)}`).then(r=>r.ok?r.json():null).catch(()=>null);
+    if(iso?.grating_view)setup={grating:iso.grating_view};
+  }
+  // Older archived reports may only have the general colour guide.
   colourSetup=setup===undefined&&data.media==='dvd'?{}:setup;
   if(colourSetup)mountColourShootStyles();
   if(!page){

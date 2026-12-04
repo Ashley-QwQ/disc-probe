@@ -18,6 +18,8 @@ const shots = process.env.GRATING_SHOTS;
 if (shots) await mkdir(shots, {recursive: true});
 const python = process.env.PYTHON ?? 'python';
 const chosen = selectBrowser({legacy: ['KIT_TEST_BROWSER']});
+assert.ok(chosen.shell, 'The grating test requires chrome-headless-shell');
+console.log('Browser:', chosen.executable);
 const profile = join(temp, 'browser');
 
 async function waitFor(probe, name, ms = 40000) {
@@ -59,6 +61,51 @@ async function capture(name) {
   await delay(300);
   const result = await cdp('Page.captureScreenshot', {format: 'png', captureBeyondViewport: false});
   await writeFile(join(shots, name + '.png'), Buffer.from(result.data, 'base64'));
+}
+async function checkAnglePreview() {
+  await evaluate(`document.querySelector('.grating-preview summary').click()`);
+  await until(`document.querySelector('.grating-preview')?.dataset.quality === 'fine'`, 'initial fine grating view', 90000);
+  const slider = await evaluate(`(() => {
+    const panel = document.querySelector('.grating-preview'), slider = panel.querySelector('input');
+    slider.scrollIntoView({block: 'center'});
+    const {x,y,width,height} = slider.getBoundingClientRect();
+    window.gratingFrames = [];
+    new MutationObserver(() => {
+      const image = panel.querySelectorAll('img')[1], status = panel.querySelector('.grating-frame-status');
+      gratingFrames.push([panel.dataset.quality, status.textContent, image.src]);
+    }).observe(panel, {attributes:true, attributeFilter:['data-quality']});
+    return {x, y:y+height/2, width, accent:getComputedStyle(slider).accentColor};
+  })()`);
+  assert.notEqual(slider.accent, 'auto');
+  const input = (type, x, buttons) => cdp('Input.dispatchMouseEvent', {type, x, y:slider.y, button: 'left', buttons, clickCount:1});
+  await input('mousePressed', slider.x+slider.width*.32, 1);
+  await input('mouseMoved', slider.x+slider.width*.72, 1);
+  await input('mouseReleased', slider.x+slider.width*.72, 0);
+  await until(`gratingFrames.some(([kind, text]) => kind === 'quick' && /快帧/.test(text)) &&
+    gratingFrames.some(([kind, text]) => kind === 'fine' && /精细帧 · \\+/.test(text))`, 'drag quick and settled fine grating frames');
+  const rendered = await evaluate(`Promise.all(['quick','fine'].map(async kind => {
+    const [,text,src] = gratingFrames.findLast(([quality]) => quality === kind);
+    const image = new Image(); image.src = src; await image.decode();
+    return {text, size: Math.max(image.naturalWidth,image.naturalHeight)};
+  }))`);
+  assert.ok(rendered[0].size <= 80 && rendered[1].size > 80 && rendered[1].size <= 320, JSON.stringify(rendered));
+  assert.equal(await evaluate(`document.querySelectorAll('.grating-metrics li').length`), 2);
+  assert.match(await evaluate(`document.querySelector('.grating-warning')?.textContent ?? ''`), /透出来/);
+  assert.match(await evaluate(`document.querySelector('.grating-frames').textContent`), /目标图.*模型模拟/s);
+  await evaluate(`document.querySelector('.grating-preview').scrollIntoView({block:'center'})`);
+  await capture('grating-preview-paper-zh');
+  await evaluate(`document.documentElement.dataset.theme = 'dark'`);
+  await capture('grating-preview-dark-zh');
+  await evaluate(`document.documentElement.dataset.theme = 'light'; document.getElementById('lang').click()`);
+  await viewport(375, 850);
+  await until(`document.querySelector('.grating-preview summary')?.textContent === 'Angle preview'`, 'narrow English preview');
+  const overflow = await evaluate(`(() => {
+    const el = document.querySelector('.grating-preview');
+    return [el.scrollWidth-el.clientWidth, document.scrollingElement.scrollWidth-innerWidth];
+  })()`);
+  assert.ok(overflow.every(n => n <= 1), JSON.stringify(overflow));
+  await viewport(1440, 900);
+  await evaluate(`document.getElementById('lang').click()`);
 }
 async function open(url, {theme, lang, batch}) {
   await cdp('Page.navigate', {url: 'about:blank'});
@@ -177,6 +224,7 @@ ${stderr}`;
   assert.equal(await evaluate(`document.querySelector('.grp [data-g="none"]')?.getAttribute("aria-pressed")`), 'true');
   for (let i = 0; i < 6 && await evaluate(`${angles}[1]?.value`) !== '6'; i++) await key('Z', true);
   assert.deepEqual(await evaluate(`${angles}.map(i => i.value)`), ['0', '6']);
+  await checkAnglePreview();
   await capture('editor-grating-group-paper-zh');
 
   // the export page makes the file through `gratingcard`
@@ -225,6 +273,23 @@ ${stderr}`;
   assert.equal(await evaluate(`document.querySelector('.pv-file').previousElementSibling.textContent`), '刻录文件已生成');
   const ready = await get(`/api/image-job?work=${work.id}`);
   assert.equal(ready.phase, 'ready');
+  const {grating_view: guide} = ready.iso;
+  assert.equal(guide.axis, 'x');
+  assert.deepEqual(guide.views.map(v => v.angle_deg), [0, 6]);
+  const viewing = await evaluate(`(() => {
+    const el = document.querySelector('.grating-shoot-guide');
+    return {eye: el.querySelector('.grating-guide-eye').textContent,
+      lamp: el.querySelector('.grating-guide-lamp').textContent,
+      motion: el.querySelector('.grating-guide-motion').textContent,
+      order: [...el.querySelectorAll('.grating-guide-order li')].map(item => item.textContent)};
+  })()`);
+  const fmt = n => n.toLocaleString('zh', {maximumFractionDigits: 2});
+  for (const n of [Math.hypot(...guide.camera_mm), ...guide.camera_mm]) assert.ok(viewing.eye.includes(fmt(n)), viewing.eye);
+  for (const n of guide.flash_mm) assert.ok(viewing.lamp.includes(fmt(n)), viewing.lamp);
+  assert.match(viewing.lamp, /顺时针数 0°/);
+  assert.match(viewing.motion, /抬起 12 点/);
+  assert.match(viewing.order[0], /第 1 张 · 0°/);
+  assert.match(viewing.order[1], /第 2 张 · \+6°/);
   const filed = await get(`/api/works/${work.id}`);
   const [record] = filed.discs;
   assert.equal(record.type, 'iso');

@@ -27,6 +27,7 @@ import { colourPictureWords } from "./design/editor-rig.mjs";
 import directionArrow from "./design/direction-arrow.json" with {type: "json"};
 import { calibratedBatch, discDisplayKind } from "./batches.mjs";
 import { checkBurn, confirmBurn } from "./burn-preflight.js";
+import { GratingPreview } from "./design/grating-preview.mjs";
 
 let api, $;
 const root = document.documentElement;
@@ -1256,7 +1257,9 @@ function changed() {
   S.dirty = true;
   if (S.selections && S.assignments) S.selections = keptSelections(S);
   editor?.invalidate();
+  gratingRevision++;
   if (!isOn() || !W) return;
+  syncGratingPreview();
   settleView();
   if(S.view==='burn'&&(drag&&['move','scale','rot'].includes(drag.kind)||editor?.drag?.kind==='pixels'))editor?.deferPreview();
   W?.dirty.classList.toggle("on", S.dirty);
@@ -1506,12 +1509,23 @@ function groupedRows(rows, layerLi) {
           `<button type="button" data-g="axis-x" aria-pressed="${G.axis !== "y"}">${g.axisX}</button>` +
           `<button type="button" data-g="axis-y" aria-pressed="${G.axis === "y"}">${g.axisY}</button></div></div>` +
           `<details class="grp-about"><summary>${g.how}</summary><p class="note quiet">${g.about}</p></details>` +
-          `<p class="note grp-note${note.warn ? " warn" : ""}" aria-live="polite">${esc(note.text)}</p>` : "") +
+          `<p class="note grp-note${note.warn ? " warn" : ""}" aria-live="polite">${esc(note.text)}</p>` +
+          (hasCapability("grating-preview") ? '<div class="grating-preview-slot"></div>' : "") : "") +
         `<ul class="grp-lays" role="none">`;
     }
     out += layerLi(L);
   }
   return out + (open ? "</ul></li>" : "");
+}
+let gratingRevision = 0;
+function syncGratingPreview() {
+  const slot = W?.left.querySelector(".grating-preview-slot"), group = gratingGroup();
+  if (!slot || !group) { W?.gratingPreview?.pause(); return; }
+  W.gratingPreview ??= new GratingPreview();
+  const shown = members(group).find(layer => layer.visible);
+  W.gratingPreview.update(slot, {plan: S, group: group.id, revision: gratingRevision,
+    angle: shown?.angle, problem: gratingProblem(group, S, true), lang: api.lang(),
+    document: () => projectText({grating: true})});
 }
 // under the list: group what is picked, or say how to pick
 function groupControls() {
@@ -1569,6 +1583,7 @@ function buildLeft() {
     context:async()=>{const state=await api.backend.state();return {media:S.media,geo:planGeo(state).path,r_max:range()[1]};},
     onChange:changed, lang:api.lang(), media:S.media});
   refreshFilesHelp();
+  syncGratingPreview();
 }
 // Keep all original file guidance, showing the teaching sentence only while empty.
 function refreshFilesHelp() {
@@ -1693,6 +1708,7 @@ function angleInput(e) {
   checkpoint(`angle-${L.id}`);
   L.angle = Number.isFinite(value) ? value : undefined;
   S.dirty = true; W?.dirty.classList.toggle("on", true);
+  gratingRevision++; syncGratingPreview();
   refreshGroupRows();
 }
 function leftDbl(e) {
@@ -1703,7 +1719,7 @@ function leftDbl(e) {
   inp.value = L.name; inp.className = "num"; inp.style.textAlign = "left";
   nm.replaceWith(inp); inp.focus(); inp.select();
   let finished=false;
-  const done = (ok) => { if(finished)return;finished=true;if (ok && inp.value.trim() && inp.value !== L.name) { checkpoint(); L.name = inp.value.trim(); } buildLeft(); };
+  const done = (ok) => { if(finished)return;finished=true;if (ok && inp.value.trim() && inp.value !== L.name) { checkpoint(); L.name = inp.value.trim(); gratingRevision++; } buildLeft(); };
   inp.addEventListener("keydown", (ev) => { if (isActionEnter(ev)) { ev.preventDefault(); done(true); } if (ev.key === "Escape") done(false); ev.stopPropagation(); });
   inp.addEventListener("blur", () => done(true));
 }
@@ -1945,7 +1961,7 @@ const blobURL = (blob) => new Promise((ok, no) => { const r = new FileReader(); 
 const gridPngURL = source => source.dataURL ?? blobURL(source.blob);
 const GRID_PNG_PREFIX = 'data:image/png;base64,';
 const canvasBlob = (c) => new Promise((ok) => c.toBlob(ok, "image/png"));
-async function projectText() {
+async function projectText({grating = false} = {}) {
   const plan = S, portable = editor?.document();
   const meta = {
     ...portable,
@@ -1963,8 +1979,8 @@ async function projectText() {
       ...(L.group != null ? { group: L.group, ...(Number.isFinite(L.angle) ? { angle: L.angle } : {}) } : {}) };
     if (L.kind === "image") {
       Object.assign(e, { colour: L.colour, w: L.w, h: L.h, alphaEdited: !!L.alphaEdited, picture: await blobURL(await canvasBlob(rasterSource(L))) });
-      if (L.file) e.original = await blobURL(L.file);
-      if (L.gridSource && !L.alphaEdited) {
+      if (!grating && L.file) e.original = await blobURL(L.file);
+      if (!grating && L.gridSource && !L.alphaEdited) {
         e.gridPng = await gridPngURL(L.gridSource);
         e.gridBounds = L.gridSource.bounds;
       }
@@ -2334,10 +2350,8 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
 // core's 0.06 mm picture grid (gratingcard.py GRID), so the core, which centres every picture in that box, puts
 // them back where they were; the core solves the textures for the angles and writes and checks the ISO.
 const GRATING_PITCH = 120 / 2000;
-async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
-  const g = GT(), t = T().exp;
-  const problem = gratingProblem(G, plan, true);
-  if (problem) throw new Error(problem);
+async function legacyGratingPictures(plan, G, onProgress, {signal, stop}, headers) {
+  const g = GT();
   const list = members(G, plan).reverse();
   let i0 = 2000, j0 = 2000, i1 = 0, j1 = 0;
   for (const L of list) {
@@ -2349,34 +2363,54 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
   }
   [i0, j0, i1, j1] = [i0, j0, i1, j1].map((n) => Math.min(2000, Math.max(0, n)));
   if (i1 <= i0 || j1 <= j0) throw new Error(g.count);
-  const token = new URLSearchParams(location.search).get("token");
   const ids = [];
   for (const [k, L] of list.entries()) {
     onProgress({ stage: k ? g.sending(k + 1, list.length) : g.drawing, fraction: null });
     const box = [i0, j0, i1, j1].map((n) => n * GRATING_PITCH - 60);
     const { c } = rasterise(...box, 1 / GRATING_PITCH, false, null, [{ ...L, visible: true }]);
     const response = await fetch("/api/grating-picture", { method: "POST", signal, body: await canvasBlob(c),
-      headers: { "Content-Type": "image/png", ...(token ? { "X-Discprobe-Token": token } : {}) } });
+      headers: { ...headers, "Content-Type": "image/png" } });
     const saved = await response.json().catch(() => ({}));
     if (response.status === 404) throw Object.assign(responseError(response, saved), { display: g.oldCore });
     if (!response.ok || !saved.id) throw responseError(response, saved);
     ids.push(saved.id);
     stop();
   }
+  // the pictures' names say what each angle shows in the core's viewing guide; a leading - would read as an option
+  const titles = list.map((L, k) => String(L.name).replace(/[\u0000-\u001f]/g, "").replace(/^-+/, "").trim().slice(0, 80) || `${k + 1}`);
+  return {pictures: ids, angles: list.map(L => L.angle), titles, axis: G.axis === "y" ? "y" : "x",
+    width: (i1 - i0) * GRATING_PITCH, centre: [(i0 + i1) / 2 * GRATING_PITCH - 60, 60 - (j0 + j1) / 2 * GRATING_PITCH]};
+}
+async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
+  const g = GT(), t = T().exp;
+  const problem = gratingProblem(G, plan, true);
+  if (problem) throw new Error(problem);
+  const token = new URLSearchParams(location.search).get("token");
+  const headers = {"Content-Type": "application/json", ...(token ? {"X-Discprobe-Token": token} : {})};
+  let artwork;
+  if (hasCapability("grating-preview") && hasCapability("grating-compose")) {
+    onProgress({stage: g.drawing, fraction: null});
+    const body = await projectText({grating: true});
+    stop();
+    if (S !== plan) throw new DOMException("cancelled", "AbortError");
+    const response = await fetch("/api/grating-compose", {method: "POST", headers, signal, body});
+    artwork = await response.json().catch(() => ({}));
+    if (!response.ok || !artwork.pictures) throw responseError(response, artwork);
+  } else {
+    artwork = await legacyGratingPictures(plan, G, onProgress, {signal, stop}, headers);
+  }
+  stop();
   if (S !== plan) throw new DOMException("cancelled", "AbortError");
   const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
   const output = `iso/${isoStem(plan.name)}-grating-${stamp}-${crypto.randomUUID().slice(0, 8)}.iso`;
-  // the pictures' names say what each angle shows in the core's viewing guide; a leading - would read as an option
-  const titles = list.map((L, k) => String(L.name).replace(/[\u0000-\u001f]/g, "").replace(/^-+/, "").trim().slice(0, 80) || `${k + 1}`);
   const link = await workForISO();
   stop();
   if (S !== plan) throw new DOMException("cancelled", "AbortError");
   onProgress({ stage: g.making, fraction: 0 });
   const run = await fetch("/api/run", {
-    method: "POST", headers: { "Content-Type": "application/json", ...(token ? { "X-Discprobe-Token": token } : {}) }, signal,
-    body: JSON.stringify({ action: "gratingcard", media: "dvd", ...(link ? { work: link.id } : {}), args: { pictures: ids, angles: list.map((L) => L.angle), titles,
-      axis: G.axis === "y" ? "y" : "x", geo: geo.path, output, width: (i1 - i0) * GRATING_PITCH,
-      centre: [(i0 + i1) / 2 * GRATING_PITCH - 60, 60 - (j0 + j1) / 2 * GRATING_PITCH], lang: api.lang() === "en" ? "en" : "zh" } }),
+    method: "POST", headers, signal,
+    body: JSON.stringify({ action: "gratingcard", media: "dvd", ...(link ? { work: link.id } : {}), args: {
+      ...artwork, geo: geo.path, output, lang: api.lang() === "en" ? "en" : "zh" } }),
   });
   const job = await run.json().catch(() => ({}));
   if (!run.ok) throw responseError(run, job);
@@ -2404,7 +2438,8 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
   plan.geo = geo.path;
   if (link) await afterWorkISO(link, geo.path);
   return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geo.path,
-    geoSource: geo.source, geoName: geo.name, cellUm: 20, effects: "grating", experimental: false, textures: null, grating: true };
+    geoSource: geo.source, geoName: geo.name, cellUm: 20, effects: "grating", experimental: false, textures: null, grating: true,
+    grating_view: info.grating_view };
 }
 // The check disc (checkdisc.py): the photo target, laid out with this plan's measured geometry and without any
 // photo correction, since its photos are what measure it. Burned, photographed, then the picture's own file is
@@ -2955,6 +2990,7 @@ function experimentalNow(P = S) {
   return value;
 }
 function hideDesign() {
+  W?.gratingPreview?.pause();
   editor?.lamp?.pause();
   editor?.colourRenderer?.pause();
   composeRevision++;
@@ -3025,7 +3061,7 @@ async function openPreview() {
     project: { name: P.name ?? P.item?.name, cellMm: P.cell, render: projection,
       lamp: editor?.lampProject(() => gratingGroup(P) ? null : burnMode()) ?? null,
       fileRegions:()=>occupiedRings(P.files) },
-    colourGuide: editor?.shootingSetup() ?? null,
+    colourGuide: gratingGroup(P) ? null : editor?.shootingSetup() ?? null,
     // colours and effects burn in black and white unless the person asks for the experiment (DVD only)
     effects: hasColourPicture(P) && P.media === "dvd" ? "experimental" : "bw",
     setEffects(mode) { ctx.effects = mode === "experimental" && P.media === "dvd" ? "experimental" : "bw"; },
@@ -3286,6 +3322,7 @@ function realBurn(plan, iso, drive, onProgress, { speed, erase=false, confirmed 
 }
 
 function leave() {
+  W?.gratingPreview?.pause();
   settleView();editor?.lamp?.pause();
   clearTimeout(editor?.lightTimer);
   composeRevision++;
@@ -3303,6 +3340,7 @@ function leave() {
 // the disc batch in the title: pick other discs for this plan in the library
 function chooseBatch() {
   if (!api.chooseBatch) return;
+  W?.gratingPreview?.pause();
   composeRevision++;
   stopPlay();
   root.dataset.mode = "";

@@ -294,7 +294,9 @@ function buildRight() {
   const guideOpen = W.right.querySelector('.colour-shoot-guide')?.open;
   const prediction = !busy && view === "look" && !bw && lampOf()?.colour
     ? `<p class="note">${colourPictureWords(api.lang()).prediction}</p>` : "";
-  W.right.innerHTML = prediction + fileSec + (busy ? "" : colourShootGuide(ctx.colourGuide,api.lang(),guideOpen)) + viewSec;
+  const guide = s.iso?.grating_view ? {grating: s.iso.grating_view} : ctx.colourGuide;
+  if (guide) mountColourShootStyles();
+  W.right.innerHTML = prediction + fileSec + (busy ? "" : colourShootGuide(guide,api.lang(),guideOpen ?? !!guide?.grating)) + viewSec;
   clearInterval(composeClock);
   const elapsed = W.right.querySelector(".pv-elapsed");
   if (elapsed) {
