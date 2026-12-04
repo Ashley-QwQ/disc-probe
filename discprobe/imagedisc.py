@@ -507,7 +507,7 @@ def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, 
     spec = {"kind": "dvd-picture", "media": media, "u": u, "v": v, "bit_nm": bit_nm,
             "total_sectors": total_sectors,
             "first_lba": first_lba, "lead_lba": lead_lba, "textures": texs, "cell_mm": cell_mm(design),
-            "group_bytes": group_bytes(design, media), "dsv_safe": bool(dsv_safe), **(meta or {})}
+            "group_bytes": group_bytes(design, media), **(meta or {}), "dsv_safe": bool(dsv_safe)}
     if file_layout is not None:
         spec['disc_files'] = file_layout.as_dict()
         spec['disc_files']['sha256'] = file_hashes
@@ -538,9 +538,14 @@ def verify_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float,
         spec_path = os.path.splitext(path)[0] + ".image.json"
         try:
             with open(spec_path, encoding="utf-8") as sf:
-                dsv_safe = bool(json.load(sf).get("dsv_safe", False))
+                document = json.load(sf)
         except (OSError, ValueError):
             dsv_safe = False
+        else:
+            value = document.get("dsv_safe", False)
+            if type(value) is not bool:
+                raise ValueError(f"{spec_path}: dsv_safe must be a JSON boolean, not {type(value).__name__}")
+            dsv_safe = value
     texs = _textures(design, dark, light, textures)
     from . import discid
     reserved = set(discid.sectors_for(total_sectors)) if not first_lba and discid.read_image(path) else set()

@@ -1637,10 +1637,10 @@ TEXT = {
     "about a minute": "约一分钟",
     "Burn the ISO on a blank from the batch you measured, then look at the data side in the dark.": "把 ISO 刻到同批空盘上，然后在暗处看数据面。",
     "as long as your burner takes": "取决于你的刻录软件",
-    "condition uniform/periodic sectors against DVD/BD drive rejections (default: on)": "对均匀/周期性扇区做 DSV/ECC 抗拒刻调理，防止 DVD/BD 光驱拒刻（默认开启）",
-    "condition DVD/BD picture sectors against drive DSV/ECC rejections (default: on)": "对 DVD/BD 图案扇区做 DSV/ECC 抗拒刻调理，防止光驱拒刻（默认开启）",
+    "condition uniform/periodic sectors with an experimental model of DVD/BD drive rejections (default: off)": "用实验性 DVD/BD 光驱拒刻模型对均匀/周期性扇区做调理（默认关闭，需显式开启）",
+    "condition DVD/BD picture sectors with an experimental model of drive DSV/ECC rejections (default: off)": "用实验性光驱 DSV/ECC 拒刻模型对 DVD/BD 图案扇区做调理（默认关闭，需显式开启）",
     "condition DVD check-disc sectors against drive DSV/ECC rejections (default: off)": "对 DVD 检验盘扇区做 DSV/ECC 抗拒刻调理，防止光驱拒刻（默认关闭，需显式开启）",
-    "condition BD calibration sectors against drive DC-bias rejections (default: on)": "对蓝光标定盘扇区做直流偏置抗拒刻调理，防止光驱拒刻（默认开启）",
+    "perturb BD calibration sectors deterministically as an experiment (default: off)": "对蓝光标定盘扇区做确定性字节扰动实验（默认关闭，需显式开启）",
 }
 
 BLOCKS = {

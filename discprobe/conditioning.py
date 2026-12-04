@@ -1,15 +1,22 @@
-"""Deterministic single-sector-invariant DSV / ECC column conditioning.
+"""Experimental, model-based DSV / ECC column conditioning (opt-in).
 
-Uniform or vertically periodic optical-disc textures can be rejected by drives
-for two distinct channel reasons on DVD:
+This is an experiment, not a validated repair. The channel model raises two
+plausible causes for drive-side rejection of uniform or vertically periodic DVD
+textures:
   1. EFMPlus state-2 DSV runaway caused by consecutive 0x92 bytes (6T/10T run).
   2. Reed-Solomon outer-parity (PO) column DC accumulation when the same byte
      or periodic pattern repeats vertically across a 16-sector ECC block.
 
-Each conditioning function below operates strictly on one 2048-byte user-data
-sector using only that sector's bytes and its absolute LBA, keeping chunked,
-multi-worker, appended (--start-lba), and single-sector verify_iso paths
-bit-for-bit consistent without buffering whole 16/32-sector ECC clusters.
+The DVD model still shows high bias for some textures, and a fixed PO-offset
+pattern can itself produce a high-bias block; the functions below reduce some
+model metrics, not every recorded-signal risk. The Blu-ray claim is narrower:
+the eight band substitutions are a deterministic byte perturbation of uniform
+rows, and its effect on actual recorded symbols has not been measured.
+
+Each function operates strictly on one 2048-byte user-data sector using only
+that sector's bytes and its absolute LBA, keeping chunked, multi-worker,
+appended (--start-lba), and single-sector verify_iso paths bit-for-bit
+consistent without buffering whole 16/32-sector ECC clusters.
 """
 
 from __future__ import annotations

@@ -127,7 +127,7 @@ def test_cli_dsv_safe_flag_and_checkdisc_opt_in(tmp_path):
     assert out_default.read_bytes()[32 * 2048:] == out_off.read_bytes()[32 * 2048:]
 
 
-def test_python_api_defaults_preserve_baseline_while_cli_defaults_on(tmp_path):
+def test_python_api_defaults_preserve_baseline_while_cli_defaults_are_off(tmp_path):
     assert calib.CalLayout().dsv_safe is False
     assert rings.RingLayout().dsv_safe is False
 
@@ -142,13 +142,66 @@ def test_python_api_defaults_preserve_baseline_while_cli_defaults_on(tmp_path):
     assert json.loads(Path(bd_info["spec"]).read_text(encoding="utf-8"))["dsv_safe"] is False
 
     parser, _, _ = _build_parser()
-    assert parser.parse_args(["rings"]).dsv_safe is True
-    assert parser.parse_args(["rings", "--no-dsv-safe"]).dsv_safe is False
-    assert parser.parse_args(["calib"]).dsv_safe is True
-    assert parser.parse_args(["calib", "--no-dsv-safe"]).dsv_safe is False
-    assert parser.parse_args(["image", "--geo", "x.json"]).dsv_safe is True
-    assert parser.parse_args(["image", "--geo", "x.json", "--no-dsv-safe"]).dsv_safe is False
+    assert parser.parse_args(["rings"]).dsv_safe is False
+    assert parser.parse_args(["rings", "--dsv-safe"]).dsv_safe is True
+    assert parser.parse_args(["calib"]).dsv_safe is False
+    assert parser.parse_args(["calib", "--dsv-safe"]).dsv_safe is True
+    assert parser.parse_args(["image", "--geo", "x.json"]).dsv_safe is False
+    assert parser.parse_args(["image", "--geo", "x.json", "--dsv-safe"]).dsv_safe is True
     assert parser.parse_args(["checkdisc", "--geo", "x.json"]).dsv_safe is False
     assert parser.parse_args(["checkdisc", "--geo", "x.json", "--dsv-safe"]).dsv_safe is True
-    assert parser.parse_args(["calibdisc"]).dsv_safe is True
-    assert parser.parse_args(["calibdisc", "--no-dsv-safe"]).dsv_safe is False
+    assert parser.parse_args(["calibdisc"]).dsv_safe is False
+    assert parser.parse_args(["calibdisc", "--dsv-safe"]).dsv_safe is True
+
+def test_image_default_matches_explicit_off_and_opt_in_changes_bytes(tmp_path):
+    pic = imagedisc.grid_design(r_min=26.0, r_max=28.0)
+    args = (24.0 / 133.3e-6, 0.74e-3 / 133.3e-6, 133.3, 1024)
+    paths = {}
+    for name, kw in (("default", {}), ("off", {"dsv_safe": False}), ("on", {"dsv_safe": True})):
+        path = tmp_path / f"image-{name}.iso"
+        imagedisc.write_iso(str(path), pic, *args, dark="A5", light="B9",
+                            log=lambda *_: None, **kw)
+        paths[name] = path
+    payload = {name: path.read_bytes()[32 * dvd.SECTOR_BYTES:] for name, path in paths.items()}
+    assert payload["default"] == payload["off"]
+    assert payload["on"] != payload["off"]
+
+
+def test_writer_owns_dsv_safe_sidecar_and_reads_only_json_booleans(tmp_path):
+    pic = imagedisc.grid_design(r_min=26.0, r_max=28.0)
+    path = tmp_path / "owned.iso"
+    spec_path = imagedisc.write_iso(str(path), pic, 24.0 / 133.3e-6, 0.74e-3 / 133.3e-6,
+                                    133.3, 256, dark="A5", light="B9", log=lambda *_: None,
+                                    meta={"dsv_safe": "not-a-boolean"})
+    document = json.loads(Path(spec_path).read_text(encoding="utf-8"))
+    assert document["dsv_safe"] is False
+
+    document["dsv_safe"] = "false"
+    Path(spec_path).write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="JSON boolean"):
+        imagedisc.verify_iso(str(path), pic, 24.0 / 133.3e-6, 0.74e-3 / 133.3e-6,
+                             133.3, 256, dark="A5", light="B9", samples=4, dsv_safe=None)
+
+
+def test_calib_verify_recomputes_conditioned_band_bytes(tmp_path):
+    layout = calib.CalLayout(s_range=0.002, s_step=0.002, start_mm=25.0, end_mm=28.0,
+                             groups=1, dsv_safe=True).build()
+    path = tmp_path / "cal-tampered.iso"
+    calib.write_iso(str(path), layout, log=lambda *_: None)
+    assert calib.verify_iso(str(path), layout, samples=4) == []
+
+    with path.open("r+b") as fh:
+        for start, end, band in calib.segments(layout):
+            if band is None:
+                continue
+            for lba in range(start, end):
+                fh.seek(lba * dvd.SECTOR_BYTES)
+                payload = np.frombuffer(fh.read(dvd.SECTOR_BYTES), dtype=np.uint8)
+                rec = dvd.recorded(payload, lba)
+                changed = np.where(rec == 0x92, np.uint8(0x5F), rec)
+                fh.seek(lba * dvd.SECTOR_BYTES)
+                fh.write((changed ^ dvd.MASKS[dvd.preset_index(lba)]).tobytes())
+
+    problems = calib.verify_iso(str(path), layout, samples=4)
+    assert problems
+    assert any("run guard" in problem for problem in problems)

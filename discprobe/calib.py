@@ -308,7 +308,7 @@ def verify_iso(path: str, layout: CalLayout, samples: int = 6, seed: int = 9) ->
                         problems.append(f"guard LBA {lba} is not all {layout.guard}")
                     continue
                 if layout.dsv_safe:
-                    from .conditioning import dvd_perturbed_indices
+                    from .conditioning import dvd_perturbed_indices, guard_92_runs
                     keep = np.ones(dvd.SECTOR_BYTES, dtype=bool)
                     po_idx = sorted(dvd_perturbed_indices(int(lba)))
                     if po_idx:
@@ -316,6 +316,16 @@ def verify_iso(path: str, layout: CalLayout, samples: int = 6, seed: int = 9) ->
                     rec_band = rec[keep]
                     if not np.all((rec_band == 0xA5) | (rec_band == 0x92) | (rec_band == 0x5F)):
                         problems.append(f"band {band['index']} LBA {lba} has bytes other than A5/92/5F")
+                        continue
+                    # Recompute the 0x92-run guard exactly. 0x5F is only ever written over a
+                    # 0x92, so restoring those bytes and re-running the guard must reproduce
+                    # the recorded sector outside the deterministic PO perturbations.
+                    restored = np.where(rec == 0x5F, np.uint8(0x92), rec)
+                    if po_idx:
+                        restored[po_idx] = rec[po_idx]
+                    expected = guard_92_runs(restored[None, :])[0]
+                    if not np.array_equal(expected[keep], rec[keep]):
+                        problems.append(f"band {band['index']} LBA {lba}: conditioned bytes do not match the 0x92 run guard")
                         continue
                 else:
                     keep = None
