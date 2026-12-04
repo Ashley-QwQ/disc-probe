@@ -153,7 +153,7 @@ def provenance():
                       ("git_commit", ["rev-parse", "HEAD"])):
         try:
             p = subprocess.run(["git", *argv], cwd=Path(__file__).parent,
-                               capture_output=True, text=True, timeout=5)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
             result[key] = p.stdout.strip() if p.returncode == 0 else None
         except (OSError, subprocess.SubprocessError):
             result[key] = None

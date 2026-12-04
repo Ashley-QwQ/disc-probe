@@ -175,7 +175,7 @@ class WindowsDVD:
         return dict(burner=self.drive, path="IMAPI", mode=DVD_BURN_MODE)
 
     def inspect(self):
-        result = self.run(self.base, capture_output=True, text=True, check=False, env=child_env(self.drive))
+        result = self.run(self.base, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, env=child_env(self.drive))
         if result.returncode:
             raise BurnError("Could not inspect inserted disc.\nDetails: " + result.stdout + result.stderr)
         try:
@@ -210,7 +210,7 @@ class WindowsDVD:
                 before_write()
             process = self.popen(self.base + patch_args + ["-Burn", "-Iso", str(source), "-Speed", str(speed),
                                             "-CancelFile", str(marker)] + session, stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True, creationflags=0x08000000,
+                                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=0x08000000,
                                  env=child_env(self.drive))
             stop = threading.Event()
             def watch():
@@ -267,7 +267,7 @@ class LinuxBurner:
     def inspect(self):
         argv = ([self.inspector, "dev=" + self.drive, "-atip"] if self.media == "cd"
                 else [self.inspector, self.drive])
-        result = self.run(argv, capture_output=True, text=True, check=False, env={**os.environ, "LC_ALL": "C"})
+        result = self.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, env={**os.environ, "LC_ALL": "C"})
         text = result.stdout + result.stderr
         if result.returncode:
             raise BurnError("Media inspection failed.\nDetails: " + text)
@@ -279,10 +279,10 @@ class LinuxBurner:
         else:
             # ATIP identifies recordable media and capacity; disk-info supplies blank state.
             disk = self.run([self.writer, "disk-info", "--device", self.drive],
-                            capture_output=True, text=True, check=False,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
                             env={**os.environ, "LC_ALL": "C"})
             caps = self.run([self.inspector, "dev=" + self.drive, "-prcap"],
-                            capture_output=True, text=True, check=False,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
                             env={**os.environ, "LC_ALL": "C"})
             if disk.returncode or caps.returncode:
                 raise BurnError("Could not confirm CD blank state and write speeds.\nDetails: " +
@@ -333,7 +333,7 @@ class LinuxBurner:
                 argv.insert(1, "-use-the-force-luke=tracksize:" + str(image.stat().st_size // 2048))
         if before_write is not None:
             before_write()
-        process = self.popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        process = self.popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                              **({"stdin": subprocess.PIPE} if patched else {}),
                              env={**os.environ, "LC_ALL": "C"}, start_new_session=True)
         feed_errors = []

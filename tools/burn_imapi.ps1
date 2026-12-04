@@ -54,6 +54,7 @@ param(
     [ValidatePattern('^ATIP [0-9]{2}:[0-9]{2}:[0-9]{2}$')][string]$ExpectedMid
 )
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)  # disc-probe reads this output as UTF-8; Chinese Windows would send GBK
 if ($IdentityPatch -and -not $Machine) { throw "Identity patches require Machine mode" }
 if ($Overwrite -and -not $Machine) { throw "Overwrite requires Machine mode" }
 

@@ -63,7 +63,7 @@ class PlatformEraser:
             raise BurnError('Erase cancelled before starting; nothing was changed.')
         if before_write is not None:
             before_write()
-        process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                                    **({'creationflags': 0x08000000, 'env': child_env(self.drive)} if sys.platform == 'win32' else
                                       {'start_new_session': True, 'env': {**os.environ, 'LC_ALL': 'C'}}))
         stop = threading.Event()

@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$Drive, [switch]$Full, [switch]$CoreDriveLock)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)  # disc-probe reads this output as UTF-8; Chinese Windows would send GBK
 . (Join-Path $PSScriptRoot 'drive_lock.ps1')
 $driveLease = Open-DiscProbeDriveLock $Drive 'erase'
 try {

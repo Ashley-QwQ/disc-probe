@@ -280,8 +280,8 @@ def powershell_targets() -> list[tuple[str, str]]:
     for program in ("powershell", "pwsh"):
         if shutil.which(program):
             try:
-                done = subprocess.run([program, "-NoProfile", "-NonInteractive", "-Command", "$PROFILE; Get-ExecutionPolicy"],
-                                      capture_output=True, text=True, timeout=30)
+                done = subprocess.run([program, "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $PROFILE; Get-ExecutionPolicy"],
+                                      capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             except (OSError, subprocess.SubprocessError):
                 continue
             lines = done.stdout.splitlines()
