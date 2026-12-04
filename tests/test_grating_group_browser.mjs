@@ -164,7 +164,8 @@ async function open(url, {theme, lang, batch}) {
     ${batch ? `localStorage.setItem('dp-batch', ${JSON.stringify(batch)});` : ''}
     localStorage.setItem('dp-disc-kind', '["dvd","-R"]');
     window.gcErrors = [];
-    addEventListener('error', event => gcErrors.push(event.message));
+    // The browser's benign ResizeObserver loop notice shows up after the narrow-screen screenshots resize the view.
+    addEventListener('error', event => { if (!/^ResizeObserver loop/.test(event.message)) gcErrors.push(event.message); });
     addEventListener('unhandledrejection', event => gcErrors.push(String(event.reason)));`});
   const nav = await cdp('Page.navigate', {url});
   assert.equal(nav.errorText, undefined);

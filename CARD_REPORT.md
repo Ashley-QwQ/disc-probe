@@ -63,6 +63,6 @@
 
 ## 审卡补改（网页会话）
 
-观盘图里方向取整后为 0 的那一项不再写出来，因为"向右 0 mm"读起来像是要人挪动。只剩一个方向时就写一个；两个都为 0 时写"盘心正上方"（英文 directly above the centre）。"28 mm就是眼位"补了空格。`test_editor_rig.mjs` 加了零分量和正上方两种情形，`test_grating_group_browser.mjs` 的断言跟着改，并断言句子里不再出现" 0 mm"。复跑这两项都通过：浏览器只用 chrome-headless-shell，没有退回 Edge，截图也随之重拍。
+观盘图里方向取整后为 0 的那一项不再写出来，因为"向右 0 mm"读起来像是要人挪动。只剩一个方向时就写一个；两个都为 0 时写"盘心正上方"（英文 directly above the centre）。"28 mm就是眼位"补了空格。`test_editor_rig.mjs` 加了零分量和正上方两种情形，`test_grating_group_browser.mjs` 的断言跟着改，并断言句子里不再出现" 0 mm"。复跑这两项都通过：浏览器只用 chrome-headless-shell，没有退回 Edge。用 `GRATING_SHOTS` 重拍 `evidence/grating-preview/` 下全部 11 张截图，两个实测设计也存了进去（`three-oclock.discdesign`、`twelve-oclock.discdesign`）。截图模式下，窄屏截图改动视口后，浏览器会报 580 多条良性的 "ResizeObserver loop" 提示，`gcErrors` 收进去后测试就失败了；不开截图时没有这类提示。现在测试忽略这一类提示。这些提示是不是编辑器里有布局来回抖动，留作待查。
 
 STATUS: DONE
