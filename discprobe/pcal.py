@@ -28,7 +28,7 @@ from scipy.ndimage import gaussian_filter, uniform_filter1d
 
 from . import tilephoto as tp
 
-DEFAULT_READER = 'v1'
+DEFAULT_READER = 'v2'
 _READER_SIGNS = {'v1': 1, 'v2': -1}
 _READER = os.environ.get('DISCPROBE_PCAL_READER', DEFAULT_READER)
 if _READER not in _READER_SIGNS:

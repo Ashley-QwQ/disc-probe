@@ -1025,7 +1025,7 @@ $$
 
 | Rule | Formal v1 | Formal v2 | Candidate |
 |---|---|---|---|
-| Selected by | default | `DISCPROBE_PCAL_READER=v2` | `DISCPROBE_PCAL_CANDIDATE=1` on either base |
+| Selected by | `DISCPROBE_PCAL_READER=v1` | default (since 1.0.0) | `DISCPROBE_PCAL_CANDIDATE=1` on either base |
 | Fractional-roll sign | +1 | −1 | −1 |
 | Clip rim mean-square to ≥ 0 before sqrt | no | no | yes |
 | Real valid-pixel mask for vote coverage | no | no | yes, when supplied |

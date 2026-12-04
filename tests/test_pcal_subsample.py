@@ -53,5 +53,9 @@ def test_the_frozen_reader_follows_its_prediction(monkeypatch):
     assert max(errors) - min(errors) > 0.15, errors
 
 
-def test_the_default_is_the_frozen_reader():
-    assert pcal.SUBSAMPLE_SIGN == 1 or pytest.skip("DISCPROBE_PCAL_CANDIDATE=1 is set")
+def test_the_default_reader_subtracts_the_sub_sample_part():
+    # Since 1.0.0 the default reader is v2. DISCPROBE_PCAL_READER=v1 keeps the frozen +1.
+    if pcal._READER == "v1" and not pcal.CANDIDATE:
+        pytest.skip("DISCPROBE_PCAL_READER=v1 is set")
+    assert pcal.DEFAULT_READER == "v2"
+    assert pcal.SUBSAMPLE_SIGN == -1

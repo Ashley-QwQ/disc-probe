@@ -252,7 +252,7 @@ python -m discprobe --lang zh guide
 | `NO_COLOR=1` | 只关颜色，动画保留 |
 | `CI=1` | 不要动画 |
 | `DISCPROBE_GEO_REFINE=slope` | `geo` 加密测点改回旧的坡度判据，不用默认的留一法（弯曲盘上更慢），只供对照 |
-| `DISCPROBE_PCAL_READER=v1` 或 `v2` | 选择照片读取器。默认 `v1`，`v2` 修正下采样的符号。两版的已存读数均可套用，混合版本的照片须用同一版整批重读 |
+| `DISCPROBE_PCAL_READER=v1` 或 `v2` | 选择照片读取器。默认 `v2`（1.0.0 起），它修正下采样的符号；`v1` 保留原来的符号。两版的已存读数均可套用，混合版本的照片须用同一版整批重读 |
 | `DISCPROBE_WORKERS` | 生成镜像等任务的工作进程数，正整数覆盖自动选择，`1` 在当前进程运行 |
 | `DISCPROBE_HOME` | 指定存放作品等数据的工作区根目录 |
 | `DISCPROBE_TEXLIB` | 可选的只读纹理库目录，可由 `--texlib` 覆盖 |

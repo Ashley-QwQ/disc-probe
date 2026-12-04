@@ -1025,7 +1025,7 @@ $$
 
 | 规则 | 正式 v1 | 正式 v2 | 候选版 |
 |---|---|---|---|
-| 选择方式 | 默认 | `DISCPROBE_PCAL_READER=v2` | 在任一基础版本上设 `DISCPROBE_PCAL_CANDIDATE=1` |
+| 选择方式 | `DISCPROBE_PCAL_READER=v1` | 默认（1.0.0 起） | 在任一基础版本上设 `DISCPROBE_PCAL_CANDIDATE=1` |
 | 余数符号 | +1 | −1 | −1 |
 | 开方前把圆环均方截到 ≥ 0 | 否 | 否 | 是 |
 | 投票覆盖使用真实有效像素掩码 | 否 | 否 | 提供时是 |
