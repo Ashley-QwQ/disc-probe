@@ -27,7 +27,7 @@ T3_PLAN = "D:/dp-overflow/synth/t3/compose/plan.json"
 HANDHELD = "D:/dp-dev/research/handheld-1204/optics.npz"
 CB_UM = 0.1333
 VEIL_Y = float(os.environ.get("CFP_VEIL", "0.049"))  # Card W flash-video background; sensitivity via env
-AMBIENT_Y = 0.010
+AMBIENT_Y = float(os.environ.get("CFP_AMBIENT", "0.010"))  # room light; dark-room runs set it lower
 LINE_C = 0.087
 
 # CAT02 for von Kries adaptation.

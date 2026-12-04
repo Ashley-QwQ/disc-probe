@@ -1,17 +1,18 @@
 """Generate the CFP-A target (research): which colour encoding holds up when a person finds and holds the colour?
 
-Layers come from research/cfp1204/compose_cfp.py. Every picture is designed for the same rig with the disc turned so
-the picture sits at 12 o'clock (phone 300 mm, flash 47.9 mm radially outward, centre delta 0.40), so a turntable step
-of 90 degrees gives each picture identical geometry:
+Layers come from research/cfp1204/compose_cfp_stand.py (stand version; compose_cfp.py was the first, tilted-rig
+version). Every picture is designed for DP's standard shooting stand with the disc placed as usual (arrow on the
+paper arrow): 1x lens 221.6 mm above the aim cross, phone parallel to the table, flash 47.94 mm toward 12 o'clock,
+delta scale x1.
 
 * 12 o'clock: DP's orientation arrow (editor direction-arrow.json polygon, r 43.5-52.8 mm, random bytes
   MIX without 0x92 as in gratingcard.ARROW) on a D363 black plate, so it stands out from the neutral filler.
-* 1:30 ROBUST: line mixture solved over k in [1/1.1, 1.1] and eye 250/350/500 mm, viewer adaptation in the loop.
-* 4:30 SINGLE: the same solver at the one design pose.
-* 10:30 LADDER: a DCS-style spatial ladder (30 wavelength rungs cycled over tracks, R/G/B box bands).
+* 1:30 ROBUST: line mixture solved over the viewer-position cone (heights 222/300/450 mm, ring 1.5 % of h,
+  delta scale x1.00 and x1.04), viewer adaptation in the loop.
+* 10:30 SINGLE: mirror place of 1:30 (same centre delta 0.326), solved at the stand pose only.
+* 4:30 LADDER: a DCS-style spatial ladder (30 wavelength rungs cycled over tracks, R/G/B box bands).
 * 7:30: eight 4.5 mm patches - D363 black, 3-line neutral white, cast whites (cone gain 1.5 / 2.0), ladder
-  all-on white, single 10 cb and 8 cb lines, the ROBUST white - to measure the veil and white/black ratio in the
-  same frame.
+  all-on white, single 10 cb and 8 cb lines, the ROBUST white.
 
 T3-format layers pick one component per track and pixel (golden-ratio stratified). Ladder layers pick the rung by the
 DCS track cycle and switch it on when the pixel's band level beats the rung's quasi-random threshold; off is D363.
