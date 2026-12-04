@@ -207,7 +207,6 @@ class AngleMatcher(Matcher):
 
         super().__init__(materials, slots, dither, table)
         self.codes, source = picture_codes(rgba, width_mm, height_mm)
-        self.source_lab = source
         # Use a uniform grid for smoothing, including when a caller provides a non-uniform override.
         self.nodes = np.linspace(self.delta[0], self.delta[-1], len(self.delta))
         self.step = float(self.nodes[1]-self.nodes[0])
@@ -224,11 +223,11 @@ class AngleMatcher(Matcher):
             y = xyz[..., 1]
             light_shortfall = VIVID_LUMA_COST * (y.max(axis=1, keepdims=True) - y)
         luma_weight = 1-.65*squeeze
-        middle = EDGE_LEVELS // 2
-        codes = np.union1d(np.unique(self.codes), np.arange(len(source), dtype=np.uint16) + SOURCE_COLOURS * middle)
+        codes = np.unique(self.codes)
         count = min(BLEND_MATERIALS,len(slots)) if dither=='ordered' else 1
         self.choices = np.zeros((int(codes[-1])+1,len(self.nodes),count), dtype=np.uint8)
         self.cdf = np.zeros(self.choices.shape, dtype=np.float32)
+        middle = EDGE_LEVELS // 2
 
         # Keep temporary cost tensors bounded even for a full-colour photograph.
         for start in range(0, len(codes), 32):
@@ -273,13 +272,6 @@ class AngleMatcher(Matcher):
             total = weights.sum(axis=2,keepdims=True)
             self.choices[keys] = self.slots[best]
             self.cdf[keys] = np.cumsum(weights,axis=2)/total
-
-    def codes_for_rgb(self, rgb):
-        """Map exact native-resolution RGB pixels to neutral-edge source palette codes."""
-        lab = picture_lab(rgb)
-        diff = lab[:, None, :] - self.source_lab[None, :, :]
-        idx = np.argmin(np.einsum('pki,pki->pk', diff, diff), axis=1)
-        return (idx + SOURCE_COLOURS * (EDGE_LEVELS // 2)).astype(np.uint16)
 
     def row(self, dt, source_codes, j, columns):
         valid = (dt >= self.delta[0]) & (dt <= self.delta[-1])

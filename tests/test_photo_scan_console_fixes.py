@@ -150,6 +150,30 @@ def test_tiledisc_scale_numbers_works_without_windows_font():
     assert labels.any()
 
 
+def test_tiledisc_prefers_previous_windows_scale_font(monkeypatch):
+    from pathlib import Path
+    from PIL import ImageFont
+
+    chosen = []
+    monkeypatch.setattr(Path, "is_file", lambda self: str(self).lower().endswith(("msyhbd.ttc", "archivo-vf.ttf")))
+    monkeypatch.setattr(ImageFont, "truetype", lambda path, size: chosen.append(str(path)) or object())
+    tiledisc._load_scale_font(None, 12)
+    assert chosen and chosen[0].lower().endswith("msyhbd.ttc")
+
+    chosen.clear()
+    monkeypatch.setattr(Path, "is_file", lambda self: str(self).lower().endswith("archivo-vf.ttf"))
+    tiledisc._load_scale_font(None, 12)
+    assert chosen and chosen[0].lower().endswith("archivo-vf.ttf")
+
+
+def test_pcal_formal_sigma_is_unavailable_when_unconstrained():
+    from discprobe import pcal_assist
+
+    assert pcal_assist._formal_sigma(np.diag([1.0, 4.0]), 1) == 2.0
+    assert pcal_assist._formal_sigma(np.zeros((2, 2)), 1) is None
+    assert pcal_assist._formal_sigma(None, 1) is None
+
+
 def test_editor_ops_validation_and_native_colour_codes(tmp_path):
     from discprobe import editor_colour
     doc = {
@@ -206,7 +230,12 @@ def test_editor_ops_validation_and_native_colour_codes(tmp_path):
     cropped_doc["layers"][0]["raster"] = {"width": 2, "height": 2, "rgba": base64.b64encode(bytes(16)).decode()}
     editor_ops.validate(cropped_doc)
 
-    # Verify native raster colour layers sample native RGB via AngleMatcher.codes_for_rgb
+
+def test_editor_native_raster_sharp_edge_keeps_source_codes():
+    from unittest.mock import patch
+
+    from discprobe import editor_colour
+
     grey = lambda lightness: editor_colour.WHITE * ((lightness + 16) / 116) ** 3
     xyz = np.array([
         [editor_colour.WHITE, editor_colour.WHITE],
@@ -221,28 +250,30 @@ def test_editor_ops_validation_and_native_colour_codes(tmp_path):
         "fitted": True,
         "source_key": "test",
     }
-    preview_rgba = np.zeros((2, 2, 4), dtype=np.uint8)
-    preview_rgba[..., 3] = 255
     mats = [
         {"id": "background", "spec": "B9", "rgb": [205, 200, 190]},
         {"id": "dark", "spec": "A5", "rgb": [40, 40, 40]},
         {"id": "m0", "spec": "8B00"},
         {"id": "m1", "spec": "92"},
     ]
-    matcher = editor_colour.AngleMatcher(mats, [2, 3], "nearest", palette, preview_rgba, 80.0, 80.0)
-    calls = {"native": 0}
-    orig_codes_for_rgb = editor_colour.AngleMatcher.codes_for_rgb
+    # A two-pixel source with a hard black/white edge, and an 8x8 native raster
+    # carrying the same edge. The native path must not re-quantize the colours:
+    # it used to remap every native pixel to a neutral edge level.
+    preview_rgba = np.zeros((2, 2, 4), dtype=np.uint8)
+    preview_rgba[..., 3] = 255
+    preview_rgba[:, 0, :3] = 0
+    preview_rgba[:, 1, :3] = 255
 
-    def track_codes(self, rgb):
-        calls["native"] += 1
-        assert np.all(rgb[:, 0] == 240)
-        return orig_codes_for_rgb(self, rgb)
+    class FakeExact:
+        side = 8
 
-    # Confirm codes_for_rgb maps distinct RGBs to neutral-edge codes inside populated range.
-    codes = matcher.codes_for_rgb(np.array([[0, 0, 0], [240, 240, 240]], dtype=np.uint8))
-    assert codes.dtype == np.uint16 and np.all(codes < matcher.choices.shape[0])
+        def row(self, xs, ys):
+            out = np.zeros((len(xs), 4), dtype=np.uint8)
+            out[:, 3] = 255
+            out[xs >= 4, :3] = 255
+            return out
 
-    d2 = {
+    doc = {
         "format": "disc-probe design",
         "version": 2,
         "media": "dvd",
@@ -259,16 +290,12 @@ def test_editor_ops_validation_and_native_colour_codes(tmp_path):
         "selections": [],
         "assignments": [{"id": "c1", "layer": 1, "colour": {"materials": ["m0", "m1"], "dither": "nearest"}}],
     }
-
-    class FakeExact:
-        side = 8
-        def row(self, xs, ys):
-            return np.full((len(xs), 4), 240, dtype=np.uint8)
-
-    with patch.object(editor_colour.AngleMatcher, "codes_for_rgb", new=track_codes):
-        out = editor_ops._compose(d2, editor_ops.grid(8), None, palette, {1: FakeExact()})
-    assert calls["native"] > 0 and out.shape == (8, 8)
-
+    native = {1: FakeExact()}
+    with_native = editor_ops._compose(doc, editor_ops.grid(8), None, palette, native)
+    without_native = editor_ops._compose(doc, editor_ops.grid(8), None, palette, {})
+    assert np.array_equal(with_native, without_native)
+    # The hard edge survives: the two halves do not collapse to one material.
+    assert np.any(with_native[:, :4] != with_native[:, 4:])
 
 def test_editor_preview_swatches_cache_includes_texlib_token(monkeypatch):
     from discprobe import texlib
@@ -305,7 +332,7 @@ def test_scan_tilescan_tilephoto_calscan_and_beaconread_guards(tmp_path, monkeyp
     sc = tilephoto.Scorer(np.zeros((8, 8), dtype=np.float32), np.zeros((8, 8), dtype=np.uint8), ["RND", "A5", "92"])
     assert np.all(sc.predicted(np.zeros((3, 3))) == 0)
 
-    # calscan.fine_fit singular Jacobian handled with pinv (no LinAlgError)
+    # A full-rank fit keeps a real covariance.
     bands = [{
         "index": 0, "group": "A", "s": 0.0, "rms_deg": 0.5, "n_mid": 1e6,
         "n": np.linspace(1e6, 2e6, 8), "delta": np.zeros(8),
@@ -316,6 +343,18 @@ def test_scan_tilescan_tilephoto_calscan_and_beaconread_guards(tmp_path, monkeyp
     layout = SimpleNamespace(u0=180000.0, v0=5.5, bit_nm=133.3, phases_deg=(0.0, 0.0))
     u, v, c, cov, status = calscan.fine_fit(bands, 180000.0, 5.5, layout)
     assert np.isfinite(u) and np.isfinite(v)
+    assert cov is not None and cov.shape == (2, 2)
+    assert np.all(np.isfinite(cov)) and np.all(np.diag(cov) > 0)
+    report = calscan._report(u, v, cov, (u, v), layout, lambda r: 0)
+    assert report["u_sigma"] > 0 and report["v_sigma"] > 0
+
+    # Both bands at n=0 leave u and v unconstrained: no covariance, and no zero-sigma claims.
+    zero = lambda i: {"index": i, "group": "A", "s": 0.0, "rms_deg": 0.5, "n_mid": 0.0,
+                      "n": np.zeros(8), "delta": np.zeros(8)}
+    u, v, c, cov, status = calscan.fine_fit([zero(0), zero(1)], 180000.0, 5.5, layout)
+    assert cov is None
+    report = calscan._report(u, v, cov, (u, v), layout, lambda r: 0)
+    assert "u_sigma" not in report and "v_sigma" not in report and "angle_sigma_deg" not in report
 
     # beaconread.read_disc calls edge_map and find_bullseyes only once
     counts = {"edges": 0, "bull": 0}

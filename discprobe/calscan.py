@@ -156,7 +156,13 @@ def fine_fit(bands: list[dict], u, v, layout: CalLayout):
         dof = max(1, sum(len(r) for r in res) - 3)
         sc = np.sqrt((J ** 2).sum(axis=0))
         sc = np.where(sc > 0, sc, 1.0)
-        cov = (np.linalg.pinv((J / sc).T @ (J / sc)) / np.outer(sc, sc))[:2, :2] * max(1.0, chi2 / dof)
+        normal = (J / sc).T @ (J / sc)
+        if np.linalg.matrix_rank(normal) < normal.shape[0]:
+            # A rank-deficient normal matrix leaves some parameters unconstrained.
+            # There is no meaningful covariance to report; callers must show it as unavailable.
+            cov = None
+        else:
+            cov = (np.linalg.inv(normal) / np.outer(sc, sc))[:2, :2] * max(1.0, chi2 / dof)
     else:
         res = [_wrap(d["delta"] - _model(d["n"], d["s"], u, v, layout) - c) for d in data]
     for d, rr in zip(data, res):

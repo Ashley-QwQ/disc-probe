@@ -155,9 +155,11 @@ def _load_scale_font(font, size: int):
 
     web_fonts = Path(__file__).resolve().parent / "web" / "fonts"
     candidates = ([font] if font else []) + [
+        # The scale used to be stamped with this Windows face. Prefer it when it
+        # exists so a Windows render keeps the same glyphs, then fall back.
+        r"C:\Windows\Fonts\msyhbd.ttc",
         web_fonts / "Archivo-VF.ttf",
         web_fonts / "MonaSans-VF.ttf",
-        r"C:\Windows\Fonts\msyhbd.ttc",
         r"C:\Windows\Fonts\arialbd.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -177,7 +179,7 @@ def _load_scale_font(font, size: int):
         return ImageFont.load_default()
 
 
-def _scale_numbers(labels, band, font=None):
+def _scale_numbers(labels, band, font=r"C:\Windows\Fonts\msyhbd.ttc"):
     """Numbers every 30 degrees beside the long ticks, and an outward arrow at 0 degrees, in 92."""
     from PIL import Image, ImageDraw
 

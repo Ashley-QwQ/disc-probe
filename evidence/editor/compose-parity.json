@@ -1,0 +1,10 @@
+{
+  "shape": [
+    6000,
+    6000
+  ],
+  "dtype": "uint8",
+  "mismatched_cells": 0,
+  "python_sha256": "0c6641958a1483f4ecb80d82112e1c461a92252bd36090447ad0da123156a046",
+  "page_js_sha256": "0c6641958a1483f4ecb80d82112e1c461a92252bd36090447ad0da123156a046"
+}

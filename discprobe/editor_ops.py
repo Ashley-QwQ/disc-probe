@@ -362,9 +362,7 @@ def _compose(d, g, out, colour_table, native, *, report=False):
                         dt = simulate.along_track(x, -y, **pose)
                     slots = np.full(w, -1, dtype=int)
                     matcher, scale, codes = colour[l['id']]
-                    target = (matcher.codes_for_rgb(px[hit, :3]) if (codes is not None and exact is not None)
-                              else codes[cy[hit], cx[hit]] if codes is not None
-                              else editor_colour.picture_lab(px[hit, :3]))
+                    target = codes[cy[hit], cx[hit]] if codes is not None else editor_colour.picture_lab(px[hit, :3])
                     slots[hit] = matcher.row(dt[hit] * scale, target, j, columns[hit])
                 else:
                     if exact is None:

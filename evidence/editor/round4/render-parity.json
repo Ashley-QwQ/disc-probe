@@ -1,0 +1,22 @@
+{
+  "size": 200,
+  "pose": {
+    "camera": [
+      20,
+      85,
+      330
+    ],
+    "flash": [
+      -23.66,
+      104.79,
+      330
+    ],
+    "rotate": 17
+  },
+  "http_png_sha256": "08916af8ecd6e406080ba0f7f2e23c2aed395784fa8140073d3b4bd108d8726a",
+  "cli_png_sha256": "08916af8ecd6e406080ba0f7f2e23c2aed395784fa8140073d3b4bd108d8726a",
+  "png_bytes_identical": true,
+  "cache_hit": true,
+  "model": "discprobe.simulate_a3.render",
+  "fine_samples": 2000
+}
