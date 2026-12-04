@@ -1,12 +1,13 @@
 """Compose the CFP-A test disc layers (research prototype; not burned, not merged).
 
-One DVD, four places at r = 40.5 mm, every picture designed for the same rig with the disc turned so the
-picture sits at 12 o'clock (phone 300 mm, flash 47.9 mm radially outward, centre delta 0.40):
+One DVD, four places at r = 39 mm on the diagonals (12 o'clock is left to DP's orientation arrow), every picture
+designed for the same rig with the disc turned so the picture sits at 12 o'clock (phone 300 mm, flash 47.9 mm
+radially outward, centre delta 0.40); 18 mm squares so the diagonal corners stay inside r 26-52 mm:
 
-  12 o'clock  ROBUST  : adapt-aware line mixture, poses k in [1/1.1, 1.1] x eye 250/350/500 mm  (recommended)
-   3 o'clock  SINGLE  : adapt-aware line mixture at the single design pose            (sweet-spot optimum)
-   6 o'clock  LADDER  : DCS-style spatial ladder (30 wavelength rungs, R/G/B box bands) on synthesized lines
-   9 o'clock  PATCHES : 2 x 4 patches (4.5 mm) for veil / white brightness: D363 black, 3-line neutral white,
+   1:30  ROBUST  : adapt-aware line mixture, poses k in [1/1.1, 1.1] x eye 250/350/500 mm  (recommended)
+   4:30  SINGLE  : adapt-aware line mixture at the single design pose            (sweet-spot optimum)
+  10:30  LADDER  : DCS-style spatial ladder (30 wavelength rungs, R/G/B box bands) on synthesized lines
+   7:30  PATCHES : 2 x 4 patches (4.5 mm) for veil / white brightness: D363 black, 3-line neutral white,
                         cast white (cone gain 1.5), cast white (2.0), ladder all-on white, single 10 cb line,
                         single 8 cb line, ROBUST white
 
@@ -34,8 +35,9 @@ from compare import DCS_SLOTS, dcs_materials, dcs_tone, solve_mats              
 from handheld_sim import deltas                                                  # noqa: E402
 
 BLACK = "D363A5A2A327B657EC626262A7A7E29F0E7032"
-R_MM, D0, DIST, FLASH = 40.5, 0.40, 300.0, 47.9
-BOX_MM = 20.0
+R_MM, D0, DIST, FLASH = 39.0, 0.40, 300.0, 47.9
+BOX_MM = 18.0
+DIAG = R_MM / math.sqrt(2)
 MAX_LINES = 8          # robust needs >= 6 lines per pixel (4 kills it in simulation)
 
 
@@ -95,6 +97,10 @@ def to_t3(W, n):
         idx[live, j], w[live, j] = order[live, j], v[live]
     rest = np.clip(1 - w.sum(1), 0, 1)
     idx[:, MAX_LINES], w[:, MAX_LINES] = pool, rest
+    # T3 treats a pixel whose first slot is empty as "no picture": an all-black pixel keeps black in slot 0.
+    empty = idx[:, 0] < 0
+    idx[empty, 0], w[empty, 0] = pool, rest[empty]
+    idx[empty, MAX_LINES], w[empty, MAX_LINES] = -1, 0
     return idx.reshape(n, n, -1), w.reshape(n, n, -1)
 
 
@@ -107,7 +113,7 @@ def main(argv=None):
     args.out.mkdir(parents=True, exist_ok=True)
     per, resp = dictionary(6.0, 22.0, 64)          # T3-verified synthesized range
     from images import targets
-    places = {"robust": (0.0, R_MM), "single": (R_MM, 0.0), "ladder": (0.0, -R_MM), "patches": (-R_MM, 0.0)}
+    places = {"robust": (DIAG, DIAG), "single": (DIAG, -DIAG), "ladder": (-DIAG, DIAG), "patches": (-DIAG, -DIAG)}
     store = dict(periods_cb=per, background=np.array(BLACK))
     names, plan = [], dict(rig=dict(r_mm=R_MM, delta0=D0, eye_mm=DIST, flash_mm=FLASH, flash="radially outward"),
                            pictures={})

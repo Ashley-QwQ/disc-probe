@@ -4,10 +4,12 @@ Layers come from research/cfp1204/compose_cfp.py. Every picture is designed for 
 the picture sits at 12 o'clock (phone 300 mm, flash 47.9 mm radially outward, centre delta 0.40), so a turntable step
 of 90 degrees gives each picture identical geometry:
 
-* 12 o'clock ROBUST: line mixture solved over k in [1/1.1, 1.1] and eye 250/350/500 mm, viewer adaptation in the loop.
-* 3 o'clock SINGLE: the same solver at the one design pose.
-* 6 o'clock LADDER: a DCS-style spatial ladder (30 wavelength rungs cycled over tracks, R/G/B box bands).
-* 9 o'clock: eight 4.5 mm patches - D363 black, 3-line neutral white, cast whites (cone gain 1.5 / 2.0), ladder
+* 12 o'clock: DP's orientation arrow (editor direction-arrow.json polygon, r 43.5-52.8 mm, random bytes
+  MIX without 0x92 as in gratingcard.ARROW) on a D363 black plate, so it stands out from the neutral filler.
+* 1:30 ROBUST: line mixture solved over k in [1/1.1, 1.1] and eye 250/350/500 mm, viewer adaptation in the loop.
+* 4:30 SINGLE: the same solver at the one design pose.
+* 10:30 LADDER: a DCS-style spatial ladder (30 wavelength rungs cycled over tracks, R/G/B box bands).
+* 7:30: eight 4.5 mm patches - D363 black, 3-line neutral white, cast whites (cone gain 1.5 / 2.0), ladder
   all-on white, single 10 cb and 8 cb lines, the ROBUST white - to measure the veil and white/black ratio in the
   same frame.
 
@@ -29,6 +31,10 @@ from .testdisc import EDGE_MM, OUTPUT
 from .testdisc_t3 import BLACK, GOLDEN, T3, TRACK_MM, _pixel_offset, _preview
 
 SEED = 20261204
+# DP's arrow: discprobe/web/home/design/direction-arrow.json (data side, mm) and gratingcard.ARROW bytes.
+ARROW_POLY = np.array([[-0.9, 43.5], [0.9, 43.5], [0.9, 48.59], [3.48, 48.59], [0, 52.8], [-3.48, 48.59], [-0.9, 48.59]])
+ARROW_TEX = "MIX:" + ",".join(f"{b:02X}" for b in range(256) if b != 0x92)
+PLATE = dict(half=5.0, r=(42.0, 54.0))     # D363 plate around the arrow; 54.0 = end of the measured ring
 DCS_SLOTS = [(20.4, 3, 1.0), (19.752, 3, 1.0), (19.125, 3, 1.0), (18.517, 3, 0.945), (17.929, 3, 0.876),
              (17.359, 3, 0.819), (16.808, 3, 0.773), (16.274, 2, 1.0), (15.757, 2, 1.0), (15.257, 2, 0.997),
              (14.772, 2, 0.99), (14.303, 2, 1.0), (13.849, 2, 1.0), (13.409, 2, 1.0), (12.983, 2, 0.997),
@@ -68,7 +74,19 @@ class CFP(T3):
             else:
                 L.update(idx=z[f"{name}__idx"], w=z[f"{name}__w"])
                 self.layers.append(L)
-        self.textures = [BLACK]
+        self.textures = [BLACK, ARROW_TEX]
+
+    @staticmethod
+    def _arrow(radius, x, y, period, tex):
+        """DP's random-data arrow (texture 1) on a D363 plate (texture 0); replaces T3's grating arrow."""
+        plate = (np.abs(x) <= PLATE["half"]) & (y > 0) & (radius >= PLATE["r"][0]) & (radius <= PLATE["r"][1])
+        (x0, y0), (x1, y1) = ARROW_POLY[1], ARROW_POLY[2]
+        tip, base, half = ARROW_POLY[4, 1], ARROW_POLY[3, 1], ARROW_POLY[3, 0]
+        shaft = (np.abs(x) <= x1) & (y >= y0) & (y <= y1)
+        head = (y >= base) & (y <= tip) & (np.abs(x) <= half * (tip - y) / (tip - base))
+        period[plate] = 0
+        tex[plate] = 0
+        tex[plate & (shaft | head)] = 1
 
     def _ladders(self, radius, x, y, period, tex):
         track = np.floor(radius / TRACK_MM).astype(np.int64)
@@ -112,6 +130,7 @@ class CFP(T3):
             mixing="T3 layers: one component per track and pixel, golden-ratio stratified; "
                    "ladder layers: DCS track cycle, rung on when band level x gain > quasi-random threshold",
             ladder=dict(rung_period_cb=RUNG_P.tolist(), rung_count=RUNG_COUNT.tolist(), cycle=len(CYCLE)),
+            arrow=dict(polygon_mm=ARROW_POLY.tolist(), texture=ARROW_TEX, plate=PLATE, source="DP direction-arrow.json"),
             stamp_zone=dict(clock=8.0), background="neutral")
 
 
