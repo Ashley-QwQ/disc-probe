@@ -1028,7 +1028,9 @@ class Backend:
                 return dict(disc=disc, gate=unreadable(exc), detail=str(exc))
             gate = burn_gate.medium_problem(report, target.media, erase=target.erasing)
             if not gate:
-                room = ((report.get('capacity_sectors') or identity.get('capacity_sectors'))
+                # The identity snapshot carries the whole-medium capacity. A
+                # sequential disc's recorded extent must not shrink the fit check.
+                room = ((identity.get('capacity_sectors') or report.get('capacity_sectors'))
                         if target.erasing and report.get('blank') is False else report.get('free_sectors'))
                 if target.erasing and isinstance(room, int) and target.media == 'cd' and sys.platform != 'win32' and report.get('blank') is False:
                     room -= 300
@@ -1044,7 +1046,14 @@ class Backend:
     def job_state(self, ident, after=None):
         with self.lock:
             job = self.get_job(ident)
-            job.read()
+            try:
+                job.read()
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                # A damaged sidecar or cancellation record must not hide the
+                # terminal snapshot that is already in memory.
+                note = dict(type="log", job=ident, level="error", text=f"snapshot read error: {exc}")
+                if not job.history or job.history[-1] != note:
+                    job.history.append(note)
             events = list(job.history) if after is None else job.history[after:after + 256]
             snapshot = dict(job=ident, action=job.action, media=job.media, args=job.args, exit=job.exit,
                             events=events, result=job.result, cancellation=job.cancellation)

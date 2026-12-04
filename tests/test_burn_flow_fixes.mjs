@@ -129,6 +129,52 @@ const home = path.resolve('discprobe/web/home');
   assert.ok(updates2.some((u) => u.erasing === false && u.speedReport?.actual_speed_x === 4));
   assert.ok(updates2.some((u) => u.verifying === true && u.progress === 0.8));
   assert.equal(updates2.at(-1).status, 'success');
+
+  // Polling failure after the job was accepted must keep its id and report that writing may have started.
+  const updates3 = [];
+  sandbox.updates3 = updates3;
+  sandbox.fetch = async () => ({
+    json: async () => ({ events: [{ type: 'progress', fraction: 0.25 }, { type: 'error', message: 'spindle lost' }] }),
+  });
+  sandbox.api.backend.request = async (url) => {
+    if (url.includes('burn-token')) return { token: 'tok3' };
+    if (url.includes('burn-check')) return {};
+    return { job: 'j-poll' };
+  };
+  sandbox.api.backend.follow = async () => { throw Object.assign(new Error('poll lost'), { status: 500 }); };
+  vm.runInContext(
+    `realBurn({media:'dvd'},{path:'p.iso'},{id:'H:'},p=>updates3.push(p),{speed:4,erase:true});`,
+    sandbox,
+  );
+  await new Promise((r) => setTimeout(r, 30));
+  const failed = updates3.at(-1);
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.job, 'j-poll');
+  assert.equal(failed.started, true);
+
+  // A rejected cancel request must not skip tracking: the accepted job still ends as cancelled.
+  const updates4 = [];
+  let releaseFollow;
+  sandbox.updates4 = updates4;
+  sandbox.api.backend.request = async (url) => {
+    if (url.includes('burn-token')) return { token: 'tok4' };
+    if (url.includes('burn-check')) return {};
+    return { job: 'j-cancel' };
+  };
+  sandbox.api.backend.cancel = async () => { throw new Error('cancel refused'); };
+  sandbox.api.backend.follow = async (_id, cb) => {
+    await new Promise((r) => { releaseFollow = r; });
+    cb({ type: 'cancelled', by: 'user' });
+  };
+  const handleCancel = vm.runInContext(
+    `realBurn({media:'dvd'},{path:'p.iso'},{id:'H:'},p=>updates4.push(p),{speed:4,erase:true});`,
+    sandbox,
+  );
+  await new Promise((r) => setTimeout(r, 30));
+  await assert.rejects(() => handleCancel.cancel(), /cancel refused/);
+  releaseFollow();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(updates4.some((u) => u.job === 'j-cancel'));
 }
 
 // 3. Verify afterburn.js & calibrate.js include erase_started / cancel race protections cleanly.

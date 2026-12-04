@@ -344,6 +344,7 @@ async function beginBurn() {
         if(current.erasing&&!p.erasing)current.progress=0;
         current.erasing=p.erasing;
       }
+      if(p.job)current.jobId=p.job;
       if(p.burnResult)current.burnResult=p.burnResult;
       if(p.speedReport)current.speedReport=p.speedReport;
       if(p.verifying&&!current.verifying){current.verifying=true;closeBurnStop();sfx.step(1);}

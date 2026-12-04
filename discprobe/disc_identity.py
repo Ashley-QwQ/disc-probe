@@ -99,26 +99,38 @@ def require_identity(identity, *, erasing=False):
     return identity
 
 
-def matches(expected, current, *, after_erase=False):
+def _same_media_batch(expected, current):
+    # MID identifies a manufacturing batch, not one disc. It is only useful as
+    # secondary evidence when the per-disc DID_V was cleared by the erase.
+    mid = expected.get("mid")
+    return (isinstance(mid, str) and bool(mid.strip())
+            and expected.get("media") == current.get("media")
+            and expected.get("mid") == current.get("mid"))
+
+
+def matches(expected, current, *, after_erase=False, allow_batch=False):
     # Fresh snapshots have different timestamps. After an authorized erase the
-    # media state, capacity, DVD-RW sequential/overwrite profile, or cleared DID_V can change on the same disc.
+    # media state, capacity, and DVD-RW sequential/overwrite profile can change.
     if not after_erase:
         return all(expected.get(key) == current.get(key) for key in _FIELDS)
     for key in _STABLE:
+        if key == "medium_id":
+            continue
         exp_val, cur_val = expected.get(key), current.get(key)
         if exp_val == cur_val:
             continue
         if key == "profile" and {exp_val, cur_val} <= {0x13, 0x14}:
             continue
-        if (key == "medium_id" and exp_val is not None and cur_val is None
-                and isinstance(expected.get("mid"), str) and expected.get("mid").strip()
-                and expected.get("mid") == current.get("mid")):
-            continue
         return False
-    return True
+    exp_did, cur_did = expected.get("medium_id"), current.get("medium_id")
+    if exp_did is not None and cur_did is None:
+        # The DID_V is gone: at best this is the same media batch. Callers that
+        # already hold a fresh user confirmation may accept that batch evidence.
+        return bool(allow_batch and _same_media_batch(expected, current))
+    return exp_did == cur_did
 
 
-def check_identity(drive, expected, *, after_erase=False):
+def check_identity(drive, expected, *, after_erase=False, allow_batch=False):
     """With the caller's write lock held, fail before submitting a destructive operation."""
     for attempt in range(2 if after_erase else 1):
         try:
@@ -131,7 +143,7 @@ def check_identity(drive, expected, *, after_erase=False):
                 time.sleep(0.4)
                 continue
             raise DiscChanged() from exc
-    if not matches(expected, current, after_erase=after_erase):
+    if not matches(expected, current, after_erase=after_erase, allow_batch=allow_batch):
         raise DiscChanged()
 
 

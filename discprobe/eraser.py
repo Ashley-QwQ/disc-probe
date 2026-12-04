@@ -24,6 +24,20 @@ def inspect(drive):
         return disc_report(quick(dev))
 
 
+# Formatted or restricted-overwrite media that can take a new session in place.
+# Sequential DVD-RW (0x13) becomes writable only after erase reports it blank,
+# so its profile alone is not evidence that overwrite mode is needed.
+_OVERWRITE_PROFILES = frozenset({0x14, 0x1A, 0x2A, 0x43})
+
+
+def overwrite_ready(report):
+    """Whether the *post-erase* report says the medium accepts in-place overwrite."""
+    profile = report.get('profile')
+    if profile is None:
+        profile = report.get('current_profile')
+    return bool(report.get('rewritable') is True and profile in _OVERWRITE_PROFILES)
+
+
 def _inspect_after_erase(recorder, cancel, result):
     after = None
     last_exc = None
@@ -38,7 +52,7 @@ def _inspect_after_erase(recorder, cancel, result):
             last_exc = exc
         else:
             if (not isinstance(recorder, PlatformEraser) or after.get('blank') is True
-                    or (result.get('overwrite_ready') and after.get('rewritable'))
+                    or overwrite_ready(after)
                     or cancel.is_set() or time.monotonic() >= deadline):
                 return after
         time.sleep(0.5)
@@ -122,7 +136,7 @@ class PlatformEraser:
             watcher.join()
         if code:
             raise BurnError('Erase tool failed. ' + '\n'.join(lines[-20:]))
-        return dict(overwrite_ready=profile in (0x13, 0x1A, 0x2A, 0x43))
+        return dict(erased_profile=profile)
 
 
 def adapter(drive):
@@ -169,7 +183,8 @@ def erase(drive, *, full=False, cancel=None, recorder=None, expected_identity=No
         after = _inspect_after_erase(recorder, cancel, result)
         if cancel.is_set():
             raise BurnError('Erase was stopped; disc state is uncertain. Inspect it and erase again before burning.')
-        if after.get('blank') is not True and not (result.get('overwrite_ready') and after.get('rewritable')):
+        ready = overwrite_ready(after)
+        if after.get('blank') is not True and not ready:
             raise BurnError('The drive did not confirm blank or overwrite-ready media.')
     except disc_identity.DiscChanged:
         raise
@@ -178,7 +193,8 @@ def erase(drive, *, full=False, cancel=None, recorder=None, expected_identity=No
                  disc_state='unknown', next_action='inspect_and_erase_again', elapsed_s=time.monotonic()-started)
         ui.say('Erase did not finish. Disc state is uncertain; inspect it and erase again before burning.')
         raise BurnError(str(exc)) from exc
-    result.update(result='completed', disc=after, elapsed_s=time.monotonic()-started)
+    result.update(result='completed', disc=after, overwrite_ready=ready,
+                  elapsed_s=time.monotonic()-started)
     progress(fraction=1, elapsed_s=result['elapsed_s'], eta_s=0)
     ui.event('erase_result', **result)
     ui.say('Erase completed. The disc can be recorded again. Quick erase is not secure data removal.')

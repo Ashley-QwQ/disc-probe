@@ -3269,7 +3269,8 @@ function realBurn(plan, iso, drive, onProgress, { speed, erase=false, confirmed 
     cancelled = true;
   };
   // started: whether the drive may have begun writing (after the job was accepted)
-  const fail = (errorInfo, started = !!job) => { if (closed) return; closed = true; es?.close(); onProgress({ status: "failed", errorInfo, started }); };
+  const fail = (errorInfo, started = !!job) => { if (closed) return; closed = true; es?.close();
+    onProgress({ status: "failed", errorInfo, started, job }); };
   const handleEvent = (type, d) => {
     if (type === 'cancelled' && d?.by === 'user') cancelled = true;
     else if (type === 'erase_started') onProgress({ erasing: true, progress: 0 });
@@ -3293,8 +3294,9 @@ function realBurn(plan, iso, drive, onProgress, { speed, erase=false, confirmed 
     const checked = (!burnResult?.result || burnResult.result === "completed") && burnResult?.disc_state?.status !== "failed" &&
       (!v || v.status === "skipped" || (v.status === "completed" && !v.differing && !v.unreadable && !v.untested));
     if (exit === 0 && checked && link) await afterWorkISO(link, null);     // follow the stamp the core's burn record moved
-    onProgress(exit === 0 && checked ? { status: "success", progress: 1, burnResult } : cancelled ? { status: "cancelled" }
-      : { status: "failed", burnResult, errorInfo:{message:burnResult?.reason || why, burnGate:gate}, started });
+    onProgress(exit === 0 && checked ? { status: "success", progress: 1, burnResult, job }
+      : cancelled ? { status: "cancelled", job }
+      : { status: "failed", burnResult, job, errorInfo:{message:burnResult?.reason || why, burnGate:gate}, started });
   };
   (async () => {
     try {
@@ -3305,7 +3307,10 @@ function realBurn(plan, iso, drive, onProgress, { speed, erase=false, confirmed 
       link = plan.work?.id ? { id: plan.work.id, before: plan.work.updated_at, plan } : null;
       const out = await api.backend.request("/api/run", approved);
       job = out.job;
-      if (stopRequested) await sendStop();
+      if (stopRequested) {
+        try { await sendStop(); }
+        catch (err) { why ||= err?.original || err?.message; gate ||= err?.burnGate; }
+      }
       if (typeof api?.backend?.follow === "function") {
         try {
           await api.backend.follow(job, (d) => handleEvent(d.type, d));
@@ -3313,7 +3318,13 @@ function realBurn(plan, iso, drive, onProgress, { speed, erase=false, confirmed 
         } catch (err) {
           why ||= err?.original || err?.message; gate ||= err?.burnGate;
           if (err?.status === 422) await complete(1);
-          else fail(err, true);
+          else if (job) {
+            // The job was accepted. Keep its id even when polling failed, and
+            // recover whatever the terminal snapshot can still tell us.
+            const said = await jobWords(job).catch(() => ({}));
+            why ||= said.why; gate ||= said.gate; cancelled ||= said.cancelled; wrote ||= said.wrote;
+            fail(err, true);
+          } else fail(err, false);
         }
         return;
       }

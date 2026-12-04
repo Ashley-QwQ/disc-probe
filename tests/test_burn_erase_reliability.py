@@ -125,18 +125,34 @@ def test_eraser_inspect_uses_open_device_and_retries_post_erase(monkeypatch):
     assert calls["n"] == 3
 
 
-def test_disc_identity_after_erase_tolerates_dvdrw_flip_and_cleared_medium_id():
+def test_disc_identity_after_erase_requires_batch_confirmation_when_did_is_lost():
     exp = dict(media="dvd", profile=0x13, mid="CMC MAG. W02", medium_id="a1b2c3d4", rewritable=True,
                capacity_sectors=2297888, blank=False, closed=True, sectors=1000)
     cur = dict(media="dvd", profile=0x14, mid="CMC MAG. W02", medium_id=None, rewritable=True,
                capacity_sectors=2297888, blank=True, closed=False, sectors=None)
     assert not disc_identity.matches(exp, cur, after_erase=False)
-    assert disc_identity.matches(exp, cur, after_erase=True)
+    # A matching MID is batch evidence, not proof that this is the same disc.
+    assert not disc_identity.matches(exp, cur, after_erase=True)
+    assert disc_identity.matches(exp, cur, after_erase=True, allow_batch=True)
 
     swapped = dict(cur, mid="OTHERMID")
-    assert not disc_identity.matches(exp, swapped, after_erase=True)
+    assert not disc_identity.matches(exp, swapped, after_erase=True, allow_batch=True)
     different_did = dict(cur, medium_id="deadbeef")
-    assert not disc_identity.matches(exp, different_did, after_erase=True)
+    assert not disc_identity.matches(exp, different_did, after_erase=True, allow_batch=True)
+
+
+def test_eraser_rejects_overwrite_ready_when_post_erase_profile_is_not_rewritable(monkeypatch):
+    rec = SimpleNamespace()
+    rec.erase = Mock(return_value={"overwrite_ready": True})
+    rec.inspect = Mock(side_effect=[
+        dict(media="dvd", blank=False, rewritable=True, profile=0x13,
+             capacity_sectors=2295104, mid="RITEKW1", medium_id=None),
+        dict(media="dvd", blank=False, rewritable=False, profile=0x08,
+             capacity_sectors=2295104, mid="RITEKW1", medium_id=None),
+    ])
+    monkeypatch.setattr(disc_identity, "expected_for_write", lambda *a, **k: None)
+    with pytest.raises(eraser.BurnError, match="did not confirm"):
+        eraser.erase("H:", recorder=rec)
 
 
 def test_linux_burner_inspect_populates_capacity_sectors():
@@ -146,6 +162,15 @@ def test_linux_burner_inspect_populates_capacity_sectors():
         rec = burner.LinuxBurner("/dev/sr0", "dvd", run=Mock(return_value=Mock(returncode=0, stdout=output, stderr="")), popen=Mock())
     rep = rec.inspect()
     assert rep["capacity_sectors"] == 2295104 and rep["free_sectors"] == 0
+
+
+def test_linux_burner_inspect_does_not_use_recorded_extent_as_capacity():
+    output = ("Mounted Media: 1Ah, DVD+RW\nDisc status: complete\nTrack Size: 64*2KB\n"
+              "Free Blocks: 0*2KB\nWrite Speed #0: 4.0x1385=5540KB/s")
+    with patch.object(burner, "tool", side_effect=lambda name: name):
+        rec = burner.LinuxBurner("/dev/sr0", "dvd", run=Mock(return_value=Mock(returncode=0, stdout=output, stderr="")), popen=Mock())
+    rep = rec.inspect()
+    assert rep["capacity_sectors"] == 0 and rep["free_sectors"] == 0
 
 
 def test_info_quick_parses_bd_di_mid():
@@ -220,6 +245,15 @@ def test_webui_external_out_watch_burn_check_and_events(tmp_path, monkeypatch):
     chk2 = backend.burn_check(dict(action="burn", drive="/dev/sr0", media="dvd", args={"iso": "iso/p.iso", "erase": True}))
     assert chk2["gate"] is None
 
+    # A non-blank sequential disc reports only its recorded extent, not capacity.
+    big = root / "iso" / "big.iso"
+    write_checked_iso(big, bytes(1024 * 2048))
+    monkeypatch.setattr(burner, "inspect_drive", Mock(return_value=dict(
+        media="dvd", blank=False, rewritable=True, free_sectors=0, capacity_sectors=64, speeds_x=[4])))
+    chk3 = backend.burn_check(dict(action="burn", drive="/dev/sr0", media="dvd", args={"iso": "iso/big.iso", "erase": True}))
+    assert chk3["gate"] is None
+
+
     # burn_token keeps expired verified_blank rejected while extending unexpired ones
     backend2 = webui.Backend(root, drive_provider=lambda: [{"id": "H:", "disc": None}],
                              disc_reader=lambda d: dict(tray="ready", disc=dict(blank=True, media="dvd", profile=0x11, rewritable=False)))
@@ -232,6 +266,23 @@ def test_webui_external_out_watch_burn_check_and_events(tmp_path, monkeypatch):
     tok2 = backend2.burn_token(payload)["token"]
     assert backend2.verified_blank["H:"][0] >= time.monotonic() + webui.BURN_TOKEN_SECONDS - 1
     assert tok2
+
+def test_webui_job_state_keeps_snapshot_when_result_read_fails(tmp_path):
+    root = tmp_path / "ws"
+    root.mkdir()
+    backend = webui.Backend(root, drive_provider=lambda: [{"id": "H:", "disc": None}])
+    (root / "job4").mkdir()
+    job = webui.Job("j-0004", "H:", root / "job4")
+    job.action, job.exit, job.result = "info", 0, {"path": "info.json"}
+    job.history = [dict(type="done", job=job.id, exit=0)]
+    job.read = Mock(side_effect=ValueError("damaged result"))
+    backend.jobs[job.id] = job
+    snapshot = backend.job_state(job.id)
+    assert snapshot["job"] == job.id and snapshot["exit"] == 0
+    assert snapshot["result"] == {"path": "info.json"}
+    assert snapshot["events"][0]["type"] == "done"
+    assert snapshot["events"][-1]["text"] == "snapshot read error: damaged result"
+
 
 
 def test_webui_cancel_releases_lock_before_child_cancel_and_watch_handles_close_error(tmp_path):
