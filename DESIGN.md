@@ -92,6 +92,8 @@ spacing:
   row: 52px
   touch-min: 44px
 components:
+  # Design targets, not the live footer Next: footer.css paints #next with
+  # --ink fill / --paper text at the 52px row height and 4px control radius.
   button-primary:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.primary}"
@@ -199,12 +201,12 @@ This document consolidates the visual rules of [STYLE.md](STYLE.md) (which remai
 
 ### Night-First Dual Faces & Rendering Tiers
 
-- **Night (`#0a1114`) is the primary face (夜是主面):** Deep cyan-tinted near-black (`195°` hue, low lightness) with warm off-white ink (`#eef0ee`) and lamp-lit paper forms (`#ece6d8` under the desk lamp). Screenshots, hero banners, and default application icons use the Night face.
+- **Night (`#0a1114`) is the primary face (夜是主面):** Deep cyan-tinted near-black (`195°` hue, low lightness) with warm off-white ink (`#eef0ee`) and lamp-lit paper forms (`#ece6d8` under the desk lamp). Screenshots and default application icons use the Night face; the README banner is a light/dark `<picture>` pair (`docs/showcase/banner_light.png` and `banner_dark.png`) that follows the reader's colour scheme.
 - **Paper (`#ebe7e0`) is the daytime secondary face (纸是白天副面):** Warm architectural paper ground with near-black ink (`#1d1b18`). Users may follow OS preference or toggle via the header theme button or lobby floor lamp.
-- **Three rendering tiers sharing one state machine:**
-  1. **Tool UI:** Clean HTML/CSS fallback requiring zero raster artwork (bundled with minimal core distributions).
-  2. **2.5D Baked Isometric Layers:** Pre-rendered Blender cel-shaded cutouts sorted in JSON (`lobby.json`, `newplan.json`) with live CSS transforms, glass shadows, labels, progress strips, and simulated disc previews layered in DOM/SVG/Canvas.
-  3. **Realtime WebGL:** Optional real-time 3D scene obeying the identical camera angle, lamp vector, and material roles.
+- **Three rendering tiers sharing one state machine (the first two are implemented; WebGL is planned):**
+  1. **Tool UI (implemented):** Clean HTML/CSS fallback requiring zero raster artwork (bundled with minimal core distributions).
+  2. **2.5D Baked Isometric Layers (implemented):** Pre-rendered Blender cel-shaded cutouts sorted in JSON (`lobby/lobby.json`, `newplan/newplan.json`) with live CSS transforms, glass shadows, labels, progress strips, and simulated disc previews layered in DOM/SVG/Canvas.
+  3. **Realtime WebGL (planned, not in the current repository):** Optional real-time 3D scene obeying the identical camera angle, lamp vector, and material roles.
 
 ## Colors
 
@@ -244,12 +246,12 @@ In Paper (light) mode (`:root[data-theme="light"]` in `discprobe/web/home/lobby.
 ### Semantic Status & Protagonist Media Gradients
 
 - **No Traffic-Light Green/Red Status (`STYLE.md` & `index.html`):** Completed states use primary ink plus a checkmark (`--good: var(--ink)`); states requiring human intervention or reporting an error use copper accent (`--warn: var(--copper)`, bold weight + explanatory picture); unknown states use neutral grey (`#a6b0b3` night / `#6f6a62` paper) paired with explicit next-step guidance.
-- **Named Rule — Action-Only Accent (强调色只给动作):** Copper/amber (`--copper`) appears only on primary actions (`Next`), active interactive states, focus/hover feedback, and attention/error markers. Resting chrome stays neutral. In Paper mode, `#a8693c` is used for non-text borders, icons, and outlines (`3.59:1` UI contrast on `#ebe7e0`), while solid filled controls or copper text on light paper/lit sheets use darkened `--lit-copper` (`#8f5628`, `4.91:1` WCAG AA).
+- **Named Rule — Action-Only Accent (强调色只给动作):** Copper/amber (`--copper`) appears only on interactive actions, focus/hover feedback, and attention/error markers; the solid primary footer `Next` is `--ink` fill with `--paper` text, not copper. Resting chrome stays neutral. In Paper mode, `#a8693c` is used for non-text borders, icons, and outlines (`3.59:1` non-text UI contrast on `#ebe7e0`); solid copper fills or copper text on light paper/lit sheets use `--lit-copper` (`#8f5628`). That pair measures `4.83:1` on `--paper` (`#ebe7e0`) and `4.78:1` on `--lit-sheet` (`#ece6d8`). Keeping every normal-text pair at or above the WCAG AA `4.5:1` threshold is a merge requirement, not an aspiration.
 - **Named Rule — Rainbow-on-Disc Only (彩虹只在盘上):** Full diffraction gradients appear **only** on active disc read/burn progress bars (mapping hue to laser head radius, matching TUI `ui._rainbow`) and simulated disc previews—never on buttons, panels, headings, or containers:
   - **DVD (`--dvd`):** Paper `linear-gradient(90deg, #7262c6, #8d58b7, #a150a1, #b04985, #ba4765)`; Night `linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a)` (and vertical `180deg` for `--dvd-disc`).
   - **CD (`--cd`):** Paper `linear-gradient(90deg, #2f7f95, #2f9396, #3c9f88, #57a874)`; Night `linear-gradient(90deg, #6cc6dc, #6fd3cf, #82dbb7, #a3e29b)`.
   - **BD (`--bd`):** Paper `linear-gradient(90deg, #8a5a2e, #a8693c, #bf8448, #c99a52)`; Night `linear-gradient(90deg, #c98b4f, #d9a75c, #e4bb72, #ecca86)`.
-- **Named Rule — Wordmark-Only Gradient (渐变字只给字标):** Gradient text is forbidden everywhere in the UI except the `DISC-PROBE` hero wordmark (`PR` uses the DVD band beside a rotatable mini-disc `O`).
+- **Named Rule — Wordmark-Only Gradient (渐变字只给字标):** Gradient fill is forbidden everywhere in the UI except the `DISC-PROBE` hero wordmark. There the gradient fills the disc-shaped bowl inside the `D`, and that bowl rotates on hover; the stem and the remaining letters stay flat ink.
 
 ## Typography
 
@@ -277,7 +279,7 @@ Every desktop view shares an unmoving perimeter frame (`--edge: clamp(20px, 3.2v
 - **Top Header Row (`52px` high, `--edge` inset):** Back navigation + collapsed wordmark (`DP <version>`) at top-left; global utilities (Library, Language, Theme, Settings) at top-right along one horizontal centerline. On the Library page, the wordmark sits mathematically centered in the viewport rather than between left/right button clusters.
 - **Bottom Footer Row (`52px` high, `--edge` inset):** Drive readout + live task progress strip/log toggle at bottom-left; primary **`Next`** action permanently anchored at bottom-right along the same centerline. Bottom paper-gradient scrim keeps scrolling content legible behind it without adding an opaque divider bar.
 - **Immovable Anchors:** Label text inside `Next` updates dynamically (`Next: Choose picture` -> `Start timing` -> `Burn`), while its corner coordinates and footprint never shift when status, errors, or background jobs appear or clear. Page transitions follow directionality (`Next` advances right/up-right/down-right; `Back` returns left).
-- **Content Stage & Modes (`data-mode`):** Active workspace sits between `--edge + --row + 16px` (top) and `--foot + 16px` (bottom). Screens represent discrete modes (`lobby`, `newplan`, `calibrate`, `design`, `preview`, `burn`), with Calibration acting as an interruptible detour that returns smoothly to the caller's step.
+- **Content Stage & Modes (`data-mode`):** Active workspace sits between `--edge + --row + 16px` (top) and `--foot + 16px` (bottom). The lobby is the resting `data-home="lobby"` state with `data-mode=""`; workspace screens set discrete `data-mode` values (`newplan`, `cal`, `design`, `preview`, `burn`), with calibration in the `cal` mode acting as an interruptible detour that returns smoothly to the caller's step. `presets`, `pastworks`, `afterburn`, and `faxnews` are secondary page modes.
 - **Lobby vs. Split Form Pages:** Lobby scales the isometric desk proportionally with greeting + recent work tucked into the upper-left negative space and perspective-mapped labels glued to physical objects. Task pages place the hero hardware view left and a tall grounded sheet on the right aligned cleanly to `--edge`.
 - **Single-Column Phone Layout:** Mobile photo-capture pages collapse strictly into a single thumb-reachable vertical stack.
 
@@ -312,9 +314,9 @@ Every desktop view shares an unmoving perimeter frame (`--edge: clamp(20px, 3.2v
 
 Every interactive control must render all seven explicit interaction states: **default**, **hover**, **focus-visible** (`2px` ink outline at `3px` offset, or `1.5px` in compact strips), **active/pressed**, **disabled** (`opacity: 0.45`, default cursor), **loading**, and **error** (bold copper + diagnostic picture).
 
-- **Action Buttons & Editor Control Hierarchy:** Labels always follow **Verb + Object** (`Write ISO`, `Erase disc`, `Measure drive`). Exactly one solid high-priority primary `Next` CTA (`#next` in `footer.css`, `52px` `--row` height, solid `--ink` fill on `--paper` with `--footer-lift` shadow) dominates per screen. Inside the editor workspace (`.ws:not(.pv)` in `design.css`), selectable controls yield visual weight to `Next`: segmented controls (`.seg button[aria-pressed="true"]`) use an outline/bottom-rule treatment (`border-bottom: 1.5px solid var(--ink-2)` on `--paper-2` with `--ink` text, and `color-mix(in srgb, var(--ink) 12%, var(--paper))` on hover) instead of solid `--ink` fill, while toolbar tools (`.tb`), layer items (`.lay`), and rig cards (`.ed-rig-opt`) mark active selection via `--copper` or `--ink` borders on `--paper-2`. In `editor-controls.mjs`, the colour preview CTA precedes its conditional help text and keeps introductory accordions collapsed below so colour controls remain immediately in view.
-- **Hold / Slide Destructive Burn Confirmation (`kit-slide` & Press-Hold):** Physical disc erase/write actions require deliberate human confirmation—either pressing and holding ~1 second as the signature rainbow arc fills around the disc button contour, or sliding the `56px` LTR confirm knob (`--over` spring overshoot)—always summarizing the target disc, sector count, and write speed before execution.
-- **Status Event Strip (`kit-status`):** Compact `12px+ × 44px` vertical tick bars (`4px` indicator bars) marking `done` (`--ink`), `needs` (`--copper`), and `unknown` (`0.25` opacity). Hover/focus opens an `overflow-wrap: anywhere` tooltip anchored cleanly above the strip without shifting layout.
+- **Action Buttons & Editor Control Hierarchy:** Labels always follow **Verb + Object** (`Write ISO`, `Erase disc`, `Measure drive`). Exactly one solid high-priority primary `Next` CTA (`#next` in `footer.css`, `52px` `--row` height, solid `--ink` fill on `--paper` with `--footer-lift` shadow) dominates per screen. Other action buttons keep a `44px+` hit height. Inside the editor workspace (`.ws:not(.pv)` in `design.css`), selectable controls yield visual weight to `Next`: segmented controls (`.seg button[aria-pressed="true"]`) use an outline/bottom-rule treatment (`border-bottom: 1.5px solid var(--ink-2)` on `--paper-2` with `--ink` text, and `color-mix(in srgb, var(--ink) 12%, var(--paper))` on hover) instead of solid `--ink` fill, while toolbar tools (`.tb`), layer items (`.lay`), and rig cards (`.ed-rig-opt`) mark active selection via `--copper` or `--ink` borders on `--paper-2`. In `editor-controls.mjs`, the colour preview CTA precedes its conditional help text and keeps introductory accordions collapsed below so colour controls remain immediately in view.
+- **Hold / Slide Destructive Burn Confirmation (`kit-slide` & Press-Hold):** Physical disc erase/write actions require deliberate human confirmation—either pressing and holding for one second as the signature rainbow arc fills around the disc button contour, or sliding the confirm knob along a `56px`-high track (`44px` knob, `--over` spring overshoot)—always summarizing the target disc, sector count, and write speed before execution.
+- **Status Event Strip (`kit-status`):** Compact `12px+ × 44px` vertical tick bars (`4px` indicator bars) marking `ok` (`--ink`), `needs` (`--copper`), and `unknown` (`0.25` opacity). Hover/focus opens an `overflow-wrap: anywhere` tooltip anchored cleanly above the strip without shifting layout.
 - **Optical Drive Selector (`kit-devices`):** Hairline-separated rows (`14px` vertical padding, `12px` icon gap) listing drive model, loaded media metadata, and bold `--copper` diagnostic messages when access is blocked or drive state is inconsistent.
 - **Lit-Sheet Forms & Inputs:** Form fields sit flush on the paper/lit-sheet surface without stacked cards-inside-cards, maintaining `>= 44px` hit height and clear plain-language copy where every line answers *"what will the user do differently after reading this?"*—tucking advanced technical flags inside expandable **Details**.
 
@@ -339,21 +341,21 @@ Every interactive control must render all seven explicit interaction states: **d
 
 ## Brand & Wordmark
 
-Brand vector assets live in [discprobe/web/brand/](discprobe/web/brand/README.md) (`24` static SVGs regenerated deterministically via `build_marks.py` + `tools/export_brand_icons.py` using Edge & Pillow):
+Brand vector assets live in [discprobe/web/brand/](discprobe/web/brand/README.md) (`24` committed static SVGs generated by `build_marks.py`; `tools/export_brand_icons.py` reads those committed SVGs and renders PNG/ICO deterministically with Edge and Pillow):
 
 - **Family Marks:** Shared visual grammar across **Disc Probe** (DVD purple-rose), **Disc Lab** (CD cyan-green), and **Disc Neo** (BD gold-copper), constructed from one vertical ink stroke holding an upright colored disc.
 - **Asset Variants (`{paper,ink}`, Night `ink` default):**
   - `icon`: Application icon with framed ground background (`32px` and above; `14%` corner radius).
   - `icon-small`: Simplified low-detail vector **mandatory below `32px`** (e.g. `16px` / `24px` favicons).
   - `mark`: Borderless compact monogram (`DP`) pinned beside the semantic core version outside the lobby.
-  - `wordmark`: Expanded `DISC-PROBE` hero mark on wide headers and docs (where `O` rotates gently on pointer hover and stays static elsewhere).
+  - `wordmark`: Expanded `DISC-PROBE` hero mark on wide headers and docs (the disc inside the `D` rotates gently on pointer hover and stays static elsewhere).
 
 ## Isometric Art & Lighting
 
 - **Unified 30° Floor Projections (`STYLE.md`):**
   - Floor plane: `matrix(0.866, 0.5, -0.866, 0.5, 0, 0)`
   - Floor text plane: `matrix(0.866, -0.5, 0.866, 0.5, 0, 0)`
-- **Honest Hardware Mirroring:** Scene animations never fabricate tray state—the rendered optical drive tray slides open **only** when the physical drive tray is ejected or manually opened by the user.
+- **Honest Hardware Mirroring:** In a live session, scene animations never fabricate tray state—the rendered optical drive tray slides open **only** when the physical drive tray is ejected or manually opened by the user. The `?mock` / `?demo=N` backend is explicitly simulated and may open the same animated tray from mock state; simulated readings, timers, and jobs are limited to those query flags.
 - **Layer Memory Budget:** Orthographic scenes (lobby, burn) and top-down views (newplan) bake lighting, AO, and desk shadows once per theme; each interactive prop crops tightly to its JSON bounding mask while only the desk plate spans full canvas.
 - **Reusable 3D Model Library Standards (`STYLE.md`):**
   - Real millimeter units, origin at object bottom-center, consistent front orientation.
