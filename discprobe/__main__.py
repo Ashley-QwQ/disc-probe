@@ -784,7 +784,8 @@ def cmd_rings(args):
     layout = RingLayout(textures=tuple(t.strip().upper() for t in args.textures.split(",")),
                         groups=args.groups, ring_width_mm=args.ring_width_mm, start_mm=args.start_mm,
                         r0_mm=args.r0_mm, pitch_um=args.pitch_um, bit_nm=args.bit_nm,
-                        filler=args.filler.upper()).build()
+                        filler=args.filler.upper(),
+                        **({"dsv_safe": getattr(args, "dsv_safe", True)} if args.media != "cd" else {})).build()
     if photo_decision is not None:
         layout.photo_l = photo_decision
     for line in describe(layout):
@@ -840,9 +841,11 @@ def cmd_calib(args):
             if not fit:
                 sys.exit(f"{args.refine_from} has no geometry fit")
             layout = refine_layout(fit, groups=args.groups or 20, **common)
+            layout.dsv_safe = getattr(args, "dsv_safe", True)
         else:
             layout = CalLayout(s_range=args.s_range, s_step=args.s_step, groups=args.groups or 3,
-                               r0_mm=args.r0_mm, pitch_um=args.pitch_um, bit_nm=args.bit_nm, **common).build()
+                               r0_mm=args.r0_mm, pitch_um=args.pitch_um, bit_nm=args.bit_nm,
+                               dsv_safe=getattr(args, "dsv_safe", True), **common).build()
     except ValueError as e:
         sys.exit(str(e))
     for line in describe(layout):
@@ -1407,7 +1410,8 @@ def cmd_image(args, *, show_next=True):
             sys.exit("--random-below-mm is for DVD for now")
         lead = min(writer.sectors_to_radius(u, v, bit, args.random_below_mm), total)
         print(f"Random data up to {args.random_below_mm:g} mm (LBA {lead}); the picture starts there.")
-    extra = {**({"first_lba": first} if first else {}), **({"lead_lba": lead} if lead else {})}
+    extra = {**({"first_lba": first} if first else {}), **({"lead_lba": lead} if lead else {}),
+             **({"dsv_safe": getattr(args, "dsv_safe", True)} if args.media != "cd" else {})}
     from . import discid
     file_layout = None
     ui.stage("Checking the output space and image layout", .07)
@@ -1993,7 +1997,8 @@ def cmd_calibdisc(args):
         with ui.writing(args.output, args.sectors) as log:
             out = calibdisc.write(args.output, sectors=args.sectors, r0_mm=args.r0_mm, pitch_um=args.pitch_um,
                                   rings=args.rings_list, line_deg=90.0, split=args.split, log=log,
-                                  preview=args.preview, **discid.options(args))
+                                  preview=args.preview, dsv_safe=getattr(args, "dsv_safe", True),
+                                  **discid.options(args))
     except ValueError as e:
         sys.exit(str(e))
     if args.split:
@@ -2578,6 +2583,7 @@ def _build_parser():
     sp.add_argument("--r0-mm", type=float, default=24.0, help="nominal data start radius for placing rings")
     sp.add_argument("--pitch-um", type=float, default=0.74)
     sp.add_argument("--bit-nm", type=float, default=133.3)
+    sp.add_argument("--dsv-safe", action=argparse.BooleanOptionalAction, default=True, help="condition uniform/periodic sectors against DVD/BD drive rejections (default: on)")
     sp.add_argument("--describe", action="store_true", help="print the layout without writing")
     sp.set_defaults(func=cmd_rings)
 
@@ -2605,6 +2611,7 @@ def _build_parser():
     sp.add_argument("--r0-mm", type=float, default=24.0, help="centre geometry of the sweep")
     sp.add_argument("--pitch-um", type=float, default=0.74)
     sp.add_argument("--bit-nm", type=float, default=133.3)
+    sp.add_argument("--dsv-safe", action=argparse.BooleanOptionalAction, default=True, help="condition uniform/periodic sectors against DVD/BD drive rejections (default: on)")
     sp.add_argument("--describe", action="store_true", help="print the layout without writing")
     sp.set_defaults(func=cmd_calib)
 
@@ -2775,6 +2782,7 @@ def _build_parser():
                                                         "e.g. A5 92 8B00 RND MIX:92,4F")
     textures.add_argument("--textures-file", dest="textures", type=_texture_manifest, metavar="PATH",
                           help="read textures in label order from a JSON manifest, such as compose's .textures.json")
+    sp.add_argument("--dsv-safe", action=argparse.BooleanOptionalAction, default=True, help="condition DVD/BD picture sectors against drive DSV/ECC rejections (default: on)")
     sp.set_defaults(func=cmd_image)
 
     sp = sub.add_parser("tiles", help="write a self-locating texture palette target (IDs + swatches in every tile)")
@@ -2915,6 +2923,7 @@ def _build_parser():
     sp.add_argument("--sectors", type=int, help="image sectors (default: recorded sector count, capped at 359600 for CD)")
     sp.add_argument("--correction", help="CD angle correction file (default: the correction saved by geo, if present)")
     sp.add_argument("--disc-code", dest="disc_id_code", help="disc code for the work ISO record")
+    sp.add_argument("--dsv-safe", action=argparse.BooleanOptionalAction, default=False, help="condition DVD check-disc sectors against drive DSV/ECC rejections (default: off)")
     sp.set_defaults(func=cmd_checkdisc)
 
     sp = sub.add_parser("calibdisc", help="write one Blu-ray that both times itself and shows its own twist")
@@ -2932,6 +2941,7 @@ def _build_parser():
     sp.add_argument("--split", action="store_true",
                     help="half the disc dark and half light instead of rings and a line: the edge "
                          "survives a wrong preset as a handful of arms, where a thin line does not")
+    sp.add_argument("--dsv-safe", action=argparse.BooleanOptionalAction, default=True, help="condition BD calibration sectors against drive DC-bias rejections (default: on)")
     sp.set_defaults(func=cmd_calibdisc)
 
     sp = sub.add_parser("webui", help="serve the web GUI backend")
