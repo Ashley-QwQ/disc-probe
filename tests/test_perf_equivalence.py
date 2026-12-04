@@ -79,6 +79,9 @@ def test_bd_masks_negative_and_large_lbas():
     large_unsigned = np.array([0, 1 << 32, (1 << 63) + 123, (1 << 64) - 10], dtype=np.uint64)
     _assert_bd_matches_scalar(large_unsigned)
 
+    # A Python list near 2**63 must not be inferred as float64 and rounded.
+    _assert_bd_matches_scalar([0, (1 << 63) + 32])
+
     mixed_obj = np.array([-1, 0, (1 << 63) + 7], dtype=object)
     _assert_bd_matches_scalar(mixed_obj)
 
@@ -130,18 +133,18 @@ def test_analysis_best_in_multi_harmonic_and_chunked():
     times[10] += 0.0021
     times[55] -= 0.0017
 
-    # Wide multi-chunk sweep (> 4096 frequencies)
-    f_lo, f_hi, df = 2.5, 333.33, 0.025  # 13,234 steps -> 4 chunks
+    # Wide sweep
+    f_lo, f_hi, df = 2.5, 333.33, 0.025  # 13,234 steps
     got_f, got_c = analysis._best_in(times, f_lo, f_hi, df)
     ref_f, ref_c = _ref_best_in(times, f_lo, f_hi, df)
-    assert got_f == pytest.approx(ref_f, abs=1e-11)
-    assert got_c == pytest.approx(ref_c, abs=1e-11)
+    assert got_f == ref_f
+    assert got_c == ref_c
 
     # Narrow refinement sweep
     rf_f, rf_c = analysis._best_in(times, got_f - 0.1, got_f + 0.1, 0.005)
     r_ref_f, r_ref_c = _ref_best_in(times, got_f - 0.1, got_f + 0.1, 0.005)
-    assert rf_f == pytest.approx(r_ref_f, abs=1e-11)
-    assert rf_c == pytest.approx(r_ref_c, abs=1e-11)
+    assert rf_f == r_ref_f
+    assert rf_c == r_ref_c
 
 
 def test_analysis_best_in_edge_cases_and_large_n():
@@ -155,22 +158,29 @@ def test_analysis_best_in_edge_cases_and_large_n():
     # Single sample -> coherence is 1.0 everywhere
     f1, c1 = analysis._best_in([0.1234], 10.0, 50.0, 1.0)
     assert 10.0 <= f1 <= 50.0
-    assert c1 == pytest.approx(1.0, abs=1e-11)
+    assert c1 == 1.0
 
     # Degenerate frequency intervals (steps == 2)
     for f_lo, f_hi, df in ((100.0, 100.0, 1.0), (100.0, 80.0, 1.0), (10.0, 10.5, 5.0)):
         got_f, got_c = analysis._best_in([0.0, 0.01, 0.02, 0.05], f_lo, f_hi, df)
         ref_f, ref_c = _ref_best_in([0.0, 0.01, 0.02, 0.05], f_lo, f_hi, df)
-        assert got_f == pytest.approx(ref_f, abs=1e-11)
-        assert got_c == pytest.approx(ref_c, abs=1e-11)
+        assert got_f == ref_f
+        assert got_c == ref_c
 
-    # Large N forcing dynamic chunk size < 4096
+    # Large N
     rng = np.random.default_rng(99)
     large_times = (np.cumsum(rng.integers(1, 4, size=2500)) * 0.01 + rng.normal(0.0, 5e-5, size=2500)).tolist()
     got_f, got_c = analysis._best_in(large_times, 95.0, 105.0, 0.1)
     ref_f, ref_c = _ref_best_in(large_times, 95.0, 105.0, 0.1)
-    assert got_f == pytest.approx(ref_f, abs=1e-11)
-    assert got_c == pytest.approx(ref_c, abs=1e-11)
+    assert got_f == ref_f
+    assert got_c == ref_c
+
+    # Scalar summation order matters: numpy and cmath disagree in the last bits here.
+    tiny = [i * 0.01 for i in range(8)]
+    got_f, got_c = analysis._best_in(tiny, 10.0, 10.0, 1.0)
+    ref_f, ref_c = _ref_best_in(tiny, 10.0, 10.0, 1.0)
+    assert got_f == ref_f
+    assert got_c == ref_c
 
     # End-to-end estimate_period with and without prior_s
     ns = [int(round(t * 1e9)) for t in large_times[:80]]
@@ -348,6 +358,13 @@ def test_efmplus_multi_frame_stress_and_input_types():
         lv, nb = efmplus.encode_frame(container, 4, b0)
         assert np.array_equal(lv, ref_lv)
         assert nb == ref_b
+
+    # A float64 ndarray still needs a per-element int() conversion.
+    zero_frame = np.zeros(efmplus.BYTES_PER_FRAME, dtype=np.float64)
+    ref_lv, ref_b = _ref_encode_frame(zero_frame, 4, b0)
+    lv, nb = efmplus.encode_frame(zero_frame, 4, b0)
+    assert np.array_equal(lv, ref_lv)
+    assert nb == ref_b
 
     # encode_rows equivalence
     rows = rng.integers(0, 256, size=(15, 182), dtype=np.uint8)

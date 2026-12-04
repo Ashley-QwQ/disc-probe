@@ -135,7 +135,7 @@ def encode_frame(data: bytes | np.ndarray, category: int, b: Boundary) -> tuple[
     if len(data) != BYTES_PER_FRAME:
         raise ValueError("a sync frame has 91 bytes")
     if isinstance(data, np.ndarray):
-        seq = data.tolist()
+        seq = data.tolist() if np.issubdtype(data.dtype, np.integer) else [int(v) for v in data.tolist()]
     elif isinstance(data, (bytes, bytearray)):
         seq = data
     else:

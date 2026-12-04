@@ -71,21 +71,38 @@ def sequence(s: int) -> np.ndarray:
 
 def masks(lbas: np.ndarray) -> np.ndarray:
     """The (sectors x 2048) mask of a run of consecutive LBAs."""
-    arr = np.asarray(lbas)
-    if arr.ndim == 0:
-        raise TypeError("lbas must be a 1D sequence of LBAs")
-    n = arr.shape[0]
-    if n == 0:
-        return np.empty((0, SECTOR_BYTES), dtype=np.uint8)
-    if arr.dtype == object:
+    if isinstance(lbas, np.ndarray):
+        arr = lbas
+        if arr.ndim == 0:
+            raise TypeError("lbas must be a 1D sequence of LBAs")
+        n = arr.shape[0]
+        if n == 0:
+            return np.empty((0, SECTOR_BYTES), dtype=np.uint8)
+        if arr.dtype == object:
+            seeds15 = np.fromiter(
+                (((int(x) + DATA_START_PSN) >> 5) & 0x7FFF for x in arr),
+                dtype=np.uint16,
+                count=n,
+            )
+        elif np.issubdtype(arr.dtype, np.integer):
+            u = arr if arr.dtype == np.uint64 else arr.astype(np.uint64, copy=False)
+            seeds15 = (((u + np.uint64(DATA_START_PSN)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
+        else:
+            # Float inputs were already inexact before they reached us; match the old cast.
+            u = arr.astype(np.uint64)
+            seeds15 = (((u + np.uint64(DATA_START_PSN)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
+    else:
+        items = list(lbas)
+        n = len(items)
+        if n == 0:
+            return np.empty((0, SECTOR_BYTES), dtype=np.uint8)
+        # Python ints keep their low bits exactly; np.asarray would infer float64 for
+        # values near 2**63 and round the seed away.
         seeds15 = np.fromiter(
-            (((int(x) + DATA_START_PSN) >> 5) & 0x7FFF for x in arr),
+            (((int(x) + DATA_START_PSN) >> 5) & 0x7FFF for x in items),
             dtype=np.uint16,
             count=n,
         )
-    else:
-        u = arr if arr.dtype == np.uint64 else arr.astype(np.uint64, copy=False)
-        seeds15 = (((u + np.uint64(DATA_START_PSN)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
 
     if n <= 64:
         return (_LO_U64[seeds15 & 0xFF] ^ _HI_U64[seeds15 >> 8]).view(np.uint8)

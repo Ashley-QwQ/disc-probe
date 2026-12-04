@@ -16,8 +16,6 @@ from dataclasses import dataclass, field
 
 TWO_PI = 2.0 * math.pi
 HARMONIC_ACCEPT = 0.9
-_FREQ_CHUNK = 4096
-_MAX_PHASE_ELEMS = 1_048_576  # ~8 MiB per float64 buffer
 
 
 def coherence(times_s: list[float], freq_hz: float) -> float:
@@ -29,42 +27,13 @@ def coherence(times_s: list[float], freq_hz: float) -> float:
 
 
 def _best_in(times_s, f_lo, f_hi, df):
-    try:
-        import numpy as np
-    except ModuleNotFoundError:
-        steps = max(2, int((f_hi - f_lo) / df) + 1)
-        best_f, best_c = f_lo, -1.0
-        for i in range(steps):
-            f = f_lo + (f_hi - f_lo) * i / (steps - 1)
-            c = coherence(times_s, f)
-            if c > best_c:
-                best_f, best_c = f, c
-        return best_f, best_c
-
-    t = np.asarray(times_s, dtype=np.float64)
-    n = t.size
-    if n == 0:
-        raise ZeroDivisionError("float division by zero")
     steps = max(2, int((f_hi - f_lo) / df) + 1)
-    span = f_hi - f_lo
-    denom = steps - 1
-    chunk = max(1, min(_FREQ_CHUNK, _MAX_PHASE_ELEMS // n))
-    best_f = float(f_lo)
-    best_c = -1.0
-    for start in range(0, steps, chunk):
-        end = min(steps, start + chunk)
-        idx = np.arange(start, end, dtype=np.float64)
-        freqs = f_lo + span * idx / denom
-        phases = (TWO_PI * freqs)[:, None] * t[None, :]
-        im = np.sin(phases).sum(axis=1)
-        np.cos(phases, out=phases)
-        re = phases.sum(axis=1)
-        scores = np.hypot(re, im) / n
-        local = int(np.argmax(scores))
-        c = float(scores[local])
+    best_f, best_c = f_lo, -1.0
+    for i in range(steps):
+        f = f_lo + (f_hi - f_lo) * i / (steps - 1)
+        c = coherence(times_s, f)
         if c > best_c:
-            best_c = c
-            best_f = float(freqs[local])
+            best_f, best_c = f, c
     return best_f, best_c
 
 
