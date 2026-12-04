@@ -210,7 +210,7 @@ def seeded_read(G, T_hp, radii, zones, L0, c0, *, peak_z, runner_up_ratio, ring_
     keep = np.abs(e_) < max(3 * sc, math.radians(0.3))
     res.update(L_mm=L0, c_deg=math.degrees(c0) % 360, n_votes=int(len(V)), n_inliers=int(keep.sum()),
                rms_deg=float(np.degrees(np.sqrt(np.mean(e_[keep] ** 2)))) if keep.any() else None,
-               sigma_L_formal_mm=float(math.sqrt(cov[1, 1])),
+               sigma_L_formal_mm=float(math.sqrt(max(0.0, float(cov[1, 1])))),
                nuisance={"ty_mm": float(q[2]), "tx_mm": float(-q[3]), "c2": math.degrees(q[4]), "s2": math.degrees(q[5])})
     sec = np.unique(t)
     jack = []

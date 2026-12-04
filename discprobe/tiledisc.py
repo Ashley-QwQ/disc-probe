@@ -149,9 +149,37 @@ def _scale_ticks(out, r, th, band):
     out[inb & (np.radians(d10) * r < 0.09) & (r <= reach)] = 2
 
 
-def _scale_numbers(labels, band, font=r"C:\Windows\Fonts\msyhbd.ttc"):
+def _load_scale_font(font, size: int):
+    from pathlib import Path
+    from PIL import ImageFont
+
+    web_fonts = Path(__file__).resolve().parent / "web" / "fonts"
+    candidates = ([font] if font else []) + [
+        web_fonts / "Archivo-VF.ttf",
+        web_fonts / "MonaSans-VF.ttf",
+        r"C:\Windows\Fonts\msyhbd.ttc",
+        r"C:\Windows\Fonts\arialbd.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+    ]
+    for path in candidates:
+        if not path:
+            continue
+        try:
+            if Path(path).is_file():
+                return ImageFont.truetype(str(path), size)
+        except OSError:
+            continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _scale_numbers(labels, band, font=None):
     """Numbers every 30 degrees beside the long ticks, and an outward arrow at 0 degrees, in 92."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
 
     def stamp(mask, cx, cy, up_deg):
         im = Image.fromarray((mask * 255).astype(np.uint8)).rotate(up_deg - 90.0, resample=Image.BILINEAR,
@@ -159,10 +187,14 @@ def _scale_numbers(labels, band, font=r"C:\Windows\Fonts\msyhbd.ttc"):
         m = np.asarray(im) > 127
         h, w = m.shape
         x0, y0 = round((cx + HALF_MM) / CELL_MM - w / 2), round((HALF_MM - cy) / CELL_MM - h / 2)
-        labels[y0:y0 + h, x0:x0 + w][m] = 2
+        sy0, sy1 = max(0, y0), min(labels.shape[0], y0 + h)
+        sx0, sx1 = max(0, x0), min(labels.shape[1], x0 + w)
+        if sy0 < sy1 and sx0 < sx1:
+            sub = m[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0]
+            labels[sy0:sy1, sx0:sx1][sub] = 2
 
     size = round(1.3 / CELL_MM)
-    f = ImageFont.truetype(font, size)
+    f = _load_scale_font(font, size)
     r_txt = band[0] + 0.55 * (band[1] - band[0]) + 0.35
     for a in range(0, 360, 30):
         im = Image.new("L", (size * 3, round(size * 1.3)), 0)

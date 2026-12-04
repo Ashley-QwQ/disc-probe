@@ -105,6 +105,7 @@ def _gauss_newton(data, u, v, c, layout, sigma_d, fit_uv=True, iters=12):
         cols = list(range(3 + m)) if fit_uv else [2] + list(range(3, 3 + m))
         Jc = J[:, cols]
         scale = np.sqrt((Jc ** 2).sum(axis=0))
+        scale = np.where(scale > 0, scale, 1.0)
         step, *_ = np.linalg.lstsq(Jc / scale, r, rcond=None)
         step = step / scale
         full = np.zeros(3 + m)
@@ -154,7 +155,8 @@ def fine_fit(bands: list[dict], u, v, layout: CalLayout):
         chi2 = float(sum(np.sum((r / sigma_d) ** 2) for r in res))
         dof = max(1, sum(len(r) for r in res) - 3)
         sc = np.sqrt((J ** 2).sum(axis=0))
-        cov = (np.linalg.inv((J / sc).T @ (J / sc)) / np.outer(sc, sc))[:2, :2] * max(1.0, chi2 / dof)
+        sc = np.where(sc > 0, sc, 1.0)
+        cov = (np.linalg.pinv((J / sc).T @ (J / sc)) / np.outer(sc, sc))[:2, :2] * max(1.0, chi2 / dof)
     else:
         res = [_wrap(d["delta"] - _model(d["n"], d["s"], u, v, layout) - c) for d in data]
     for d, rr in zip(data, res):
@@ -335,9 +337,9 @@ def _report(u, v, cov, coarse, layout: CalLayout, n_of_r) -> dict:
         g_hi = np.array(_dtheta(n_hi, u, v))
         g_lo = np.array(_dtheta(n_lo, u, v))
         g = g_hi - g_lo
-        out["angle_sigma_deg"] = math.degrees(math.sqrt(float(g @ cov[:2, :2] @ g)))
-        out["u_sigma"] = math.sqrt(cov[0, 0])
-        out["v_sigma"] = math.sqrt(cov[1, 1])
+        out["angle_sigma_deg"] = math.degrees(math.sqrt(max(0.0, float(g @ cov[:2, :2] @ g))))
+        out["u_sigma"] = math.sqrt(max(0.0, float(cov[0, 0])))
+        out["v_sigma"] = math.sqrt(max(0.0, float(cov[1, 1])))
     return out
 
 
