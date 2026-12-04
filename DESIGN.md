@@ -1,160 +1,380 @@
-以 [STYLE.md](STYLE.md) 为准；DESIGN.md 只写它没管的部分。
 ---
+version: alpha
 name: disc-probe
-description: 让普通光驱自己量盘、把图片刻到光盘数据面上的工具界面
+description: "Optical disc geometry measurement and disc-face imaging interface (night-first isometric workbench)"
 colors:
-  paper:
-    bg: "#ebe7e0"
-    bg-2: "#e4dfd7"
-    ink: "#1d1b18"
-    ink-2: "#5d5850"
-    ink-3: "#8a847a"
-    rule: "#cfc9bf"
-    rule-strong: "#a9a297"
-    accent: "#a8693c"
-    good: "#3f7d55"
-    warn: "#9a6a14"
-    unknown: "#6f6a62"
-  dark:                  # night B, deep teal (2026-11-14, for 1.0.0); was #161d1c olive-teal
-    bg: "#0a1114"
-    bg-2: "#121a1e"
-    ink: "#eef0ee"
-    ink-2: "#a6b0b3"
-    ink-3: "#7b868a"
-    rule: "#202d33"
-    rule-strong: "#3a4a51"
-    accent: "#e0ab5c"
-    good: "#8fca9a"
-    warn: "#e2b866"
-    unknown: "#a6b0b3"
-    lit-paper: "#ece6d8"   # paper under the lamp; on it ink #22231f, copper #8f5628
-    lit-ink: "#22231f"
-    lit-copper: "#8f5628"
-  disc:
-    dvd-paper: "linear-gradient(90deg, #7262c6, #8d58b7, #a150a1, #b04985, #ba4765)"
-    dvd-dark: "linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a)"
+  primary: "#0a1114"
+  surface: "#0a1114"
+  surface-container: "#121a1e"
+  on-surface: "#eef0ee"
+  on-surface-muted: "#a6b0b3"
+  on-surface-subtle: "#7b868a"
+  outline: "#202d33"
+  accent: "#e0ab5c"
+  lit-sheet: "#ece6d8"
+  lit-ink: "#22231f"
+  lit-ink-muted: "#55554c"
+  lit-copper: "#8f5628"
+  paper-ground: "#ebe7e0"
+  paper-surface-container: "#e4dfd7"
+  paper-ink: "#1d1b18"
+  paper-ink-muted: "#5d5850"
+  disc-dvd-accent: "#a79aff"
+  disc-cd-accent: "#6cc6dc"
+  disc-bd-accent: "#ecca86"
+  error: "#e0ab5c"
 typography:
-  body:
-    fontFamily: "Archivo (variable, weight 100-900, width 62-125%), system-ui, 'Microsoft YaHei UI', 'PingFang SC', sans-serif"
-  data:
-    fontFamily: "ui-monospace, 'Cascadia Mono', Consolas, monospace"
+  headline-display:
+    fontFamily: "Archivo Title, Disc Title SC, Disc Title Latin Fallback, Disc Title SC Fallback, Microsoft YaHei UI, PingFang SC, system-ui, sans-serif"
+    fontSize: 32px
+    fontWeight: 800
+    lineHeight: 1.15
+    letterSpacing: 0.02em
+    fontVariation: '"wdth" 120'
+  headline-lg:
+    fontFamily: "Archivo Title, Disc Title SC, Disc Title Latin Fallback, Disc Title SC Fallback, Microsoft YaHei UI, PingFang SC, system-ui, sans-serif"
+    fontSize: 24px
+    fontWeight: 800
+    lineHeight: 1.2
+    fontVariation: '"wdth" 118'
+  headline-md:
+    fontFamily: "Archivo Title, Disc Title SC, Disc Title Latin Fallback, Disc Title SC Fallback, Microsoft YaHei UI, PingFang SC, system-ui, sans-serif"
+    fontSize: 20px
+    fontWeight: 700
+    lineHeight: 1.25
+    fontVariation: '"wdth" 112'
+  numeral-display:
+    fontFamily: "Archivo, system-ui, sans-serif"
+    fontSize: 36px
+    fontWeight: 300
+    lineHeight: 1.1
+    fontFeature: '"tnum" 1'
+  body-md:
+    fontFamily: "Archivo, system-ui, Microsoft YaHei UI, PingFang SC, sans-serif"
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 1.55
+  body-sm:
+    fontFamily: "Archivo, system-ui, Microsoft YaHei UI, PingFang SC, sans-serif"
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 1.5
+  label-md:
+    fontFamily: "Archivo, system-ui, Microsoft YaHei UI, PingFang SC, sans-serif"
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 1.3
+    fontFeature: '"tnum" 1'
+  data-mono:
+    fontFamily: "ui-monospace, Cascadia Mono, Consolas, monospace"
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 1.5
+    fontFeature: '"tnum" 1'
+  terminal-mono:
+    fontFamily: "Cascadia Mono, Consolas, ui-monospace, monospace"
+    fontSize: 15px
+    fontWeight: 400
+    lineHeight: 1.45
 rounded:
-  control: "4px"
-  input: "4px"
-  float: "8px"
-  mark: "2px"
+  target: 2px
+  mark: 2px
+  control: 4px
+  float: 8px
+  full: 9999px
 spacing:
-  edge: "clamp(20px, 3.2vw, 56px)"
-  row: "52px"
-  foot: "calc(edge + row)"
-motion:
-  ease: "cubic-bezier(.2, .8, .2, 1)"
-  state: "150-260ms"
-  scene: "300-650ms"
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  edge-min: 20px
+  edge-max: 56px
+  row: 52px
+  touch-min: 44px
+components:
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.primary}"
+    typography: "{typography.label-md}"
+    rounded: "{rounded.target}"
+    padding: 12px
+    height: 44px
+  button-primary-paper:
+    backgroundColor: "{colors.lit-copper}"
+    textColor: "{colors.paper-ground}"
+    typography: "{typography.label-md}"
+    rounded: "{rounded.target}"
+    padding: 12px
+    height: 44px
+  button-secondary:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.label-md}"
+    rounded: "{rounded.control}"
+    padding: 12px
+    height: 44px
+  input-field:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.control}"
+    padding: 10px
+    height: 44px
+  input-field-paper:
+    backgroundColor: "{colors.paper-surface-container}"
+    textColor: "{colors.paper-ink}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.control}"
+    padding: 10px
+    height: 44px
+  lit-sheet-form:
+    backgroundColor: "{colors.lit-sheet}"
+    textColor: "{colors.lit-ink}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.target}"
+    padding: 24px
+  lit-sheet-caption:
+    backgroundColor: "{colors.lit-sheet}"
+    textColor: "{colors.lit-ink-muted}"
+    typography: "{typography.body-sm}"
+  lit-sheet-action:
+    backgroundColor: "{colors.lit-sheet}"
+    textColor: "{colors.lit-copper}"
+    typography: "{typography.label-md}"
+  floating-panel:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.float}"
+    padding: 16px
+  caption-muted:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-muted}"
+    typography: "{typography.body-sm}"
+  hint-subtle:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
+  paper-caption:
+    backgroundColor: "{colors.paper-ground}"
+    textColor: "{colors.paper-ink-muted}"
+    typography: "{typography.body-sm}"
+  slide-confirm-track:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.label-md}"
+    rounded: "{rounded.control}"
+    height: 56px
+  progress-disc-dvd:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.disc-dvd-accent}"
+    typography: "{typography.data-mono}"
+  progress-disc-cd:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.disc-cd-accent}"
+    typography: "{typography.data-mono}"
+  progress-disc-bd:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.disc-bd-accent}"
+    typography: "{typography.data-mono}"
+  icon-svg:
+    size: 24px
 ---
-
-<!-- Rewritten 2026-11-10 to match the pages as built (discprobe/web/home: index.html :root, newplan.*, lobby.*).
-     The first seed (dark ink with a cyan accent, no light theme) is superseded. -->
 
 # Design System: disc-probe
 
 ## Overview
 
-像一件工具本来该有的样子：用户来完成一件事，一眼找到东西比风格重要。控件和导航用大家熟悉的做法，风格放在材质、字体和几个签名动作上。
+One desk, one lamp, and **only the disc has color** (一张桌子，一盏灯，桌上只有盘片带有彩色). `disc-probe` turns an ordinary optical drive into a metrology instrument and renders pictures directly onto the optical data surface of DVD, CD, and Blu-ray media. Its interface behaves like a clear architectural service manual: users immediately find what action moves the workflow forward, while style lives in material honesty, condensed-to-extended `Archivo` typography, fixed corner anchors, and a handful of signature hardware cues.
 
-- **两套主题，同一个世界。** 纸色（暖白纸、近黑墨）和墨色（深墨绿灰底、米白字），跟随系统，也能在页头或大厅的落地灯上切换。两套都按“只有盘是彩色的”来做。
-- **强调色是暖金属。** 纸色版是铜，墨色版是琥珀，都来自金盘的反射层。只给主操作、当前选中、焦点和悬停用。
-- **桌面拟物，一屏一件事。** 大厅是一张书桌上的四件东西：光驱（新作品）、文件盒（往期作品）、显示器和键盘（终端）、传真机（导入导出），再加一盏落地灯（主题开关）。其余功能都在页头。每个功能页有一个主角（新作品页是俯视的光驱，刻录页是刻录机），右半边是给人读、给人填的内容。
-- **签名动作：** 彩虹只出现在“光照在盘上”的地方：读盘、刻盘的进度条，色相跟着光头所在的半径走；拟真预览的盘面。其他地方不用彩虹。
-- **三档，同一套状态。** 每个场景都有对应的工具页面。
-  1. **工具界面**：没有美术图，任何设备都能用（core 包只带这一档）。
-  2. **三渲二烤图**：Blender 渲成图层，网页里只做平移、缩放、透明度；动态的部分（标签、进度、盘面图案）由页面叠上去画。不需要 WebGL。现在的大厅、新作品页、刻录页都在这一档。
-  3. **实时 3D**：WebGL，同样卡通着色，看起来和第 2 档是同一个世界。
+This document consolidates the visual rules of [STYLE.md](STYLE.md) (which remains the cross-project personal style card and is kept intact) together with the live tokens in `discprobe/web/home/index.html`, `discprobe/web/home/kit/style-tokens.css`, `discprobe/web/fonts/titles.css`, `discprobe/web/home/kit/kit.css`, and `discprobe/web/brand/README.md` into the machine-readable Google `design.md` specification.
 
-**固定位置规则（The Fixed Corners Rule）。** 下一步永远在右下角，上一步永远在左上角。四个角离窗口两条边一样远：页头一行和底部一行都是 `--row`（52 px）高，离窗口边 `--edge`，所以左上的字标、右上的工具、左下的光驱信息、右下的“下一步”到相邻两条边的距离相同。文字可以变（“下一步：放进图片”“开始测量”“刻录”），位置和大小不变，不随内容多少、任务出现或消失而移动。过场方向跟着走：下一步往右 / 右上 / 右下，上一步往左 / 左上 / 左下。
+### Five Invariant Rules (五条不变规则)
 
-**角落配重规则（The Corner Weight Rule）。** 四个角的元素都要有外形，“下一步”最多比其他角重一档。浮在桌面上方同一层的东西共用一套投影，灯在右上，影子落向左下。左下的光驱状态用细描边，不带投影：它有外形，但不和“下一步”争同一层。
+1. **Only the protagonist has color (只有主角有颜色).** Color belongs strictly to the optical disc protagonist (physical diffraction hues matching the TUI media palette: DVD purple-rose, CD cyan-green, BD bronze-gold). Everything else is surface ground, ink, rule, or action copper.
+2. **One projection angle (一个投影角).** Scene artwork uses a unified 30° isometric floor plane (`matrix(0.866, 0.5, -0.866, 0.5, 0, 0)`), matching flat labels and floor graphics without mixing camera perspectives.
+3. **One light source (一个光向).** A single lamp in the upper-right casts crisp lower-left shadows at a `40 : 22` horizontal-to-vertical ratio (`-40` left, `+22` down in CSS screen coordinates).
+4. **Two-tone cel linework (线稿，两档明暗).** Hardware geometry is stroked with clean `1.4px–1.6px` round-cap outlines and flat two-tone shading (lit face vs. shadow face), with no painterly softness or decorative textures.
+5. **Wide heavy uppercase display titles (Archivo 宽体粗大写).** Short headlines, wordmarks, object labels, and media codes use wide heavy styling (weight `700–800`, stretch `118%–125%`); oversized numerals use light weight `300` with tabular figures; monospace is reserved strictly for data.
+
+### Night-First Dual Faces & Rendering Tiers
+
+- **Night (`#0a1114`) is the primary face (夜是主面):** Deep cyan-tinted near-black (`195°` hue, low lightness) with warm off-white ink (`#eef0ee`) and lamp-lit paper forms (`#ece6d8` under the desk lamp). Screenshots, hero banners, and default application icons use the Night face.
+- **Paper (`#ebe7e0`) is the daytime secondary face (纸是白天副面):** Warm architectural paper ground with near-black ink (`#1d1b18`). Users may follow OS preference or toggle via the header theme button or lobby floor lamp.
+- **Three rendering tiers sharing one state machine:**
+  1. **Tool UI:** Clean HTML/CSS fallback requiring zero raster artwork (bundled with minimal core distributions).
+  2. **2.5D Baked Isometric Layers:** Pre-rendered Blender cel-shaded cutouts sorted in JSON (`lobby.json`, `newplan.json`) with live CSS transforms, glass shadows, labels, progress strips, and simulated disc previews layered in DOM/SVG/Canvas.
+  3. **Realtime WebGL:** Optional real-time 3D scene obeying the identical camera angle, lamp vector, and material roles.
 
 ## Colors
 
-颜色全部走变量（`index.html` 的 `:root` 和 `:root[data-theme="dark"]`），页面和组件不写死色值；烤图里的颜色和变量对得上（纸色底 `#ebe7e0`、墨色底 `#0a1114`；夜里灯下的纸是亮的，约 `#ece6d8`，纸上用墨色字）。
+All colors flow from CSS custom properties on `:root` (`Paper` light face) and `:root[data-theme="dark"]` (`Night` dark face). Never hardcode hex values in component scripts or secondary stylesheets. Every foreground/surface pair must satisfy WCAG AA contrast (`>= 4.5:1` for normal text).
 
-- **底和墨：** `bg`、`bg-2`（稍深的一层，用在凹下去的区域）、`ink` / `ink-2` / `ink-3`（正文、次要、弱），都过 WCAG AA。
-- **线：** `rule`、`rule-strong`。
-- **强调：** `accent`（铜 / 琥珀）。
-- **状态：** `good`、`warn`、`unknown`。“不知道”用中性色，配一句下一步怎么办，不当成错误。
-- **盘的种类各有一个色调**，来自 TUI 的媒体配色：DVD 紫粉（`--dvd`，就是字标里 PR 的色带）、CD 青、BD 铜。只用在盘、盘的标签和字标上。
+### Core Palettes (夜间主面与白天纸面)
 
-### Named Rules
+| Role | Night Primary (`dark`) | Paper Secondary (`light`) | Usage |
+|---|---|---|---|
+| Desk Ground (`--paper`) | `#0a1114` | `#ebe7e0` | Viewport background, base canvas |
+| Recessed Surface (`--paper-2`) | `#121a1e` | `#e4dfd7` | Inputs, tracks, recessed wells |
+| Primary Ink (`--ink`) | `#eef0ee` | `#1d1b18` | Headlines, body text, completed checkmarks |
+| Secondary Ink (`--ink-2`) | `#a6b0b3` | `#5d5850` | Labels, metadata, captions |
+| Subtle Ink (`--ink-3`) | `#7b868a` | `#8a847a` | Disabled hints, hairlines, tertiary labels |
+| Hairline Rule (`--rule`) | `#202d33` | `#cfc9bf` | Structural dividers and hairline borders |
+| Strong Rule (`--rule-strong`) | `#3a4a51` | `#a9a297` | Active dividers, scrollbars |
+| Action Copper (`--copper`) | `#e0ab5c` | `#a8693c` | Sole UI accent for action, focus, alerts |
+| Text Selection (`::selection`) | `#303e44` | `#d6cfc3` | Native text highlight |
 
-**强调色只给动作规则（The Action-Only Accent Rule）。** 平时是中性色；铜 / 琥珀只用在主操作、当前状态、焦点和悬停上。
+### Lit Sheet Under the Night Lamp (夜色灯下纸张)
 
-**彩虹只在盘上规则（The Rainbow-on-Disc Rule）。** 彩虹色带和 TUI 进度条同源（`ui.py` 的 `_rainbow`），只用于盘类任务的进度和盘面，不用在按钮、标题、背景或当前步骤上。
+In Night mode, desk forms physically illuminated by the overhead lamp render bright so ink retains daytime clarity without creating muddy olive midtones:
 
-**渐变字只给字标规则（The Wordmark-Only Gradient Rule）。** 渐变文字平时不用，只有字标例外（用户点名）：`DISC-PROBE` 的 `PR` 用 DVD 色带，`O` 是一张同色系的小盘，指上去转一圈。离开首页后字标收起成斜体 `DP`，P 的碗是半张盘，后面跟版本号。新作品表单的抬头用的就是这个收起的字标。
+- `--lit-paper`: `#ece6d8` (lit paper background)
+- `--lit-ink`: `#22231f` (primary ink on lit paper)
+- `--lit-ink-2`: `#55554c` (secondary labels on lit paper)
+- `--lit-ink-3`: `#7b796d` (subtle hints on lit paper)
+- `--lit-copper`: `#8f5628` (darkened action copper maintaining AA contrast on `#ece6d8`)
+
+### Paper Lobby Contrast & Optical Drive Focus
+
+In Paper (light) mode (`:root[data-theme="light"]` in `discprobe/web/home/lobby.css`), the lobby artwork renders lighter monitor glass (`screen_paper.webp` / `screen_on_paper.webp`) and a darker optical drive enclosure (`newplan_paper.webp`) so the optical drive reads as the desk's primary visual anchor:
+
+- **Monitor Screen Label (`.lb-label[data-target="screen"]`):** Uses lighter monitor glass ink `color-mix(in srgb, var(--ink-2) 84%, var(--ink))` rather than bright off-white, preserving legibility against the lighter glass reflection.
+- **Optical Drive Label (`.lb-label[data-target="newplan"]`):** Uses light paper-tinted ink `color-mix(in srgb, var(--paper) 60%, white)` over the darkened drive chassis.
+
+### Semantic Status & Protagonist Media Gradients
+
+- **No Traffic-Light Green/Red Status (`STYLE.md` & `index.html`):** Completed states use primary ink plus a checkmark (`--good: var(--ink)`); states requiring human intervention or reporting an error use copper accent (`--warn: var(--copper)`, bold weight + explanatory picture); unknown states use neutral grey (`#a6b0b3` night / `#6f6a62` paper) paired with explicit next-step guidance.
+- **Named Rule — Action-Only Accent (强调色只给动作):** Copper/amber (`--copper`) appears only on primary actions (`Next`), active interactive states, focus/hover feedback, and attention/error markers. Resting chrome stays neutral. In Paper mode, `#a8693c` is used for non-text borders, icons, and outlines (`3.59:1` UI contrast on `#ebe7e0`), while solid filled controls or copper text on light paper/lit sheets use darkened `--lit-copper` (`#8f5628`, `4.91:1` WCAG AA).
+- **Named Rule — Rainbow-on-Disc Only (彩虹只在盘上):** Full diffraction gradients appear **only** on active disc read/burn progress bars (mapping hue to laser head radius, matching TUI `ui._rainbow`) and simulated disc previews—never on buttons, panels, headings, or containers:
+  - **DVD (`--dvd`):** Paper `linear-gradient(90deg, #7262c6, #8d58b7, #a150a1, #b04985, #ba4765)`; Night `linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a)` (and vertical `180deg` for `--dvd-disc`).
+  - **CD (`--cd`):** Paper `linear-gradient(90deg, #2f7f95, #2f9396, #3c9f88, #57a874)`; Night `linear-gradient(90deg, #6cc6dc, #6fd3cf, #82dbb7, #a3e29b)`.
+  - **BD (`--bd`):** Paper `linear-gradient(90deg, #8a5a2e, #a8693c, #bf8448, #c99a52)`; Night `linear-gradient(90deg, #c98b4f, #d9a75c, #e4bb72, #ecca86)`.
+- **Named Rule — Wordmark-Only Gradient (渐变字只给字标):** Gradient text is forbidden everywhere in the UI except the `DISC-PROBE` hero wordmark (`PR` uses the DVD band beside a rotatable mini-disc `O`).
 
 ## Typography
 
-一种字体族：Archivo 可变字体（随包发布，不加载在线字体），中文用系统黑体。
+All fonts are bundled locally inside `discprobe/web/fonts/`—external font CDNs are strictly forbidden so offline/portable packages render identically everywhere.
 
-- **宽粗体（字宽 110–125%，字重 700–800）：** 字标、页面大标题（如“新作品”）、印在物体上的标签、盘名、盘种（DVD-R）。
-- **正常宽度：** 正文、标签、说明。正文不小于 16 px；表单字号随窗口缩放（`clamp`）。
-- **等宽（`--mono`）：** 只给测量值、命令、路径、命令行日志，所有数字用等宽数字。
-
-### Named Rules
-
-**等宽只给数据规则（The Mono-Is-Data Rule）。** 等宽字体只用于测量值、命令和路径，不为了显得“技术”而用。
+- **Latin & Numerals (`Archivo` Variable Font):** `Archivo-VF-latin.woff2` (`font-weight: 100 900`, `font-stretch: 62% 125%`).
+- **Shared Font Tokens (`discprobe/web/home/kit/style-tokens.css`):** Centralizes `--font-body` (`"Archivo", system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif`), `--font-data` (`ui-monospace, "Cascadia Mono", Consolas, monospace`), and `--font-terminal` (`"Cascadia Mono", Consolas, ui-monospace, monospace`) for secondary pages (such as `learn/page.css` and `.term-screen` in `terminal.css` at `15px / 1.45`).
+- **Lobby Rug Greeting (`LobbyHand` Subset):** `discprobe/web/home/lobby.css` pairs `SmileySans-Oblique.woff2` with a `2.8 KB` subset `SmileySans-Oblique-greeting.woff2` scoped by `unicode-range` (`U+0020`, English uppercase weekday letters `A, D-F, H-I, M-P, R-U, W, Y`, and Chinese glyphs `一三二五六周四快愉日` for `lobby-weekday.js` greetings `HAPPY <WEEKDAY>` / `周X愉快`), used solely on `.lb-rug-greeting`.
+- **Calibrated Display Stack (`discprobe/web/fonts/titles.css`):** Generated by `tools/align_title_fonts.py`, aligning x-height and line metrics across platforms:
+  `--font-title: "Archivo Title", "Disc Title SC", "Disc Title Latin Fallback", "Disc Title SC Fallback", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif`
+  - `Disc Title SC` bundles `SourceHanSansSC-Heavy-subset.woff2` (`weight: 900`, `size-adjust: 96.869245%`, `ascent-override: 90.637643%`, `descent-override: 21.678707%`, `line-gap-override: 0%`) strictly for short Chinese titles; unsupported custom project names fall back cleanly to system sans-serif.
+  - Latin fallback (`Arial Black`) calibrates advance width across stretch stops `62%` through `125%`.
+- **Hierarchy by Weight & Width, Never Color:**
+  - **Extended Bold Titles (`weight 700–800`, `width 110%–125%`):** Wordmarks, page display headings, hardware surface labels, disc titles, media codes (`DVD-R`), uppercase short headings (`118%–125%` per `STYLE.md`).
+  - **Oversized Numerals (`weight 300`, `tnum`):** Large radial/sector/time readouts.
+  - **Body & Labels (`weight 400`, `16px`, `line-height: 1.55`):** Normal width (`100%`), scaling cleanly across desktop and narrow viewports; never below `16px` for core body copy (`--font: "Archivo", system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif`).
+  - **Named Rule — Mono-Is-Data (等宽只给数据):** `--mono` (`ui-monospace, 'Cascadia Mono', Consolas, monospace`) is used solely for measured values, CLI commands, file paths, and log streams—never decoratively to appear "technical". Tabular numerals (`font-variant-numeric: tabular-nums`) apply to all status strips and device counters.
 
 ## Layout
 
-- **页头一行：** 左上是上一步和字标（收起时字标后跟版本号），右上是工具按钮（盘库、语言、主题、设置），同一条中线；两边的内容边对齐（`--edge`）。盘库页的字标居窗口正中，不是居上一步和工具之间。
-- **底部一行：** 和页头对称，离窗口下边 `--edge`、高 `--row`，没有底色和分隔线；左边是光驱和任务（任务名、彩虹进度、取消，点开看日志），右边是固定的“下一步”，两者在同一条中线上。窗口下沿往上渐变成纸色，从它下面经过的内容（新作品的纸、滚动的栏）仍然看得清。任务出现或消失时“下一步”不动。
-- **内容区：** 页面内容放在两行之间，上下各留 16 px：从 `--edge + --row + 16px` 到离下边 `--foot + 16px`（设计页三栏、终端、刻录页都这样）。提示条也停在 `--foot + 16px`。
-- **一页一个模式：** 首页（大厅）、新作品、标定、设计、预览、刻录，靠“下一步 / 上一步”和过场在模式间走（`data-mode`）。标定是可以从中途绕出去、做完回到原处的一段，不是主线上的一站。
-- **大厅：** 场景按窗口等比放进去，左上的空处放问候语（核心里按一周的时间段问好的那套）和“上次：某个作品”。标签印在物体表面（按那一面的四个角做透视变形），不浮在半空。
-- **表单页：** 左边是主角，右边是一张大纸。纸看得见的右边在 `--edge` 上，上沿在页头一行下面 16 px，一直伸到窗口下边，“下一步”浮在纸上；纸上的字是墨，不用卡片和阴影堆层次。
-- **一屏一件事：** 当前要做的事最显眼，其余收起来；空状态直接告诉用户第一步做什么。加载、出错、结果出来时，周围的东西不挪位置。
-- 手机页面（拍照）单列，单手操作。
+### Fixed Four-Corner Frame (固定四角规则)
 
-## Art
+Every desktop view shares an unmoving perimeter frame (`--edge: clamp(20px, 3.2vw, 56px)`, `--row: 52px`, `--foot: calc(var(--edge) + var(--row))`):
 
-- **烤图：** 场景用正交相机（大厅、刻录页），新作品页是正俯视；灯光、雾、阴影事先烤进图里。每件物品一层，按自己的边界裁小（控制解码后的内存），只有底图是整张；纸色、墨色各一套。
-- **位置都写在 JSON 里**（`lobby/lobby.json`、`newplan/newplan.json`）：图层的框、可点区域的轮廓、标签所在的面、深度。页面不靠手量坐标。
-- **页面画的东西：** 标签文字、可点区域的描边、进度、盘面图案、日志。它们跟着自己的图层一起动。
-- **画面不骗人：** 模型里的光驱抽屉只在真实光驱弹出时打开；用户自己弹出了，画面也跟着。
+- **Top Header Row (`52px` high, `--edge` inset):** Back navigation + collapsed wordmark (`DP <version>`) at top-left; global utilities (Library, Language, Theme, Settings) at top-right along one horizontal centerline. On the Library page, the wordmark sits mathematically centered in the viewport rather than between left/right button clusters.
+- **Bottom Footer Row (`52px` high, `--edge` inset):** Drive readout + live task progress strip/log toggle at bottom-left; primary **`Next`** action permanently anchored at bottom-right along the same centerline. Bottom paper-gradient scrim keeps scrolling content legible behind it without adding an opaque divider bar.
+- **Immovable Anchors:** Label text inside `Next` updates dynamically (`Next: Choose picture` -> `Start timing` -> `Burn`), while its corner coordinates and footprint never shift when status, errors, or background jobs appear or clear. Page transitions follow directionality (`Next` advances right/up-right/down-right; `Back` returns left).
+- **Content Stage & Modes (`data-mode`):** Active workspace sits between `--edge + --row + 16px` (top) and `--foot + 16px` (bottom). Screens represent discrete modes (`lobby`, `newplan`, `calibrate`, `design`, `preview`, `burn`), with Calibration acting as an interruptible detour that returns smoothly to the caller's step.
+- **Lobby vs. Split Form Pages:** Lobby scales the isometric desk proportionally with greeting + recent work tucked into the upper-left negative space and perspective-mapped labels glued to physical objects. Task pages place the hero hardware view left and a tall grounded sheet on the right aligned cleanly to `--edge`.
+- **Single-Column Phone Layout:** Mobile photo-capture pages collapse strictly into a single thumb-reachable vertical stack.
 
-## Motion
+## Elevation & Depth
 
-- **表达状态变化：** 150–260 ms（反馈、展开、悬停时物体抬起 8 px）。
-- **场景过场：** 0.3–0.65 s，随时能点掉，不挡输入（大厅飞到光驱上方放大成新作品页；纸袋升起、纸装进去 1000 ms，再一起掉出画面 600 ms，这一段是用户要求放慢的）。
-- **大厅的鼠标微动（例外）：** 鼠标移动时镜头跟着微微移动，近处的图层多（最多约 7 px）、远处的少，带缓动。它不表达状态，是大厅这一处的氛围例外；减弱动效、触屏时关闭（`lobby.js` 的 `DRIFT`）。
-- 开场只放第一次；系统开了减弱动效时，动画全部停止。
+`disc-probe` models depth through **a glass UI pane hovering just above an isometric desk**, governed strictly by the real scene lamp geometry in `index.html`:
+
+- **Single Upper-Right Lamp Geometry:**
+  - Normalized projection vector matches Blender scene camera calcs (`-40 : +22` screen ratio, parameterized by live pixel-to-mm scale `--mm`, baseline `2.4px`).
+  - `--glass-desk`: `calc(-44 * var(--mm)) calc(24 * var(--mm)) calc(10 * var(--mm)) var(--glass-ink)` (glass pane height ~78 mm above the bare desk).
+  - `--glass-drive`: `calc(-4 * var(--mm)) calc(2.2 * var(--mm)) calc(2.4 * var(--mm)) var(--glass-ink)` (short crisp shadow when hovering right above the optical drive at 71.3 mm).
+  - Scene items resting directly on the desk use short tight contact shadows (`--paper-desk`, `--envelope-desk-drop`), while words printed onto objects cast **no shadow**.
+- **Shared Secondary Surface Shadows (`discprobe/web/home/kit/style-tokens.css`):**
+  - `--shadow-sheet`: `-14px 18px 40px rgb(40 30 15 / .16)` in Paper mode and `-14px 18px 40px rgb(0 0 0 / .4)` in Dark mode (`:root[data-theme="dark"]`), grounding secondary paper sheets such as `.fx-paper` and `.fx-notice` in `faxnews.css`.
+  - `--shadow-terminal`: `0 24px 60px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .06) inset`, framing `.term-bezel` in `terminal.css` with a subtle inner bezel catchlight.
+- **Corner Weight Rule (角落配重规则):** All four corner items carry explicit visual boundaries. Top/bottom secondary controls sit softly anchored; the bottom-right `Next` action may weigh at most one elevation tier heavier than neighboring corners. Bottom-left drive status uses a hairline border with zero drop shadow so it never competes with `Next`.
+- **Surface Stacking Discipline:** Hierarchy uses two tonal layers (`--paper` vs `--paper-2`) plus hairlines (`--rule`). Floating overlays use **either** a border **or** a directional lamp shadow—never both at once—and **no frosted glass (`backdrop-filter: blur`)** or radial glow effects. Night shadows (`rgb(10 17 20 / .85)`) are paired with an inset top-right lamp catchlight (`--glass-edge: inset -1px 1px 0 rgb(255 255 255 / .1)`).
 
 ## Shapes
 
-- 圆角只有两档，按层级分：按钮、输入框、标签的悬停框 4 px；浮起来的东西（终端窗口、设置菜单、提示条、设计页的浮动工具条）8 px。嵌在控件里的小标记（开关的滑块、滑条的把手、缩略图）2 px。圆形只给盘和圆点。不用 0 圆角（细线加直角会像报纸排版），也不在一个层级里混用几个差不多的值。
-- 层次用底色深浅和线表达；需要浮起时用边框或阴影二选一，不同时用。不用装饰性的毛玻璃。
-- 盘种选择是例外的形状：半张盘挂在纸的上沿，下面两圈按键是同心圆切出来的（内圈种类、外圈类型）。
+- **Signature Architectural Crispness (`STYLE.md` Target `2px` vs. Primary Shell `4px`/`8px`):**
+  - `STYLE.md` defines **`2px` (`rounded.target`)** as the canonical cut-paper corner radius across controls and surfaces (`14%` reserved solely for square app launcher icons), giving crisp engineered sheet edges rather than pill-like softness.
+  - **Shared Secondary Token (`--radius: 2px` in `discprobe/web/home/kit/style-tokens.css`):** Imported via `kit/kit.css` and `learn/page.css` and applied across secondary views (`terminal.css`, `faxnews.css`, `pastworks.css`, `photocal.css`, `presetio.css`, `shelf.css`, `guide.css`, `burn-stop.css`, `curve-edit.css`, `learn/page.css`).
+  - **Primary Shell Tiers (`index.html` / `footer.css` / `design.css`):** Retains `4px` (`control`) for primary buttons, form fields, slide-confirm tracks, and label hover frames; `8px` (`float`) for floating panels (editor floating bar `.fbar`, options bar `.ed-options`, toast alerts, tooltips); and `2px` (`mark`) for embedded micro-elements (switch thumbs, slider handles, thumbnails).
+  - Do not mix zero-radius hairline boxes (which resemble newsprint columns) or ad-hoc intermediate radii within the same elevation tier.
+- **Physical & Circular Exceptions:**
+  - **Faxnews Key Overlay (`6px` in `faxnews.css`):** `.fx-key` intentionally uses `border-radius: 6px` (and `.fx-key.start.down` uses `50%`) because the pressed-key highlight sits directly over the photographed fax keys and matches their physical molded corner rather than the UI `--radius` token.
+  - **Circular Discs & Dots:** Pure `9999px` circles are reserved strictly for optical discs and status indicator dots. Media type + format selection forms two concentric semicircular arcs hung along the upper paper edge.
+- **Iconography Geometry:** Single unified SVG set sized at `24px` (`16px`/`20px` inside dense inline controls) with consistent `1.4px–1.6px` stroke weight (`kit-icon` uses `1.5px`, `round` caps and joins, secondary details at `0.75px` and `0.4` opacity).
+
+## Components
+
+Every interactive control must render all seven explicit interaction states: **default**, **hover**, **focus-visible** (`2px` ink outline at `3px` offset, or `1.5px` in compact strips), **active/pressed**, **disabled** (`opacity: 0.45`, default cursor), **loading**, and **error** (bold copper + diagnostic picture).
+
+- **Action Buttons & Editor Control Hierarchy:** Labels always follow **Verb + Object** (`Write ISO`, `Erase disc`, `Measure drive`). Exactly one solid high-priority primary `Next` CTA (`#next` in `footer.css`, `52px` `--row` height, solid `--ink` fill on `--paper` with `--footer-lift` shadow) dominates per screen. Inside the editor workspace (`.ws:not(.pv)` in `design.css`), selectable controls yield visual weight to `Next`: segmented controls (`.seg button[aria-pressed="true"]`) use an outline/bottom-rule treatment (`border-bottom: 1.5px solid var(--ink-2)` on `--paper-2` with `--ink` text, and `color-mix(in srgb, var(--ink) 12%, var(--paper))` on hover) instead of solid `--ink` fill, while toolbar tools (`.tb`), layer items (`.lay`), and rig cards (`.ed-rig-opt`) mark active selection via `--copper` or `--ink` borders on `--paper-2`. In `editor-controls.mjs`, the colour preview CTA precedes its conditional help text and keeps introductory accordions collapsed below so colour controls remain immediately in view.
+- **Hold / Slide Destructive Burn Confirmation (`kit-slide` & Press-Hold):** Physical disc erase/write actions require deliberate human confirmation—either pressing and holding ~1 second as the signature rainbow arc fills around the disc button contour, or sliding the `56px` LTR confirm knob (`--over` spring overshoot)—always summarizing the target disc, sector count, and write speed before execution.
+- **Status Event Strip (`kit-status`):** Compact `12px+ × 44px` vertical tick bars (`4px` indicator bars) marking `done` (`--ink`), `needs` (`--copper`), and `unknown` (`0.25` opacity). Hover/focus opens an `overflow-wrap: anywhere` tooltip anchored cleanly above the strip without shifting layout.
+- **Optical Drive Selector (`kit-devices`):** Hairline-separated rows (`14px` vertical padding, `12px` icon gap) listing drive model, loaded media metadata, and bold `--copper` diagnostic messages when access is blocked or drive state is inconsistent.
+- **Lit-Sheet Forms & Inputs:** Form fields sit flush on the paper/lit-sheet surface without stacked cards-inside-cards, maintaining `>= 44px` hit height and clear plain-language copy where every line answers *"what will the user do differently after reading this?"*—tucking advanced technical flags inside expandable **Details**.
 
 ## Do's and Don'ts
 
-### Do:
+### Do
 
-- 每个可交互组件画齐七种状态：默认、悬停、焦点、按下、禁用、加载中、出错。
-- 按钮写“动词 + 对象”。
-- 每一行字都要回答“用户读了会做什么不同的事”；技术参数收进“详情”。
-- 浏览器自带的部分跟主题走：选中文字、光标、滚动条、焦点环。
-- 图标用一套线宽一致的 SVG。
-- 刻录用“按住约 1 秒、彩虹沿圆周填满”确认，按之前列出盘、扇区数和速度。
-- 能读出来的就不问：盘种、盘批次从光驱里的盘认出来；名字给建议，按 Tab 采用。
+- Do isolate color exclusively to the optical disc protagonist and use copper (`--copper`) strictly for interactive actions, focus, and required interventions.
+- Do style native browser affordances (`::selection`, scrollbars, carets, `:focus-visible`) to match both Night and Paper themes.
+- Do keep bottom-right `Next` and top-left `Back` pixel-locked across steps and async task updates.
+- Do interrogate the drive automatically for disc profile, writability, sector capacity, and MID before asking the user—suggest project names cleanly with `Tab` completion.
+- Do collapse or omit technical telemetry unless inside an expandable Details drawer or mono data readout.
 
-### Don't:
+### Don't
 
-- 不在标题上方加小标签（kicker / eyebrow）。
-- 不加没有阅读意义的装饰性小字和技术参数。版本号只出现在收起的字标后面（用户要求的例外）。
-- 不用一排同样大小的“图标 + 标题 + 一段字”卡片当页面结构，不套卡片。
-- 不用渐变文字（字标除外）、卡片左边的彩色粗边当装饰、Unicode 符号或 emoji 当图标。提示条左边的细色线只给“需要处理”的提示（如“这批盘还没标定”）。
-- 紫色、粉色只作为 DVD 的盘色出现；界面本身（按钮、背景、强调）不用。
-- 不用弹窗做不需要打断的事。
-- 不靠隐藏手势完成操作；滚轮、方向键、拖放都有看得见的对应。不用双击确认危险操作。
-- 不做每次都放的开场动画或进场编排。
+- Don't place eyebrow/kicker micro-labels above headings, or stack equal-sized "icon + title + blurb" bento cards inside content sheets.
+- Don't apply purple/pink DVD diffraction gradients to buttons, backgrounds, headings, or containers; reserve them strictly for DVD disc progress and previews.
+- Don't use traffic-light green/red for status badges—report completion with ink + tick, and attention/failure with bold copper + visual evidence.
+- Don't use Unicode symbols or emojis as UI icons; use unified single-weight SVGs (`kit-icon`).
+- Don't rely on hidden gestures (double-click burn confirmations, undocumented wheel shortcuts) or interruptive modal dialogs for non-blocking notices.
+- Don't replay intro choreography on repeat visits, and don't add frosted-glass blur (`backdrop-filter`) over baked layers.
+
+## Brand & Wordmark
+
+Brand vector assets live in [discprobe/web/brand/](discprobe/web/brand/README.md) (`24` static SVGs regenerated deterministically via `build_marks.py` + `tools/export_brand_icons.py` using Edge & Pillow):
+
+- **Family Marks:** Shared visual grammar across **Disc Probe** (DVD purple-rose), **Disc Lab** (CD cyan-green), and **Disc Neo** (BD gold-copper), constructed from one vertical ink stroke holding an upright colored disc.
+- **Asset Variants (`{paper,ink}`, Night `ink` default):**
+  - `icon`: Application icon with framed ground background (`32px` and above; `14%` corner radius).
+  - `icon-small`: Simplified low-detail vector **mandatory below `32px`** (e.g. `16px` / `24px` favicons).
+  - `mark`: Borderless compact monogram (`DP`) pinned beside the semantic core version outside the lobby.
+  - `wordmark`: Expanded `DISC-PROBE` hero mark on wide headers and docs (where `O` rotates gently on pointer hover and stays static elsewhere).
+
+## Isometric Art & Lighting
+
+- **Unified 30° Floor Projections (`STYLE.md`):**
+  - Floor plane: `matrix(0.866, 0.5, -0.866, 0.5, 0, 0)`
+  - Floor text plane: `matrix(0.866, -0.5, 0.866, 0.5, 0, 0)`
+- **Honest Hardware Mirroring:** Scene animations never fabricate tray state—the rendered optical drive tray slides open **only** when the physical drive tray is ejected or manually opened by the user.
+- **Layer Memory Budget:** Orthographic scenes (lobby, burn) and top-down views (newplan) bake lighting, AO, and desk shadows once per theme; each interactive prop crops tightly to its JSON bounding mask while only the desk plate spans full canvas.
+- **Reusable 3D Model Library Standards (`STYLE.md`):**
+  - Real millimeter units, origin at object bottom-center, consistent front orientation.
+  - Faces assigned semantic material roles (`chassis`, `side`, `metal`, `paper`), never baked colors, so Night/Paper re-renders swap palettes centrally.
+  - Clean hard-edged planar geometry (checked by script; photo-generated meshes serve only as proportions reference).
+  - Articulated sub-parts (trays, lids) separated with documented stroke/travel distance, provenance license, and bilingual thumbnail catalog card.
+
+## Motion & Interaction
+
+- **Duration & Curves:**
+  - Micro/state transitions: `150ms–260ms` using `--ease: cubic-bezier(.2, .8, .2, 1)`; symmetric enter/exit `--io: cubic-bezier(.65, 0, .35, 1)`.
+  - Spring settle overshoot on lifted objects and slide-confirm knobs: `--over: cubic-bezier(.34, 1.45, .55, 1)` (`8px` hover lift on clickable desk objects).
+  - Interruptible scene camera transitions: `300ms–650ms` (with explicit user-requested slow tactile timing on envelope insertion: `1000ms` slip-in + `600ms` exit).
+  - Numeric/status text updates (`kit-flip`) roll vertically per glyph cell clipped cleanly (`clip-path: inset(0)`).
+- **Lobby Parallax Exception:** Subtle damped pointer camera drift (`<= 7px` depth-scaled in `lobby.js` `DRIFT`) provides quiet desk tactility without signaling state; automatically disabled on touch devices.
+- **Reduced Motion & First-Run Discipline:** Respects OS `prefers-reduced-motion: reduce` and local `dp-motion="off"` storage setting (`:root[data-motion="off"] { --t: 0ms; }`), plus `.idle` animation pausing when backgrounded. Opening choreography plays on first launch only.
+
+## Migration & Alignment Notes
+
+Several intentional transitions connect [STYLE.md](STYLE.md) to the live assets on `dev/1.0.0`:
+
+1. **Unified `#0a1114` Night Ground:** `STYLE.md` (v1.0, 2026-11-14) replaced three legacy dark grounds (`#0e1317`, `#121211`, and `#161d1c` olive-teal) with Night B deep teal (`#0a1114`) + bright lamp-lit sheets (`#ece6d8`). CSS tokens in `index.html` already use `#0a1114`; legacy night baked PNG layers painted for `#161d1c` remain tracked for progressive Blender re-export.
+2. **2px Target Corner Radius & Shared Token Layer (`style-tokens.css`):** `discprobe/web/home/kit/style-tokens.css` centralizes `--radius: 2px`, `--font-body`, `--font-data`, `--font-terminal`, `--shadow-sheet`, and `--shadow-terminal` across secondary pages (`kit.css`, `learn/page.css`, `terminal.css`, `faxnews.css`, `pastworks.css`, `photocal.css`, `presetio.css`, `shelf.css`, `guide.css`, `burn-stop.css`, `curve-edit.css`). Primary shell views (`footer.css`, `design.css`) retain `4px`/`8px` where component layouts depend on them, and `faxnews.css` `.fx-key` (`6px`) remains an intentional hardware-matched exception.
+3. **Cross-Reference Governance:** Visual changes follow [STYLE.md](STYLE.md) for brand invariants, this `DESIGN.md` for machine-readable tokens and web layout rules, and [AGENTS.md](AGENTS.md) for pre-edit workflow checks.
