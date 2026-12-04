@@ -41,6 +41,13 @@ vm.runInContext(String.raw`
   speed=4; fillSpeeds(); assert.equal(speed,4); // explicit choice survives repaint
   speed=undefined;ctx.media='cd';fillSpeeds();assert.equal(speed,4);
   speed=undefined;ctx.media='dvd';ctx.drive.speeds=[4,6,10,16];fillSpeeds();assert.equal(speed,6);
+  // issue #54: a DVD check disc says 8× is the suggestion, next to the drive's own (inexact) 8× entry
+  const listed=W.select.replaceChildren;W.select.replaceChildren=function(...o){this.opts=o.map(x=>x.textContent);};
+  speed=undefined;ctx.drive.speeds=[4,8.01481481481481,16];ctx.iso={...ctx.iso,target:true};fillSpeeds();
+  assert.deepEqual(W.select.opts,['4×','8× · 8× suggested for a check disc','16×']);assert.equal(speed,8.01481481481481);
+  ctx.iso={...ctx.iso,target:false};fillSpeeds();assert.deepEqual(W.select.opts,['4×','8×','16×']);
+  ctx.media='cd';ctx.iso={...ctx.iso,target:true};fillSpeeds();assert.ok(!W.select.opts.some(o=>o.includes('suggested')));
+  ctx.media='dvd';ctx.iso={...ctx.iso,target:false};ctx.drive.speeds=[4,8,16];W.select.replaceChildren=listed;speed=undefined;
   task={status:'success',burnResult:{selected_speed_x:8,actual_speed_x:8.01,verification:{status:'completed',ok:94,differing:1,unreadable:1,untested:0,failures:[{lba:772000,radius_mm:39.2}]}}};
   paint();
   // what happened and what to do, in plain words; the numbers wait under Details

@@ -212,3 +212,27 @@ def test_live_result_ownership_is_shared_with_the_library_cli(tmp_path, monkeypa
     stale.write_bytes(works.encoded({str(active): {'media': 'dvd'}}))
     assert manager.rows()['dvd'] == [own]
     assert command('delete', own['id']).returncode == 0
+
+
+def test_earlier_photo_presets_belong_to_their_batch(tmp_path, monkeypatch):
+    """Issue #54: after a second photo save the first preset is still the batch's: listed with it, deleted and
+    restored with it, never a loose library row."""
+    root = tmp_path
+    monkeypatch.setenv('DISCPROBE_HOME', str(root))
+    geo = write_geo(root)
+    (root / 'presets').mkdir()
+    for name in ('calibration-1.json', 'calibration-2.json'):
+        (root / 'presets' / name).write_text('{"preset":{"id":"p","displayName":"Test"}}')
+    entry = next(row for row in rows(root) if not row['id'].startswith('preset:'))
+    for name in ('calibration-1.json', 'calibration-2.json'):
+        webui_catalog.save_entry(root, root / 'results', dict(id=entry['id'], preset=f'presets/{name}',
+                                                              geo=geo.relative_to(root).as_posix()))
+    current, = rows(root)
+    assert current['preset'] == 'presets/calibration-2.json'
+    manager = library.Library(root, root / 'results')
+    files = manager.preview(entry['id'])['files']
+    assert {'presets/calibration-1.json', 'presets/calibration-2.json'} <= {Path(f).as_posix() if isinstance(f, str) else f.get('path') for f in files}
+    removed = manager.delete(entry['id'], revision=manager.preview(entry['id'])['revision'], with_works=False)
+    assert rows(root) == [] and not any((root / 'presets').glob('calibration-*.json'))
+    manager.restore(removed['trash_id'])
+    assert rows(root)[0]['preset'] == 'presets/calibration-2.json' and len(rows(root)) == 1

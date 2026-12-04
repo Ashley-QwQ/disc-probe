@@ -513,3 +513,32 @@ def test_image_cli_refuses_an_along_track_shift_past_the_spiral_origin(tmp_path)
          pytest.raises(SystemExit) as stop:
         cli.cmd_image(args)
     assert 'outside the measured spiral' in str(stop.value)
+
+
+def test_work_moved_to_a_resumed_measurement_takes_its_photo_l(tmp_path):
+    """Issue #54: a work first made from an older measurement (no photos) and then from the resumed one that was
+    photographed gets that measurement's L in its new image record; the old one stays without it."""
+    old_summary, old_photo, _, _ = run_files(tmp_path / 'old', 'dvd')
+    old_photo.unlink()                                   # the batch's earlier measurement was never photographed
+    new_summary, _, record, fit = run_files(tmp_path / 'resumed', 'dvd')
+    parser, _, _ = cli._build_parser()
+    taken = {}
+    for name, summary in (('old', old_summary), ('resumed', new_summary)):
+        args = parser.parse_args(['image', '--geo', str(summary), '--media', 'dvd', '--output', str(tmp_path / f'{name}.iso')])
+
+        def write_image(path, *args, **kwargs):
+            image = Path(path)
+            image.write_bytes(bytes(4096))
+            meta = image.with_suffix('.image.json')
+            meta.write_text(json.dumps(dict(photo_l=kwargs['meta']['photo_l'])), encoding='utf-8')
+            return str(meta)
+
+        with patch.object(imagedisc, 'grid_design', return_value=np.zeros((600, 600), bool)), \
+             patch.object(imagedisc, 'sectors_to_radius', return_value=128), \
+             patch.object(imagedisc, 'write_iso', side_effect=write_image), \
+             patch.object(imagedisc, 'verify_iso', return_value=[]), patch.object(imagedisc, 'preview'), \
+             patch.object(cli, '_warn_other_run'), patch.object(cli, '_image_ready'):
+            cli.cmd_image(args)
+        taken[name] = json.loads((tmp_path / f'{name}.image.json').read_text(encoding='utf-8'))['photo_l']
+    assert not taken['old']['written']
+    assert taken['resumed']['written'] and taken['resumed']['L_mm'] == pytest.approx(record['offset_mm'])

@@ -209,7 +209,7 @@ def _capacity(root, mid, media, record, infos):
     return disc.get('capacity_sectors'), disc.get('capacity_source')
 
 
-def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
+def catalogue(root, out, *, inventory=None, occupied=None, progress=None, runs_out=None):
     root, out = Path(root).resolve(), Path(out).resolve()
     occupied = occupied or {}
     groups = {media: [] for media in ('dvd', 'cd', 'bd')}
@@ -219,6 +219,8 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
     metadata = guide._load(str(root / 'catalogue.json')) or {}
     metadata = {key: row for key, row in metadata.items() if isinstance(row, dict)} if isinstance(metadata, dict) else {}
     linked_presets = {_preset_path(root, value.get('preset')) for value in metadata.values() if isinstance(value, dict)}
+    linked_presets.update(_preset_path(root, old) for value in metadata.values() if isinstance(value, dict)
+                          for old in (value.get('earlier_presets') or []) if isinstance(old, str))
     batches, records, issues, identities = {}, {}, {}, {}
     for run in runs:
         if run.kind not in ('geo', 'timing') or not Path(run.path).resolve().is_relative_to(root) or run.simulated:
@@ -282,6 +284,7 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
             known = all(path.resolve() == path for path in evidence) and any(path.is_file() for path in evidence)
             entry['along_track'] = dict(known=known and photo_l(folder, media='cd')['written'])
         presets = {_preset_path(root, saved.get('preset'))}
+        presets.update(_preset_path(root, old) for old in (saved.get('earlier_presets') or []) if isinstance(old, str))
         presets.update(_preset_path(root, records[r.path].get('preset')) for r in related)
         presets.discard(None)
         linked_presets.update(presets)
@@ -293,6 +296,12 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
                 if path and (root / path).parent == out and Path(path).name.startswith('timing-'):
                     paths.add(path)
             inventory.setdefault(ident, set()).update(paths | presets)
+        # the batch's current preset (issue #54: the library showed only the measurement it was made from)
+        current = _preset_path(root, saved.get('preset'))
+        if current and (root / current).is_file():
+            entry['preset'] = current
+        if runs_out is not None:
+            runs_out[ident] = {_relative(root, r.path): issues[r.path] is None for r in related if r.kind == 'geo'}
         rows.append((not issue, run.when, entry))
     for _, _, entry in sorted(rows, key=lambda row: row[:2], reverse=True):
         groups[entry['row']].append(entry)
@@ -351,9 +360,10 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
 
 def save_entry(root, out, payload, *, occupied=None):
     photo_shift = None
-    if not isinstance(payload, dict) or set(payload) - {'id', 'name', 'left', 'preset'}:
+    if not isinstance(payload, dict) or set(payload) - {'id', 'name', 'left', 'preset', 'geo'}:
         raise ValueError('invalid catalogue entry')
-    entries = [item for row in catalogue(root, out, occupied=occupied).values() for item in row]
+    runs = {}
+    entries = [item for row in catalogue(root, out, occupied=occupied, runs_out=runs).values() for item in row]
     entry = next((item for item in entries if item['id'] == payload.get('id')), None)
     if not entry:
         raise ValueError('unknown catalogue entry')
@@ -364,9 +374,19 @@ def save_entry(root, out, payload, *, occupied=None):
         raise ValueError('invalid name')
     if 'left' in payload and (type(payload['left']) is not int or not 0 <= payload['left'] <= 100000):
         raise ValueError('invalid count')
-    if 'preset' in payload:
-        if entry['s'] == 'incomplete':
+    if 'geo' in payload:
+        # the measurement the preset was made from: one of this batch's, and one that passed (a batch's shown
+        # measurement may be another of its runs, e.g. after resuming an interrupted one)
+        geo = _relative(Path(root).resolve(), payload['geo']) if isinstance(payload['geo'], str) else None
+        known = runs.get(entry['id'], {})
+        if geo is None or geo not in known:
+            raise ValueError('the measurement does not belong to this batch')
+        if 'preset' in payload and not known[geo]:
             raise ValueError('calibration did not pass; complete the measurement before saving a preset')
+        payload = {k: v for k, v in payload.items() if k != 'geo'}
+    elif 'preset' in payload and entry['s'] == 'incomplete':
+        raise ValueError('calibration did not pass; complete the measurement before saving a preset')
+    if 'preset' in payload:
         value = payload['preset']
         path = (Path(root) / value).resolve() if isinstance(value, str) else None
         if path is None or not path.is_relative_to((Path(root) / 'presets').resolve()) or path.suffix != '.json' or not path.is_file():
@@ -385,8 +405,13 @@ def save_entry(root, out, payload, *, occupied=None):
         raise ValueError('catalogue must stay inside the workspace')
     data = read_metadata(path)
     previous = data.get(payload['id'])
-    data[payload['id']] = {**(previous if isinstance(previous, dict) else {}),
-                           **{k: v for k, v in payload.items() if k != 'id'}}
+    previous = previous if isinstance(previous, dict) else {}
+    update = {k: v for k, v in payload.items() if k != 'id'}
+    old = previous.get('preset')
+    if 'preset' in update and isinstance(old, str) and old != update['preset']:
+        earlier = [p for p in (previous.get('earlier_presets') or []) if isinstance(p, str) and p != update['preset']]
+        update['earlier_presets'] = [*[p for p in earlier if p != old], old]
+    data[payload['id']] = {**previous, **update}
     from .works import atomic, encoded
     atomic(path, encoded(data))
     return dict(saved=True, **({'photo_shift': photo_shift} if photo_shift is not None else {}))

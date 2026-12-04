@@ -435,7 +435,11 @@ export function stepAdvice(phase, ctx = {}) {
         : [pair('位置准不准，要刻检查盘拍照才知道。', 'How accurate the positions are, the check disc and its photos will show.'), pair('保存，再刻一张检查盘，用手机拍照修正偏差。' + photoCountAdvice.zh, 'Save, then burn a check disc and photograph it with your phone to correct the offset. ' + photoCountAdvice.en)],
     saved: ctx.photoTaken
       // the check disc was just burned and photographed: what is left is the finished picture
-      ? [pair('成品位置准不准，刻出来才知道。', 'How accurate the finished picture is, the burned disc will show.'), pair('回到上一步，生成成品的刻录文件，再刻第 3 张盘。生成时会自动用上照片读出的沿轨偏差。', 'Go back a step, make the burn file for the finished picture and burn disc 3. The along-track offset read from the photos is applied when the file is made.')]
+      // ctx.onward: the page's main button is "make the picture and burn it" (issue #54: "go back a step" led
+      // to the library when the calibration was resumed from there)
+      ? [pair('成品位置准不准，刻出来才知道。', 'How accurate the finished picture is, the burned disc will show.'), ctx.onward
+        ? pair('点“继续做图，刻成品”：放进图片，生成成品的刻录文件，再刻第 3 张盘。生成时会自动用上照片读出的沿轨偏差。', 'Press Make the picture and burn it: add the picture, make its burn file and burn disc 3. The along-track offset read from the photos is applied when the file is made.')
+        : pair('回到上一步，生成成品的刻录文件，再刻第 3 张盘。生成时会自动用上照片读出的沿轨偏差。', 'Go back a step, make the burn file for the finished picture and burn disc 3. The along-track offset read from the photos is applied when the file is made.')]
       : ctx.cd
         ? [pair('保存的是测量，不是成品：位置准不准，要刻出来才知道。', 'What is saved is a measurement, not a picture: how accurate it is, a burned disc will show.'), pair('去做图，刻成品。', 'Make the picture and burn it.')]
         : [pair('位置偏多少，要检查盘的照片才知道。', 'How far positions are off, the check disc photos will show.'), pair('刻检查盘并拍照。' + photoCountAdvice.zh + '之后去做图，刻成品。', 'Burn the check disc and photograph it. ' + photoCountAdvice.en + ' Then make the picture and burn it.')],

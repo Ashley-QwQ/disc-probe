@@ -226,3 +226,45 @@ def test_web_burn_history_survives_server_lifetime(tmp_path):
     events = catalog.catalogue(tmp_path, tmp_path / 'results')['dvd'][0]['history']
     assert [e['kind'] for e in events] == ['calibrate', 'burn']
     assert events[-1]['state'] == 'ok'
+
+
+def test_current_preset_and_its_history_stay_with_the_batch(tmp_path):
+    """Issue #54: the batch shows the preset it now uses; a photo saved on another of its measurements (a run
+    resumed from the library) is linked to it, earlier presets stay with it instead of becoming loose rows,
+    and a measurement that is not the batch's own, or did not pass, is refused."""
+    root = tmp_path
+    first = write_geo(root, '20261201-101500')
+    second = write_geo(root, '20261202-101500')
+    stopped = write_geo(root, '20261203-101500', stopped='cancelled')
+    other = write_geo(root, '20261204-101500', identity=dict(disc='OTHER <MID>', drive='Fake drive'))
+    rel = lambda p: p.relative_to(root).as_posix()
+    (root / 'presets').mkdir()
+    for name in ('one', 'two'):
+        (root / 'presets' / f'{name}.json').write_text(json.dumps({'preset': {'id': name, 'displayName': name, 'totalSectors': 1000}}))
+    batch = next(row for row in catalog.catalogue(root, root / 'results')['dvd'] if row['mid'] == 'TEST <MID>')
+    assert 'preset' not in batch
+    # linked through a measurement other than the one the library shows
+    shown = batch['geo']
+    elsewhere = rel(first) if shown != rel(first) else rel(second)
+    catalog.save_entry(root, root / 'results', dict(id=batch['id'], preset='presets/one.json', geo=elsewhere))
+    rows = catalog.catalogue(root, root / 'results')['dvd']
+    assert next(row for row in rows if row['id'] == batch['id'])['preset'] == 'presets/one.json'
+    assert not any(row.get('preset') == 'presets/one.json' and row['id'] != batch['id'] for row in rows)
+    # a second photo save: the new preset is current, the first stays the batch's (no loose "one" row)
+    catalog.save_entry(root, root / 'results', dict(id=batch['id'], preset='presets/two.json', geo=shown))
+    rows = catalog.catalogue(root, root / 'results')['dvd']
+    assert next(row for row in rows if row['id'] == batch['id'])['preset'] == 'presets/two.json'
+    assert [row['name'] for row in rows if row['id'].startswith('preset:')] == []
+    assert json.loads((root / 'catalogue.json').read_text())[batch['id']]['earlier_presets'] == ['presets/one.json']
+    # refused: another batch's measurement, a measurement that did not pass, an unknown path
+    for geo, words in ((rel(other), 'does not belong'), (rel(stopped), 'did not pass'), ('results/nowhere', 'does not belong')):
+        try:
+            catalog.save_entry(root, root / 'results', dict(id=batch['id'], preset='presets/one.json', geo=geo))
+        except ValueError as error:
+            assert words in str(error), (geo, error)
+        else:
+            raise AssertionError(f'{geo} accepted')
+    assert next(row for row in catalog.catalogue(root, root / 'results')['dvd'] if row['id'] == batch['id'])['preset'] == 'presets/two.json'
+    # a preset file that is gone is not offered
+    (root / 'presets' / 'two.json').unlink()
+    assert 'preset' not in next(row for row in catalog.catalogue(root, root / 'results')['dvd'] if row['id'] == batch['id'])

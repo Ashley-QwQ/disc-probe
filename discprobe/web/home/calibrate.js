@@ -1634,7 +1634,10 @@ function realPaint() {
     if (flow.detected.media === "cd" && !flow.savedPhotoShift?.written && !checkDiscOffered()) html += `<p>${esc(cdPhoto[api.lang()])}</p>`;
     if (flow.photoResult && !flow.savedPhotoShift?.origin?.startsWith('manual-')) html += photoStamp(flow.photoResult, flow.savedPhotoShift || {});
     const later = returnLabel?.() ?? (returnTo ? liveText('回到刚才那一步', 'Back to where you were') : liveText('回到大厅', 'Return to lobby'));
-    button = later;
+    // issue #54: the way on is the picture with this batch, not "back", which from the library meant the library
+    const onward = !checkDiscOffered() && (flow.savedBatch || (returnTo && flow.fromWork));
+    button = onward ? liveText('继续做图，刻成品', 'Make the picture and burn it') : later;
+    if (onward) html += `<button type="button" class="pc-text-button" id="cal-saved-back">${esc(later)}</button>`;
     if (checkDiscOffered() && cdTargetSupported()) {
       html += `<p>${liveText(`换一张同批空白盘，刻一张标靶盘，再用手机拍照。${photoCountAdvice.zh}程序会从照片读出沿轨方向的偏差。`,
         `Use another blank from the same batch to burn a target disc, then photograph it with your phone. ${photoCountAdvice.en} The photos show how far positions are off along the track.`)}</p>` +
@@ -1655,7 +1658,7 @@ function realPaint() {
       button = liveText('刻检查盘', 'Burn the check disc');
       if (flow.checkMaking) disabled = true;
     }
-    if (flow.savedBatch && !flow.checkMaking) html += `<button type="button" class="pc-text-button" id="cal-continue-work">${liveText('用刚标定的这批盘继续做图', 'Continue with this calibrated batch')}</button>`;
+    if (flow.savedBatch && !flow.checkMaking && checkDiscOffered()) html += `<button type="button" class="pc-text-button" id="cal-continue-work">${liveText('用刚标定的这批盘继续做图', 'Continue with this calibrated batch')}</button>`;
   }
   if (phase === 'starterCheck') {
     title = liveText('刻检查盘', 'Burn the check disc');
@@ -1725,6 +1728,7 @@ function realPaint() {
   const burnNotice=phase==='burn'&&!cdHere()&&(!flow.burnInspection||flow.burnInspection.gate||flow.burnInspection.error||flow.eraseRequested);
   const cd = flow.detected?.media === 'cd';
   const advice = flow.error || badBurn || burnNotice || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: savedPhotoConfirmed(flow), cd,
+    onward: phase === "saved" && !checkDiscOffered() && !!(flow.savedBatch || (returnTo && flow.fromWork)),
     external: phase === "burn" && cdHere() });
   $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;
   // Only a measurement that wrote correction.json has a curve to edit; a stopped one has none.
@@ -1795,6 +1799,7 @@ function realPaint() {
     try { const ask = flow.ask; await api.backend.answer(ask.job, ask.id, yes); flow.ask = null; paint(); } catch(e) {realError(e);}
   });
   $("cal-check-later")?.addEventListener("click", () => savedDone());
+  $("cal-saved-back")?.addEventListener("click", () => savedDone());
   $("cal-continue-work")?.addEventListener("click", continueWithBatch);
   $("cal-cd-photo")?.addEventListener("click", () => photograph(api, {item:flow.item, media:'cd', geo:flow.geo.path, returnTo}));
   $("cal-check-photo")?.addEventListener("click", () => {
@@ -3001,6 +3006,7 @@ async function realNext() {
     }
     else if (phase === "saved") {
       if (checkDiscOffered()) { await burnCheckDisc(); return; }
+      if (flow.savedBatch || (returnTo && flow.fromWork)) { continueWithBatch(); return; }
       savedDone(); return;
     }
     if(flow.realPhase==='burn'&&!cdHere()&&!flow.burnInspection)await refreshBurnInspection();
@@ -3151,20 +3157,35 @@ async function realSave() {
   const manual = flow.photoManual;
   const photoPath = manual ? flow.geo.path : flow.photoResult?.path || (flow.photoResult ? flow.geo.path : null);
   const photoFile = manual ? 'photo-manual.json' : 'photo.json';
-  const result = needsExport ? await realJob("disexport", {geo:flow.geo.path, sectors, output,
-    reading_drive:api.selectedDrive(), ...(photoPath ? {photo:`${photoPath.replace(/[\\/]+$/, '')}/${photoFile}`} : {})}) : { path: flow.preset };
+  // made but not yet linked to its batch (the library write failed): saving again links that same file
+  const source = JSON.stringify([flow.geo.path, photoPath, photoFile, sectors]);
+  const pending = flow.unlinkedPreset?.source === source ? flow.unlinkedPreset.result : null;
+  const result = pending ?? (needsExport ? await realJob("disexport", {geo:flow.geo.path, sectors, output,
+    reading_drive:api.selectedDrive(), ...(photoPath ? {photo:`${photoPath.replace(/[\\/]+$/, '')}/${photoFile}`} : {})}) : { path: flow.preset });
   if (!result?.path) throw new Error("No preset was saved.");
   if (manual && (!result.photo_shift?.written || result.photo_shift.provenance_sha256 !== manual.provenance_sha256)) {
     throw new Error(liveText('预设没能采用刚保存的人工值。请检查光驱与测量是否对应，再保存一次。',
       'The preset could not use the manual value just saved. Check the drive and measurement, then save again.'));
   }
+  flow.unlinkedPreset = {source, result};
   const state = await api.backend.state();
-  const entry = state.catalogue[flow.detected.media].find(x => x.geo === flow.geo.path);
-  if (!entry) throw new Error("The calibration is not in the saved catalogue.");
+  // the batch this measurement belongs to: by its shown measurement, else the batch the page was opened for (a
+  // batch resumed from the library may show another of its measurements); the server checks the geo is its own
+  const rows = state.catalogue[flow.detected.media], opened = flow.savedBatch?.id ?? flow.item?.id;
+  const entry = rows.find(x => x.geo === flow.geo.path) ?? (opened && rows.find(x => x.id === opened && !x.starter && !x.imported));
+  if (!entry) throw new Error(liveText('预设文件已生成，但没找到它所属的盘库批次。请再点一次保存。',
+    'The preset file is made, but its batch was not found in the library. Save again.'));
   // the name the form showed (the maker code, else the disc kind) unless one was typed; never the folder name
-  const saved = await api.backend.request("/api/catalogue", {id:entry.id, name:flow.realName?.trim()
-    || (flow.detected.media === 'cd' && flow.photoOnly ? entry.name : flow.detected?.mid) || entry.name, preset:result.path,
-    ...(flow.left == null ? {} : {left:flow.left})});
+  let saved;
+  try {
+    saved = await api.backend.request("/api/catalogue", {id:entry.id, name:flow.realName?.trim()
+      || (flow.detected.media === 'cd' && flow.photoOnly ? entry.name : flow.detected?.mid) || entry.name, preset:result.path,
+      geo:flow.geo.path, ...(flow.left == null ? {} : {left:flow.left})});
+  } catch (error) {
+    throw new Error(liveText(`预设文件已生成，但没能记进盘库（${error?.message || error}）。再点一次保存，会用同一份文件重试。`,
+      `The preset file is made but could not be recorded in the library (${error?.message || error}). Save again to retry with the same file.`));
+  }
+  flow.unlinkedPreset = null;
   flow.savedPhotoShift = saved.photo_shift || result.photo_shift || {written:false, reason:'no_photo'};
   await api.syncState?.();
   flow.savedBatch = api.catalogue?.(flow.detected.media)?.find(x => x.id === entry.id) ?? entry;
