@@ -18,6 +18,13 @@ import {colourShootGuide} from '../discprobe/web/home/design/colour-shoot-guide.
   const en = colourShootGuide(setup, 'en');
   assert.match(en, /224 mm from the centre.*71 mm to the left and 30 mm towards 6 o’clock.*210 mm above/);
   assert.match(en, /22° clockwise from 12 o’clock.*25 mm to the right and 62 mm towards 12 o’clock.*212 mm above/);
+  const above = colourShootGuide({grating: {axis: 'y', camera_mm: [0.3, 0, 200], flash_mm: [0, 40.2, 200],
+    views: [{angle_deg: 0}]}}, 'zh');
+  assert.match(above, /盘心正上方就是眼位/);
+  assert.match(above, /从盘心向 12 点 40 mm 就是灯位/);
+  assert.doesNotMatch(above, / 0 mm/);
+  assert.match(colourShootGuide({grating: {axis: 'y', camera_mm: [0, 0, 200], flash_mm: [0, 40, 200],
+    views: [{angle_deg: 0}]}}, 'en'), /position your eye directly above the centre/);
 }
 
 const read=f=>JSON.parse(fs.readFileSync(new URL('../discprobe/web/home/design/'+f,import.meta.url),'utf8'));

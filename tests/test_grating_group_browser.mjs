@@ -355,8 +355,9 @@ ${stderr}`;
       motion: el.querySelector('.grating-guide-motion').textContent,
       order: [...el.querySelectorAll('.grating-guide-order li')].map(item => item.textContent)};
   })()`);
-  assert.match(viewing.eye, /眼睛离盘心 224 mm。.*向右 0 mm、向 12 点 28 mm.*高 222 mm。/);
-  assert.match(viewing.lamp, /向右 0 mm、向 12 点 76 mm.*高 222 mm。/);
+  assert.match(viewing.eye, /眼睛离盘心 224 mm。盘放平。从盘心向 12 点 28 mm 就是眼位。.*高 222 mm。/);
+  assert.match(viewing.lamp, /从盘心向 12 点 76 mm 就是灯位。.*高 222 mm。/);
+  assert.doesNotMatch(viewing.eye + viewing.lamp, / 0 mm/);
   assert.match(viewing.lamp, /顺时针数 0°/);
   assert.match(viewing.motion, /抬起 12 点/);
   assert.match(viewing.order[0], /第 1 张 · 0°/);

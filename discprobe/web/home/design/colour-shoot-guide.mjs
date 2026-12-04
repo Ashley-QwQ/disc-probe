@@ -94,8 +94,9 @@ const GRATING = {
     up: '让数据面朝向眼睛。把盘上的 12 点箭头朝上。',
     horizontal: (left, mm) => `向${left ? '左' : '右'} ${mm} mm`,
     vertical: (down, mm) => `向 ${down ? 6 : 12} 点 ${mm} mm`,
-    eye: (distance, x, y, z) => `眼睛离盘心 ${distance} mm。盘放平。从盘心${x}、${y}就是眼位。眼睛比盘面高 ${z} mm。`,
-    lamp: (azimuth, x, y, z) => `用一盏小灯。从 12 点顺时针数 ${azimuth}° 找灯的方向。从盘心${x}、${y}就是灯位。灯比盘面高 ${z} mm。`,
+    at: parts => parts.length ? `从盘心${parts.join('、')} ` : '盘心正上方',
+    eye: (distance, at, z) => `眼睛离盘心 ${distance} mm。盘放平。${at}就是眼位。眼睛比盘面高 ${z} mm。`,
+    lamp: (azimuth, at, z) => `用一盏小灯。从 12 点顺时针数 ${azimuth}° 找灯的方向。${at}就是灯位。灯比盘面高 ${z} mm。`,
     x: '头和灯保持不动。以穿过盘心、连接 9 点和 3 点的轴摇盘。正角度时，抬起 12 点这一边。',
     y: '头和灯保持不动。以穿过盘心、连接 6 点和 12 点的轴摇盘。正角度时，压低 3 点这一边。',
     order: '从小角度慢慢摇到大角度，依次看这些图。角度是模型估计。',
@@ -106,8 +107,9 @@ const GRATING = {
     up: 'Face the data side. Point the disc’s 12 o’clock arrow up.',
     horizontal: (left, mm) => `${mm} mm to the ${left ? 'left' : 'right'}`,
     vertical: (down, mm) => `${mm} mm towards ${down ? 6 : 12} o’clock`,
-    eye: (distance, x, y, z) => `Keep your eye ${distance} mm from the centre. With the disc flat, position your eye ${x} and ${y} from the centre. Keep your eye ${z} mm above the disc.`,
-    lamp: (azimuth, x, y, z) => `Use one small lamp. Find its direction ${azimuth}° clockwise from 12 o’clock. Set it ${x} and ${y} from the centre. Keep it ${z} mm above the disc.`,
+    at: parts => parts.length ? `${parts.join(' and ')} from the centre` : 'directly above the centre',
+    eye: (distance, at, z) => `Keep your eye ${distance} mm from the centre. With the disc flat, position your eye ${at}. Keep your eye ${z} mm above the disc.`,
+    lamp: (azimuth, at, z) => `Use one small lamp. Find its direction ${azimuth}° clockwise from 12 o’clock. Set it ${at}. Keep it ${z} mm above the disc.`,
     x: 'Keep your head and lamp still. Rock the disc around the 9–3 o’clock axis through the centre. For positive angles, lift the 12 o’clock edge.',
     y: 'Keep your head and lamp still. Rock the disc around the 6–12 o’clock axis through the centre. For positive angles, lower the 3 o’clock edge.',
     order: 'Rock slowly from the lowest angle to the highest to see the pictures in this order. The angles are model estimates.',
@@ -124,7 +126,9 @@ function gratingGuide(view, lang, open) {
       !Array.isArray(views) || !views.every(item => Number.isFinite(item?.angle_deg))) return '';
   const w = GRATING[lang] ?? GRATING.zh;
   const fmt = value => Math.round(value).toLocaleString(lang);
-  const position = ([x, y, z]) => [w.horizontal(x < 0, fmt(Math.abs(x))), w.vertical(y < 0, fmt(Math.abs(y))), fmt(z)];
+  // A direction that rounds to 0 mm is left out ("0 mm to the right" reads as an instruction to move).
+  const position = ([x, y, z]) => [w.at([Math.round(x) ? w.horizontal(x < 0, fmt(Math.abs(x))) : null,
+    Math.round(y) ? w.vertical(y < 0, fmt(Math.abs(y))) : null].filter(Boolean)), fmt(z)];
   const [x, y] = camera, [lx, ly] = flash;
   const azimuth = (Math.round(Math.atan2(lx, ly) * 180 / Math.PI) + 360) % 360;
   const left = Math.min(-70, x-10, lx-10), right = Math.max(70, x+10, lx+10);

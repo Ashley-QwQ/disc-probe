@@ -61,4 +61,8 @@
 
 实盘观看未测。截图中的对比度和串扰为模型估计，两帧的结果列在上表。无待决定事项。
 
+## 审卡补改（网页会话）
+
+观盘图里方向取整后为 0 的那一项不再写出来，因为"向右 0 mm"读起来像是要人挪动。只剩一个方向时就写一个；两个都为 0 时写"盘心正上方"（英文 directly above the centre）。"28 mm就是眼位"补了空格。`test_editor_rig.mjs` 加了零分量和正上方两种情形，`test_grating_group_browser.mjs` 的断言跟着改，并断言句子里不再出现" 0 mm"。复跑这两项都通过：浏览器只用 chrome-headless-shell，没有退回 Edge，截图也随之重拍。
+
 STATUS: DONE
