@@ -501,48 +501,57 @@ class TimingProbe:
 
     def load_layout(self):
         """Read the optional in-band marker when a caller can reach the outer band."""
-        self._layout_loaded = True
         # A simulated image explicitly knows whether it has layout sectors.
         # Keep the established no-layout timing simulation's reads and noise stream.
         if getattr(self.dev, 'layout_sectors', None) == {}:
+            self._layout_loaded = True
             return
-        if self.media == "dvd":
-            from .randomlabel import START, END, MARKER_LBA, PENDING_LBA, STOP_SECTORS, read_marker
-            prev_exp = self._experiment
-            self._experiment = 'layout'
-            try:
-                pending = None
-                for anchor in (PENDING_LBA, MARKER_LBA, START):
-                    if anchor >= self.last_lba + 1:
-                        continue
-                    # This runs before a timed-read method is selected during setup.
-                    result = self._read(anchor, label='layout')
-                    if result.ok:
-                        spec = read_marker(result.data, self.last_lba + 1)
-                        if spec:
-                            if spec.get('marker_lba', START) != anchor:
-                                raise ValueError('random-label marker at wrong address')
-                            if spec.get('state') == 'pending':
-                                pending = spec
-                                self.identity_total = spec['total_sectors']
-                                # Do not probe the unrecorded outer band of the first session.
-                                # After append-and-close the final band marker supersedes this one.
-                                disc = self._cmd(mmc.read_disc_information(), 34)
-                                state = mmc.parse_disc_information(disc.data) if disc.ok else {}
-                                if state.get('disc_status') != 'complete':
-                                    self.summary['random_label'] = pending
-                                    return
-                            else:
-                                self.summary['random_label'] = spec
+        if self.media != "dvd":
+            self._layout_loaded = True
+            return
+        from .randomlabel import START, END, MARKER_LBA, PENDING_LBA, STOP_SECTORS, read_marker
+        inconclusive = False
+        prev_exp = self._experiment
+        self._experiment = 'layout'
+        try:
+            pending = None
+            for anchor in (PENDING_LBA, MARKER_LBA, START):
+                if anchor >= self.last_lba + 1:
+                    continue
+                # This runs before a timed-read method is selected during setup.
+                result = self._read(anchor, label='layout')
+                if result.ok:
+                    spec = read_marker(result.data, self.last_lba + 1)
+                    if spec:
+                        if spec.get('marker_lba', START) != anchor:
+                            raise ValueError('random-label marker at wrong address')
+                        if spec.get('state') == 'pending':
+                            pending = spec
+                            self.identity_total = spec['total_sectors']
+                            # Do not probe the unrecorded outer band of the first session.
+                            # After append-and-close the final band marker supersedes this one.
+                            disc = self._cmd(mmc.read_disc_information(), 34)
+                            state = mmc.parse_disc_information(disc.data) if disc.ok else {}
+                            if state.get('disc_status') != 'complete':
+                                self.summary['random_label'] = pending
+                                self._layout_loaded = True
                                 return
-                    elif anchor != PENDING_LBA and self.last_lba + 1 >= END:
-                        # Unknown edge content must not become a timing target. Default geo
-                        # still ends inside this band, even on an old disc with an unreadable edge.
-                        self.summary["random_label"] = {"exclude_lba": [min(STOP_SECTORS, START), self.last_lba + 1], "unreadable_marker": True}
-                if pending is not None:
-                    raise ValueError('closed pending-label disc has no valid appended layout; do not measure its outer area')
-            finally:
-                self._experiment = prev_exp
+                        else:
+                            self.summary['random_label'] = spec
+                            self._layout_loaded = True
+                            return
+                elif anchor != PENDING_LBA and self.last_lba + 1 >= END:
+                    # Unknown edge content must not become a timing target. Default geo
+                    # still ends inside this band, even on an old disc with an unreadable edge.
+                    self.summary["random_label"] = {"exclude_lba": [min(STOP_SECTORS, START), self.last_lba + 1], "unreadable_marker": True}
+                    inconclusive = True
+            if pending is not None:
+                raise ValueError('closed pending-label disc has no valid appended layout; do not measure its outer area')
+        finally:
+            self._experiment = prev_exp
+        # A retry under the final read method can still find a marker that the
+        # forced READ(10) setup scan could not read.
+        self._layout_loaded = not inconclusive
 
     def cache_test(self, reads: int = 40):
         self._experiment = "cache"

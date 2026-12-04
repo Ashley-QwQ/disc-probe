@@ -153,17 +153,20 @@ def _event_phases(stream, rows, summary):
             if not fit or fit.coherence < MEASURE_COHERENCE:
                 continue
             offsets = analysis.phase_offsets(fit, xt)
+            saved_used = int(row['used']) if row.get('used') is not None else None
             for fn in (analysis.robust_median_mean, analysis.robust_circular_mean):
                 ph = fn(offsets)
                 if ph['mean_deg'] is None:
                     continue
                 error = abs((ph['mean_deg'] - row['phase_deg'] + 180) % 360 - 180)
                 if error <= .02:
-                    candidates.append((error, ph))
-                    break
+                    # Prefer the estimator closest to the phase that was accepted at
+                    # measurement time; the saved read count breaks an exact tie.
+                    used_gap = abs(ph['used'] - saved_used) if saved_used is not None else 0
+                    candidates.append((error, used_gap, ph))
         if not candidates:
             raise ValueError(f"events.csv cannot reproduce accepted rung LBA {row['lba']}; keep the raw files together")
-        ph = min(candidates, key=lambda x: x[0])[1]
+        ph = min(candidates, key=lambda x: (x[0], x[1]))[2]
         new = dict(row)
         turns = round((row['unwrapped_deg'] - row['phase_deg']) / 360)
         new.update(phase_deg=ph['mean_deg'], unwrapped_deg=ph['mean_deg'] + 360 * turns,

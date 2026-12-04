@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import math
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,9 +11,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from discprobe import analysis, capacity, clv, geo, mmc, read_completion as rc, timing, varpitch
+from discprobe import analysis, capacity, clv, geo, mmc, randomlabel, read_completion as rc, timing, varpitch
 from discprobe.calib import SECTOR_BITS, theta
-from discprobe.scsi import Sense
+from discprobe.scsi import ScsiResult, Sense
 from discprobe.sim import SimDrive
 
 
@@ -34,6 +35,97 @@ def test_estimate_period_handles_half_turn_outlier_at_first_sample():
     assert abs(fit.period_s - period_s) < 1e-6
     assert fit.residual_std_s < 1e-5
     assert fit.used == 24
+
+
+def test_event_phases_prefers_phase_distance_and_breaks_ties_by_saved_count(monkeypatch):
+    rows = [dict(lba=100, period_ms=16.75, phase_deg=90.000, unwrapped_deg=450.0, used=20)]
+    header = "label,lba,t_end_ns,status,duration_us\n"
+    lines = []
+    for i in range(8):
+        lines.append(f"ref,0,{1000 + i * 10},0,40000")
+        lines.append(f"target,100,{2000 + i * 10},0,40000")
+    data = header + "\n".join(lines) + "\n"
+
+    def phase(mean, used):
+        return dict(mean_deg=mean, std_deg=0.1, sem_deg=0.01, used=used, total=24)
+
+    monkeypatch.setattr(analysis, "estimate_period", lambda *a, **k: SimpleNamespace(coherence=1.0))
+    monkeypatch.setattr(analysis, "phase_offsets", lambda fit, xt: [0.0] * len(xt))
+    monkeypatch.setattr(analysis, "robust_median_mean", lambda offsets: phase(90.002, 24))
+    monkeypatch.setattr(analysis, "robust_circular_mean", lambda offsets: phase(90.000, 20))
+
+    # The 90.002 degree median is within tolerance but farther from the saved 90.000.
+    summary = {"fit": {"reference_lba": 0}, "cache": {}}
+    out = rc._event_phases(io.StringIO(data), rows, summary)
+    assert out[0]["phase_deg"] == 90.000
+    assert out[0]["used"] == 20
+
+    # Equal phase error: the saved read count picks the 20-read candidate.
+    monkeypatch.setattr(analysis, "robust_median_mean", lambda offsets: phase(90.000, 24))
+    out = rc._event_phases(io.StringIO(data), rows, summary)
+    assert out[0]["used"] == 20
+
+
+def test_timing_layout_retry_after_inconclusive_read10_setup():
+    marker = randomlabel.marker(randomlabel.Label("LAYOUT-RETRY", 2295104).spec)
+
+    class _Read12OnlyMarker(SimDrive):
+        def __init__(self):
+            super().__init__(mode="cav", media="dvd", seed=3, jitter_us=0, outlier_rate=0,
+                             layout_sectors={randomlabel.START: marker})
+
+        def execute(self, cdb, data_len=0, direction=0, timeout_s=10):
+            if cdb[0] == 0x28:
+                lba = int.from_bytes(cdb[2:6], "big")
+                if lba in (randomlabel.PENDING_LBA, randomlabel.MARKER_LBA, randomlabel.START):
+                    return ScsiResult(2, b"", Sense(5, 0x20, 0), 0, 100)
+            return super().execute(cdb, data_len, direction, timeout_s)
+
+    class _Probe(timing.TimingProbe):
+        def cache_test(self):
+            pass
+
+        def settle_spindle(self):
+            pass
+
+        def period_test(self):
+            self.summary["period"] = {"rotation": {"mode": "CAV"}}
+
+        def phase_test(self):
+            pass
+
+    probe = _Probe(_Read12OnlyMarker(), log=lambda *_: None, reps=4, period_reads=20)
+    probe.run()
+    layout = [e for e in probe.events if e.label == "layout"]
+    assert [e.command for e in layout] == ["read10"] * 3 + ["read12"] * 3
+    assert probe.summary["random_label"]["text"] == "LAYOUT-RETRY"
+    assert probe._layout_loaded is True
+
+
+def test_timing_layout_success_scans_once():
+    marker = randomlabel.marker(randomlabel.Label("LAYOUT-ONCE", 2295104).spec)
+    dev = SimDrive(mode="cav", media="dvd", seed=3, jitter_us=0, outlier_rate=0,
+                   layout_sectors={randomlabel.START: marker})
+
+    class _Probe(timing.TimingProbe):
+        def cache_test(self):
+            pass
+
+        def settle_spindle(self):
+            pass
+
+        def period_test(self):
+            self.summary["period"] = {"rotation": {"mode": "CAV"}}
+
+        def phase_test(self):
+            pass
+
+    probe = _Probe(dev, log=lambda *_: None, reps=4, period_reads=20)
+    probe.run()
+    layout = [e for e in probe.events if e.label == "layout"]
+    assert [e.command for e in layout] == ["read10"] * 3
+    assert probe.summary["random_label"]["text"] == "LAYOUT-ONCE"
+    assert probe._layout_loaded is True
 
 
 def test_read_completion_replays_median_mean_and_writes_integer_used(tmp_path):
