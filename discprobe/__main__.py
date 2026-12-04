@@ -1677,6 +1677,12 @@ def _disexport_bd(args):
                "replaced": f"Replaced preset {_preset_label(preset)} in {result['path']}",
                "unchanged": f"Preset {_preset_label(preset)} is already in {result['path']} with the same values"}
               .get(result["action"], f"{result['action']} in {result['path']}"))
+        if result["kept"]:
+            print(f"Kept its {', '.join(result['kept'])}, which this tool does not write.")
+        if result["dropped_fields"]:
+            print(f"Dropped its {', '.join(result['dropped_fields'])}, which DiscImageStudio would refuse.")
+        if result["dropped"]:
+            print(f"Rewrote the file as plain JSON, so its {' and '.join(result['dropped'])} are not kept.")
         if result["backup"]:
             print(f"Previous file saved as {result['backup']}")
         if result["action"] != "unchanged":

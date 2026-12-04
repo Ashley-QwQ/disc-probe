@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 import math
-import threading
 from pathlib import Path
 
 import numpy as np
 import pytest
+from unittest.mock import patch
 
-from discprobe import bd, bdexport, cd, disexport, disinstall, presets
+from discprobe import bd, bdexport, disexport, disinstall, presets
 
 
 BD_CLV_FIT = {
@@ -77,7 +77,8 @@ def test_bdexport_install_tolerates_comments_crlf_disabled_and_replace_sanitizat
         '  "bluRayPresets": [\r\n'
         '    {"id": "bd-custom", "displayName": "BD Custom", "description": "desc", '
         '"totalSectors": 12088320, "innerRadiusMm": 24.64, '
-        f'"outerRadiusMm": {preset_obj["outerRadiusMm"]}, "invertMapping": false, "usableSectors": 17, "contributor": "  "}},\r\n'.replace("}}", "}")
+        f'"outerRadiusMm": {preset_obj["outerRadiusMm"]}, "invertMapping": false, "usableSectors": 17, '
+        '"contributor": "  ", "pitchLinear": -2, "pitchQuadratic": 0, "pitchCubic": 0}},\r\n'.replace("}}", "}")
         + '\r\n  ],\r\n'
         '  "disabledBluRayPresetIds": ["bd-custom", "other", "bd-custom"],\r\n'
         '}\r\n'
@@ -96,6 +97,11 @@ def test_bdexport_install_tolerates_comments_crlf_disabled_and_replace_sanitizat
     entry = doc["bluRayPresets"][0]
     assert "usableSectors" not in entry
     assert "contributor" not in entry
+    assert "pitchLinear" not in entry and "pitchQuadratic" not in entry and "pitchCubic" not in entry
+    assert res["dropped"] == ["comments", "trailing commas"]
+    assert set(res["dropped_fields"]) == {"usableSectors", "contributor",
+                                          "pitchLinear", "pitchQuadratic", "pitchCubic"}
+    assert res["kept"] == []
 
     # Re-enabling an unchanged preset that sits twice in disabledBluRayPresetIds returns action='enabled'.
     doc["disabledBluRayPresetIds"] = ["bd-custom", "bd-custom"]
@@ -217,40 +223,42 @@ def test_presets_null_lists_zero_sectors_cd_clv_and_orphan_cleanup(tmp_path):
     assert not corr_path.exists()
 
 
-def test_cd_custom_capacity_and_thread_safe_sector_layout_context():
-    # Custom capacity above CAPACITY (e.g. 90/99-min CD) is honoured, default still capped.
-    cd.check_capacity(380_000, capacity=405_000)
-    with pytest.raises(ValueError, match="359849"):
-        cd.check_capacity(380_000)
+def test_presets_import_cleans_both_partial_files_and_retry(tmp_path):
+    dvd_path = next((Path(__file__).parent / "data" / "dis-presets").glob("*builtin-dvd-0*.json"))
+    dvd = presets.parse(dvd_path.read_text(encoding="utf-8"))["entries"][0]["preset"]
+    varying_dvd = {**dvd, "pitchLinear": 0.001}
+    import hashlib
+    digest = hashlib.sha256(("dvd\0" + varying_dvd["id"]).encode()).hexdigest()[:24]
+    out_dir = tmp_path / "presets"
+    out_dir.mkdir()
+    preset_path = out_dir / f"dis-{digest}.json"
+    corr_path = out_dir / f"dis-{digest}-correction.json"
+    untouched = out_dir / "keep-me.txt"
+    untouched.write_text("existing", encoding="utf-8")
+    orig_open = Path.open
 
-    cd.set_sector_layout("mode1")
-    assert cd.sector_layout() == "mode1"
-    assert cd.USER_OFFSET == 16
+    def failing(path):
+        def open_(self, mode="r", *args, **kwargs):
+            if self == path and mode == "x":
+                raise OSError("simulated disk full")
+            return orig_open(self, mode, *args, **kwargs)
+        return open_
 
-    results = {}
+    with patch.object(Path, "open", failing(corr_path)):
+        with pytest.raises(OSError, match="disk full"):
+            presets.import_file(json.dumps(varying_dvd), "x.json", out_dir, media="dvd")
+    assert not corr_path.exists() and not preset_path.exists()
 
-    def worker():
-        # Other thread sees default mode1, not outer thread's context override.
-        results["other_before"] = (cd.sector_layout(), cd.USER_OFFSET)
-        with cd.sector_layout_context("mode2form1"):
-            results["other_inside"] = (cd.sector_layout(), cd.USER_OFFSET, len(cd.BYTE_BITS))
-        results["other_after"] = (cd.sector_layout(), cd.USER_OFFSET)
+    with patch.object(Path, "open", failing(preset_path)):
+        with pytest.raises(OSError, match="disk full"):
+            presets.import_file(json.dumps(varying_dvd), "x.json", out_dir, media="dvd")
+    assert not corr_path.exists() and not preset_path.exists()
+    assert untouched.read_text(encoding="utf-8") == "existing"
 
-    with pytest.raises(RuntimeError):
-        with cd.sector_layout_context("mode2form1"):
-            assert cd.sector_layout() == "mode2form1"
-            assert cd.USER_OFFSET == 24
-            assert np.array_equal(cd.MASK, cd.SCRAMBLE[24:24 + cd.SECTOR_BYTES])
-            t = threading.Thread(target=worker)
-            t.start()
-            t.join()
-            raise RuntimeError("verify restore on exception")
-
-    assert results["other_before"] == ("mode1", 16)
-    assert results["other_inside"] == ("mode2form1", 24, cd.SECTOR_BYTES)
-    assert results["other_after"] == ("mode1", 16)
-    assert cd.sector_layout() == "mode1"
-    assert cd.USER_OFFSET == 16
+    rep = presets.import_file(json.dumps(varying_dvd), "x.json", out_dir, media="dvd")
+    assert len(rep["written"]) == 1
+    assert preset_path.exists() and corr_path.exists()
+    assert untouched.read_text(encoding="utf-8") == "existing"
 
 
 def test_bd_custom_start_psn_and_texture_range_validation():

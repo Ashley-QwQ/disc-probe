@@ -19,8 +19,6 @@ This module maps data symbols; it does not simulate parity or EFM/DSV.
 
 from __future__ import annotations
 
-import contextlib
-import contextvars
 import os
 
 import numpy as np
@@ -60,24 +58,8 @@ SCRAMBLE = np.concatenate([np.zeros(12, np.uint8), scramble_sequence()])
 # 24. Pre-scrambling for the wrong layout turns every texture into noise (seen on the first
 # CD rings disc), so check the mode byte of a burned sector with READ CD.
 SECTOR_LAYOUTS = {"mode1": 16, "mode2form1": 24}
-_DEFAULT_LAYOUT = "mode1"
-_LAYOUT_OVERRIDE: contextvars.ContextVar[str | None] = contextvars.ContextVar("cd_sector_layout", default=None)
-
-
-def _current_layout() -> str:
-    return _LAYOUT_OVERRIDE.get() or _DEFAULT_LAYOUT
-
-
-def _current_offset() -> int:
-    return SECTOR_LAYOUTS[_current_layout()]
-
-
-def _current_mask() -> np.ndarray:
-    return _LAYOUT_TABLE[_current_layout()][1]
-
-
-def _current_byte_bits() -> np.ndarray:
-    return _LAYOUT_TABLE[_current_layout()][2]
+USER_OFFSET = 16
+MASK = SCRAMBLE[USER_OFFSET:USER_OFFSET + SECTOR_BYTES]
 
 
 def lfsr_period():
@@ -89,12 +71,12 @@ def lfsr_period():
 
 
 def payload_for(q, lba=0):
-    return np.asarray(q, dtype=np.uint8) ^ _current_mask()
+    return np.asarray(q, dtype=np.uint8) ^ MASK
 
 
 def recorded(payload, lba=0):
     """Scrambled bytes in USER order; use user_to_physical to locate them."""
-    return np.asarray(payload, dtype=np.uint8) ^ _current_mask()
+    return np.asarray(payload, dtype=np.uint8) ^ MASK
 
 
 # Figure C.4: output data slots name words 0,4,8,1,5,9,2,6,10,3,7,11.
@@ -136,14 +118,13 @@ def user_to_physical(lba, byte):
     byte = np.asarray(byte, np.int64)
     if np.any((byte < 0) | (byte >= SECTOR_BYTES)):
         raise ValueError("user byte must be in 0..2047")
-    return raw_to_physical(np.asarray(lba, np.int64) * RAW_BYTES + _current_offset() + byte)
+    return raw_to_physical(np.asarray(lba, np.int64) * RAW_BYTES + USER_OFFSET + byte)
 
 
 def physical_to_user(frame, slot):
     """(lba, user offset, controllable); headers/ECC/parity/lead-in are false."""
-    offset = _current_offset()
     raw = physical_to_raw(frame, slot)
-    lba, byte = raw // RAW_BYTES, raw % RAW_BYTES - offset
+    lba, byte = raw // RAW_BYTES, raw % RAW_BYTES - USER_OFFSET
     ok = (raw >= 0) & (byte >= 0) & (byte < SECTOR_BYTES)
     return lba, byte, ok
 
@@ -163,50 +144,15 @@ def user_positions(lbas):
     return channel_position(frame, slot)
 
 
-def _build_layout_table() -> dict[str, tuple[int, np.ndarray, np.ndarray]]:
-    table = {}
-    bytes_idx = np.arange(SECTOR_BYTES, dtype=np.int64)
-    for name, offset in SECTOR_LAYOUTS.items():
-        mask = SCRAMBLE[offset:offset + SECTOR_BYTES]
-        frame, slot = raw_to_physical(offset + bytes_idx)
-        byte_bits = channel_position(frame, slot).astype(np.float64)
-        table[name] = (offset, mask, byte_bits)
-    return table
-
-
-_LAYOUT_TABLE = _build_layout_table()
-
-
-def __getattr__(name: str):
-    if name == "USER_OFFSET":
-        return _current_offset()
-    if name == "MASK":
-        return _current_mask()
-    if name == "BYTE_BITS":
-        return _current_byte_bits()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+BYTE_BITS = user_positions(np.array([0]))[0].astype(np.float64)
 
 
 def set_sector_layout(name: str) -> None:
     """Switch the user-data position ("mode1" or "mode2form1") for everything in this module."""
-    global _DEFAULT_LAYOUT
-    if name not in SECTOR_LAYOUTS:
-        raise KeyError(name)
-    _DEFAULT_LAYOUT = name
-    if _LAYOUT_OVERRIDE.get() is not None:
-        _LAYOUT_OVERRIDE.set(name)
-
-
-@contextlib.contextmanager
-def sector_layout_context(name: str):
-    """Temporarily switch the active CD sector layout within the current execution context."""
-    if name not in SECTOR_LAYOUTS:
-        raise KeyError(name)
-    token = _LAYOUT_OVERRIDE.set(name)
-    try:
-        yield name
-    finally:
-        _LAYOUT_OVERRIDE.reset(token)
+    global USER_OFFSET, MASK, BYTE_BITS
+    USER_OFFSET = SECTOR_LAYOUTS[name]
+    MASK = SCRAMBLE[USER_OFFSET:USER_OFFSET + SECTOR_BYTES]
+    BYTE_BITS = user_positions(np.array([0]))[0].astype(np.float64)
 
 
 # cdrdao's name for each layout: the disc type on the first line, the track mode on the track.
@@ -214,7 +160,7 @@ CDRDAO_MODES = {"mode1": ("CD_ROM", "MODE1"), "mode2form1": ("CD_ROM_XA", "MODE2
 
 
 def sector_layout() -> str:
-    return _current_layout()
+    return next(name for name, offset in SECTOR_LAYOUTS.items() if offset == USER_OFFSET)
 
 
 def toc_path(iso: str) -> str:
@@ -249,5 +195,5 @@ def read_end_bits(lba, count=1):
 
 
 def check_capacity(sectors, capacity=CAPACITY):
-    if not 21 <= sectors <= capacity:
-        raise ValueError(f"CD image needs 21..{capacity} sectors, got {sectors}")
+    if not 21 <= sectors <= min(capacity, CAPACITY):
+        raise ValueError(f"CD image needs 21..{min(capacity, CAPACITY)} sectors, got {sectors}")

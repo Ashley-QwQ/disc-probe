@@ -332,18 +332,22 @@ def default_path() -> str:
     return os.path.join(base, "DiscImageStudio", FILE_NAME)
 
 
-def _read_catalog_with_meta(path: str) -> tuple[dict, bool, bool]:
-    """Read `disc-presets.json`, tolerating BOM/comments/trailing commas; return (doc, created, crlf)."""
+def _read_catalog_with_meta(path: str) -> tuple[dict, bool, bool, list[str]]:
+    """Read `disc-presets.json`, tolerating BOM/comments/trailing commas.
+
+    Returns (document, created, crlf, dropped), where `dropped` names tolerant syntax the
+    rewrite would not keep: "comments" and/or "trailing commas".
+    """
     try:
         with open(path, encoding="utf-8-sig", newline="") as f:
             text = f.read()
     except FileNotFoundError:
-        return {"schemaVersion": SCHEMA_VERSION, **{name: [] for name in CATALOG_LISTS}}, True, False
+        return {"schemaVersion": SCHEMA_VERSION, **{name: [] for name in CATALOG_LISTS}}, True, False, []
     except OSError as e:
         raise BdPresetError(f"cannot read {path}: {e.strerror or e}") from None
     crlf = "\r\n" in text
     if not text.strip():
-        return {"schemaVersion": SCHEMA_VERSION, **{name: [] for name in CATALOG_LISTS}}, False, crlf
+        return {"schemaVersion": SCHEMA_VERSION, **{name: [] for name in CATALOG_LISTS}}, False, crlf, []
     try:
         document_in = json.loads(text)
     except json.JSONDecodeError:
@@ -353,11 +357,18 @@ def _read_catalog_with_meta(path: str) -> tuple[dict, bool, bool]:
             raise BdPresetError(
                 f"{path} has a /* comment with no closing */; the file was left alone.") from None
         trimmed = disinstall._strip_trailing_commas(uncommented)
+        dropped = []
+        if uncommented != text:
+            dropped.append("comments")
+        if trimmed != uncommented:
+            dropped.append("trailing commas")
         try:
             document_in = json.loads(trimmed)
         except json.JSONDecodeError as e:
             raise BdPresetError(
                 f"{path} is not valid JSON ({e.msg} at line {e.lineno}); the file was left alone") from None
+    else:
+        dropped = []
     if not isinstance(document_in, dict) or not isinstance(document_in.get(BD_PRESET_LIST), list):
         raise BdPresetError(f"{path} has no {BD_PRESET_LIST} list, so it is not the DiscImageStudio "
                             f"preset file this tool knows (it writes a file with schemaVersion 4 and a "
@@ -375,12 +386,12 @@ def _read_catalog_with_meta(path: str) -> tuple[dict, bool, bool]:
             document_in[name] = []
         elif not isinstance(value, list):
             raise BdPresetError(f"{path} has a {name} value that is not a list")
-    return document_in, False, crlf
+    return document_in, False, crlf, dropped
 
 
 def read_catalog(path: str) -> dict:
     """The preset file, or an empty schema-4 one when it does not exist yet."""
-    document_in, _, _ = _read_catalog_with_meta(path)
+    document_in, _, _, _ = _read_catalog_with_meta(path)
     return document_in
 
 
@@ -403,7 +414,7 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
         raise BdPresetError(str(e)) from None
     check(entry["totalSectors"], entry["innerRadiusMm"], entry["outerRadiusMm"],
           usable_sectors=entry.get("usableSectors"))
-    catalog, created, crlf = _read_catalog_with_meta(target)
+    catalog, created, crlf, dropped = _read_catalog_with_meta(target)
     items = catalog[BD_PRESET_LIST]
     action, index = "added", None
     for i, existing in enumerate(items):
@@ -424,11 +435,38 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
     disabled_key = "disabledBluRayPresetIds"
     disabled = catalog.get(disabled_key)
     was_disabled = isinstance(disabled, list) and entry["id"] in disabled
+    kept: list[str] = []
+    dropped_fields: list[str] = []
     if action == "unchanged" and not was_disabled:
-        return {"path": target, "action": action, "created": False, "backup": None, "from_schema": version}
+        return {"path": target, "action": action, "created": False, "backup": None,
+                "from_schema": version, "count": len(items), "dropped": [], "kept": [],
+                "dropped_fields": []}
     if action == "replaced":
+        kept = sorted(key for key in items[index] if key not in entry)
         merged = {**items[index], **entry}
-        disinstall._drop_unusable_fields(merged, False, family="bd")
+        dropped_fields = disinstall._drop_unusable_fields(merged, False, family="bd")
+        # A merged record can keep pitch terms this tool does not write. DiscImageStudio
+        # refuses a shape that is not positive over the whole disc, and one stale field
+        # hides every user preset, so drop the terms rather than keep an invalid record.
+        pitch_keys = ("pitchLinear", "pitchQuadratic", "pitchCubic")
+        if any(key in merged for key in pitch_keys):
+            pitches = [merged.get(key) for key in pitch_keys]
+            if (not all(disinstall._number(value) for value in pitches)
+                    or not disinstall._pitch_positive(*pitches)):
+                for key in pitch_keys:
+                    if key in merged:
+                        del merged[key]
+                        if key not in dropped_fields:
+                            dropped_fields.append(key)
+        if dropped_fields:
+            kept = [key for key in kept if key not in dropped_fields]
+        try:
+            disinstall.check_identity(merged.get("id"), merged.get("displayName"))
+            check(int(merged["totalSectors"]), float(merged["innerRadiusMm"]),
+                  float(merged["outerRadiusMm"]), usable_sectors=merged.get("usableSectors"))
+        except (KeyError, TypeError, ValueError, disinstall.InstallError) as e:
+            raise BdPresetError(
+                f"{target} has an existing preset that would be invalid after --replace: {e}") from None
         items[index] = merged
     elif action == "added":
         items.append(entry)
@@ -443,11 +481,14 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
             shutil.copy2(target, backup)
         except OSError as e:
             raise BdPresetError(f"cannot back up {target}: {e.strerror or e}") from None
+    changed = created or action != "unchanged"
     try:
         disinstall._write_atomic(target, disinstall._render(catalog, crlf))
     except OSError as e:
         raise BdPresetError(f"cannot write {target}: {e.strerror or e}") from None
-    return {"path": target, "action": action, "created": created, "backup": backup, "from_schema": version}
+    return {"path": target, "action": action, "created": created, "backup": backup,
+            "from_schema": version, "count": len(items),
+            "dropped": dropped if changed else [], "kept": kept, "dropped_fields": dropped_fields}
 
 
 def _twist_report(fit: dict, total_sectors: int, inner_mm, outer_mm, pitch_um, bit_nm,

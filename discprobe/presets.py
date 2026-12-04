@@ -254,23 +254,28 @@ def import_file(text, filename, directory="presets", *, selected=None, dry_run=F
         if path.exists() or ('correction' in document and correction_path.exists()):
             report['duplicates'].append(dict(index=i, path=str(path), reason='already exists; left unchanged'))
             continue
-        wrote_correction = False
+        created_paths = []
         try:
             if 'correction' in document:
-                with correction_path.open('x', encoding='utf-8') as stream:
+                # Add the path only after open('x') proved we created it: a pre-existing
+                # file must survive a failed retry, and a partial one must not.
+                stream = correction_path.open('x', encoding='utf-8')
+                created_paths.append(correction_path)
+                with stream:
                     json.dump(row['correction'], stream, indent=2, allow_nan=False)
                     stream.write('\n')
-                wrote_correction = True
-            with path.open("x", encoding="utf-8") as stream:
+            stream = path.open("x", encoding="utf-8")
+            created_paths.append(path)
+            with stream:
                 json.dump(document, stream, ensure_ascii=False, indent=2, allow_nan=False)
                 stream.write('\n')
         except FileExistsError:
-            if wrote_correction:
-                correction_path.unlink(missing_ok=True)
+            for created in created_paths:
+                created.unlink(missing_ok=True)
             report["duplicates"].append(dict(index=i, path=str(path), reason="already exists; left unchanged"))
         except BaseException:
-            if wrote_correction:
-                correction_path.unlink(missing_ok=True)
+            for created in created_paths:
+                created.unlink(missing_ok=True)
             raise
         else:
             report["written"].append(dict(index=i, path=str(path)))
