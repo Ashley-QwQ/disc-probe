@@ -92,6 +92,7 @@ class GratingPreviews:
             if self.setup is None:
                 self.setup = core.response_setup()
             preview = core.solve_preview(design, *self.setup, check=entry.check)
+            preview.prepare_exposure(entry.check)
             report = core.preview_report(preview, entry.check)
             report['targets'] = [png(image) for image in preview.targets()]
             with self.lock:

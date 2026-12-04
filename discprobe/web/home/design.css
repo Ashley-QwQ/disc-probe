@@ -518,10 +518,10 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .grating-tilt { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; align-items:center; font-size:14px; }
 .grating-tilt input { grid-column:1 / -1; width:100%; min-width:0; margin:0; accent-color:var(--copper); }
 .grating-tilt output, .grating-metrics { font-variant-numeric:tabular-nums; }
-.grating-frames { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:end; }
+.grating-frames { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px; }
 .grating-frames[hidden] { display:none; }
-.grating-frames figure { display:grid; gap:4px; min-width:0; margin:0; }
-.grating-frames figcaption { font-size:13px; color:var(--ink-2); }
+.grating-frames figure { display:grid; grid-row:span 2; grid-template-rows:subgrid; align-items:start; min-width:0; margin:0; }
+.grating-frames figcaption { align-self:stretch; font-size:13px; color:var(--ink-2); }
 .grating-frames img { inline-size:100%; background:var(--bg-2); border:1px solid var(--rule); }
 .grating-metrics { list-style:none; display:grid; gap:6px; margin:0; padding:0; font-size:13px; }
 .grating-metrics:empty { display:none; }

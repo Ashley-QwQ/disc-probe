@@ -59,7 +59,35 @@ def test_preview_reuses_the_iso_weights_and_response(tmp_path):
                                rtol=1e-6)
     picture = preview.render(angle, 'quick')
     assert picture.mode == 'RGB' and max(picture.size) <= core.PREVIEW_SIZES['quick']
-    assert len(preview.metrics()) == 2
+    metrics = preview.metrics()
+    assert len(metrics) == 2
+    preview.prepare_exposure()
+    assert preview.metrics() == metrics
+
+
+@pytest.mark.parametrize('peak, gain', [(.02, 16), (.25, 4), (2., 1)])
+def test_preview_uses_one_bounded_exposure_for_the_sweep(peak, gain):
+    class TestPreview(core.Preview):
+        def xyz(self, angle, rows, columns, check):
+            check()
+            # Neutral greys expose cleanly. Ignore the bright off-disc cells and the lone hotspot.
+            level = peak * {0: 1/2, 6: 1., -10: 1/4}[angle]
+            xyz = np.full((len(rows), len(columns), 3), level)
+            xyz[:, columns < 10] = 100.
+            xyz[-1, -1] = 100.
+            return xyz
+
+    preview = TestPreview(None, np.zeros((20, 140)), None, [], [], (1500, 990), (30.6, 54.),
+                          {'views': [{'angle_deg': 0}, {'angle_deg': 6}]})
+    preview.prepare_exposure()
+    assert preview.exposure_gain == pytest.approx(gain)
+    for angle in (0, 6, -10):
+        quick = np.asarray(preview.render(angle, 'quick'))
+        fine = np.asarray(preview.render(angle, 'fine'))
+        np.testing.assert_array_equal(quick[5, 20], fine[5, 20])
+    target = np.asarray(preview.render(6, 'fine'))[5, 20]
+    off_angle = np.asarray(preview.render(-10, 'fine'))[5, 20]
+    assert (off_angle < target).all()
 
 
 def test_preview_cli_writes_only_png_and_metrics(tmp_path):
@@ -74,6 +102,12 @@ def test_preview_cli_writes_only_png_and_metrics(tmp_path):
     assert child.returncode == 0, child.stdout + child.stderr
     report = json.loads((output / 'metrics.json').read_text(encoding='utf-8'))
     assert report['model_estimate'] is True
+    preview = core.solve_preview(prepare(work()), *core.response_setup())
+    preview.prepare_exposure()
+    assert 1 < report['exposure_gain'] == pytest.approx(preview.exposure_gain)
+    for item in report['predictions']:
+        with Image.open(output / item['png']) as image:
+            np.testing.assert_array_equal(image, preview.render(item['angle_deg'], 'fine'))
     assert [item['angle_deg'] for item in report['predictions']] == [-5, 2.5, 6]
     assert [item['angle_deg'] for item in report['metrics']] == [0, 6]
     assert {path.name for path in output.iterdir() if path.suffix != '.lock'} == {
@@ -86,8 +120,10 @@ def test_preview_http_validation_renders_and_supersedes(tmp_path, monkeypatch):
     backend = webui.Backend(tmp_path, drive_provider=lambda: [])
     entered, release = Event(), Event()
     render = core.Preview.render
+    exposures = []
 
     def controlled(self, angle, quality, check):
+        exposures.append(self.exposure_gain)
         if angle == 5:
             entered.set()
             assert release.wait(10)
@@ -135,6 +171,8 @@ def test_preview_http_validation_renders_and_supersedes(tmp_path, monkeypatch):
                 assert image.mode == 'RGB'
             release.set()
             assert old.result()[1]['code'] == 'grating_preview_replaced'
+            assert 1 < exposures[0] <= 16
+            assert exposures == [exposures[0], exposures[0]]
             assert exchange(dict(session, request=5, operation='cancel'))[0] == 200
             assert exchange({**frame, 'request': 6})[1]['code'] == 'grating_preview_expired'
         finally:

@@ -1,7 +1,7 @@
 // A grating layer group in the editor, end to end through Disc Lab (a virtual drive): two pictures -> Ctrl-click both ->
 // group -> grating effect -> angles -> the export page runs the real `gratingcard` job (about 3 minutes, a 4 GB ISO
 // in the temporary workspace) -> the burn page. Nothing is burned. Put TEMP on a drive with 5 GB free.
-// GRATING_SHOTS=<folder> keeps screenshots (paper and night).
+// GRATING_SHOTS=<folder> keeps screenshots of the settled previews and viewing guides.
 import {devToolsPortFile, launchBrowser, selectBrowser, stopBrowser} from './browser.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
@@ -54,13 +54,54 @@ async function until(expression, name, ms) {
     throw Error(name + ': ' + JSON.stringify(state), {cause: error});
   }
 }
-const viewport = (width, height) => cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
+const viewport = (width, height, mobile = false) =>
+  cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile});
 async function capture(name) {
   if (!shots) return;
   await evaluate('document.fonts.ready');
   await delay(300);
   const result = await cdp('Page.captureScreenshot', {format: 'png', captureBeyondViewport: false});
   await writeFile(join(shots, name + '.png'), Buffer.from(result.data, 'base64'));
+}
+async function captureThemes(name) {
+  if (!shots) return;
+  await capture(name + '-paper-zh');
+  await evaluate(`document.documentElement.dataset.theme = 'dark'`);
+  await capture(name + '-dark-zh');
+  await evaluate(`document.documentElement.dataset.theme = 'light'`);
+}
+const preview = `document.querySelector('.grating-preview')`;
+async function settledPreview(angle) {
+  const label = (angle > 0 ? '+' : '') + angle + '°';
+  await evaluate(`(() => {
+    const slider = ${preview}.querySelector('input');
+    slider.value = ${angle};
+    slider.dispatchEvent(new Event('input', {bubbles: true}));
+  })()`);
+  await until(`${preview}.dataset.quality === 'fine' &&
+    ${preview}.querySelector('.grating-frame-status').textContent.endsWith(' · ${label}')`, 'fine preview ' + label, 90000);
+  await evaluate(`Promise.all([...${preview}.querySelectorAll('img')].map(image => image.decode()))`);
+}
+async function checkCaptionAlignment() {
+  const sizes = await evaluate(`(() => {
+    const el = ${preview};
+    const bounds = selector => [...el.querySelectorAll(selector)].map(node => node.getBoundingClientRect());
+    const [left, right] = bounds('figcaption');
+    const [target, model] = bounds('.grating-frames img');
+    return {captionTop: left.top-right.top, captionHeight: left.height-right.height,
+      imageTop: target.top-model.top, overflow: el.scrollWidth-el.clientWidth,
+      pageOverflow: document.scrollingElement.scrollWidth-innerWidth};
+  })()`);
+  for (const n of Object.values(sizes)) assert.ok(Math.abs(n) <= 1, JSON.stringify(sizes));
+}
+const metrics = () => evaluate(`[... ${preview}.querySelectorAll('.grating-metrics li')].map(li => li.textContent)`);
+async function saveDesign(name) {
+  if (!shots) return;
+  const text = await evaluate(`(async () => {
+    const {editorActions} = await import('./design.js');
+    return editorActions().projectText({grating: true});
+  })()`);
+  await writeFile(join(shots, name + '.discdesign'), text);
 }
 async function checkAnglePreview() {
   await evaluate(`document.querySelector('.grating-preview summary').click()`);
@@ -90,20 +131,28 @@ async function checkAnglePreview() {
   }))`);
   assert.ok(rendered[0].size <= 80 && rendered[1].size > 80 && rendered[1].size <= 320, JSON.stringify(rendered));
   assert.equal(await evaluate(`document.querySelectorAll('.grating-metrics li').length`), 2);
-  assert.match(await evaluate(`document.querySelector('.grating-warning')?.textContent ?? ''`), /透出来/);
-  assert.match(await evaluate(`document.querySelector('.grating-frames').textContent`), /目标图.*模型模拟/s);
-  await evaluate(`document.querySelector('.grating-preview').scrollIntoView({block:'center'})`);
-  await capture('grating-preview-paper-zh');
-  await evaluate(`document.documentElement.dataset.theme = 'dark'`);
-  await capture('grating-preview-dark-zh');
-  await evaluate(`document.documentElement.dataset.theme = 'light'; document.getElementById('lang').click()`);
-  await viewport(375, 850);
+  const values = await metrics();
+  console.log('3 o’clock:', values);
+  assert.ok(values.every(value => !value.includes('对比度偏低')), JSON.stringify(values));
+  assert.ok(values.every(value => /串扰 第 [12] 张 \d+%/.test(value)), JSON.stringify(values));
+  for (const [index, angle] of [0, 6].entries()) {
+    await settledPreview(angle);
+    assert.deepEqual(await evaluate(`[...${preview}.querySelectorAll('figcaption')].map(node => node.textContent)`),
+      [`目标 · 第 ${index+1} 张`, '模型模拟 · 已自动提亮']);
+    await checkCaptionAlignment();
+    await evaluate(`${preview}.scrollIntoView({block:'center', behavior:'instant'})`);
+    await captureThemes(index ? 'grating-preview-angle2' : 'grating-preview');
+  }
+  await evaluate(`document.getElementById('lang').click()`);
+  await viewport(390, 844, true);
   await until(`document.querySelector('.grating-preview summary')?.textContent === 'Angle preview'`, 'narrow English preview');
-  const overflow = await evaluate(`(() => {
-    const el = document.querySelector('.grating-preview');
-    return [el.scrollWidth-el.clientWidth, document.scrollingElement.scrollWidth-innerWidth];
-  })()`);
-  assert.ok(overflow.every(n => n <= 1), JSON.stringify(overflow));
+  await evaluate(`document.querySelector('.ed-panel-picker [data-panel="layers"]').click()`);
+  await until(`${preview}.querySelector('img').getBoundingClientRect().width > 0`, 'visible phone preview');
+  await checkCaptionAlignment();
+  assert.equal(await evaluate(`${preview}.querySelectorAll('figcaption')[1].textContent`), 'Model simulation · auto-brightened');
+  await evaluate(`${preview}.scrollIntoView({block:'center', behavior:'instant'})`);
+  await capture('grating-preview-narrow-en');
+  await evaluate(`document.querySelector('.ed-panel-picker [data-panel="layers"]').click()`);
   await viewport(1440, 900);
   await evaluate(`document.getElementById('lang').click()`);
 }
@@ -122,10 +171,20 @@ async function open(url, {theme, lang, batch}) {
   return identifier;
 }
 async function picture(path, draw) {
-  // two pictures with transparent backgrounds, drawn by the browser itself
-  const data = await evaluate(`(() => { const c = document.createElement('canvas'); c.width = c.height = 240;
+  const data = await evaluate(`(() => { const c = document.createElement('canvas'); c.width = 240; c.height = 180;
     const g = c.getContext('2d'); ${draw}; return c.toDataURL('image/png').split(',')[1]; })()`);
   await writeFile(path, Buffer.from(data, 'base64'));
+}
+
+async function placeLayers(x, y) {
+  for (const i of [0, 1]) {
+    await evaluate(`document.querySelectorAll('.lay')[${i}].click()`);
+    await until(`document.querySelector("input[data-k='x']")`, 'layer controls');
+    await evaluate(`(() => { for (const [k, v] of [["x", ${x}], ["y", ${y}], ["width", 24]]) {
+      const input = document.querySelector("input[data-k='" + k + "']");
+      input.value = String(v); input.dispatchEvent(new Event("input", {bubbles: true}));
+    } })()`);
+  }
 }
 
 let server;
@@ -176,23 +235,25 @@ ${stderr}`;
   await evaluate('document.getElementById("next").click()');
   await until(`document.documentElement.dataset.mode === "design" && document.querySelector(".f-img")`, 'editor', 60000);
 
-  // two pictures with transparent backgrounds
-  const sun = join(temp, 'sun.png'), moon = join(temp, 'moon.png');
-  await picture(sun, "g.fillStyle = '#f2b632'; g.beginPath(); g.arc(120, 120, 90, 0, 7); g.fill()");
-  await picture(moon, "g.fillStyle = '#5b7bd6'; g.beginPath(); g.arc(120, 120, 90, 0, 7); g.fill(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(160, 95, 80, 0, 7); g.fill()");
+  // The letter and the star occupy disjoint halves of the same frame.
+  const letter = join(temp, 'A.png'), star = join(temp, 'Star.png');
+  await picture(letter, `g.fillStyle = '#fdd38a';
+    g.beginPath(); g.moveTo(12, 150); g.lineTo(49, 30); g.lineTo(77, 30); g.lineTo(114, 150);
+    g.lineTo(86, 150); g.lineTo(79, 126); g.lineTo(46, 126); g.lineTo(39, 150);
+    g.closePath(); g.moveTo(53, 103); g.lineTo(73, 103); g.lineTo(63, 66); g.closePath();
+    g.fill('evenodd');`);
+  await picture(star, `g.fillStyle = '#a4e6ee';
+    g.beginPath(); g.moveTo(178, 30); g.lineTo(190, 76); g.lineTo(230, 90);
+    g.lineTo(190, 104); g.lineTo(178, 150); g.lineTo(166, 104); g.lineTo(126, 90);
+    g.lineTo(166, 76); g.closePath(); g.fill();`);
   const {root: dom} = await cdp('DOM.getDocument');
   const {nodeId} = await cdp('DOM.querySelector', {nodeId: dom.nodeId, selector: '.f-img'});
-  await cdp('DOM.setFileInputFiles', {nodeId, files: [sun, moon]});
+  await cdp('DOM.setFileInputFiles', {nodeId, files: [letter, star]});
   await until(`document.querySelectorAll(".lay").length === 2`, 'two layers');
   assert.match(await evaluate(`document.querySelector(".grp-hint")?.textContent ?? ""`), /Ctrl/);
   // each one where the card goes, through the floating bar: 24 mm wide at 39 mm right of the centre
   const rows = `[...document.querySelectorAll(".lay")]`;
-  for (const i of [0, 1]) {
-    await evaluate(`${rows}[${i}].click()`);
-    await until(`document.querySelector("input[data-k='x']")`, 'bar');
-    await evaluate(`(() => { for (const [k, v] of [["x", 39], ["y", 0], ["width", 24]]) { const input = document.querySelector("input[data-k='" + k + "']");
-      input.value = String(v); input.dispatchEvent(new Event("input", {bubbles: true})); } })()`);
-  }
+  await placeLayers(39, 0);
   // pick both (Ctrl-click), group them, choose the grating effect
   await evaluate(`${rows}[0].click()`);
   await evaluate(`${rows}[1].dispatchEvent(new MouseEvent("click", {bubbles: true, ctrlKey: true}))`);
@@ -225,7 +286,19 @@ ${stderr}`;
   for (let i = 0; i < 6 && await evaluate(`${angles}[1]?.value`) !== '6'; i++) await key('Z', true);
   assert.deepEqual(await evaluate(`${angles}.map(i => i.value)`), ['0', '6']);
   await checkAnglePreview();
-  await capture('editor-grating-group-paper-zh');
+  await saveDesign('three-oclock');
+  // Editor coordinates grow down the canvas. Negative Y puts the artwork at 12 o'clock.
+  await placeLayers(0, -39);
+  await until(`${preview}.dataset.quality === 'fine' &&
+    [...${preview}.querySelectorAll('.grating-warning')].some(w => w.textContent.includes('对比度偏低'))`,
+    'low contrast with the same design at 12 o’clock', 90000);
+  console.log('12 o’clock:', await metrics());
+  await saveDesign('twelve-oclock');
+  await settledPreview(0);
+  await evaluate(`${preview}.scrollIntoView({block:'center', behavior:'instant'})`);
+  await captureThemes('grating-preview-low-contrast');
+  await evaluate(`${preview}.open = false`);
+  await placeLayers(39, 0);
 
   // the export page makes the file through `gratingcard`
   await evaluate('document.getElementById("next").click()');
@@ -254,7 +327,6 @@ ${stderr}`;
   const {args} = jobs[0];
   assert.deepEqual(args.angles, [0, 6]); assert.equal(args.axis, 'x'); assert.equal(args.pictures.length, 2);
   assert.ok(Math.abs(args.width - 24) < 0.13 && Math.abs(args.centre[0] - 39) < 0.07 && Math.abs(args.centre[1]) < 0.07, JSON.stringify(args));
-  await capture('export-making-paper-zh');
   const get = path => fetch(new URL(path, url)).then(async response => {
     assert.ok(response.ok, `${path}: HTTP ${response.status}`);
     return response.json();
@@ -283,13 +355,18 @@ ${stderr}`;
       motion: el.querySelector('.grating-guide-motion').textContent,
       order: [...el.querySelectorAll('.grating-guide-order li')].map(item => item.textContent)};
   })()`);
-  const fmt = n => n.toLocaleString('zh', {maximumFractionDigits: 2});
-  for (const n of [Math.hypot(...guide.camera_mm), ...guide.camera_mm]) assert.ok(viewing.eye.includes(fmt(n)), viewing.eye);
-  for (const n of guide.flash_mm) assert.ok(viewing.lamp.includes(fmt(n)), viewing.lamp);
+  assert.match(viewing.eye, /眼睛离盘心 224 mm。.*向右 0 mm、向 12 点 28 mm.*高 222 mm。/);
+  assert.match(viewing.lamp, /向右 0 mm、向 12 点 76 mm.*高 222 mm。/);
   assert.match(viewing.lamp, /顺时针数 0°/);
   assert.match(viewing.motion, /抬起 12 点/);
   assert.match(viewing.order[0], /第 1 张 · 0°/);
   assert.match(viewing.order[1], /第 2 张 · \+6°/);
+  await evaluate(`(() => {
+    const guide = document.querySelector('.grating-shoot-guide');
+    guide.open = true;
+    guide.scrollIntoView({block:'nearest', behavior:'instant'});
+  })()`);
+  await captureThemes('grating-preview-export');
   const filed = await get(`/api/works/${work.id}`);
   const [record] = filed.discs;
   assert.equal(record.type, 'iso');
@@ -297,23 +374,52 @@ ${stderr}`;
   assert.equal(record.source_design_asset, record.design_asset);
   assert.ok(record.iso_path.replaceAll('\\', '/').endsWith('/' + ready.iso.path));
   await evaluate('document.getElementById("next").click()');
-  await until(`document.documentElement.dataset.mode === "burn"`, 'file made, burn page', 60000);
+  await until(`document.documentElement.dataset.mode === "burn" &&
+    !!document.querySelector('.burn-page:not([hidden]) .burn-consent input')`, 'file made, burn page', 60000);
   const done = await fetch(new URL('/api/state', url)).then(r => r.json()).then(s => s.jobs.find(j => j.action === 'gratingcard'));
   assert.equal(done.exit, 0);
-  await evaluate(`document.documentElement.dataset.theme = "dark"`);
-  await delay(1500);
-  await capture('burn-night-zh');
   // Back: the export page shows the file it made
   await evaluate('document.getElementById("back").click()');
   await until(`document.documentElement.dataset.mode === "preview" && document.querySelector(".pv-file") &&
     document.documentElement.dataset.navigation === "ready" && location.hash === "#/preview"`, 'back to the export page', 60000);
   assert.match(await evaluate(`document.querySelector(".pv-file b").textContent`), /-grating-.*\.iso$/);
-  await capture('export-ready-night-zh');
   // and the editor still has the group, its effect and its angles
   await evaluate('document.getElementById("back").click()');
   await until(`document.documentElement.dataset.mode === "design" && document.querySelectorAll('.grp [data-a="angle"]').length === 2`, 'back to the editor', 60000);
   assert.deepEqual(await evaluate(`${angles}.map(i => i.value)`), ['0', '6']);
-  await capture('editor-grating-group-night-zh');
+  // Open the production after-burn page with a stand-in record and the genuine ISO metadata.
+  await evaluate(`(async () => {
+    const {setWorksForTest} = await import('./pastworks/works.mjs');
+    const afterburn = await import('./afterburn.js');
+    const backend = await import('./api.js');
+    const id = ${JSON.stringify(work.id)}, iso = ${JSON.stringify(ready.iso.path)};
+    setWorksForTest({
+      afterBurn: async () => ({name: '光栅角度预览', media: 'dvd',
+        record: {burn_id: 'fixture', iso_path: iso, observation: {choice: 'correct'}}}),
+      burnThumb: async () => {
+        const token = new URLSearchParams(location.search).get('token');
+        const response = await fetch('/api/works/' + id + '/thumb', {headers: {'X-Discprobe-Token': token}});
+        if (!response.ok) throw Error('Missing work thumbnail');
+        return response.blob();
+      }
+    });
+    window.reviewFixture = {afterburn, id, api: {
+      backend: {request(path) { window.isoGuideRequest = path; return backend.request(path); }},
+      $: id => document.getElementById(id), lang: () => 'zh'
+    }};
+    await afterburn.open(reviewFixture.api, id);
+    const guide = document.querySelector('.after-burn .grating-shoot-guide');
+    guide.open = true;
+    guide.scrollIntoView({block: 'nearest', behavior: 'instant'});
+  })()`);
+  assert.equal(await evaluate('window.isoGuideRequest'), '/api/iso?path=' + encodeURIComponent(ready.iso.path));
+  await captureThemes('grating-preview-afterburn');
+  await evaluate(`(async () => {
+    const {afterburn, id, api} = reviewFixture;
+    api.backend.request = () => Promise.reject(Error('Missing ISO'));
+    await afterburn.open(api, id);
+  })()`);
+  assert.ok(await evaluate(`!!document.querySelector('.after-burn .colour-shoot-guide:not(.grating-shoot-guide)')`));
   assert.deepEqual(await evaluate('window.gcErrors'), []);
   console.log('PASS grating layer group: effects and angles, automatic filing, reload during generation, burn page, back');
 } catch (error) {

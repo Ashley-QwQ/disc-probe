@@ -59,7 +59,7 @@ export async function open(homeApi,id,burnId=null,setup=undefined) {
   leave();data=nextData;
   if(setup===undefined && nextData.record.iso_path && hasCapability('grating-preview')){
     const isoPath=String(nextData.record.iso_path).replaceAll('\\','/');
-    const iso=await fetch(`/api/iso?path=${encodeURIComponent(isoPath)}`).then(r=>r.ok?r.json():null).catch(()=>null);
+    const iso=await api.backend.request(`/api/iso?path=${encodeURIComponent(isoPath)}`).catch(()=>null);
     if(iso?.grating_view)setup={grating:iso.grating_view};
   }
   // Older archived reports may only have the general colour guide.

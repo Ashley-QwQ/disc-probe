@@ -354,6 +354,7 @@ class Preview:
     origin: tuple[int, int]
     annulus: tuple[float, float]
     view: dict
+    exposure_gain: float = 1.
 
     def sample(self, size):
         height, width = self.pixels.shape
@@ -366,11 +367,25 @@ class Preview:
                            [self.table.specs.index(name) for name in self.names], self.view['camera_mm'],
                            self.view['flash_mm'], self.view['axis'], angle, self.annulus, check)
 
+    def prepare_exposure(self, check=lambda: None):
+        """Set a single exposure for the whole sweep from the target angles."""
+        rows, columns = self.sample(PREVIEW_SIZES['quick'])
+        x0, y0 = self.origin
+        pitch = 120 / GRID
+        radius = np.hypot(((columns + x0 + .5)*pitch - 60)[None, :],
+                          (60 - (rows + y0 + .5)*pitch)[:, None])
+        active = (radius >= self.annulus[0]) & (radius < self.annulus[1])
+        peak = 0.
+        if active.any():
+            peak = max(float(np.quantile(self.xyz(view['angle_deg'], rows, columns, check)[..., 1][active], .98))
+                       for view in self.view['views'])
+        self.exposure_gain = 1 / min(1., max(1/16, peak))
+
     def render(self, angle, quality, check=lambda: None):
         from PIL import Image
 
         rows, columns = self.sample(PREVIEW_SIZES[quality])
-        xyz = self.xyz(angle, rows, columns, check)
+        xyz = self.xyz(angle, rows, columns, check) * self.exposure_gain
         linear = np.clip((xyz * editor_colour.WHITE) @ np.linalg.inv(editor_colour.SRGB_XYZ).T, 0, 1)
         rgb = np.where(linear <= .0031308, 12.92*linear, 1.055*linear**(1/2.4)-.055)
         return Image.fromarray(np.rint(255*rgb).astype(np.uint8))
@@ -530,7 +545,8 @@ def write_preview(args, design):
     checked = checked_textures(read_json(args.channel_checks or DEFAULT_CHECKS))
     setup = response_setup(args.lookup, args.index, checked, args.camera, args.flash, args.r_max)
     preview = solve_preview(design, *setup)
-    report = preview_report(preview)
+    preview.prepare_exposure()
+    report = dict(preview_report(preview), exposure_gain=preview.exposure_gain)
     output = texlib.safe(args.preview_out)
     output.mkdir(parents=True, exist_ok=True)
     images = [output / f'view-{i+1:03}.png' for i in range(len(angles))]

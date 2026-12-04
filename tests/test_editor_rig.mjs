@@ -9,6 +9,17 @@ import {decodeSet,setKey,rigReady,rigScene,customMM,rigSteps,hueOf,example} from
 import {flashDistance, IPHONE_OFFSET, phoneAxes} from '../discprobe/web/home/design/phone-placement.mjs';
 import {colourShootGuide} from '../discprobe/web/home/design/colour-shoot-guide.mjs';
 
+{
+  const setup = {grating: {axis: 'x', camera_mm: [-70.5, -30.4, 210.2],
+    flash_mm: [24.6, 61.8, 211.9], views: [{angle_deg: 0, picture: 'A'}]}};
+  const zh = colourShootGuide(setup, 'zh');
+  assert.match(zh, /眼睛离盘心 224 mm。.*向左 71 mm、向 6 点 30 mm.*高 210 mm。/);
+  assert.match(zh, /顺时针数 22°.*向右 25 mm、向 12 点 62 mm.*高 212 mm。/);
+  const en = colourShootGuide(setup, 'en');
+  assert.match(en, /224 mm from the centre.*71 mm to the left and 30 mm towards 6 o’clock.*210 mm above/);
+  assert.match(en, /22° clockwise from 12 o’clock.*25 mm to the right and 62 mm towards 12 o’clock.*212 mm above/);
+}
+
 const read=f=>JSON.parse(fs.readFileSync(new URL('../discprobe/web/home/design/'+f,import.meta.url),'utf8'));
 const data=read('pose-swatches.json'),custom=read('pose-swatches-custom.json'),palette=read('swatches.json');
 const ids=Object.values(palette.swatches).map(m=>m.id);

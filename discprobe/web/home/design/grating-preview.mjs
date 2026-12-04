@@ -5,14 +5,14 @@ import {bindDiscTilt, tiltAngle} from './lamp-controls.mjs';
 
 const WORDS = {
   zh: {
-    title: '角度预览', tilt: '盘片倾角', target: '目标图', model: '模型模拟', estimate: '图像、串扰和对比度均为模型估计。',
+    title: '角度预览', tilt: '盘片倾角', target: '目标', model: '模型模拟 · 已自动提亮', estimate: '图像、串扰和对比度均为模型估计。',
     solving: '正在求解光栅纹理…', quick: '快帧', fine: '精细帧', waiting: '正在计算这一角度…',
     frame: i => `第 ${i} 张`, contrast: n => `对比度 ${n}%`, low: '对比度偏低。',
     leak: (i, n) => `第 ${i} 张 ${n}%`, leakage: '串扰', ghost: (i, j) => `第 ${i} 张在 ${j} 号角度会透出来。`,
     retry: '重试',
   },
   en: {
-    title: 'Angle preview', tilt: 'Disc tilt', target: 'Target picture', model: 'Model simulation',
+    title: 'Angle preview', tilt: 'Disc tilt', target: 'Target', model: 'Model simulation · auto-brightened',
     estimate: 'The image, crosstalk and contrast are model estimates.',
     solving: 'Solving grating textures…', quick: 'Quick frame', fine: 'Fine frame', waiting: 'Rendering this angle…',
     frame: i => `Picture ${i}`, contrast: n => `Contrast ${n}%`, low: 'Low contrast.',
@@ -132,7 +132,7 @@ export class GratingPreview {
     const nearest = this.result.metrics.reduce((a, b) => Math.abs(a.angle_deg-angle) <= Math.abs(b.angle_deg-angle) ? a : b);
     this.target.src = this.result.targets[nearest.frame-1];
     this.target.hidden = false;
-    this.target.previousElementSibling.textContent = `${this.w.target} · ${this.w.frame(nearest.frame)} (${tiltAngle(nearest.angle_deg)})`;
+    this.target.previousElementSibling.textContent = `${this.w.target} · ${this.w.frame(nearest.frame)}`;
   }
 
   showMetrics() {
