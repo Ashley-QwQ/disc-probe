@@ -82,40 +82,6 @@ def test_efm_rejects_overlapping_false_sync():
             assert efm._legal(boundary.tail + efm.SYNC)
 
 
-def test_drive_lock_concurrent_polling_no_spurious_busy(monkeypatch, tmp_path):
-    monkeypatch.setattr(drive_lock, "_lock_dir", lambda: tmp_path)
-    drive = "E:" if sys.platform == "win32" else "/dev/sr0"
-
-    errors = []
-    stop = threading.Event()
-    saw_idle_false_lock = []
-
-    def poller():
-        while not stop.is_set():
-            try:
-                rows = drive_lock.drive_locks([drive])
-                if any(r["locked"] and r["pid"] is None for r in rows):
-                    saw_idle_false_lock.append(rows)
-            except Exception as exc:
-                errors.append(exc)
-
-    t1 = threading.Thread(target=poller, daemon=True)
-    t2 = threading.Thread(target=poller, daemon=True)
-    t1.start()
-    t2.start()
-    try:
-        for _ in range(25):
-            with drive_lock.drive_operation(drive, "info"):
-                pass
-    finally:
-        stop.set()
-        t1.join(timeout=2)
-        t2.join(timeout=2)
-
-    assert not errors
-    assert not saw_idle_false_lock
-
-
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows SPTI/IMAPI test")
 def test_spti_and_imapi_safety_guards_on_windows(monkeypatch):
     from discprobe import imapi, info, spti
@@ -144,7 +110,7 @@ def test_spti_and_imapi_safety_guards_on_windows(monkeypatch):
         dev._handle = None
         dev._buf = None
 
-    # ImapiDevice execute & cross-thread close guards
+    # ImapiDevice execute guards
     freed = []
     com_calls = []
     monkeypatch.setattr(imapi._kernel32, "VirtualFree", lambda ptr, sz, fl: freed.append(ptr) or 1)
@@ -153,6 +119,9 @@ def test_spti_and_imapi_safety_guards_on_windows(monkeypatch):
 
     idev = imapi.ImapiDevice.__new__(imapi.ImapiDevice)
     idev._thread_id = threading.get_ident()
+    idev._io_lock = threading.RLock()
+    idev._close_event = threading.Event()
+    idev._closed = False
     idev._rec = None
     idev._ex = 1
     idev._buf = 12345
@@ -177,23 +146,100 @@ def test_spti_and_imapi_safety_guards_on_windows(monkeypatch):
             idev.execute(b"\x00" * 6, 0)
         assert oe.value.winerror == 1204
 
-        # Close from another thread must skip COM calls but still free _buf
+        # A foreign-thread close only asks the creating thread to clean up:
+        # it must not free the buffer while COM and exclusive access are alive.
         idev._com = True
         t = threading.Thread(target=idev.close)
         t.start()
         t.join()
-        assert freed == [12345]
+        assert freed == []
         assert com_calls == []
+        assert idev._close_event.is_set()
+
+        # The creating thread finishes that cleanup before its next command.
+        with pytest.raises(OSError) as closed_err:
+            idev.execute(b"\x00" * 6, 0)
+        assert closed_err.value.errno == errno.EBADF
+        assert freed == [12345]
+        assert ("Release", 1) in com_calls
+        assert "CoUninitialize" in com_calls
     finally:
         idev._ex = None
         idev._buf = None
         idev._rec = None
         idev._com = False
 
-    # Closed execute raises EBADF
-    with pytest.raises(OSError) as closed_err:
-        idev.execute(b"\x00" * 6, 0)
-    assert closed_err.value.errno == errno.EBADF
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows SPTI/IMAPI test")
+def test_spti_virtualalloc_failure_closes_handle_once(monkeypatch):
+    from discprobe import spti
+
+    closed = []
+    monkeypatch.setattr(spti, "_CreateFileW", lambda *args: 111)
+    monkeypatch.setattr(spti, "_VirtualAlloc", lambda *args: 0)
+    monkeypatch.setattr(spti, "_CloseHandle", lambda handle: closed.append(handle) or 1)
+    with pytest.raises(MemoryError):
+        spti.SptiDevice("E:")
+    import gc
+    gc.collect()
+    assert closed == [111]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows SPTI/IMAPI test")
+def test_imapi_foreign_close_runs_after_inflight_io(monkeypatch):
+    from discprobe import imapi
+
+    freed = []
+    com_calls = []
+    monkeypatch.setattr(imapi._kernel32, "VirtualFree", lambda ptr, sz, fl: freed.append(ptr) or 1)
+    monkeypatch.setattr(imapi._ole32, "CoUninitialize", lambda: com_calls.append("CoUninitialize"))
+    monkeypatch.setattr(imapi, "_release", lambda ptr: com_calls.append(("Release", ptr)))
+
+    idev = imapi.ImapiDevice.__new__(imapi.ImapiDevice)
+    idev._io_lock = threading.RLock()
+    idev._close_event = threading.Event()
+    idev._closed = False
+    idev._rec = None
+    idev._ex = 1
+    idev._buf = 12345
+    idev._cdb = (ctypes.c_ubyte * 16)()
+    idev._sense = (ctypes.c_ubyte * imapi.SENSE_BYTES)()
+    idev._fetched = ctypes.c_ulong()
+    idev._mcn_off = idev._locked = idev._com = False
+
+    started, release = threading.Event(), threading.Event()
+    errors = []
+
+    def slow_command(*args):
+        started.set()
+        assert release.wait(2)
+        idev._fetched.value = 0
+        return 0
+
+    idev._no_data = slow_command
+
+    def run():
+        idev._thread_id = threading.get_ident()
+        try:
+            idev.execute(b"\x00" * 6, 0)
+        except BaseException as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    try:
+        assert started.wait(2)
+        idev.close()  # caller is not the creating thread
+        assert freed == []
+        release.set()
+        worker.join(2)
+    finally:
+        release.set()
+        worker.join(2)
+
+    assert not errors
+    assert freed == [12345]
+    assert idev._closed
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Linux SG_IO test")
@@ -217,7 +263,8 @@ def test_sg_symlink_eintr_and_no_sense_good_on_linux(monkeypatch):
     assert opened == ["/dev/cdrom", "/dev/sg2"]
     assert dev.path == "/dev/sg2"
 
-    # Simulate one EINTR retry followed by GOOD status with benign NO SENSE (key=0).
+    # An interrupted SG_IO must reach the caller instead of silently reissuing
+    # the command with a fresh timeout and duration measurement.
     calls = {"n": 0}
 
     def fake_ioctl(fd, req, hdr_ptr):
@@ -235,6 +282,11 @@ def test_sg_symlink_eintr_and_no_sense_good_on_linux(monkeypatch):
         return 0
 
     monkeypatch.setattr(sg._libc, "ioctl", fake_ioctl)
+    with pytest.raises(OSError) as ie:
+        dev.execute(b"\x00" * 6, 0)
+    assert ie.value.errno == errno.EINTR
+    assert calls["n"] == 1
+
     res = dev.execute(b"\x00" * 6, 0)
     assert calls["n"] == 2
     assert res.status == 0

@@ -305,6 +305,9 @@ class ImapiDevice:
             raise ValueError(f"expected a drive letter such as E:, got {drive!r}")
         self.name = f"{letter}:"
         self._thread_id = threading.get_ident()
+        self._io_lock = threading.RLock()
+        self._close_event = threading.Event()
+        self._closed = False
         self._com = _com_init()
         self._rec = self._ex = self._buf = None
         self._locked = self._mcn_off = False
@@ -352,7 +355,21 @@ class ImapiDevice:
 
     def execute(self, cdb: bytes, data_len: int = 0, direction: int = DATA_IN,
                 timeout_s: int = 30) -> ScsiResult:
-        if not self._ex or not self._buf:
+        with self._io_lock:
+            on_thread = threading.get_ident() == getattr(self, "_thread_id", None)
+            if self._close_event.is_set():
+                if on_thread:
+                    self._close_locked()
+                raise OSError(errno.EBADF, "device is closed")
+            try:
+                return self._execute_locked(cdb, data_len, direction, timeout_s)
+            finally:
+                if self._close_event.is_set() and on_thread:
+                    self._close_locked()
+
+    def _execute_locked(self, cdb: bytes, data_len: int, direction: int,
+                        timeout_s: int) -> ScsiResult:
+        if not self._ex or not self._buf or self._closed:
             raise OSError(errno.EBADF, "device is closed")
         if not 1 <= len(cdb) <= 16:
             raise ValueError(f"CDB length {len(cdb)} is outside 1..16")
@@ -394,27 +411,41 @@ class ImapiDevice:
 
     def close(self) -> None:
         on_thread = threading.get_ident() == getattr(self, "_thread_id", None)
-        rec = self._rec
         if on_thread:
-            if rec is not None and rec.ptr:
-                for name, flag in (("EnableMcn", self._mcn_off), ("ReleaseExclusiveAccess", self._locked)):
-                    if flag:
-                        try:
-                            v = rec.call(name)
-                            _oleaut32.VariantClear(ctypes.byref(v))
-                        except OSError:
-                            pass
-                self._mcn_off = self._locked = False
-            if self._ex:
-                _release(self._ex)
-                self._ex = None
-            if rec is not None and rec.ptr:
-                rec.release()
-            self._rec = None
+            with self._io_lock:
+                self._close_locked()
+            return
+        # COM apartment, exclusive access and the transfer buffer all belong to
+        # the creating thread. Ask it to finish the cleanup once its current
+        # I/O returns; freeing anything here would leave the device half closed.
+        self._close_event.set()
+
+    def _close_locked(self) -> None:
+        """Release every device resource; only the creating thread may call this."""
+        if self._closed:
+            return
+        self._closed = True
+        self._close_event.clear()
+        rec = self._rec
+        if rec is not None and rec.ptr:
+            for name, flag in (("EnableMcn", self._mcn_off), ("ReleaseExclusiveAccess", self._locked)):
+                if flag:
+                    try:
+                        v = rec.call(name)
+                        _oleaut32.VariantClear(ctypes.byref(v))
+                    except OSError:
+                        pass
+            self._mcn_off = self._locked = False
+        if self._ex:
+            _release(self._ex)
+            self._ex = None
+        if rec is not None and rec.ptr:
+            rec.release()
+        self._rec = None
         if self._buf:
             _kernel32.VirtualFree(self._buf, 0, MEM_RELEASE)
             self._buf = None
-        if on_thread and self._com:
+        if self._com:
             _ole32.CoUninitialize()
             self._com = False
 
@@ -425,6 +456,8 @@ class ImapiDevice:
         self.close()
 
     def __del__(self):
+        if threading.get_ident() != getattr(self, "_thread_id", None):
+            return  # only the creating thread may release the COM objects
         try:
             self.close()
         except Exception:

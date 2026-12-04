@@ -394,7 +394,8 @@ def test_spti_timeout_header_and_error_without_opening_device(monkeypatch):
     dev = object.__new__(spti.SptiDevice)
     dev._req = spti.SPTD_WITH_SENSE()
     dev._returned = ctypes.wintypes.DWORD()
-    dev._handle, dev._buf = 123, None
+    buf = ctypes.create_string_buffer(spti.BUFFER_BYTES)
+    dev._handle, dev._buf = 123, ctypes.addressof(buf)
     cdb = mmc.read_capacity()
     def ioctl(*args):
         assert dev._req.sptd.TimeOutValue == 5

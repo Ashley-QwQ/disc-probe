@@ -204,15 +204,15 @@ class SgDevice:
         hdr.sbp = ctypes.addressof(self._sense)
         hdr.timeout = max(1, int(timeout_s * 1000))
 
-        while True:
-            t0 = time.perf_counter_ns()
-            rc = _libc.ioctl(self._fd, SG_IO, ctypes.byref(hdr))
-            t1 = time.perf_counter_ns()
-            if rc == 0:
-                break
+        t0 = time.perf_counter_ns()
+        rc = _libc.ioctl(self._fd, SG_IO, ctypes.byref(hdr))
+        t1 = time.perf_counter_ns()
+        if rc != 0:
             err = ctypes.get_errno()
             if err == errno.EINTR:
-                continue
+                # Reissuing here would restart the command without a new SG_IO
+                # deadline and would report only the last attempt's duration.
+                raise InterruptedError(errno.EINTR, f"{name}: SG_IO interrupted; the device state is unknown. Reload this same disc and retry.")
             raise OSError(err, f"{name}: SG_IO failed (limit {timeout_s}s): {os.strerror(err)}. Reload this same disc and retry; save diagnostics if it repeats.")
 
         if hdr.host_status or hdr.driver_status & ~0x08:

@@ -126,10 +126,14 @@ class SptiDevice:
             hint = " (run the terminal as Administrator, or use --transport imapi)" if err == 5 else ""
             raise OSError(err, f"cannot open {letter}: {ctypes.FormatError(err)}{hint}")
         self._handle = handle
-        # Page-aligned, so it satisfies any adapter AlignmentMask.
+        # Page-aligned, so it satisfies any adapter AlignmentMask. The buffer is
+        # the handle's follower, and close() owns both: on a failed allocation do
+        # not leave _handle set, or __del__ closes it a second time.
+        self._buf = None
         self._buf = _VirtualAlloc(None, BUFFER_BYTES, MEM_COMMIT_RESERVE, PAGE_READWRITE)
         if not self._buf:
             _CloseHandle(handle)
+            self._handle = None
             raise MemoryError("VirtualAlloc failed")
         self._req = SPTD_WITH_SENSE()
         self._returned = wintypes.DWORD()
