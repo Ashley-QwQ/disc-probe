@@ -27,6 +27,7 @@ export function events(onEvent, onError, {summary = false} = {}) {
   if (summary && hasCapability('job-event-cursor')) params.set('summary', '1');
   const source = new EventSource('/api/events' + (params.size ? '?' + params : ''));
   for (const type of ['activity','progress','geo_point','ask','answer','result','stopped','done','state','log','tray','cancelled','step','burn_result','verify_progress','burn_speed','erase_started','erase_progress','erase_result']) source.addEventListener(type, event => onEvent(JSON.parse(event.data)));
+  source.addEventListener('error', event => { if (event.data) onEvent(JSON.parse(event.data)); });
   source.onerror = () => onError?.();
   return () => source.close();
 }
@@ -39,9 +40,17 @@ export async function job(payload, onEvent = () => {}) {
 // then what it says next, until it ends. Its result, or an error if it failed.
 export async function follow(id, onEvent = () => {}) {
   if (hasCapability('job-event-cursor')) {
-    let cursor = 0, failure, lastLine;
+    let cursor = 0, failure, lastLine, transient = 0;
     for (;;) {
-      const snapshot = await request(`/api/jobs/${id}?after=${cursor}`);
+      let snapshot;
+      try {
+        snapshot = await request(`/api/jobs/${id}?after=${cursor}`);
+        transient = 0;
+      } catch (error) {
+        if ((error?.status >= 400 && error?.status < 500) || ++transient > 5) throw error;
+        await pause();
+        continue;
+      }
       // The legacy stream remains available for old cores and GUI previews.
       if (!Number.isInteger(snapshot.cursor)) break;
       for (const event of snapshot.events) {

@@ -2218,6 +2218,60 @@ export function isoStem(name) {
 // onProgress({ stage, fraction, composing, imageStage }) — fraction is null while unknown.
 // effects: "bw" (default) burns colours, colour patterns and effects as plain dark areas; "experimental" (DVD
 // only) burns the textures the model chose. Either way the result says which, and which geometry it used.
+async function _followDesignJob(jobId, onProgressEvent, signal) {
+  let why = "", lastLine = "", exit;
+  if (signal?.aborted) {
+    api.backend?.cancel?.(jobId)?.catch?.(() => {});
+    throw new DOMException("cancelled", "AbortError");
+  }
+  if (typeof api?.backend?.follow === "function") {
+    const aborted = new Promise((_, reject) => {
+      signal?.addEventListener("abort", () => {
+        api.backend.cancel?.(jobId)?.catch?.(() => {});
+        reject(new DOMException("cancelled", "AbortError"));
+      }, { once: true });
+    });
+    try {
+      await Promise.race([
+        api.backend.follow(jobId, (d) => {
+          if (d.type === "error" && d.message) why = d.message;
+          if (d.type === "log" && d.text && !/^\s*$/.test(d.text)) lastLine = d.text;
+          onProgressEvent(d);
+        }),
+        aborted,
+      ]);
+      exit = 0;
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      exit = 1;
+      if (err?.original) why ||= err.original;
+      else if (err?.message && !/^Job failed/.test(err.message)) why ||= err.message;
+    }
+  } else {
+    const token = new URLSearchParams(location.search).get("token");
+    const params = new URLSearchParams();
+    if (token) params.set("token", token);
+    exit = await new Promise((resolve, reject) => {
+      const es = new EventSource("/api/events" + (params.size ? "?" + params : ""));
+      signal?.addEventListener("abort", () => {          // stop the back end's job too
+        es.close();
+        fetch(`/api/jobs/${jobId}/cancel`, {
+          method: "POST",
+          headers: { ...(token ? { "X-Discprobe-Token": token } : {}), "Content-Type": "application/json" },
+          body: "{}",
+        }).catch(() => {});
+        reject(new DOMException("cancelled", "AbortError"));
+      }, { once: true });
+      const mine = (e) => { const d = JSON.parse(e.data); return d.job === jobId ? d : null; };
+      es.addEventListener("progress", (e) => { const d = mine(e); if (d) onProgressEvent({ ...d, type: "progress" }); });
+      // what the core said last, so a failure says why (the error event if there is one, else its last line)
+      es.addEventListener("error", (e) => { if (!e.data) return; const d = mine(e); if (d?.message) why = d.message; });
+      es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
+      es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
+    });
+  }
+  return { exit, why, lastLine };
+}
 export async function makeBurnFile(onProgress = () => {}, { signal, effects } = {}) {
   const t = T().exp, t2 = T();
   const plan = S;
@@ -2292,41 +2346,36 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
     delete files.layout.review;
     buildLeft();
   }
-  const run = await fetch("/api/run", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(saved.textures?{textures:saved.textures}:{}), ...fileArguments(files), output, r_max: rMax } }),
-  });
-  const job = await run.json().catch(() => ({}));
-  if (!run.ok) throw responseError(run, job);
-  onProgress({ stage: t.making, fraction: 0, jobId: job.job });
-  let why = "", lastLine = "";
-  const exit = await new Promise((resolve, reject) => {
-    const es = new EventSource("/api/events");
-    signal?.addEventListener("abort", () => {          // stop the back end's job too
-      es.close();
-      fetch(`/api/jobs/${job.job}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
-      reject(new DOMException("cancelled", "AbortError"));
-    }, { once: true });
-    const mine = (e) => { const d = JSON.parse(e.data); return d.job === job.job ? d : null; };
-    es.addEventListener("progress", (e) => {
-      const d = mine(e);
-      if (d) onProgress({ stage: t.making, imageStage: d.stage, fraction: d.fraction ?? null });
+  const reqPayload = { action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(saved.textures?{textures:saved.textures}:{}), ...fileArguments(files), output, r_max: rMax } };
+  let jobId;
+  if (typeof api?.backend?.request === "function" && typeof api?.backend?.follow === "function") {
+    jobId = (await api.backend.request("/api/run", reqPayload)).job;
+  } else {
+    const run = await fetch("/api/run", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload),
     });
-    // what the core said last, so a failure says why (the error event if there is one, else its last line)
-    es.addEventListener("error", (e) => { if (!e.data) return; const d = mine(e); if (d?.message) why = d.message; });
-    es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
-    es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
-  });
+    const job = await run.json().catch(() => ({}));
+    if (!run.ok) throw responseError(run, job);
+    jobId = job.job;
+  }
+  onProgress({ stage: t.making, fraction: 0, jobId });
+  const { exit, why, lastLine } = await _followDesignJob(jobId, (d) => {
+    if (d.type === "progress") onProgress({ stage: t.making, imageStage: d.stage, fraction: d.fraction ?? null });
+  }, signal);
   if (exit !== 0) {
-    const said = why || lastLine || (await jobWords(job.job)).why;
+    const said = why || lastLine || (await jobWords(jobId)).why;
     throw new Error(said);
   }
   stop();
-  const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
+  const isoUrl = `/api/iso?path=${encodeURIComponent(output)}`;
+  const info = (typeof api?.backend?.request === "function"
+    ? await api.backend.request(isoUrl).catch(() => ({}))
+    : await (await fetch(isoUrl)).json().catch(() => ({})));
   if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
   plan.geo = geoPath;                                  // the project keeps the geometry it was made with
   if (link) await afterWorkISO(link, geoPath);
-  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath,
+  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: jobId, geo: geoPath,
     geoSource: geo.source, geoName: geo.name, cellUm: um, effects: burn?.mode ?? "bw", experimental: burn?.mode === "experimental",
     textures: saved.textures_used ?? null };
 }
@@ -2381,20 +2430,9 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
   const job = await run.json().catch(() => ({}));
   if (!run.ok) throw responseError(run, job);
   onProgress({ stage: g.making, fraction: 0, jobId: job.job });
-  let why = "", lastLine = "";
-  const exit = await new Promise((resolve, reject) => {
-    const es = new EventSource("/api/events");
-    signal?.addEventListener("abort", () => {
-      es.close();
-      fetch(`/api/jobs/${job.job}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
-      reject(new DOMException("cancelled", "AbortError"));
-    }, { once: true });
-    const mine = (e) => { const d = JSON.parse(e.data); return d.job === job.job ? d : null; };
-    es.addEventListener("progress", (e) => { const d = mine(e); if (d) onProgress({ stage: g.making, fraction: d.fraction ?? null }); });
-    es.addEventListener("error", (e) => { if (!e.data) return; const d = mine(e); if (d?.message) why = d.message; });
-    es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
-    es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
-  });
+  const { exit, why, lastLine } = await _followDesignJob(job.job, (d) => {
+    if (d.type === "progress") onProgress({ stage: g.making, fraction: d.fraction ?? null });
+  }, signal);
   if (exit !== 0) throw new Error(why || lastLine || (await jobWords(job.job)).why);
   stop();
   const response = await fetch(`/api/iso?path=${encodeURIComponent(output)}`, { signal });
@@ -2418,28 +2456,26 @@ async function makeCheckFile(onProgress, { signal, plan = S } = {}) {
   const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
   const output = `iso/check-${stamp}.iso`;
   onProgress({ stage: t.making, fraction: 0 });
-  const run = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "checkdisc", media: plan.media, args: { geo: geoPath, output } }) });
-  const job = await run.json().catch(() => ({}));
-  if (!run.ok) throw new Error(job.error ?? t.failed);
-  let why = "", lastLine = "";
-  const exit = await new Promise((resolve, reject) => {
-    const es = new EventSource("/api/events");
-    signal?.addEventListener("abort", () => {
-      es.close();
-      fetch(`/api/jobs/${job.job}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
-      reject(new DOMException("cancelled", "AbortError"));
-    }, { once: true });
-    const mine = (e) => { const d = JSON.parse(e.data); return d.job === job.job ? d : null; };
-    es.addEventListener("progress", (e) => { const d = mine(e); if (d) onProgress({ stage: t.making, fraction: d.fraction ?? null }); });
-    es.addEventListener("error", (e) => { if (!e.data) return; const d = mine(e); if (d?.message) why = d.message; });
-    es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
-    es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
-  });
-  if (exit !== 0) throw new Error(why || lastLine || (await jobWords(job.job)).why);
-  const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
+  const reqPayload = { action: "checkdisc", media: plan.media, args: { geo: geoPath, output } };
+  let jobId;
+  if (typeof api?.backend?.request === "function" && typeof api?.backend?.follow === "function") {
+    jobId = (await api.backend.request("/api/run", reqPayload)).job;
+  } else {
+    const run = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) });
+    const job = await run.json().catch(() => ({}));
+    if (!run.ok) throw new Error(job.error ?? t.failed);
+    jobId = job.job;
+  }
+  const { exit, why, lastLine } = await _followDesignJob(jobId, (d) => {
+    if (d.type === "progress") onProgress({ stage: t.making, fraction: d.fraction ?? null });
+  }, signal);
+  if (exit !== 0) throw new Error(why || lastLine || (await jobWords(jobId)).why);
+  const isoUrl = `/api/iso?path=${encodeURIComponent(output)}`;
+  const info = (typeof api?.backend?.request === "function"
+    ? await api.backend.request(isoUrl).catch(() => ({}))
+    : await (await fetch(isoUrl)).json().catch(() => ({})));
   if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
-  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath,
+  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: jobId, geo: geoPath,
     geoSource: geo.source, geoName: geo.name, target: true, effects: "bw" };
 }
 export async function checkBatch(homeApi, item, back, onProgress = () => {}) {
@@ -3220,66 +3256,83 @@ async function jobWords(id) {
 function realBurn(plan, iso, drive, onProgress, { speed, erase=false, confirmed } = {}) {
   // wrote: the drive reported progress, or the core logged a burn result (it does once writing began); without
   // either, a failed job never wrote, and the disc is still good
-  let job = null, es = null, closed = false, cancelled = false, burnResult = null, wrote = false, why = "", gate;
-  let stopRequested=false;
-  const sendStop=async()=>{
-    if(!job||closed)return;
-    const response=await fetch(`/api/jobs/${job}/cancel`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    if(!response.ok)throw new Error('Could not stop the burn.');
-    cancelled=true;
+  let job = null, es = null, closed = false, cancelled = false, burnResult = null, wrote = false, why = "", gate, link = null;
+  let stopRequested = false;
+  const sendStop = async () => {
+    if (!job || closed) return;
+    if (typeof api?.backend?.cancel === "function") {
+      await api.backend.cancel(job);
+    } else {
+      const response = await fetch(`/api/jobs/${job}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!response.ok) throw new Error('Could not stop the burn.');
+    }
+    cancelled = true;
   };
   // started: whether the drive may have begun writing (after the job was accepted)
   const fail = (errorInfo, started = !!job) => { if (closed) return; closed = true; es?.close(); onProgress({ status: "failed", errorInfo, started }); };
+  const handleEvent = (type, d) => {
+    if (type === 'cancelled' && d?.by === 'user') cancelled = true;
+    else if (type === 'erase_started') onProgress({ erasing: true, progress: 0 });
+    else if (type === 'erase_progress') onProgress({ erasing: true, progress: d.fraction, elapsed: d.elapsed_s, remaining: d.eta_s });
+    else if (type === 'erase_result') onProgress({ erasing: false, progress: 0 });
+    else if (type === 'progress') { if (d.fraction > 0) wrote = true; onProgress({ erasing: false, progress: d.fraction, elapsed: d.elapsed_s, remaining: d.eta_s }); }
+    else if (type === 'error') { if (d?.message) why = d.message; gate ||= d?.burn_gate; }
+    else if (type === 'burn_speed') onProgress({ erasing: false, speedReport: d });
+    else if (type === 'verify_progress') onProgress({ erasing: false, verifying: true, progress: d.fraction, elapsed: d.elapsed_s, remaining: d.eta_s });
+    else if (type === 'burn_result') { burnResult = d; iso.burnResult = d; onProgress({ burnResult: d }); }
+  };
+  const complete = async (exit) => {
+    if (closed) return;
+    closed = true; es?.close();
+    if (exit !== 0) {
+      const said = await jobWords(job).catch(() => ({}));
+      why ||= said.why; gate ||= said.gate; wrote ||= said.wrote; cancelled ||= said.cancelled;
+    }
+    const started = wrote || !!burnResult;
+    const v = burnResult?.verification;
+    const checked = (!burnResult?.result || burnResult.result === "completed") && burnResult?.disc_state?.status !== "failed" &&
+      (!v || v.status === "skipped" || (v.status === "completed" && !v.differing && !v.unreadable && !v.untested));
+    if (exit === 0 && checked && link) await afterWorkISO(link, null);     // follow the stamp the core's burn record moved
+    onProgress(exit === 0 && checked ? { status: "success", progress: 1, burnResult } : cancelled ? { status: "cancelled" }
+      : { status: "failed", burnResult, errorInfo:{message:burnResult?.reason || why, burnGate:gate}, started });
+  };
   (async () => {
     try {
       const request = burnRequest(plan, iso, drive, {speed, erase});
       const approved = await confirmBurn(api.backend, request, confirmed, api.lang());
+      if (stopRequested) { closed = true; onProgress({ status: "cancelled" }); return; }
       // the plan's library work: the core records the burn in it (status burned) when the burn succeeds
-      const link = plan.work?.id ? { id: plan.work.id, before: plan.work.updated_at, plan } : null;
+      link = plan.work?.id ? { id: plan.work.id, before: plan.work.updated_at, plan } : null;
       const out = await api.backend.request("/api/run", approved);
       job = out.job;
-      if(stopRequested)await sendStop();
+      if (stopRequested) await sendStop();
+      if (typeof api?.backend?.follow === "function") {
+        try {
+          await api.backend.follow(job, (d) => handleEvent(d.type, d));
+          await complete(0);
+        } catch (err) {
+          why ||= err?.original || err?.message; gate ||= err?.burnGate;
+          if (err?.status === 422) await complete(1);
+          else fail(err, true);
+        }
+        return;
+      }
       es = new EventSource("/api/events");
       const mine = (e) => { const d = JSON.parse(e.data); return d.job === job ? d : null; };
-      es.addEventListener('cancelled',e=>{const d=mine(e);if(d?.by==='user')cancelled=true;});
-      es.addEventListener('erase_progress',e=>{const d=mine(e);if(d)onProgress({erasing:true,progress:d.fraction,elapsed:d.elapsed_s,remaining:d.eta_s});});
-      es.addEventListener('erase_result',e=>{const d=mine(e);if(d)onProgress({erasing:false,progress:0});});
-      es.addEventListener("progress", (e) => {
-        const d = mine(e); if (!d) return;
-        if (d.fraction > 0) wrote = true;
-        onProgress({ progress: d.fraction, elapsed: d.elapsed_s, remaining: d.eta_s });
-      });
+      for (const type of ["cancelled", "erase_started", "erase_progress", "erase_result", "progress", "burn_speed", "verify_progress", "burn_result"]) {
+        es.addEventListener(type, (e) => { const d = mine(e); if (d) handleEvent(type, d); });
+      }
       // the core's own reason; the job's end (done) decides what it means for the disc
-      es.addEventListener("error", (e) => { if (e.data) { const d = mine(e); if (d?.message) why = d.message; gate ||= d?.burn_gate; } });
-      es.addEventListener("burn_speed", (e) => {
-        const d = mine(e); if (d) onProgress({ speedReport: d });
-      });
-      es.addEventListener("verify_progress", (e) => {
-        const d = mine(e); if (d) onProgress({ verifying: true });
-      });
-      es.addEventListener("burn_result", (e) => {
-        const d = mine(e); if (d) { burnResult = d; iso.burnResult = d; onProgress({ burnResult: d }); }
-      });
-      es.addEventListener("done", async (e) => {
-        const d = mine(e); if (!d || closed) return;
-        closed = true; es.close();
-        if (d.exit !== 0) { const said = await jobWords(job); why ||= said.why; gate ||= said.gate; wrote ||= said.wrote; cancelled ||= said.cancelled; }
-        const started = wrote || !!burnResult;
-        const v = burnResult?.verification;
-        const checked = (!burnResult?.result || burnResult.result === "completed") && burnResult?.disc_state?.status !== "failed" &&
-          (!v || v.status === "skipped" || (v.status === "completed" && !v.differing && !v.unreadable && !v.untested));
-        if (d.exit === 0 && checked && link) await afterWorkISO(link, null);     // follow the stamp the core's burn record moved
-        onProgress(d.exit === 0 && checked ? { status: "success", progress: 1, burnResult } : cancelled ? { status: "cancelled" }
-          : { status: "failed", burnResult, errorInfo:{message:burnResult?.reason || why, burnGate:gate}, started });
-      });
+      es.addEventListener("error", (e) => { if (e.data) { const d = mine(e); if (d) handleEvent("error", d); } });
+      es.addEventListener("done", (e) => { const d = mine(e); if (d) void complete(d.exit); });
     } catch (error) { fail(error); }
   })();
   return {
     async cancel() {
       // The burn component calls this only after the locked stop slider completes.
       // The two preview-render /cancel calls above are read-only and stay immediate.
-      if(closed)return;
-      stopRequested=true;
+      if (closed) return;
+      stopRequested = true;
       await sendStop();
     },
   };

@@ -17,11 +17,32 @@ from .drive_lock import child_env, locked_drive
 
 @locked_drive("info")
 def inspect(drive):
-    from .device import Device
+    from .device import open_device
     from .info import quick
     from .webui_catalog import disc_report
-    with Device(drive) as dev:
+    with open_device(drive) as dev:
         return disc_report(quick(dev))
+
+
+def _inspect_after_erase(recorder, cancel, result):
+    after = None
+    last_exc = None
+    deadline = time.monotonic() + (5.0 if isinstance(recorder, PlatformEraser) else 0.0)
+    while True:
+        try:
+            after = recorder.inspect()
+            last_exc = None
+        except OSError as exc:
+            if not isinstance(recorder, PlatformEraser) or cancel.is_set() or time.monotonic() >= deadline:
+                raise
+            last_exc = exc
+        else:
+            if (not isinstance(recorder, PlatformEraser) or after.get('blank') is True
+                    or (result.get('overwrite_ready') and after.get('rewritable'))
+                    or cancel.is_set() or time.monotonic() >= deadline):
+                return after
+        time.sleep(0.5)
+    raise last_exc
 
 
 class PlatformEraser:
@@ -101,7 +122,7 @@ class PlatformEraser:
             watcher.join()
         if code:
             raise BurnError('Erase tool failed. ' + '\n'.join(lines[-20:]))
-        return dict(overwrite_ready=profile in (0x1A, 0x2A, 0x43))
+        return dict(overwrite_ready=profile in (0x13, 0x1A, 0x2A, 0x43))
 
 
 def adapter(drive):
@@ -143,7 +164,9 @@ def erase(drive, *, full=False, cancel=None, recorder=None, expected_identity=No
         else:
             before_write()
         result = recorder.erase(full, cancel, progress, **options) or {}
-        after = recorder.inspect()
+        if cancel.is_set():
+            raise BurnError('Erase was stopped; disc state is uncertain. Inspect it and erase again before burning.')
+        after = _inspect_after_erase(recorder, cancel, result)
         if cancel.is_set():
             raise BurnError('Erase was stopped; disc state is uncertain. Inspect it and erase again before burning.')
         if after.get('blank') is not True and not (result.get('overwrite_ready') and after.get('rewritable')):
@@ -175,7 +198,7 @@ def run(args):
     try:
         expected = disc_identity.expected_for_write(args.drive, erasing=True)
         erase(args.drive, full=args.full, cancel=cancel, expected_identity=expected)
-    except (BurnError, disc_identity.DiscChanged) as exc:
+    except (BurnError, disc_identity.DiscChanged, OSError) as exc:
         ui.event('error', message=str(exc))
         raise SystemExit(str(exc)) from None
     finally:

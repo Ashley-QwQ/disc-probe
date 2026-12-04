@@ -17,3 +17,14 @@ else:
     raise ImportError(
         f"no SCSI pass-through backend for platform {sys.platform!r}; "
         "disc-probe currently supports Windows and Linux")
+
+
+def open_device(drive):
+    """Open an optical drive, falling back to IMAPI on Windows Access Denied (errno 5)."""
+    try:
+        return Device(drive)
+    except OSError as exc:
+        if sys.platform != "win32" or (exc.errno != 5 and getattr(exc, "winerror", None) != 5):
+            raise
+        from .imapi import ImapiDevice
+        return ImapiDevice(drive)

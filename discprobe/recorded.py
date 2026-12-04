@@ -3,6 +3,8 @@
 Track allocation and blank capacity are not recorded length. An end read proves
 only that sector is readable; it is not a whole-disc verification.
 """
+import time
+
 from . import mmc
 from .drive_lock import locked_drive
 
@@ -57,7 +59,9 @@ def check(report, read=None, *, audio=False, recorded_end=False):
         entry = report.get(key, {})
         return (entry.get('parsed') or {}) if entry.get('status') in (None, 0) and not entry.get('error') else {}
     cap, disc = parsed('capacity'), parsed('disc_information')
-    track = parsed('track_last') or parsed('track_1')
+    track = parsed('track_last')
+    if not track or ('blank' not in track and 'last_recorded' not in track and 'track_size' not in track):
+        track = parsed('track_1')
     reported = cap.get('last_lba')
     reported = reported + 1 if reported is not None and cap.get('block_length') == 2048 else None
     end = track_end(track)
@@ -117,12 +121,27 @@ def check(report, read=None, *, audio=False, recorded_end=False):
     return result
 
 
+def _settle_ready(dev, timeout_s=4.0):
+    deadline = time.monotonic() + timeout_s
+    while True:
+        res = dev.execute(mmc.test_unit_ready(), data_len=0, timeout_s=3)
+        sense = str(getattr(res, "sense", "") or "")
+        if res.ok or not (sense.startswith("6/28/") or sense.startswith("2/04/")):
+            return
+        if time.monotonic() >= deadline:
+            return
+        time.sleep(0.35)
+
+
 @locked_drive("verify")
 def burn_state(drive, sectors, *, keep_open=False, start_lba=0, device_factory=None):
+    explicit_factory = device_factory is not None
     if device_factory is None:
-        from .device import Device
-        device_factory = Device
+        from .device import open_device
+        device_factory = open_device
     with device_factory(drive) as dev:
+        if not explicit_factory:
+            _settle_ready(dev)
         report = metadata(lambda cdb, size: dev.execute(cdb, data_len=size, timeout_s=3))
     disc = report['disc_information']['parsed']
     track = report['track_last']['parsed']

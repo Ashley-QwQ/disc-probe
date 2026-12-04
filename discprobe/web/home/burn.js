@@ -331,10 +331,11 @@ function chime(p){
 async function beginBurn() {
   if(!visible||W.next.disabled||!valid()||!W.consent.checked||task?.status==='burning')return;
   const confirmed=ctx.burnGate?.code==='other_batch'&&W.batchConsent.checked?ctx.burnGate:null;
-  task={status:'burning',progress:0,elapsed:0,remaining:undefined,handle:null,stopping:false}; const current=task;
+  task={status:'burning',progress:0,elapsed:0,remaining:undefined,handle:null,stopping:false,pendingStop:false}; const current=task;
   sfx.step(0);
   closeBurnStop();paint();
   const sc=sceneOf(); if(!ctx.discIn)await sc.fly.drop(); if(task!==current)return;
+  if(current.pendingStop){current.status='cancelled';current.userStopped=true;closeBurnStop();paint();return;}
   api.placeDisc(true);api.setTray(false,true);
   try {
     current.handle=ctx.burn(p=>{
@@ -357,6 +358,7 @@ async function beginBurn() {
       }
       paint();
     },{speed,erase:!!ctx.drive.eraseRequired,confirmed});
+    if(current.pendingStop&&current.handle?.cancel)Promise.resolve(current.handle.cancel()).then(()=>{current.userStopped=true;}).catch(()=>{current.stopping=false;toast(T().failedNote);});
     setTimeout(()=>{if(task===current&&current.status==='burning'&&visible){sc.cut.update(current.progress,current.remaining);sc.cut.show(true);}},900);
   } catch (error) {current.status='failed';current.errorInfo=error;current.notStarted=true;paint();}
 }
@@ -431,8 +433,8 @@ async function action(a) {
     const current=task;
     const stop=async()=>{
       if(task!==current||current.status!=='burning'||current.stopping)return;
-      current.cancelPhase=current.erasing?'erase':current.verifying?'read-back':'burn';current.stopping=true;paint();
-      try{await current.handle.cancel();current.userStopped=true;}
+      current.cancelPhase=current.erasing?'erase':current.verifying?'read-back':'burn';current.stopping=true;current.pendingStop=true;paint();
+      try{if(current.handle?.cancel)await current.handle.cancel();current.userStopped=true;}
       catch(error){current.stopping=false;toast(explainBurnFailure(error,api.lang(),{started:true}));}paint();
     };
     if(current.verifying||current.erasing)await stop();

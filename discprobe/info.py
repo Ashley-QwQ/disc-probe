@@ -191,7 +191,7 @@ def collect(dev) -> dict:
     r["dvd_plus_adip_11"] = _run(dev, "DVD+R ADIP", mmc.read_disc_structure(0, 0x11), 2052,
                                  mmc.parse_dvd_plus_adip)
     r["bd_disc_information"] = _run(dev, "BD disc information", mmc.read_disc_structure(1, 0x00),
-                                    4100, lambda d: {"ascii_runs": mmc.ascii_runs(d[4:])})
+                                    4100, _parse_bd_di)
     r["perf_read_nominal"] = _run(dev, "GET PERFORMANCE read", mmc.get_performance(0x10, 0x00),
                                   8 + 16 * 16, lambda d: mmc.parse_get_performance(d, 0x00))
     r["perf_write_nominal"] = _run(dev, "GET PERFORMANCE write", mmc.get_performance(0x14, 0x00),
@@ -208,6 +208,19 @@ def collect(dev) -> dict:
         r['capacity_check'] = capacity_check
     _collect_dvd_details(dev, r)
     return r
+
+
+def _parse_bd_di(d: bytes) -> dict:
+    out = {"ascii_runs": mmc.ascii_runs(d[4:])}
+    p = mmc.disc_structure_payload(d)
+    if len(p) >= 109 and p[:2] == b"DI":
+        mid = p[100:106].rstrip(b"\x00 ").decode("ascii", "replace").strip()
+        mtype = p[106:109].rstrip(b"\x00 ").decode("ascii", "replace").strip()
+        if mid and all(0x20 <= ord(c) <= 0x7E for c in mid):
+            out["manufacturer_id"] = mid
+            if mtype and all(0x20 <= ord(c) <= 0x7E for c in mtype):
+                out["media_type_id"] = mtype
+    return out
 
 
 def _collect_dvd_details(dev, report: dict) -> None:
@@ -261,20 +274,44 @@ def quick(dev) -> dict:
     if family == "cd":
         r["atip"] = _run(dev, "READ ATIP", mmc.read_toc(4, msf=True), 2048, mmc.parse_atip)
     elif family == "dvd":
+        profile = (r["configuration"].get("parsed") or {}).get("current_profile")
         r["dvd_prerecorded_0e"] = _run(dev, "DVD-R pre-recorded info", mmc.read_disc_structure(0, 0x0E),
                                        2052, mmc.parse_dvd_r_prerecorded)
         if not (r["dvd_prerecorded_0e"].get("parsed") or {}).get("manufacturer_id"):
             r["dvd_plus_adip_11"] = _run(dev, "DVD+R ADIP", mmc.read_disc_structure(0, 0x11), 2052,
                                          mmc.parse_dvd_plus_adip)
+        has_mid = bool((r["dvd_prerecorded_0e"].get("parsed") or {}).get("manufacturer_id")
+                       or (r.get("dvd_plus_adip_11", {}).get("parsed") or {}).get("manufacturer_id"))
+        if profile in (0x15, 0x16, 0x2A, 0x2B, 0x10) or not has_mid:
+            r["dvd_physical"] = _run(dev, "DVD physical format", mmc.read_disc_structure(0, 0x00), 2052,
+                                     mmc.parse_dvd_physical)
+            if profile == 0x2B:
+                pfi = (bytes.fromhex(r["dvd_physical"].get("raw", ""))
+                       if r["dvd_physical"].get("status") == 0 else b"")
+                adip = (bytes.fromhex(r.get("dvd_plus_adip_11", {}).get("raw", ""))
+                        if r.get("dvd_plus_adip_11", {}).get("status") == 0 else b"")
+                for data, source in ((adip, "0x11"), (pfi, "0x00")):
+                    dl_mid = mmc.parse_dvd_plus_r_dl_mid(data)
+                    if dl_mid:
+                        r["dvd_plus_mid"] = dict(dl_mid, source=source)
+                        break
+    elif family == "bd":
+        r["bd_disc_information"] = _run(dev, "BD disc information", mmc.read_disc_structure(1, 0x00),
+                                        4100, _parse_bd_di)
+    else:
+        r["dvd_physical"] = _run(dev, "DVD physical format", mmc.read_disc_structure(0, 0x00), 2052,
+                                 mmc.parse_dvd_physical)
     return r
 
 
-def disc_id(mid: dict, adip: dict, atip: dict) -> str | None:
+def disc_id(mid: dict, adip: dict, atip: dict, bd: dict | None = None) -> str | None:
     """A disc's manufacturer code, in the form `info` prints it."""
     if mid.get("manufacturer_id"):
         return mid["manufacturer_id"].replace("\x00", " ").strip()
     if adip.get("manufacturer_id"):
         return f"{adip['manufacturer_id']}/{adip['media_type_id']}/{adip['product_revision']}"
+    if bd and bd.get("manufacturer_id"):
+        return f"{bd['manufacturer_id']}/{bd['media_type_id']}" if bd.get("media_type_id") else bd["manufacturer_id"]
     if atip.get("leadin_start_msf"):
         return f"ATIP {atip['leadin_start_msf']}"
     return None
@@ -289,14 +326,16 @@ def identify(dev, family: str | None = None) -> dict:
             errors.append(entry['error'])
         return entry.get('parsed') or {}
     inq = read("INQUIRY", mmc.inquiry(), 96, mmc.parse_inquiry)
-    mid, adip, atip = {}, {}, {}
+    mid, adip, atip, bd = {}, {}, {}, {}
     if family == "cd":
         atip = read("READ ATIP", mmc.read_toc(4, msf=True), 2048, mmc.parse_atip)
-    elif family != "bd":
+    elif family == "bd":
+        bd = read("BD disc information", mmc.read_disc_structure(1, 0x00), 4100, _parse_bd_di)
+    else:
         mid = read("DVD-R pre-recorded info", mmc.read_disc_structure(0, 0x0E), 2052, mmc.parse_dvd_r_prerecorded)
         if not mid.get("manufacturer_id"):
             adip = read("DVD+R ADIP", mmc.read_disc_structure(0, 0x11), 2052, mmc.parse_dvd_plus_adip)
-    return {"drive": f"{inq.get('vendor', '')} {inq.get('product', '')}".strip() or None, "firmware": inq.get("revision"), "disc": disc_id(mid, adip, atip),
+    return {"drive": f"{inq.get('vendor', '')} {inq.get('product', '')}".strip() or None, "firmware": inq.get("revision"), "disc": disc_id(mid, adip, atip, bd),
             **({'probe_errors': errors} if errors else {})}
 
 
