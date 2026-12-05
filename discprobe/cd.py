@@ -194,6 +194,14 @@ def read_end_bits(lba, count=1):
     return ((np.asarray(lba, np.int64) + count) * FRAMES_PER_SECTOR + READ_TAIL_FRAMES) * FRAME_BITS
 
 
+def image_room(writable_sectors=None):
+    """Sectors available for a CD image: 249-sector closing margin, capped to reported writable capacity."""
+    room = CAPACITY - 249
+    if writable_sectors:
+        room = min(room, max(21, int(writable_sectors) - 249))
+    return room
+
+
 def check_capacity(sectors, capacity=CAPACITY):
     if not 21 <= sectors <= min(capacity, CAPACITY):
         raise ValueError(f"CD image needs 21..{min(capacity, CAPACITY)} sectors, got {sectors}")

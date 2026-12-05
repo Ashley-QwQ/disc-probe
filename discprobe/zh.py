@@ -1358,7 +1358,7 @@ TEXT = {
     "plan DVD files and picture annuli as JSON (no drive access)": "规划 DVD 随盘文件和图案所占的环带，输出 JSON（不访问光驱）",
     "local folder to include (DVD single-layer)": "要随盘刻入的本地文件夹（仅 DVD 单层）",
     "outer safety fraction; default 0.05 outer, 0 inner": "外缘安全余量（比例）；文件放外圈时默认 0.05，放内圈时默认 0",
-    "blank writable capacity; otherwise measured geometry capacity": "空盘可写容量（扇区）；不给时用测出的几何容量",
+    "blank writable capacity (sectors); also limits a CD image to this blank minus closing room (e.g. 359549). Otherwise measured geometry capacity": "空盘可写容量（扇区）；也会把 CD 镜像限制为此容量减去封盘余量（例如 359549）。不给时用测出的几何容量",
     "measured DVD geometry; omit for a nominal-radius guide": "测出的 DVD 几何；不给时按标称半径给一份参考布局",
     "refit assisted phi(r) edits and independently validate before saving": "按辅助编辑重新拟合 phi(r)，保存前先独立验证",
     "geo run folder with correction.json and probes.json": "含 correction.json 和 probes.json 的 geo 结果文件夹",

@@ -1385,14 +1385,11 @@ def cmd_image(args, *, show_next=True):
         sys.exit(f"{starter.REFUSAL} ({photo_decision.get('reason', 'starter_changed')})")
     _say_photo_l(photo_decision)
     if args.media == "cd":
-        from .cd import check_capacity, CAPACITY
+        from .cd import check_capacity, image_room
         # As on DVD, a drawing out to the rim stops where the disc does. IMAPI refused 359849 and 359800 sectors
         # on an 80-minute CD-R and burned 359600 (KNOWLEDGE, 2026-11-04): closing the disc needs room.
         # When the blank's writable capacity is known, respect it (some 80-min blanks report 359549 sectors).
-        room = CAPACITY - 249
-        writable = getattr(args, "writable_sectors", None)
-        if writable:
-            room = min(room, max(21, int(writable) - 249))
+        room = image_room(getattr(args, "writable_sectors", None))
         if total > room:
             print(f"The disc ends before {args.r_max:g} mm: the image stops at {room} sectors, and the picture's "
                   "outermost ring is left out.")
