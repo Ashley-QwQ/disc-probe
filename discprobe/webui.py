@@ -55,7 +55,7 @@ OPTIONS = {
     "image": {"geo": "geo", "picture": "path", "design": "path", "design_npy": "path", "output": "path",
               "diameter_mm": "diameter", "r_max": "radius", "along_track_frames": "frames",
               "dark": "texture", "light": "texture", "textures": "texture_list",
-              "no_photo_l": "flag", "reading_drive": "device_id",
+              "no_photo_l": "flag", "no_dsv_safe": "flag", "reading_drive": "device_id",
               "files": "source_folder", "files_at": "files_at", "files_margin": "files_margin", "writable_sectors": "sectors",
               "files_plan_sha256": "files_plan_sha256"},
     "disexport": {"geo": "geo", "sectors": "sectors", "output": "path", "r_min": "radius", "r_max": "radius",

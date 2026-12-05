@@ -128,6 +128,7 @@ class CalLayout:
     total_sectors: int = 0
     kind: str = "dvd-multi-hypothesis-calibration"
     version: int = 1
+    dsv_safe: bool = False
 
     @property
     def u0(self) -> float:
@@ -189,6 +190,7 @@ class CalLayout:
     def load(cls, path: str) -> "CalLayout":
         with open(path, encoding="utf-8") as fh:
             d = json.load(fh)
+        d.setdefault("dsv_safe", False)
         for key in ("ks", "phases_deg", "weights"):
             d[key] = tuple(d[key])
         return cls(**d)
@@ -215,14 +217,21 @@ def _band_sectors(layout: CalLayout, band: dict, lba0: int, count: int, rng) -> 
     thresh = np.repeat(np.round(f * 256).astype(np.int16), GROUP_BYTES, axis=1)
     dark = rng.integers(0, 256, thresh.shape, dtype=np.int16) < thresh
     q = np.where(dark, np.uint8(0xA5), np.uint8(0x92))
+    if layout.dsv_safe:
+        from .conditioning import condition_dvd_sectors
+        q = condition_dvd_sectors(q, lba0)
     presets = ((lbas + dvd.DATA_START_PSN) >> 4) & 0xF
     return q ^ dvd.MASKS[presets]
 
 
-def _plain_sectors(q: int, lba0: int, count: int) -> np.ndarray:
+def _plain_sectors(q: int, lba0: int, count: int, *, dsv_safe: bool = False) -> np.ndarray:
     lbas = np.arange(lba0, lba0 + count)
     presets = ((lbas + dvd.DATA_START_PSN) >> 4) & 0xF
-    return dvd.MASKS[presets] ^ np.uint8(q)
+    buf = np.full((count, dvd.SECTOR_BYTES), np.uint8(q), dtype=np.uint8)
+    if dsv_safe:
+        from .conditioning import condition_dvd_sectors
+        buf = condition_dvd_sectors(buf, lba0)
+    return buf ^ dvd.MASKS[presets]
 
 
 def segments(layout: CalLayout):
@@ -258,7 +267,7 @@ def write_iso(path: str, layout: CalLayout, log=print, *, disc_id=False, disc_id
             lba = start
             while lba < end:
                 n = min(CHUNK_SECTORS, end - lba)
-                data = (_plain_sectors(q_guard, lba, n) if band is None
+                data = (_plain_sectors(q_guard, lba, n, dsv_safe=layout.dsv_safe) if band is None
                         else _band_sectors(layout, band, lba, n, rng))
                 fh.write(data.tobytes())
                 lba += n
@@ -290,15 +299,44 @@ def verify_iso(path: str, layout: CalLayout, samples: int = 6, seed: int = 9) ->
                 fh.seek(lba * dvd.SECTOR_BYTES)
                 rec = dvd.recorded(np.frombuffer(fh.read(dvd.SECTOR_BYTES), dtype=np.uint8), lba)
                 if band is None:
-                    if not np.all(rec == q_guard):
+                    if layout.dsv_safe:
+                        from .conditioning import condition_dvd_sectors
+                        want = condition_dvd_sectors(np.full((1, dvd.SECTOR_BYTES), np.uint8(q_guard), dtype=np.uint8), int(lba))[0]
+                        if not np.array_equal(rec, want):
+                            problems.append(f"guard LBA {lba} is not conditioned {layout.guard}")
+                    elif not np.all(rec == q_guard):
                         problems.append(f"guard LBA {lba} is not all {layout.guard}")
                     continue
-                if not np.all((rec == 0xA5) | (rec == 0x92)):
-                    problems.append(f"band {band['index']} LBA {lba} has bytes other than A5/92")
-                    continue
+                if layout.dsv_safe:
+                    from .conditioning import dvd_perturbed_indices, guard_92_runs
+                    keep = np.ones(dvd.SECTOR_BYTES, dtype=bool)
+                    po_idx = sorted(dvd_perturbed_indices(int(lba)))
+                    if po_idx:
+                        keep[po_idx] = False
+                    rec_band = rec[keep]
+                    if not np.all((rec_band == 0xA5) | (rec_band == 0x92) | (rec_band == 0x5F)):
+                        problems.append(f"band {band['index']} LBA {lba} has bytes other than A5/92/5F")
+                        continue
+                    # Recompute the 0x92-run guard exactly. 0x5F is only ever written over a
+                    # 0x92, so restoring those bytes and re-running the guard must reproduce
+                    # the recorded sector outside the deterministic PO perturbations.
+                    restored = np.where(rec == 0x5F, np.uint8(0x92), rec)
+                    if po_idx:
+                        restored[po_idx] = rec[po_idx]
+                    expected = guard_92_runs(restored[None, :])[0]
+                    if not np.array_equal(expected[keep], rec[keep]):
+                        problems.append(f"band {band['index']} LBA {lba}: conditioned bytes do not match the 0x92 run guard")
+                        continue
+                else:
+                    keep = None
+                    if not np.all((rec == 0xA5) | (rec == 0x92)):
+                        problems.append(f"band {band['index']} LBA {lba} has bytes other than A5/92")
+                        continue
                 th = (1 + band["s"]) * theta(lba * SECTOR_BITS + BYTE_BITS, layout.u0, layout.v0)
                 f = layout.pattern(th)
                 dark = (rec == 0xA5).astype(float)
+                if keep is not None:
+                    f, dark = f[keep], dark[keep]
                 # Each byte is A5 with probability f: the A5 share must match the mean of f,
                 # and where f varies the bytes must correlate with it (z > 3 over 2048 bytes).
                 if abs(dark.mean() - f.mean()) > 5 * 0.5 / math.sqrt(len(f)) or (

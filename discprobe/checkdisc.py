@@ -212,7 +212,7 @@ def run(args):
     job_io.check_space(args.output, job_io.iso_size(total))
     design = build_design()
     meta = dict(check_disc=True, design='pcal round2', geometry_from=str(path.resolve()), experimental=True)
-    extras = {}
+    extras = {'dsv_safe': getattr(args, 'dsv_safe', False)}
     if trial:
         from PIL import ImageDraw
         from .pcal_assist import arrow_polygon
