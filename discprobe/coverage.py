@@ -4,6 +4,7 @@ import math
 RADIUS_TOL_MM = .002
 SKIP_EDGE_TOL_MM = .05  # require a measured point close to each side of an exclusion
 DVD_PRESET_MM = (25.8, 54.4)
+BD_PRESET_MM = (24.0, 58.0)  # a Blu-ray preset is one pitch over the whole spiral, sector 0 to the outer edge
 IMAGE_OUTER_MM = 56.0
 IMAGE_INNER_MM = {'dvd': 24.5, 'cd': 26.0}
 IMAGE_HALF_CELL_MM = .01  # drawing_span includes the edges of the default 20 um cells
@@ -133,6 +134,8 @@ def range_warning(fit, radius_range, *, allow_dis_nominal=False):
     if fit.get('model') == 'clv':
         return None
     assessment = assess_range(fit, radius_range)
+    if fit.get('media') == 'bd':
+        return _bd_range_warning(assessment)
     if not assessment['measured_intervals_mm']:
         # image has already clipped its request to the writable geometry. A
         # compatible DIS conversion supplies that geometry, but no measurements.
@@ -146,5 +149,20 @@ def range_warning(fit, radius_range, *, allow_dis_nominal=False):
                 f"{missing} mm. Local angle sigma does not validate this range.")
     sigma = assessment['conditional_angle_sigma_deg']
     if sigma is not None and sigma > .6 and not fit.get('correction_file'):
+        return f'Requested-range angle sigma is {sigma:.2f} deg (conditional on the model); measure this range again.'
+    return None
+
+
+def _bd_range_warning(assessment):
+    """A Blu-ray preset is one constant pitch for the whole spiral: DiscImageStudio solves it from
+    the inner and outer radii and the sector count. A hole between readings is therefore not
+    a separate extrapolation, as it is for a DVD angle map with a varying pitch. The line is held
+    by its end points, and what it leaves uncertain is the angle sigma over the range. Nine rungs
+    and a recorded area that stops short of the outer edge left every Blu-ray run with holes, so
+    the DVD rule refused them all (LTVA, BH10LS30, 2026-12-05)."""
+    sigma = assessment['conditional_angle_sigma_deg']
+    if sigma is None:
+        return 'The Blu-ray fit has no covariance, so its angle uncertainty cannot be checked.'
+    if sigma > .6:
         return f'Requested-range angle sigma is {sigma:.2f} deg (conditional on the model); measure this range again.'
     return None

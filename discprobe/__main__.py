@@ -1709,7 +1709,7 @@ def _export_gate(args) -> None:
 
 def cmd_disexport(args):
     from . import disinstall
-    from .coverage import DVD_PRESET_MM
+    from .coverage import BD_PRESET_MM, DVD_PRESET_MM
     from .disexport import export
     if (args.dis_presets or args.replace) and not args.install:
         sys.exit("--dis-presets and --replace only work together with --install")
@@ -1724,7 +1724,8 @@ def cmd_disexport(args):
         if not (fit.get("model") == "clv" or fit.get("media") == "bd"):
             sys.exit("--twist-deg is for Blu-ray: a DVD or CD preset carries a pitch profile that is "
                      "fitted, so its twist is corrected by the angle map rather than by one number")
-    args._radius_range = ((args.r_min or DVD_PRESET_MM[0], args.r_max or DVD_PRESET_MM[1]) if args.media != 'cd' else
+    args._radius_range = (BD_PRESET_MM if args.media == 'bd' else
+                          (args.r_min or DVD_PRESET_MM[0], args.r_max or DVD_PRESET_MM[1]) if args.media != 'cd' else
                           ((args.r_min, args.r_max) if args.r_min and args.r_max else None))
     fit = _geo_fit(args, args.media)
     is_cd = fit.get("media") == "cd"
@@ -1743,6 +1744,9 @@ def cmd_disexport(args):
             # default name should not claim it was a BD-RE read at a constant linear speed.
             args.id = args.id or "discprobe-bd"
             args.name = args.name or "Blu-ray (drive-timing calibration)"
+        # The preset covers the whole spiral, so judge the fit over the whole Blu-ray radius range,
+        # also when --media was left out and the DVD range above found the run.
+        args._radius_range = BD_PRESET_MM
         _export_gate(args)
         _disexport_bd(args)
         return

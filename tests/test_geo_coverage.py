@@ -334,3 +334,35 @@ def test_an_asked_for_reference_point_is_not_moved(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):           # every retry used: it stops as before
         main(['geo', '--sim', 'cav', '--seed', '7', '--out', str(tmp_path / 'all'), '--lang', 'en'])
     assert seen == [None, *geo.TURN_RETRY_FRACTIONS]
+
+
+def _ltva_bd_fit(variance_u):
+    # BH10LS30 + Ritek BD-R read at a constant 3295 rpm (2026-12-05): nine rungs, three readable
+    # ranges, so the measured intervals have holes and stop at 54.3 mm.
+    return dict(media='bd', u=321987.287, v=4.3001932, bit_nm_assumed=74.5,
+                covariance_uv=[[variance_u, 0.], [0., variance_u * 1e-10]],
+                measured_span_mm=[25.674, 54.295],
+                coverage=dict(measured_intervals_mm=[[25.674, 36.121], [41.156, 42.509], [54.295, 54.295]]))
+
+
+def test_blu_ray_preset_is_judged_by_angle_sigma_not_by_holes():
+    tight = _ltva_bd_fit(1e-4)
+    assert assess_range(tight, coverage.BD_PRESET_MM)['conditional_angle_sigma_deg'] < .6
+    assert range_warning(tight, coverage.BD_PRESET_MM) is None
+    # The same holes on a DVD angle map are still extrapolation.
+    assert range_warning({**tight, 'media': 'dvd'}, coverage.DVD_PRESET_MM).startswith('EXTRAPOLATION')
+    loose = _ltva_bd_fit(4e-4)
+    assert 'angle sigma' in range_warning(loose, coverage.BD_PRESET_MM)
+    assert 'covariance' in range_warning({**tight, 'covariance_uv': None}, coverage.BD_PRESET_MM)
+
+
+def test_blu_ray_geo_points_at_the_blu_ray_preset_only(tmp_path):
+    from argparse import Namespace
+    from discprobe import guide
+    args = Namespace(media='bd', speed=None, drive='E:', out=str(tmp_path), sim=None)
+    run = tmp_path / 'geo-E-20261205-104016'
+    run.mkdir()
+    res = dict(_ltva_bd_fit(1e-4), chi2_per_dof=1.08, angle_sigma_measured_span_deg=.25)
+    text = '\n'.join(guide.after_geo(args, res, str(run)))
+    assert 'disexport --media bd --geo' in text
+    assert ' image ' not in text and '--r-min' not in text and '--r-max' not in text

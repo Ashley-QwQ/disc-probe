@@ -915,6 +915,14 @@ def after_geo(args, res: dict, out: str) -> list[str]:
                         "check it once with a burned straight line.",
                         "image and tiles do not take this result: they write a data track, which counts from another origin."]
     where = f"Put the picture in {os.getcwd()}, or give its full path (in quotes if it has spaces):"
+    if media == "bd":
+        # image and tiles write DVD and CD sectors; a Blu-ray picture is drawn in DiscImageStudio, and its
+        # preset is one pitch for the whole disc, so there is no fitted span to pass.
+        return lines + ["Next, export a DiscImageStudio Blu-ray preset and draw the picture in DiscImageStudio "
+                        "(image and tiles make DVD and CD images only):",
+                        f"  {PROG} disexport --media bd --geo {geo} --sectors {sectors} --output dis_preset.json",
+                        "  Enter the same --sectors in DiscImageStudio.",
+                        f"  {why}"]
     if media == "cd":
         return lines + ["Next, export a DiscImageStudio preset. CD has one more constant that timing cannot see, and fine",
                         "calibration there settles it on one more blank disc (the CD route in README.md):", *preset,
