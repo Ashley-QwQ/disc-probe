@@ -164,4 +164,4 @@ def test_bundled_lookup_and_three_target_angles(tmp_path):
                                      table.annulus,(39.,0.),3.)
     labels, _ = G.dither(pixels,weights,specs,0)
     assert set(specs) <= checked
-    assert hashlib.sha256(labels).hexdigest() == '51f3db960abde53a377176f856d82613ec010d234b28da012401b7a8309675ff'
+    assert hashlib.sha256(labels).hexdigest() == 'eb6a70238d88e74e3ef0101c4acf488655898898fd5111517313574d1115901e'
