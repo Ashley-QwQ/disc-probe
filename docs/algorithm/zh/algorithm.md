@@ -538,9 +538,9 @@ $$
 
 **预算。**
 - 阶梯结束后仍有弯曲且自动修正开启时启动。
-- 每个可读区间规划 $\max(2,\lceil(r_{\max}-r_{\min})/0.35\rceil+1)$ 个半径 → 可读且对齐的 LBA；重复地址合并。
+- 每个可读区间规划 $\max(2,\lceil(r_{\max}-r_{\min})/g\rceil+1)$ 个半径 → 可读且对齐的 LBA；重复地址合并。首轮间距 $g$：DVD 加 LOO 加密时为 **0.7 mm**，其余（CD、角度法 BD、slope 模式）为 **0.35 mm**。[geo.py · Ladder._dense_plan/_range_index · L964–979](https://github.com/Ashley-QwQ/disc-probe/blob/35e036381499b1f18e760d2605153d2c6e5e419a/discprobe/geo.py#L964-L979) [varpitch.py · PROBE_GAP_MM/DVD_LOO_PROBE_GAP_MM · L15–20](https://github.com/Ashley-QwQ/disc-probe/blob/35e036381499b1f18e760d2605153d2c6e5e419a/discprobe/varpitch.py#L15-L20)
 - 每个新地址采两个完整相位块：`first` 与 `again`。
-- **384** 个尝试过的不同 LBA（失败也计数）；六分之一留给独立验证 → 重复拟合最多 **320** 个。
+- **384** 个尝试过的不同 LBA（失败也计数）。DVD 加 LOO 时四分之一留给独立验证 → 重复拟合最多 **288** 个；其余路径留六分之一 → 最多 **320** 个。
 - 截止 **4500 s**，最多 **5** 轮加密；每次开始读之前检查截止时间，不中断正在执行的命令。
 
 **展开与符号。** 每次重复用当前弯曲预测展开；若 $|y_i^\circ-\hat y_i| > 90°$，停止且不写修正。保存值：
@@ -570,6 +570,8 @@ $$
 
 - 若 $|\bar\phi_i-\hat\phi_i| > \max(0.5°, 3\sigma_{e,i})$，标记两侧紧邻区间。
 - 每个可读岛的前两个和后两个点不做 LOO；不等间距按实际间距计算。
+- **补边中点（DVD 加 LOO）。** LOO 够不到首末两个区间，所以每轮另把每个可读岛的首末区间在宽于 $0.6g$ 时对半（0.7 mm 时只补一次）。重复交叉验证只评估已采半径，看不到两点之间样条的摆动：模拟的内圈急弯上，相距 0.7 mm 的头两个测点之间样条冲出 68°。[geo.py · Ladder._dense_edge_midpoints · L1043–1057](https://github.com/Ashley-QwQ/disc-probe/blob/35e036381499b1f18e760d2605153d2c6e5e419a/discprobe/geo.py#L1043-L1057)
+- 测点按**块对齐后**的起点归入可读岛：`_allowed` 向下对齐，所以从 LBA 22519 起的区间，第一个测点在 22512。
 - 两端同属一个可读区间且间距严格 > $2\times0.025 = 0.05$ mm 时才插入中点。
 
 **旧 slope 模式**（环境变量为其他任何值）：
@@ -591,13 +593,13 @@ $$
 - 最终 $\Phi(r)$：以权重 $\sqrt2/s_i$、上界 $fM$ 拟合 $(A_i+B_i)/2$。导出 SciPy 节点 `t`、系数 `c`、次数 `k`。节点和输入为 mm，输出和残差为度。
 - 重复交叉验证检验的是已采半径处的可重复性，不是新半径处的插值。
 
-**独立验证。** 验证地址取每第五对相邻拟合半径的中点，排除已尝试过的 LBA，受剩余时间/地址预算限制；它们从不参与重拟合。
+**独立验证。** 每个可读岛各自规划验证点：取本岛每第 $k$ 对相邻拟合半径的中点（DVD 加 LOO 时 $k$ = **3**，其余为 **5**），排除已尝试过的 LBA；它们从不参与重拟合。0.7 mm 时每第五对只剩 10–13 个验证点，不足以判断高噪声的测量。[geo.py · Ladder.dense_correction · L1163–1211](https://github.com/Ashley-QwQ/disc-probe/blob/35e036381499b1f18e760d2605153d2c6e5e419a/discprobe/geo.py#L1163-L1211)
 
 $$
 e_j^{\circ}=\operatorname{wrap}_{180}\bigl\{\phi^{\circ}_{\mathrm{measured},j}-[m_j^{\circ}-\Phi(r_j)]\bigr\}
 $$
 
-（$\phi_{\mathrm{measured}}$ = 实测圈内相位。）没有成功的验证点，或独立 RMS > $\max(0.5°,\ 2\operatorname{median}\sigma^\circ_j)$ → `correction_unvalidated`。修正文件仍会写出并附统计；**使用方必须自己执行状态门槛**。间隙 > $1.1\times0.35=0.385$ mm 列入 `thin_intervals_mm`（仅诊断）。
+（$\phi_{\mathrm{measured}}$ = 实测圈内相位。）以下任一情况 → `correction_unvalidated`：没有成功的验证点；时间或地址上限让计划的验证点没读（`checks_not_read`）；某个有计划验证点的可读岛没有一个成功（`unchecked_spans_mm`）；独立 RMS > $\max(0.5°,\ 2\operatorname{median}\sigma^\circ_j)$。没有中间两条时，地址用尽可能让外圈一个都没验证，而内圈验证通过。修正文件仍会写出并附统计；**使用方必须自己执行状态门槛**。间隙 > $1.1g$（DVD 加 LOO 时 0.77 mm，其余 0.385 mm）列入 `thin_intervals_mm`（仅诊断）。
 
 **使用时。** `SplineCorrection` 先把半径夹到 `radius_valid_mm` 再求值；不用 `Bend` 的切线外推。区间外的夹紧值是软件定义的行为，不是该处正确的证据。
 
@@ -634,6 +636,7 @@ $$
 
 **警告与续测。**
 - `range_warning` 拒绝未知覆盖或报告外推范围。没有修正文件时，请求范围内条件角度不确定度 > **0.6°** 会警告。协方差小不是物理误差上界。
+- **蓝光预设。** 蓝光拟合总有没采到的空洞，而蓝光预设整条螺旋只用一个恒定轨距，所以 `disexport --media bd` 只按固定范围 **24–58 mm**（`BD_PRESET_MM`）的条件角度不确定度判断：> **0.6°** 拒绝，没有协方差拒绝，空洞不拒绝。蓝光测完 `geo` 指向这一步导出，不指向 `image`。[coverage.py · range_warning/_bd_range_warning · L137–166](https://github.com/Ashley-QwQ/disc-probe/blob/7d5db619ef5c5cbae38012294dc9b3c935a31751/discprobe/coverage.py#L137-L166)
 - 普通续测：仅 DVD/CD、合适的结束状态、有限的保存参数、正周期、非 `changed` 状态。跳段运行不能续测；已完成的变轨距/修正运行需要 checkpoint。
 - 恢复前核对设备/盘身份、容量、音轨类型、周期一致性和旧哨兵相位，然后才保留旧点。
 

@@ -209,7 +209,7 @@ Done on 2026-12-02 against a fresh clone of `Ashley-QwQ/disc-probe` checked out 
 | 1.5°, 0.05°, 0.3° in rad | 0.026180, 0.000873, 0.005236 | §2.7, §6.4 |
 | CD half-frame centres | 51 + 5.5 × 17 = 144.5; 51 + 21.5 × 17 = 416.5 (source: `cdimage._labels`) | §8.5 |
 | DVD group length at 10 / 5 µm | 2 × 16 × 0.13333 = 4.27 µm < 5; 1 × 16 × 0.13333 = 2.13 µm < 2.5 | §8.4 |
-| Dense budget; thin interval; midpoint gap | 384 − 64 = 320; 1.1 × 0.35 = 0.385 mm; 2 × 0.025 = 0.05 mm | §4.3–4.4 |
+| Dense budget; thin interval; midpoint gap | 384 − 64 = 320 (DVD with LOO: 384 − 96 = 288); 1.1 × 0.35 = 0.385 mm (DVD with LOO: 1.1 × 0.7 = 0.77 mm); 2 × 0.025 = 0.05 mm | §4.3–4.4 |
 | CD cap; timer aliases; search band | 359849 − 249 = 359600; 15.625, 7.8125, 5.2083 ms; 2.5–333.3 Hz | §8.6, §2.6, §2.5 |
 | PN-zone mismatch | 858680 / 11798768 = 7.27770899 % | §5.3 |
 
@@ -298,8 +298,10 @@ num["ring_stride_deg"] = 15*360/720
 num["ring_directions"] = 720/15
 num["max_2delta_deg"] = 360/3600
 num["thin_interval_mm"] = 1.1*0.35
+num["thin_interval_dvd_loo_mm"] = 1.1*0.7
 num["min_midpoint_gap_mm"] = 2*0.025
 num["dense_fit_budget"] = 384 - 384//6
+num["dense_fit_budget_dvd_loo"] = 384 - 384//4
 num["cd_cap"] = 359849 - 249
 num["1.5deg_in_rad"] = 1.5*math.pi/180
 num["0.05deg_in_rad"] = math.radians(0.05)

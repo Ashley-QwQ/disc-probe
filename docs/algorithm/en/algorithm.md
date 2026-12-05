@@ -538,9 +538,9 @@ The explicit mm⁻¹ makes the code's `2 * noise * outside` dimensionally clear.
 
 **Budget.**
 - Starts if a bend remains after the ladder and auto-correction is on.
-- Each readable interval gets $\max(2,\lceil(r_{\max}-r_{\min})/0.35\rceil+1)$ planned radii → readable aligned LBAs; duplicates collapse.
+- Each readable interval gets $\max(2,\lceil(r_{\max}-r_{\min})/g\rceil+1)$ planned radii → readable aligned LBAs; duplicates collapse. First-round spacing $g$ = **0.7 mm** on a DVD with LOO refinement, **0.35 mm** otherwise (CD, angular BD, slope mode). [geo.py · Ladder._dense_plan/_range_index · L964–979](https://github.com/Ashley-QwQ/disc-probe/blob/35e036381499b1f18e760d2605153d2c6e5e419a/discprobe/geo.py#L964-L979) [varpitch.py · PROBE_GAP_MM/DVD_LOO_PROBE_GAP_MM · L15–20](https://github.com/Ashley-QwQ/disc-probe/blob/35e036381499b1f18e760d2605153d2c6e5e419a/discprobe/varpitch.py#L15-L20)
 - Each new address: two complete phase blocks, `first` and `again`.
-- **384** attempted distinct LBAs (failures count); one sixth reserved for independent checks → ≤ **320** for repeated fitting.
+- **384** attempted distinct LBAs (failures count). A DVD with LOO reserves a quarter for independent checks → ≤ **288** for repeated fitting; other paths reserve one sixth → ≤ **320**.
 - Deadline **4500 s**, ≤ **5** refinement passes; the deadline is checked before starting a read and never interrupts an in-flight command.
 
 **Unwrap and sign.** Each repeat is unwrapped with the current bend prediction; if $|y_i^\circ-\hat y_i| > 90°$ the stage stops without writing a correction. Stored value:
@@ -570,6 +570,8 @@ $$
 
 - If $|\bar\phi_i-\hat\phi_i| > \max(0.5°, 3\sigma_{e,i})$, flag both adjacent intervals.
 - No LOO at the first two or last two points of a readable island. Unequal spacings are used explicitly.
+- **Edge midpoints (DVD with LOO).** Because LOO never reaches them, each pass also halves the first and the last interval of every readable island while it is wider than $0.6g$ (once at 0.7 mm). Repeat CV scores only probed radii, so it cannot see the spline swing between two probes: on a simulated steep inner bend the spline swung 68° between the first two probes 0.7 mm apart. [geo.py · Ladder._dense_edge_midpoints · L1043–1057](https://github.com/Ashley-QwQ/disc-probe/blob/35e036381499b1f18e760d2605153d2c6e5e419a/discprobe/geo.py#L1043-L1057)
+- A probe belongs to the island whose **block-aligned** start it follows: `_allowed` aligns down, so a span from LBA 22519 starts its probes at 22512.
 - A midpoint is added only if both ends are in the same readable interval and the gap is strictly > $2\times0.025 = 0.05$ mm.
 
 **Legacy slope mode** (any other environment value):
@@ -591,13 +593,13 @@ $$
 - Final $\Phi(r)$: fit $(A_i+B_i)/2$ with weights $\sqrt2/s_i$ and bound $fM$. Export SciPy knots `t`, coefficients `c`, degree `k`. Knots and inputs in mm; outputs and residuals in degrees.
 - Repeat CV tests repeatability at sampled radii, not interpolation at new radii.
 
-**Independent check.** Check addresses are the midpoints of every fifth adjacent pair of fitted radii, excluding attempted LBAs, within the remaining time/address budget; they are never refitted.
+**Independent check.** Each readable island plans its own checks: the midpoints of every $k$-th adjacent pair of its fitted radii ($k$ = **3** on a DVD with LOO, **5** otherwise), excluding attempted LBAs; they are never refitted. At 0.7 mm every fifth pair would leave 10–13 checks, too few to judge a high-noise run. [geo.py · Ladder.dense_correction · L1163–1211](https://github.com/Ashley-QwQ/disc-probe/blob/35e036381499b1f18e760d2605153d2c6e5e419a/discprobe/geo.py#L1163-L1211)
 
 $$
 e_j^{\circ}=\operatorname{wrap}_{180}\bigl\{\phi^{\circ}_{\mathrm{measured},j}-[m_j^{\circ}-\Phi(r_j)]\bigr\}
 $$
 
-($\phi_{\mathrm{measured}}$ = measured wrapped phase.) No successful check, or independent RMS > $\max(0.5°,\ 2\operatorname{median}\sigma^\circ_j)$ → `correction_unvalidated`. The correction is still written with its statistics; **consumers must enforce the status**. Gaps > $1.1\times0.35=0.385$ mm go to `thin_intervals_mm` (diagnostic only).
+($\phi_{\mathrm{measured}}$ = measured wrapped phase.) `correction_unvalidated` if there is no successful check; if the time or address limit left a planned check unread (`checks_not_read`); if an island with planned checks has no successful one (`unchecked_spans_mm`); or if independent RMS > $\max(0.5°,\ 2\operatorname{median}\sigma^\circ_j)$. Without the middle two, an exhausted address budget could leave the outer radii unchecked while the inner checks passed. The correction is still written with its statistics; **consumers must enforce the status**. Gaps > $1.1g$ (0.77 mm on a DVD with LOO, 0.385 mm otherwise) go to `thin_intervals_mm` (diagnostic only).
 
 **At use.** `SplineCorrection` clamps the radius to `radius_valid_mm` before evaluating; no `Bend` tangent extrapolation. The clamped value outside the interval is defined behaviour, not evidence of correctness there.
 
@@ -634,6 +636,7 @@ It detects some time-varying, address-dependent shifts, not a fixed bias shared 
 
 **Warnings and resume.**
 - `range_warning` refuses unknown coverage or reports extrapolated ranges. Without a correction file, conditional angle uncertainty > **0.6°** over the requested range warns. A low covariance is not a physical error bound.
+- **Blu-ray preset.** A Blu-ray fit always has unsampled holes, and a BD preset is one constant pitch for the whole spiral, so `disexport --media bd` judges the fixed range **24–58 mm** (`BD_PRESET_MM`) by its conditional angle sigma alone: > **0.6°** refuses, no covariance refuses, holes do not. `geo` on a BD points to this export, not to `image`. [coverage.py · range_warning/_bd_range_warning · L137–166](https://github.com/Ashley-QwQ/disc-probe/blob/7d5db619ef5c5cbae38012294dc9b3c935a31751/discprobe/coverage.py#L137-L166)
 - Normal continuation: DVD/CD only, suitable completion state, finite saved parameters, positive period, no `changed` state. Skipped-band runs are not resumable; completed varying-pitch/correction runs need a checkpoint.
 - Resume verifies drive/disc identity, capacity, track type, period agreement and old sentinel phases before keeping points.
 
