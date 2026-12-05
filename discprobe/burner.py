@@ -293,11 +293,21 @@ class LinuxBurner:
             speeds = re.findall(r"Write speed #.*?\bCD\s+([\d.]+)x", caps.stdout + caps.stderr, re.I)
         # Leave space for CD DAO closing, as the legacy burn notes require.
         free = max(0, int(capacity[1]) - (300 if self.media == "cd" else 0)) if capacity else 0
+        if self.media == "cd":
+            cap_sectors = int(capacity[1]) if capacity else 0
+        else:
+            # Track Size is the recorded extent on a non-blank sequential disc,
+            # not the medium's capacity. Use it only while the disc is still blank.
+            total = re.search(r"READ CAPACITY:\s*(\d+)\*2048", text)
+            if total is None and blank:
+                total = re.search(r"Track Size:\s*(\d+)\*2KB", text)
+            cap_sectors = int(total[1]) if total else (free if blank else 0)
         report = dict(media=self.media if kind else "unknown", blank=blank,
                     **mmc.rewritable(
                         0x0A if re.search(r'CD-RW\b', text) else
                         0x14 if re.search(r'DVD-RW\b', text) else
                         0x1A if re.search(r'DVD\+RW\b', text) else None),
+                    capacity_sectors=cap_sectors,
                     free_sectors=free,
                     speeds_x=sorted(set(map(float, speeds))))
         # ATIP/media-tool text identifies the current profile; no supported-profile inference.
@@ -421,14 +431,27 @@ def sample_lbas(sectors, samples=96):
     return [16 * (i * (blocks - 1) // max(1, count - 1)) for i in range(count)]
 
 
+def _wait_unit_ready(dev, mmc, cancel, timeout_s=4.0):
+    deadline = time.monotonic() + timeout_s
+    while not cancel.is_set():
+        res = dev.execute(mmc.test_unit_ready(), data_len=0, timeout_s=3)
+        sense = str(getattr(res, "sense", "") or "")
+        if res.ok or not (sense.startswith("6/28/") or sense.startswith("2/04/")):
+            return
+        if time.monotonic() >= deadline:
+            return
+        time.sleep(0.35)
+
+
 @locked_drive("verify")
 def verify_image(drive, image, media, cancel, *, device_factory=None, start_lba=0):
     """Compare user bytes via allowlisted READ(10), without application retries."""
     from . import mmc
     from .geometry import NOMINAL
+    explicit_factory = device_factory is not None
     if device_factory is None:
-        from .device import Device
-        device_factory = Device
+        from .device import open_device
+        device_factory = open_device
     sectors = image.stat().st_size // 2048
     lbas = sample_lbas(sectors)
     if isinstance(image, discid.PatchImage):
@@ -441,6 +464,8 @@ def verify_image(drive, image, media, cancel, *, device_factory=None, start_lba=
                                         kind=kind, error=error))
     try:
         with device_factory(drive) as dev, image.open("rb") as source:
+            if not explicit_factory:
+                _wait_unit_ready(dev, mmc, cancel)
             for index, lba in enumerate(lbas):
                 if cancel.is_set():
                     summary.update(status="cancelled", untested=len(lbas) - index)
@@ -788,8 +813,9 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
         erased = eraser.erase(drive, cancel=cancel, recorder=erase_recorder, expected_identity=expected_identity)
         # This is a postcondition of erasing, not a prerequisite for starting it.
         info = recorder.inspect()
-        overwrite = bool(erased.get('overwrite_ready') and info.get('rewritable') and info.get('blank') is not True)
-        if erased.get('overwrite_ready') and info.get('rewritable'):
+        post_ready = bool(info.get('rewritable') and eraser.overwrite_ready(info))
+        overwrite = post_ready and info.get('blank') is not True
+        if post_ready:
             info['blank'] = True
             info['free_sectors'] = erased['disc'].get('capacity_sectors') or info.get('free_sectors', 0)
         validate_media(info, media, size // 2048)
@@ -834,7 +860,11 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
 
     def before_write():
         if expected_identity is not None:
-            disc_identity.check_identity(drive, expected_identity, after_erase=erase_recorder is not None)
+            # The erase was authorized against this identity immediately before
+            # it ran, so a DID it clears is expected. MID must still match: a
+            # different disc is rejected as a different media batch.
+            disc_identity.check_identity(drive, expected_identity, after_erase=erase_recorder is not None,
+                                         allow_batch=erase_recorder is not None)
         if cancel.is_set():
             raise BurnError("Cancelled before writing; nothing was written.")
 

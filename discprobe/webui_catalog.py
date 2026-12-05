@@ -114,7 +114,9 @@ def disc_report(report):
     closed = True if status in (2, 'complete') else False if status in (1, 'incomplete') else None
     disc = dict(present=family != 'unknown', media=family,
                 kind=cfg.get('current_profile_name') or 'unknown',
-                mid=disc_id(parsed('dvd_prerecorded_0e'), parsed('dvd_plus_adip_11'), parsed('atip')),
+                mid=disc_id(parsed('dvd_prerecorded_0e'),
+                            report.get('dvd_plus_mid') or parsed('dvd_plus_adip_11'),
+                            parsed('atip'), parsed('bd_disc_information')),
                 blank=blank, sectors=count[0] if count else None, closed=closed)
     capacity = recordable_capacity(report)
     disc['capacity_sectors'] = capacity[0] if capacity else None

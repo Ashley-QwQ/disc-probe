@@ -253,6 +253,7 @@ def test_erased_dvd_plus_rw_is_rewritten_in_place(tmp_path, monkeypatch, profile
     assert rec.options == (dict(overwrite=True) if overwrite else {})
 
 
+@pytest.mark.skipif(sys.platform != 'win32', reason='WindowsDVD needs powershell.exe')
 def test_windows_dvd_passes_overwrite_to_imapi(tmp_path):
     seen = []
     class Done:

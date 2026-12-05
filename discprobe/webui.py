@@ -564,7 +564,7 @@ class Child:
             resume = ctypes.WinDLL("ntdll").NtResumeProcess
             resume.argtypes = [wintypes.HANDLE]
             if resume(int(self.process._handle)) != 0:
-                self.cancel()
+                self.close()
                 raise OSError("could not resume the child process")
 
     def wait(self):
@@ -597,11 +597,13 @@ class Child:
 
     def close(self):
         # Descendants must not outlive their job, even if its main process has exited.
-        self.cancel()
-        with self.lock:
-            if self.handle:
-                self.kernel.CloseHandle(self.handle)
-                self.handle = None
+        try:
+            self.cancel()
+        finally:
+            with self.lock:
+                if self.handle:
+                    self.kernel.CloseHandle(self.handle)
+                    self.handle = None
 
 
 class Job:
@@ -981,7 +983,7 @@ class Backend:
             if isinstance(report, dict):
                 self.discs[drive] = dict(self.discs.get(drive) or {}, **report)
                 if report.get("blank") is True and report.get("media") == media:
-                    self.verified_blank[drive] = (time.monotonic() + 120, media)
+                    self.verified_blank[drive] = (time.monotonic() + 300, media)
 
     def burn_check(self, payload):
         """Read the tray and writable capacity for a particular image, without authorizing a write."""
@@ -999,6 +1001,12 @@ class Backend:
             except DriveBusy as exc:
                 raise APIError(str(exc), 409, code=exc.code) from exc
             except (disc_identity.DiscChanged, OSError) as exc:
+                reason = getattr(exc, 'not_ready', None)
+                if reason:
+                    gate = burn_gate.medium_problem({'not_ready': reason}, target.media)
+                    disc = dict(present=False, tray={'tray_open': 'open', 'no_disc': 'empty',
+                                                    'disc_loading': 'loading'}.get(gate['code'], 'unknown'))
+                    return dict(disc=disc, gate=gate, detail=str(exc))
                 return dict(disc=None, gate=unreadable(exc), detail=str(exc))
             if identity.get('not_ready'):
                 gate = burn_gate.medium_problem(identity, target.media)
@@ -1020,7 +1028,10 @@ class Backend:
                 return dict(disc=disc, gate=unreadable(exc), detail=str(exc))
             gate = burn_gate.medium_problem(report, target.media, erase=target.erasing)
             if not gate:
-                room = report.get('capacity_sectors') if target.erasing and report.get('blank') is False else report.get('free_sectors')
+                # The identity snapshot carries the whole-medium capacity. A
+                # sequential disc's recorded extent must not shrink the fit check.
+                room = ((identity.get('capacity_sectors') or report.get('capacity_sectors'))
+                        if target.erasing and report.get('blank') is False else report.get('free_sectors'))
                 if target.erasing and isinstance(room, int) and target.media == 'cd' and sys.platform != 'win32' and report.get('blank') is False:
                     room -= 300
                 gate = burn_gate.capacity_problem(target.image[1] // 2048, room)
@@ -1035,7 +1046,14 @@ class Backend:
     def job_state(self, ident, after=None):
         with self.lock:
             job = self.get_job(ident)
-            job.read()
+            try:
+                job.read()
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                # A damaged sidecar or cancellation record must not hide the
+                # terminal snapshot that is already in memory.
+                note = dict(type="log", job=ident, level="error", text=f"snapshot read error: {exc}")
+                if not job.history or job.history[-1] != note:
+                    job.history.append(note)
             events = list(job.history) if after is None else job.history[after:after + 256]
             snapshot = dict(job=ident, action=job.action, media=job.media, args=job.args, exit=job.exit,
                             events=events, result=job.result, cancellation=job.cancellation)
@@ -1179,6 +1197,10 @@ class Backend:
             except disc_identity.DiscChanged as exc:
                 raise APIError(str(exc), 409) from exc
         with self.lock:
+            if not target.erasing:
+                fresh = self.verified_blank.get(drive)
+                if fresh and fresh[0] >= time.monotonic() and fresh[1] == target.media:
+                    self.verified_blank[drive] = (max(fresh[0], time.monotonic() + BURN_TOKEN_SECONDS), target.media)
             token = issue_permit(self.tokens, (target, medium), BURN_TOKEN_SECONDS)
         return dict(token=token, expires_in=BURN_TOKEN_SECONDS)
 
@@ -1554,143 +1576,157 @@ class Backend:
         return dict(design_npy=path.relative_to(self.root).as_posix(), dark_share=round(float(dark.mean()), 4))
 
     def _watch(self, job):
-        code = job.child.wait()
-        job.child.close()
+        code = 1
+        try:
+            try:
+                code = job.child.wait()
+            finally:
+                job.child.close()
+        except Exception:
+            code = 1
+        rel = lambda p: ((lambda q: str(q.relative_to(self.root)).replace("\\", "/")
+                          if q.is_relative_to(self.root) else str(q).replace("\\", "/"))(Path(p).resolve())
+                         if p else None)
         with self.lock:
-            # Even a failed write may have changed the disc. Invalidate before publishing
-            # completion or interpreting reports, which can themselves be incomplete.
-            if job.action in {"burn", "erase", "swap", "calibrate"}:
-                self.discs.pop(job.drive, None)
-                self.verified_blank.pop(job.drive, None)
-            job.read()
-            job.exit = code
-            job.finished_at = time.time()
-            burn = next((e for e in reversed(job.history) if e.get('type') == 'burn_result'), None)
-            started_burn = next((e for e in job.history if e.get('type') == 'burn_speed'), None)
-            if burn is None and started_burn and code != 0:
-                burn = dict(type='burn_result', result='stopped', time=time.time(), exit=code,
-                            log_path=started_burn.get('log_path'))
-            if burn:
-                # Save only an actual engine result, with the batch known before the write.
-                identity = dict(job.batch_identity)
-                record = dict(burn, time=burn.get('time', time.time()), media=job.media, identity=identity)
-                if job.cancellation:
-                    record['cancellation'] = job.cancellation
-                if job.args.get('iso'):
-                    try:
-                        spec = Path(local_path(self.root, job.args['iso'])).with_suffix('.image.json')
-                        record['photo_l'] = record.get('photo_l') or json.loads(spec.read_text(encoding='utf-8')).get('photo_l')
-                    except (OSError, ValueError, AttributeError):
-                        record['photo_l'] = None
-                try:
-                    (job.folder / 'burn.json').write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
-                except OSError:
-                    # Completion must still be delivered if the results disk becomes unavailable.
-                    job.history.append(dict(type='log', job=job.id, level='warning', text='Could not save burn history.'))
-            # info has no engine result event; associate only newly created reports on this job's device.
-            candidates = [r for r in guide.scan(self.out) if job.before.get(r.path) != result_signature(r)
-                          and r.kind == job.action and r.tag in guide_drive_tags(job.drive)
-                          and not r.simulated]
-            if candidates:
-                run = candidates[0]
-                job.result = dict(path=str(Path(run.path).relative_to(self.root)).replace("\\", "/"),
-                                  verdict=guide.result_verdict(run, job.media) or "unknown")
-                if job.action in {"geo", "timing"}:
-                    job.result["measurement"] = webui_catalog.measurement(run)
-                if job.action == "info":
-                    report = guide._load(str(Path(run.path) / "info.json")) or {}
-                    job.result["disc"] = webui_catalog.disc_report(report)
-                    disc = job.result["disc"]
-                    if disc["blank"] is False and disc["capacity_sectors"] is None:
-                        from .capacity import catalogue_capacity
-                        known = catalogue_capacity(disc["mid"], disc["media"], self.root)
-                        if known:
-                            job.result["catalogue_capacity_sectors"] = known[0]
-                    if disc['blank'] is True and disc['media'] == 'dvd':
-                        from .starter import for_blank
+            try:
+                # Even a failed write may have changed the disc. Invalidate before publishing
+                # completion or interpreting reports, which can themselves be incomplete.
+                if job.action in {"burn", "erase", "swap", "calibrate"}:
+                    self.discs.pop(job.drive, None)
+                    self.verified_blank.pop(job.drive, None)
+                job.read()
+                job.exit = code
+                job.finished_at = time.time()
+                burn = next((e for e in reversed(job.history) if e.get('type') == 'burn_result'), None)
+                started_burn = next((e for e in job.history if e.get('type') == 'burn_speed'), None)
+                if burn is None and started_burn and code != 0:
+                    burn = dict(type='burn_result', result='stopped', time=time.time(), exit=code,
+                                log_path=started_burn.get('log_path'))
+                if burn:
+                    # Save only an actual engine result, with the batch known before the write.
+                    identity = dict(job.batch_identity)
+                    record = dict(burn, time=burn.get('time', time.time()), media=job.media, identity=identity)
+                    if job.cancellation:
+                        record['cancellation'] = job.cancellation
+                    if job.args.get('iso'):
                         try:
-                            _, starters = for_blank(self.root, Path(self.out), disc, report, job.drive)
-                        except (OSError, ValueError):
-                            starters = []
-                        if starters:
-                            job.result['starter_candidates'] = [row['source'] for row in starters]
-                    self.discs[job.drive] = dict(job.result["disc"], tray="ready", read_at=round(time.time()))
-                job.history.append(dict(type="result", job=job.id, step=job.action, **job.result))
-            elif job.action in {"curve-edit", "starter"}:
-                done = next((e for e in reversed(job.history) if e.get("type") == "result" and e.get("step") == job.action), None)
-                if done:
-                    job.result = {k: v for k, v in done.items() if k not in {"type", "job", "step", "time"}}
-            elif job.action == "photo":
-                done = next((e for e in reversed(job.history) if e.get("type") == "result" and e.get("step") == "photo"), None)
-                if done:
-                    job.result = {k: done.get(k) for k in ("verdict", "per_photo", "rings_mm", "offset_mm", "L_frames", "confidence", "path", "provisional_mm")}
-                    try:
-                        record = json.loads((Path(done["path"]) / "photo.json").read_text(encoding="utf-8"))
-                    except (OSError, ValueError, TypeError, KeyError):
-                        record = None
-                    group = record.get("group") if isinstance(record, dict) and isinstance(record.get("group"), dict) else {}
-                    job.result["group"] = {k: group[k] for k in ("status", "why", "n_ok", "n_agree", "spread_mm") if k in group}
-                    job.result["adoption"] = photo_adoption(record)
-                    job.result["application"] = photo_application(done.get("path") or "")
-                    job.result["seconds"] = round(job.finished_at - job.started_at, 1)
-                    job.result["outliers"] = done.get("outliers", [])
-                    if 'starter' in done:
-                        job.result['starter'] = done['starter']
-            elif job.action == "calibrate":
-                # what the core found, from its last `calibrated` event: the measured folders, their
-                # verdicts and the geometry's points for the page's chart
-                done = next((e for e in reversed(job.history) if e.get("type") == "calibrated"), None)
-                if done:
-                    rel = lambda p: str(Path(p).resolve().relative_to(self.root)).replace("\\", "/") if p else None
-                    # the preset as the catalogue names it (relative to the workspace), so the batch links to it
-                    result = dict(ok=bool(done.get("ok")), reason=done.get("reason"), disc=done.get("disc"),
-                                  preset=rel(done.get("preset")), sectors=done.get("sectors"))
-                    for kind in ("timing", "geo"):
-                        part = done.get(kind) or {}
-                        if part.get("path"):
-                            run = next((r for r in guide.scan(self.out) if Path(r.path).resolve() == Path(part["path"]).resolve()), None)
-                            result[kind] = dict(path=rel(part["path"]), verdict=part.get("verdict"),
-                                                measurement=webui_catalog.measurement(run) if run else None)
-                        elif part and code:
-                            result[kind] = dict(path=None, verdict=part.get("verdict"))
-                    result["verdict"] = (result.get("geo") or {}).get("verdict", "unknown")
-                    result["path"] = (result.get("geo") or {}).get("path")
-                    job.result = result
-                    job.history.append(dict(type="result", job=job.id, step="calibrate", **result))
-            elif job.action == 'erase':
-                done = next((e for e in reversed(job.history) if e['type']=='erase_result'), None)
-                if done:
-                    job.result = {k:v for k,v in done.items() if k not in ('type','job')}
-            elif job.action == "gratingcard" and code == 0:
-                output = job.args.get("output")
-                if output and Path(local_path(self.root, output)).is_file():
-                    job.result = dict(path=output, verdict="unknown")
-            elif job.action in {"random", "disexport", "image"} and code == 0:
-                output = job.args.get("output")
-                if output and Path(local_path(self.root, output)).is_file():
-                    job.result = dict(path=output, verdict="unknown")
-                    if job.action == "image":
-                        try:
-                            spec = Path(local_path(self.root, output)).with_suffix('.image.json')
-                            job.result['photo_l'] = json.loads(spec.read_text(encoding='utf-8'))['photo_l']
-                        except (OSError, ValueError, KeyError, TypeError):
-                            job.result['photo_l'] = dict(written=False, reason='missing_image_record')
-                    if job.action == "disexport":
-                        try:
-                            document = json.loads(Path(local_path(self.root, output)).read_text(encoding="utf-8"))
-                            job.result["photo_shift"] = document.get("source", {}).get(
-                                "photo_shift", dict(written=False, reason="no_photo"))
+                            spec = Path(local_path(self.root, job.args['iso'])).with_suffix('.image.json')
+                            record['photo_l'] = record.get('photo_l') or json.loads(spec.read_text(encoding='utf-8')).get('photo_l')
                         except (OSError, ValueError, AttributeError):
-                            job.result["photo_shift"] = dict(written=False, reason="invalid_preset")
+                            record['photo_l'] = None
+                    try:
+                        (job.folder / 'burn.json').write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
+                    except OSError:
+                        # Completion must still be delivered if the results disk becomes unavailable.
+                        job.history.append(dict(type='log', job=job.id, level='warning', text='Could not save burn history.'))
+                # info has no engine result event; associate only newly created reports on this job's device.
+                candidates = [r for r in guide.scan(self.out) if job.before.get(r.path) != result_signature(r)
+                              and r.kind == job.action and r.tag in guide_drive_tags(job.drive)
+                              and not r.simulated]
+                if candidates:
+                    run = candidates[0]
+                    job.result = dict(path=rel(run.path),
+                                      verdict=guide.result_verdict(run, job.media) or "unknown")
+                    if job.action in {"geo", "timing"}:
+                        job.result["measurement"] = webui_catalog.measurement(run)
+                    if job.action == "info":
+                        report = guide._load(str(Path(run.path) / "info.json")) or {}
+                        job.result["disc"] = webui_catalog.disc_report(report)
+                        disc = job.result["disc"]
+                        if disc["blank"] is False and disc["capacity_sectors"] is None:
+                            from .capacity import catalogue_capacity
+                            known = catalogue_capacity(disc["mid"], disc["media"], self.root)
+                            if known:
+                                job.result["catalogue_capacity_sectors"] = known[0]
+                        if disc['blank'] is True and disc['media'] == 'dvd':
+                            from .starter import for_blank
+                            try:
+                                _, starters = for_blank(self.root, Path(self.out), disc, report, job.drive)
+                            except (OSError, ValueError):
+                                starters = []
+                            if starters:
+                                job.result['starter_candidates'] = [row['source'] for row in starters]
+                        self.discs[job.drive] = dict(job.result["disc"], tray="ready", read_at=round(time.time()))
                     job.history.append(dict(type="result", job=job.id, step=job.action, **job.result))
-            if code and not job.cancellation:
-                failure = next((e for e in reversed(job.history) if e["type"] == "error" and
-                                {"error", "code", "detail"} <= e.keys()), None)
-                if failure:
-                    job.result = {**(job.result or {}), **{k: failure[k] for k in ("error", "code", "detail")}}
-            job.asks.clear()
-            job.history += [dict(type="done", job=job.id, exit=code), dict(type="state")]
-            job.finished.set()
+                elif job.action in {"curve-edit", "starter"}:
+                    done = next((e for e in reversed(job.history) if e.get("type") == "result" and e.get("step") == job.action), None)
+                    if done:
+                        job.result = {k: v for k, v in done.items() if k not in {"type", "job", "step", "time"}}
+                elif job.action == "photo":
+                    done = next((e for e in reversed(job.history) if e.get("type") == "result" and e.get("step") == "photo"), None)
+                    if done:
+                        job.result = {k: done.get(k) for k in ("verdict", "per_photo", "rings_mm", "offset_mm", "L_frames", "confidence", "path", "provisional_mm")}
+                        try:
+                            record = json.loads((Path(done["path"]) / "photo.json").read_text(encoding="utf-8"))
+                        except (OSError, ValueError, TypeError, KeyError):
+                            record = None
+                        group = record.get("group") if isinstance(record, dict) and isinstance(record.get("group"), dict) else {}
+                        job.result["group"] = {k: group[k] for k in ("status", "why", "n_ok", "n_agree", "spread_mm") if k in group}
+                        job.result["adoption"] = photo_adoption(record)
+                        job.result["application"] = photo_application(done.get("path") or "")
+                        job.result["seconds"] = round(job.finished_at - job.started_at, 1)
+                        job.result["outliers"] = done.get("outliers", [])
+                        if 'starter' in done:
+                            job.result['starter'] = done['starter']
+                elif job.action == "calibrate":
+                    # what the core found, from its last `calibrated` event: the measured folders, their
+                    # verdicts and the geometry's points for the page's chart
+                    done = next((e for e in reversed(job.history) if e.get("type") == "calibrated"), None)
+                    if done:
+                        # the preset as the catalogue names it (relative to the workspace), so the batch links to it
+                        result = dict(ok=bool(done.get("ok")), reason=done.get("reason"), disc=done.get("disc"),
+                                      preset=rel(done.get("preset")), sectors=done.get("sectors"))
+                        for kind in ("timing", "geo"):
+                            part = done.get(kind) or {}
+                            if part.get("path"):
+                                run = next((r for r in guide.scan(self.out) if Path(r.path).resolve() == Path(part["path"]).resolve()), None)
+                                result[kind] = dict(path=rel(part["path"]), verdict=part.get("verdict"),
+                                                    measurement=webui_catalog.measurement(run) if run else None)
+                            elif part and code:
+                                result[kind] = dict(path=None, verdict=part.get("verdict"))
+                        result["verdict"] = (result.get("geo") or {}).get("verdict", "unknown")
+                        result["path"] = (result.get("geo") or {}).get("path")
+                        job.result = result
+                        job.history.append(dict(type="result", job=job.id, step="calibrate", **result))
+                elif job.action == 'erase':
+                    done = next((e for e in reversed(job.history) if e['type']=='erase_result'), None)
+                    if done:
+                        job.result = {k:v for k,v in done.items() if k not in ('type','job')}
+                elif job.action == "gratingcard" and code == 0:
+                    output = job.args.get("output")
+                    if output and Path(local_path(self.root, output)).is_file():
+                        job.result = dict(path=output, verdict="unknown")
+                elif job.action in {"random", "disexport", "image"} and code == 0:
+                    output = job.args.get("output")
+                    if output and Path(local_path(self.root, output)).is_file():
+                        job.result = dict(path=output, verdict="unknown")
+                        if job.action == "image":
+                            try:
+                                spec = Path(local_path(self.root, output)).with_suffix('.image.json')
+                                job.result['photo_l'] = json.loads(spec.read_text(encoding='utf-8'))['photo_l']
+                            except (OSError, ValueError, KeyError, TypeError):
+                                job.result['photo_l'] = dict(written=False, reason='missing_image_record')
+                        if job.action == "disexport":
+                            try:
+                                document = json.loads(Path(local_path(self.root, output)).read_text(encoding="utf-8"))
+                                job.result["photo_shift"] = document.get("source", {}).get(
+                                    "photo_shift", dict(written=False, reason="no_photo"))
+                            except (OSError, ValueError, AttributeError):
+                                job.result["photo_shift"] = dict(written=False, reason="invalid_preset")
+                        job.history.append(dict(type="result", job=job.id, step=job.action, **job.result))
+                if code and not job.cancellation:
+                    failure = next((e for e in reversed(job.history) if e["type"] == "error" and
+                                    {"error", "code", "detail"} <= e.keys()), None)
+                    if failure:
+                        job.result = {**(job.result or {}), **{k: failure[k] for k in ("error", "code", "detail")}}
+            except Exception as exc:
+                job.history.append(dict(type="log", job=job.id, level="error", text=f"watch error: {exc}"))
+            finally:
+                if job.exit is None:
+                    job.exit = code
+                job.asks.clear()
+                job.history += [dict(type="done", job=job.id, exit=job.exit), dict(type="state")]
+                job.finished.set()
 
     def get_job(self, ident):
         try:
@@ -1709,6 +1745,7 @@ class Backend:
             return dict(result_seen=True)
 
     def cancel(self, ident):
+        child_to_cancel = None
         with self.lock:
             job = self.get_job(ident)
             if job.exit is None:
@@ -1726,8 +1763,10 @@ class Backend:
                     (job.folder / 'user-cancel.json').write_text(json.dumps(event), encoding='utf-8')
                     job.cancellation = event
                     job.history.append(event)
-                    job.child.cancel()
-            return dict(job=ident, cancelled=True)
+                    child_to_cancel = job.child
+        if child_to_cancel is not None:
+            child_to_cancel.cancel()
+        return dict(job=ident, cancelled=True)
 
     def answer(self, ident, payload):
         with self.lock:
@@ -1761,8 +1800,11 @@ class Backend:
                             pass
             for path in [self.root / "catalogue.json", *sorted((self.root / "presets").glob("*.json"))]:
                 if path.is_file():
-                    stat = path.stat()
-                    files.append((str(path), stat.st_mtime_ns, stat.st_size))
+                    try:
+                        stat = path.stat()
+                        files.append((str(path), stat.st_mtime_ns, stat.st_size))
+                    except OSError:
+                        pass
             active = tuple(job.id for job in self.jobs.values() if job.exit is None)
             fingerprint = (json.dumps(self.drive_provider(), sort_keys=True), sorted(files), active, changes(self.out))
             previous = cursors.get("_state")
@@ -1770,7 +1812,8 @@ class Backend:
                 result.append(dict(type="state"))
             cursors["_state"] = fingerprint
             for job in self.jobs.values():
-                job.read()
+                if job.exit is None:
+                    job.read()
                 if reconnect:
                     if not summary and job.cancellation:
                         result.append(job.cancellation)
@@ -2772,8 +2815,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def result_signature(run):
-    return tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
-                 for p in sorted(Path(run.path).glob("*.json")))
+    rows = []
+    for p in sorted(Path(run.path).glob("*.json")):
+        try:
+            st = p.stat()
+            rows.append((p.name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            pass
+    return tuple(rows)
 
 
 def guide_drive_tags(drive):

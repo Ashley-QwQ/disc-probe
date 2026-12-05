@@ -8,7 +8,7 @@ import time
 
 from .capacity import positive_sectors
 from .drive_lock import locked_drive
-from .mmc import media_family, not_ready
+from .mmc import LOADING, media_family, not_ready
 
 
 EXPECTED_ENV = "DISCPROBE_EXPECTED_DISC"
@@ -62,19 +62,11 @@ def from_info(report):
 
 @locked_drive("disc")
 def read_identity(drive) -> dict:
-    from .device import Device
+    from .device import open_device
     from .info import quick
 
     try:
-        try:
-            device = Device(drive)
-        except OSError as exc:
-            # SPTI raises the native Windows error code from CreateFileW.
-            if sys.platform != "win32" or exc.errno != 5:
-                raise
-            from .imapi import ImapiDevice
-            device = ImapiDevice(drive)
-        with device as opened:
+        with open_device(drive) as opened:
             return from_info(quick(opened))
     except (OSError, ValueError) as exc:
         raise DiscChanged(_UNAVAILABLE) from exc
@@ -107,20 +99,51 @@ def require_identity(identity, *, erasing=False):
     return identity
 
 
-def matches(expected, current, *, after_erase=False):
+def _same_media_batch(expected, current):
+    # MID identifies a manufacturing batch, not one disc. It is only useful as
+    # secondary evidence when the per-disc DID_V was cleared by the erase.
+    mid = expected.get("mid")
+    return (isinstance(mid, str) and bool(mid.strip())
+            and expected.get("media") == current.get("media")
+            and expected.get("mid") == current.get("mid"))
+
+
+def matches(expected, current, *, after_erase=False, allow_batch=False):
     # Fresh snapshots have different timestamps. After an authorized erase the
-    # media state and reported free capacity can change on the same disc.
-    fields = _STABLE if after_erase else _FIELDS
-    return all(expected.get(key) == current.get(key) for key in fields)
+    # media state, capacity, and DVD-RW sequential/overwrite profile can change.
+    if not after_erase:
+        return all(expected.get(key) == current.get(key) for key in _FIELDS)
+    for key in _STABLE:
+        if key == "medium_id":
+            continue
+        exp_val, cur_val = expected.get(key), current.get(key)
+        if exp_val == cur_val:
+            continue
+        if key == "profile" and {exp_val, cur_val} <= {0x13, 0x14}:
+            continue
+        return False
+    exp_did, cur_did = expected.get("medium_id"), current.get("medium_id")
+    if exp_did is not None and cur_did is None:
+        # The DID_V is gone: at best this is the same media batch. Callers that
+        # already hold a fresh user confirmation may accept that batch evidence.
+        return bool(allow_batch and _same_media_batch(expected, current))
+    return exp_did == cur_did
 
 
-def check_identity(drive, expected, *, after_erase=False):
+def check_identity(drive, expected, *, after_erase=False, allow_batch=False):
     """With the caller's write lock held, fail before submitting a destructive operation."""
-    try:
-        current = require_identity(read_identity(drive))
-    except DiscChanged as exc:
-        raise DiscChanged() from exc
-    if not matches(expected, current, after_erase=after_erase):
+    for attempt in range(2 if after_erase else 1):
+        try:
+            current = require_identity(read_identity(drive))
+            break
+        except DiscChanged as exc:
+            if after_erase and attempt == 0 and (
+                    getattr(exc, "not_ready", None) == LOADING
+                    or (getattr(exc, "not_ready", None) is None and _UNAVAILABLE in str(exc))):
+                time.sleep(0.4)
+                continue
+            raise DiscChanged() from exc
+    if not matches(expected, current, after_erase=after_erase, allow_batch=allow_batch):
         raise DiscChanged()
 
 

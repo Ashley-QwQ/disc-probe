@@ -185,18 +185,27 @@ async function checkDisc() {
       drive.speeds=seen.speeds_x??[];drive.rewritable=!!seen.disc?.rewritable;
     },
     burn(onProgress,{speed,erase,confirmed}) {
-      let jobId, reason, gate;
+      let jobId, reason, gate, stopRequested = false, cancelled = false;
       (async()=>{try {
         const approved=await confirmBurn(api.backend,request(speed,erase),confirmed,api.lang());
+        if(stopRequested){onProgress({status:'cancelled'});return;}
         await api.backend.job(approved,e=>{
-          if(e.type==='started')jobId=e.job;
+          if(e.type==='started'){jobId=e.job;if(stopRequested)api.backend.cancel(jobId).catch?.(()=>{});}
+          if(e.type==='cancelled'&&e.by==='user')cancelled=true;
           if(e.type==='error'){reason=e.message;gate=e.burn_gate||gate;}
-          if(e.type==='progress')onProgress({progress:e.fraction,elapsed:e.elapsed_s,remaining:e.eta_s});
+          if(e.type==='erase_started')onProgress({erasing:true,progress:0});
+          if(e.type==='erase_progress')onProgress({erasing:true,progress:e.fraction,elapsed:e.elapsed_s,remaining:e.eta_s});
+          if(e.type==='erase_result')onProgress({erasing:false,progress:0});
+          if(e.type==='burn_speed')onProgress({erasing:false,speedReport:e});
+          if(e.type==='verify_progress')onProgress({erasing:false,verifying:true,progress:e.fraction,elapsed:e.elapsed_s,remaining:e.eta_s});
+          if(e.type==='progress')onProgress({erasing:false,progress:e.fraction,elapsed:e.elapsed_s,remaining:e.eta_s});
           if(e.type==='burn_result'){iso.burnResult=e;onProgress({burnResult:e});}   // goes with the photos (burn path)
         });onProgress({status:'success',progress:1});
-      }catch(error){if(reason)error.message=reason;if(gate)error.burnGate=gate;
+      }catch(error){
+        if(cancelled||stopRequested){onProgress({status:'cancelled'});return;}
+        if(reason)error.message=reason;if(gate)error.burnGate=gate;
         onProgress({status:'failed',errorInfo:error,started:!!jobId});}})();
-      return {cancel(){if(jobId)api.backend.cancel(jobId);}};
+      return {async cancel(){stopRequested=true;if(jobId)await api.backend.cancel(jobId);}};
     },
     async photograph(){const cal=await loadModule('./calibrate.js', import.meta.url);leaveBurn();cal.photograph(api,{media:'dvd',geo,burnCheck:iso.burnResult??null,returnTo:()=>open(api,current.work_id,r.burn_id)});},
     async photographSaved(){const cal=await loadModule('./calibrate.js', import.meta.url);leaveBurn();const resume=()=>startBurn(api,ctx);
