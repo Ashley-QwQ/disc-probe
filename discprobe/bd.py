@@ -71,8 +71,14 @@ def sequence(s: int) -> np.ndarray:
 
 def masks(lbas: np.ndarray) -> np.ndarray:
     """The (sectors x 2048) mask of a run of consecutive LBAs."""
+    if isinstance(lbas, memoryview):
+        # A memoryview can describe buffers whose element iteration numpy cannot
+        # do (for example a non-native endian format); let numpy see the buffer.
+        lbas = np.asarray(lbas)
     if isinstance(lbas, np.ndarray):
-        arr = lbas
+        # asarray drops MaskedArray subclasses to their backing data, which is how
+        # the base implementation read them (the mask was never applied).
+        arr = np.asarray(lbas)
         if arr.ndim == 0:
             raise TypeError("lbas must be a 1D sequence of LBAs")
         n = arr.shape[0]

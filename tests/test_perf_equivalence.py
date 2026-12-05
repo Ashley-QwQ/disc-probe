@@ -31,7 +31,11 @@ def _ref_bd_sector(lba: int) -> np.ndarray:
 
 def _assert_bd_matches_scalar(lbas) -> None:
     got = bd.masks(lbas)
-    expected_list = [_ref_bd_sector(int(x)) for x in lbas]
+    if isinstance(lbas, (np.ndarray, memoryview)):
+        values = np.asarray(lbas)
+    else:
+        values = lbas
+    expected_list = [_ref_bd_sector(int(x)) for x in values]
     if not expected_list:
         assert got.shape == (0, bd.SECTOR_BYTES)
         assert got.dtype == np.uint8
@@ -84,6 +88,14 @@ def test_bd_masks_negative_and_large_lbas():
 
     mixed_obj = np.array([-1, 0, (1 << 63) + 7], dtype=object)
     _assert_bd_matches_scalar(mixed_obj)
+
+    # A non-native-endian buffer and masked arrays must still read their backing
+    # data the way the scalar base did, instead of raising during conversion.
+    big_endian = np.array([0, (1 << 40) + 32, 99], dtype=">u8")
+    _assert_bd_matches_scalar(memoryview(big_endian))
+    for dtype in (object, np.uint64, np.int64):
+        masked = np.ma.array([0, (1 << 40) + 32, 99], mask=[False, True, False], dtype=dtype)
+        _assert_bd_matches_scalar(masked)
 
     with pytest.raises(TypeError):
         bd.masks(np.asarray(0))
