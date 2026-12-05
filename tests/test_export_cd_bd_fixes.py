@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -255,10 +259,53 @@ def test_presets_import_cleans_both_partial_files_and_retry(tmp_path):
     assert not corr_path.exists() and not preset_path.exists()
     assert untouched.read_text(encoding="utf-8") == "existing"
 
+    # A write that fails after the file was created (not before it opened) must clean up too.
+    real_dump = presets.json.dump
+
+    def partial_dump(fail_at):
+        calls = {"n": 0}
+
+        def dump(obj, stream, *args, **kwargs):
+            calls["n"] += 1
+            stream.write("{")
+            if calls["n"] == fail_at:
+                raise OSError("simulated disk full after a partial write")
+            return real_dump(obj, stream, *args, **kwargs)
+        return dump
+
+    for fail_at in (1, 2):
+        with patch.object(presets.json, "dump", partial_dump(fail_at)):
+            with pytest.raises(OSError, match="disk full"):
+                presets.import_file(json.dumps(varying_dvd), "x.json", out_dir, media="dvd")
+        assert not corr_path.exists() and not preset_path.exists(), fail_at
+        assert untouched.read_text(encoding="utf-8") == "existing"
+
     rep = presets.import_file(json.dumps(varying_dvd), "x.json", out_dir, media="dvd")
     assert len(rep["written"]) == 1
     assert preset_path.exists() and corr_path.exists()
     assert untouched.read_text(encoding="utf-8") == "existing"
+    preset_path.unlink()
+    corr_path.unlink()
+
+    # A file another writer created between the existence check and open('x') is not ours to delete.
+    for winner in ("preset", "correction"):
+        target = preset_path if winner == "preset" else corr_path
+        sentinel = "another writer was here\n"
+
+        def race(self, mode="r", *args, **kwargs):
+            if self == target and mode == "x":
+                with orig_open(self, "w", encoding="utf-8") as stream:
+                    stream.write(sentinel)
+                raise FileExistsError("simulated race")
+            return orig_open(self, mode, *args, **kwargs)
+
+        with patch.object(Path, "open", race):
+            rep = presets.import_file(json.dumps(varying_dvd), "x.json", out_dir, media="dvd")
+        assert len(rep["duplicates"]) == 1 and rep["written"] == [], winner
+        assert target.read_text(encoding="utf-8") == sentinel, winner
+        other = corr_path if winner == "preset" else preset_path
+        assert not other.exists(), winner
+        target.unlink()
 
 
 def test_bd_custom_start_psn_and_texture_range_validation():
@@ -278,3 +325,115 @@ def test_bd_custom_start_psn_and_texture_range_validation():
     for bad in (-1, 0x100, "100", "-01", "1A5"):
         with pytest.raises(ValueError, match="0x00..0xFF"):
             bd.texture_stats(bad)
+
+
+def test_bdexport_install_keeps_valid_pitch_and_repairs_a_stale_cubic(tmp_path):
+    preset_obj = bdexport.preset(BD_CLV_FIT, 12_088_320, "bd-pitch", "BD Pitch", "desc")
+    path = tmp_path / "disc-presets.json"
+    bdexport.install(preset_obj, str(path))
+
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["bluRayPresets"][0]["pitchLinear"] = 0.0002
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    res = bdexport.install({**preset_obj, "description": "next"}, str(path), replace=True)
+    entry = json.loads(path.read_text(encoding="utf-8"))["bluRayPresets"][0]
+    assert res["action"] == "replaced"
+    assert entry["pitchLinear"] == pytest.approx(0.0002)
+    assert "pitchLinear" not in res["dropped_fields"]
+
+    # All exported fields match, but -2 would make DiscImageStudio reject the whole catalog.
+    doc["bluRayPresets"][0]["pitchLinear"] = -2
+    doc["bluRayPresets"][0]["pitchQuadratic"] = 0
+    doc["bluRayPresets"][0]["pitchCubic"] = 0
+    doc["bluRayPresets"][0]["description"] = "next"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    res = bdexport.install({**preset_obj, "description": "next"}, str(path))
+    entry = json.loads(path.read_text(encoding="utf-8"))["bluRayPresets"][0]
+    assert res["action"] == "replaced" and res["backup"]
+    assert not {"pitchLinear", "pitchQuadratic", "pitchCubic"} & set(entry)
+    assert {"pitchLinear", "pitchQuadratic", "pitchCubic"} <= set(res["dropped_fields"])
+
+
+def test_shared_installer_normalizes_pitch_and_validates_the_merged_record(tmp_path):
+    base = bdexport.preset(BD_CLV_FIT, 12_088_320, "bd-shared", "BD Shared", "desc")
+    catalog = tmp_path / "disc-presets.json"
+    catalog.write_text(json.dumps({
+        "schemaVersion": 4, "cdPresets": [], "dvdPresets": [], "bluRayPresets": [base],
+        "disabledCdPresetIds": [], "disabledDvdPresetIds": [], "disabledBluRayPresetIds": [],
+    }), encoding="utf-8")
+
+    # A valid lone replacement term defines the cubic; stale terms from the file must not merge in.
+    doc = json.loads(catalog.read_text(encoding="utf-8"))
+    doc["bluRayPresets"][0].update(pitchQuadratic=-2, pitchCubic=0)
+    catalog.write_text(json.dumps(doc), encoding="utf-8")
+    res = disinstall._install_validated(
+        {**base, "description": "new", "pitchLinear": 0.0002}, str(catalog), True, "bd")
+    entry = json.loads(catalog.read_text(encoding="utf-8"))["bluRayPresets"][0]
+    assert res["action"] == "replaced"
+    assert entry["pitchLinear"] == pytest.approx(0.0002)
+    assert "pitchQuadratic" not in entry and "pitchCubic" not in entry
+
+    # Matching values with a stale invalid cubic are repaired, not reported as unchanged.
+    doc = json.loads(catalog.read_text(encoding="utf-8"))
+    doc["bluRayPresets"][0].update(pitchLinear=-2, pitchQuadratic=0, pitchCubic=0)
+    catalog.write_text(json.dumps(doc), encoding="utf-8")
+    res = disinstall._install_validated(
+        {k: v for k, v in entry.items() if k != "pitchLinear"}, str(catalog), False, "bd")
+    entry = json.loads(catalog.read_text(encoding="utf-8"))["bluRayPresets"][0]
+    assert res["action"] == "replaced" and "pitchLinear" not in entry
+
+    # The merged record goes through bdexport's catalog check, so an invalid merge is refused.
+    doc["bluRayPresets"][0].pop("totalSectors", None)
+    catalog.write_text(json.dumps(doc), encoding="utf-8")
+    invalid = {k: v for k, v in base.items() if k != "totalSectors"}
+    invalid["description"] = "other"
+    with pytest.raises(disinstall.InstallError, match="merged preset would be invalid"):
+        disinstall._install_validated(invalid, str(catalog), True, "bd")
+    kept = json.loads(catalog.read_text(encoding="utf-8"))["bluRayPresets"][0]
+    assert kept.get("totalSectors") is None
+
+    # An added record cannot carry a cubic either.
+    with pytest.raises(disinstall.InstallError, match="pitch does not stay positive"):
+        disinstall._install_validated(
+            {**base, "id": "bd-new", "pitchLinear": -2}, str(catalog), False, "bd")
+    ids = [item["id"] for item in json.loads(catalog.read_text(encoding="utf-8"))["bluRayPresets"]]
+    assert ids == ["bd-shared"]
+
+
+def test_bdexport_rewrite_warning_runs_before_the_file_is_written(tmp_path):
+    preset_obj = bdexport.preset(BD_CLV_FIT, 12_088_320, "bd-warn", "BD Warn", "desc")
+    path = tmp_path / "disc-presets.json"
+    path.write_text('{ // comment\n  "schemaVersion": 4, "cdPresets": [], "dvdPresets": [],\n'
+                    '  "bluRayPresets": [], }\n', encoding="utf-8")
+    seen = []
+
+    def before_write(catalog, dropped):
+        seen.append((catalog, list(dropped), path.read_text(encoding="utf-8").startswith("{ //")))
+
+    res = bdexport.install(preset_obj, str(path), before_write=before_write)
+    assert res["dropped"] == ["comments", "trailing commas"]
+    assert seen == [(str(path), ["comments", "trailing commas"], True)]
+
+    seen.clear()
+    bdexport.install(preset_obj, str(path), before_write=before_write)
+    assert seen == []
+
+
+def test_cli_reports_the_exported_twist_pitch_once(tmp_path):
+    summary = tmp_path / "summary.json"
+    sectors = 12_088_320
+    summary.write_text(json.dumps({"fit": BD_CLV_FIT}), encoding="utf-8")
+    out = tmp_path / "preset.json"
+    root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ, PYTHONPATH=str(root) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    proc = subprocess.run(
+        [sys.executable, "-m", "discprobe", "disexport", "--geo", str(summary),
+         "--sectors", str(sectors), "--output", str(out), "--twist-deg", "3600"],
+        cwd=root, env=env, capture_output=True, text=True, timeout=180)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    printed = re.search(r"pitch is ([+-][\d.]+) ppm \(([\d.]+) um\)", proc.stdout)
+    assert printed, proc.stdout
+    description = json.loads(out.read_text(encoding="utf-8"))["source"]["description"]
+    exported = re.search(r"pitch ([\d.]+) um", description)
+    assert exported, description
+    assert float(printed.group(2)) == float(exported.group(1))

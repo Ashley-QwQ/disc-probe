@@ -1543,6 +1543,12 @@ def _preset_label(preset: dict) -> str:
     return f"'{preset['id']}' (\"{preset['displayName']}\")"
 
 
+def _warn_rewrite(path, dropped):
+    """Say what plain JSON cannot keep just before the catalog is rewritten."""
+    if dropped:
+        print(f"Rewrote the file as plain JSON, so its {' and '.join(dropped)} are not kept.")
+
+
 def _disexport_bd(args):
     """Write the DiscImageStudio Blu-ray preset for a constant-linear-speed run.
 
@@ -1619,7 +1625,7 @@ def _disexport_bd(args):
                       "can take out), and if it is the same angle the other way the sign was wrong")
               .format(a=derived["twist_deg"], b=derived["twist_deg"] / 360.0,
                       c=int(round(derived["twist_turns"])), d=derived["twist_pitch_ppm"],
-                      e=derived["pitch_um"] * (1.0 + derived["twist_pitch_ppm"] * 1e-6),
+                      e=derived["pitch_um"],
                       f=derived["twist_r0_shift_um"], g=derived["twist_outer_shift_um"]))
     measured = derived.get("measured_sectors")
     if derived.get("pullback_sectors"):
@@ -1668,7 +1674,7 @@ def _disexport_bd(args):
                           "to change it"))
     if args.install:
         try:
-            result = bdexport.install(preset, target, args.replace)
+            result = bdexport.install(preset, target, args.replace, before_write=_warn_rewrite)
         except (OSError, ValueError) as e:
             sys.exit(str(e))
         if result["created"]:
@@ -1681,8 +1687,6 @@ def _disexport_bd(args):
             print(f"Kept its {', '.join(result['kept'])}, which this tool does not write.")
         if result["dropped_fields"]:
             print(f"Dropped its {', '.join(result['dropped_fields'])}, which DiscImageStudio would refuse.")
-        if result["dropped"]:
-            print(f"Rewrote the file as plain JSON, so its {' and '.join(result['dropped'])} are not kept.")
         if result["backup"]:
             print(f"Previous file saved as {result['backup']}")
         if result["action"] != "unchanged":
@@ -1809,7 +1813,8 @@ def cmd_disexport(args):
     if args.install:
         from . import disinstall
         try:
-            result = disinstall.install(out["preset"], target, args.replace)
+            result = disinstall.install(out["preset"], target, args.replace,
+                                        before_write=_warn_rewrite)
         except (OSError, ValueError) as e:
             sys.exit(str(e))
         preset_label = _preset_label(out["preset"])
@@ -1832,8 +1837,6 @@ def cmd_disexport(args):
             print(f"Kept its {', '.join(result['kept'])}, which this tool does not write.")
         if result["dropped_fields"]:
             print(f"Dropped its {', '.join(result['dropped_fields'])}, which DiscImageStudio would refuse.")
-        if result["dropped"]:
-            print(f"Rewrote the file as plain JSON, so its {' and '.join(result['dropped'])} are not kept.")
         if result["backup"]:
             print(f"Previous file saved as {result['backup']}")
         if result["created"] or result["upgraded"] or result["action"] != "unchanged":

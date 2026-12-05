@@ -97,7 +97,8 @@ def check_identity(preset_id: str | None, display_name: str | None) -> tuple[str
     return preset_id, display_name
 
 
-def install(preset: dict, path: str | None = None, replace: bool = False) -> dict:
+def install(preset: dict, path: str | None = None, replace: bool = False,
+            before_write=None) -> dict:
     """Merge `preset` into the user preset file and return what happened.
 
     Keys: action (added, replaced, enabled, unchanged), path, backup, created, count,
@@ -109,10 +110,11 @@ def install(preset: dict, path: str | None = None, replace: bool = False) -> dic
     """
     family = _family(preset)
     _validate_preset(preset)
-    return _install_validated(preset, path, replace, family)
+    return _install_validated(preset, path, replace, family, before_write=before_write)
 
 
-def _install_validated(preset: dict, path: str | None, replace: bool, family: str) -> dict:
+def _install_validated(preset: dict, path: str | None, replace: bool, family: str,
+                       before_write=None) -> dict:
     """Shared merge/backup writer. Callers must validate their media's catalog entry first."""
     path = target_path(path)
     document, text, dropped = _read(path)
@@ -133,10 +135,22 @@ def _install_validated(preset: dict, path: str | None, replace: bool, family: st
     dropped_fields: list[str] = []
 
     if index is None:
+        _check_merged(preset, family)
         items.append(preset)
         action = "added"
     elif _same_values(items[index], preset):
-        action = "unchanged"
+        if _pitch_valid(items[index]):
+            action = "unchanged"
+        else:
+            # The exported fields match, but a stale pitch cubic in the file would make
+            # DiscImageStudio reject the whole catalog. Repairing it is not a value conflict.
+            kept = sorted(key for key in items[index] if key not in preset)
+            merged = {**items[index]}
+            dropped_fields = _normalize_pitch(merged)
+            kept = [key for key in kept if key not in dropped_fields]
+            _check_merged(merged, family)
+            items[index] = merged
+            action = "replaced"
     elif not replace:
         raise InstallError(f"preset '{preset['id']}' is already in {path} with different values; "
                            f"pass --replace to overwrite it, or --id to add it under another id")
@@ -144,8 +158,10 @@ def _install_validated(preset: dict, path: str | None, replace: bool, family: st
         kept = sorted(key for key in items[index] if key not in preset)
         merged = {**items[index], **preset}
         dropped_fields = _drop_unusable_fields(merged, family == "cd", family=family)
+        dropped_fields += _normalize_pitch(merged, preset)
         if dropped_fields:
             kept = [key for key in kept if key not in dropped_fields]
+        _check_merged(merged, family)
         items[index] = merged
         action = "replaced"
     if was_disabled:
@@ -164,6 +180,8 @@ def _install_validated(preset: dict, path: str | None, replace: bool, family: st
             except OSError as e:
                 raise InstallError(f"cannot back up {path}: {e.strerror or e}") from None
         crlf = text is not None and "\r\n" in text
+        if before_write is not None:
+            before_write(path, dropped)
         try:
             _write_atomic(path, _render(document, crlf))
         except OSError as e:
@@ -240,7 +258,7 @@ def _family(preset: dict) -> str:
     return "cd" if has_cd else "dvd"
 
 
-def _validate_preset(preset: dict) -> None:
+def _validate_preset(preset: dict, family: str | None = None) -> None:
     preset_id = preset.get("id")
     for key in ("id", "displayName", "description"):
         value = preset.get(key)
@@ -248,7 +266,7 @@ def _validate_preset(preset: dict) -> None:
             raise InstallError(f"the preset has no {key}")
     if preset_id == "__manual__":
         raise InstallError("the preset id '__manual__' is reserved by DiscImageStudio")
-    family = _family(preset)
+    family = family or _family(preset)
     total_key = "sectors" if family == "cd" else "totalSectors"
     total = preset.get(total_key)
     if not _integer(total) or total <= 0:
@@ -260,7 +278,8 @@ def _validate_preset(preset: dict) -> None:
         raise InstallError("the preset's radii are not positive numbers")
     if outer <= inner:
         raise InstallError("the preset's outer radius is not larger than its inner radius")
-    pitches = [preset.get(key) for key in ("pitchLinear", "pitchQuadratic", "pitchCubic")]
+    # DiscImageStudio reads an absent coefficient as zero, so a lone pitchLinear is a valid cubic.
+    pitches = [preset.get(key, 0.0) for key in PITCH_KEYS]
     if not all(_number(value) for value in pitches):
         raise InstallError("the preset's pitch terms are not finite numbers")
     if not _pitch_positive(*pitches):
@@ -270,6 +289,67 @@ def _validate_preset(preset: dict) -> None:
         value = preset[velocity_key]
         if not _number(value) or value <= 0:
             raise InstallError(f"the preset's {velocity_key} is not a positive number")
+
+
+PITCH_KEYS = ("pitchLinear", "pitchQuadratic", "pitchCubic")
+
+
+def _pitch_cubic(preset: dict) -> list | None:
+    """The three coefficients with absent terms as zero, or None when the preset names none."""
+    if not any(key in preset for key in PITCH_KEYS):
+        return None
+    return [preset.get(key, 0.0) for key in PITCH_KEYS]
+
+
+def _pitch_valid(preset: dict) -> bool:
+    terms = _pitch_cubic(preset)
+    return terms is None or (all(_number(value) for value in terms)
+                             and _pitch_positive(*terms))
+
+
+def _normalize_pitch(preset: dict, source: dict | None = None) -> list[str]:
+    """Leave `preset` with the pitch cubic `source` names, returning the keys dropped.
+
+    A replacement that names any pitch term defines the whole cubic: the terms it leaves out
+    are zero rather than stale values read from the record being replaced. A cubic that cannot
+    stay positive is dropped whole; discarding just the worst term would invent a shape.
+    """
+    source = preset if source is None else source
+    named = [key for key in PITCH_KEYS if key in source]
+    present = [key for key in PITCH_KEYS if key in preset]
+    if named:
+        keys, terms = named, [source.get(key, 0.0) for key in PITCH_KEYS]
+    elif present:
+        keys, terms = present, [preset.get(key, 0.0) for key in PITCH_KEYS]
+    else:
+        keys, terms = [], None
+    values = {key: (source if named else preset).get(key, 0.0) for key in keys}
+    for key in present:
+        del preset[key]
+    if terms is not None and all(_number(value) for value in terms) and _pitch_positive(*terms):
+        preset.update(values)
+        return []
+    return present
+
+
+def _check_merged(preset: dict, family: str) -> None:
+    """The catalog checks both the dedicated and the shared installer apply before writing."""
+    try:
+        check_identity(preset.get("id"), preset.get("displayName"))
+        if family == "bd":
+            from . import bdexport
+            bdexport.check(int(preset["totalSectors"]), float(preset["innerRadiusMm"]),
+                           float(preset["outerRadiusMm"]),
+                           usable_sectors=preset.get("usableSectors"))
+            terms = _pitch_cubic(preset)
+            if terms is not None and not (all(_number(value) for value in terms)
+                                          and _pitch_positive(*terms)):
+                raise InstallError(
+                    "the merged preset's pitch does not stay positive over the whole disc")
+        else:
+            _validate_preset(preset, family)
+    except (KeyError, TypeError, ValueError) as e:
+        raise InstallError(f"the merged preset would be invalid: {e}") from None
 
 
 def _number(value) -> bool:

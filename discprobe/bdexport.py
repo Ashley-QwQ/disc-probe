@@ -399,7 +399,8 @@ def _same(left: dict, right: dict) -> bool:
     return all(left.get(k) == v for k, v in right.items())
 
 
-def install(preset_obj: dict, path: str | None = None, replace: bool = False) -> dict:
+def install(preset_obj: dict, path: str | None = None, replace: bool = False,
+            before_write=None) -> dict:
     """Write one preset into the DiscImageStudio preset file, leaving everything else intact.
 
     That file (`disc-presets.json`) holds CD, DVD and Blu-ray presets in separate lists, and it is
@@ -416,13 +417,17 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
           usable_sectors=entry.get("usableSectors"))
     catalog, created, crlf, dropped = _read_catalog_with_meta(target)
     items = catalog[BD_PRESET_LIST]
-    action, index = "added", None
+    action, index, repair = "added", None, False
     for i, existing in enumerate(items):
         if isinstance(existing, dict) and existing.get("id") == entry["id"]:
             index = i
             if _same({k: v for k, v in existing.items() if k != "id"},
                      {k: v for k, v in entry.items() if k != "id"}):
                 action = "unchanged"
+                # Matching exported fields must not leave a pitch cubic DiscImageStudio refuses.
+                repair = not disinstall._pitch_valid(existing)
+                if repair:
+                    action = "replaced"
             elif replace:
                 action = "replaced"
             else:
@@ -445,26 +450,15 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
         kept = sorted(key for key in items[index] if key not in entry)
         merged = {**items[index], **entry}
         dropped_fields = disinstall._drop_unusable_fields(merged, False, family="bd")
-        # A merged record can keep pitch terms this tool does not write. DiscImageStudio
-        # refuses a shape that is not positive over the whole disc, and one stale field
-        # hides every user preset, so drop the terms rather than keep an invalid record.
-        pitch_keys = ("pitchLinear", "pitchQuadratic", "pitchCubic")
-        if any(key in merged for key in pitch_keys):
-            pitches = [merged.get(key) for key in pitch_keys]
-            if (not all(disinstall._number(value) for value in pitches)
-                    or not disinstall._pitch_positive(*pitches)):
-                for key in pitch_keys:
-                    if key in merged:
-                        del merged[key]
-                        if key not in dropped_fields:
-                            dropped_fields.append(key)
+        # The dedicated installer does not write pitch terms, but a record may already carry
+        # them. Validate them with absent terms as zero, keep a valid cubic, and drop one that
+        # cannot stay positive rather than hide every user preset behind an invalid file.
+        dropped_fields += disinstall._normalize_pitch(merged, entry)
         if dropped_fields:
             kept = [key for key in kept if key not in dropped_fields]
         try:
-            disinstall.check_identity(merged.get("id"), merged.get("displayName"))
-            check(int(merged["totalSectors"]), float(merged["innerRadiusMm"]),
-                  float(merged["outerRadiusMm"]), usable_sectors=merged.get("usableSectors"))
-        except (KeyError, TypeError, ValueError, disinstall.InstallError) as e:
+            disinstall._check_merged(merged, "bd")
+        except disinstall.InstallError as e:
             raise BdPresetError(
                 f"{target} has an existing preset that would be invalid after --replace: {e}") from None
         items[index] = merged
@@ -472,7 +466,7 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
         items.append(entry)
     if was_disabled:
         catalog[disabled_key] = [item for item in disabled if item != entry["id"]]
-        if action == "unchanged":
+        if action == "unchanged" or repair:
             action = "enabled"
     backup = None
     if not created:
@@ -482,6 +476,8 @@ def install(preset_obj: dict, path: str | None = None, replace: bool = False) ->
         except OSError as e:
             raise BdPresetError(f"cannot back up {target}: {e.strerror or e}") from None
     changed = created or action != "unchanged"
+    if before_write is not None:
+        before_write(target, dropped if changed else [])
     try:
         disinstall._write_atomic(target, disinstall._render(catalog, crlf))
     except OSError as e:
