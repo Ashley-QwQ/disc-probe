@@ -499,8 +499,8 @@ def check_run_space(root, action, media, args, drive, files_layout):
                         r_max=args.get("r_max") or (54. if action == "gratingcard" else IMAGE_OUTER_MM))
                     _, _, _, total, _ = _image_geometry(image, document["fit"], document if trial else None, writer)
                     if media == "cd":
-                        from .cd import CAPACITY
-                        total = min(total, CAPACITY - 249)
+                        from .cd import image_room
+                        total = min(total, image_room(args.get("writable_sectors")))
                 totals.append(total)
             except (FileNotFoundError, KeyError, ValueError, TypeError, AttributeError):
                 # Leave invalid or missing geometry to the command's own input validation.

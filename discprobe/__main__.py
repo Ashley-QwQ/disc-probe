@@ -697,7 +697,8 @@ def cmd_timing(args):
         reader, read_method=args.read, reps=args.reps, period_reads=args.period_reads,
         targets=targets, ref_fraction=args.ref, speed_kbs=args.speed, pure_cav=args.cav,
         evict_sectors=args.evict_sectors, sectors=args.sectors, host_delay_ms=args.host_delay_ms, media=args.media,
-        stop_if_not_cav=not args.force, time_limit_s=args.max_minutes * 60 if args.max_minutes else None)
+        stop_if_not_cav=not args.force, time_limit_s=args.max_minutes * 60 if args.max_minutes else None,
+        cache_evict=getattr(args, "cache_evict", None))
     probe.summary["identity"] = _identity(args, dev)
     progress = None
     if reader is not dev:
@@ -917,7 +918,7 @@ def cmd_geo(args, *, speed_check=None):
             args.seed = saved_args.get('seed', args.seed)
         for key in ('speed', 'reps', 'sectors', 'host_delay_ms', 'r0_mm', 'pitch_um', 'bit_nm',
                     'read_offset_bytes', 'ranges', 'rings_layout', 'texture', 'margin_sectors',
-                    'no_auto_correction', 'chi2_abort'):
+                    'no_auto_correction', 'chi2_abort', 'cache_evict'):
             if key in saved_args:
                 setattr(args, key, saved_args[key])
         calibration = guide._load(str(read_completion.summary_path(args.resume).with_name('calibration.json')))
@@ -990,7 +991,8 @@ def cmd_geo(args, *, speed_check=None):
                     speed_kbs=None if args.sim else args.speed, host_delay_ms=args.host_delay_ms, media=args.media,
                     chi2_abort=args.chi2_abort, sectors=args.sectors,
                     read_offset_bytes=args.read_offset_bytes, auto_correct=not getattr(args, 'no_auto_correction', False),
-                    resume=resume, ref_fraction=getattr(args, 'ref_fraction', None), skip_mm=skip_mm)
+                    resume=resume, ref_fraction=getattr(args, 'ref_fraction', None), skip_mm=skip_mm,
+                    cache_evict=getattr(args, "cache_evict", None))
     ladder.tp.summary["identity"] = _identity(args, dev)
     try:
         value, origin = read_completion.resolve(ladder.tp.summary['identity'],
@@ -1383,10 +1385,11 @@ def cmd_image(args, *, show_next=True):
         sys.exit(f"{starter.REFUSAL} ({photo_decision.get('reason', 'starter_changed')})")
     _say_photo_l(photo_decision)
     if args.media == "cd":
-        from .cd import check_capacity, CAPACITY
+        from .cd import check_capacity, image_room
         # As on DVD, a drawing out to the rim stops where the disc does. IMAPI refused 359849 and 359800 sectors
         # on an 80-minute CD-R and burned 359600 (KNOWLEDGE, 2026-11-04): closing the disc needs room.
-        room = CAPACITY - 249
+        # When the blank's writable capacity is known, respect it (some 80-min blanks report 359549 sectors).
+        room = image_room(getattr(args, "writable_sectors", None))
         if total > room:
             print(f"The disc ends before {args.r_max:g} mm: the image stops at {room} sectors, and the picture's "
                   "outermost ring is left out.")
@@ -2548,6 +2551,10 @@ def _build_parser():
                          "span the same number of revolutions; should exceed one revolution")
     sp.add_argument("--evict-sectors", type=int, default=1024,
                     help="sectors read elsewhere before each measurement when the cache cannot be bypassed")
+    sp.add_argument("--cache-evict", choices=["default", "flush", "far", "evict"],
+                    default="default",
+                    help="cache eviction strategy: default keeps the existing probe behavior; "
+                         "flush/far/evict force a specific per-read eviction strategy")
     sp.add_argument("--force", action="store_true", help="run the phase test even if the drive did not look CAV")
     sp.add_argument("--max-minutes", type=float, default=15.0, help="give up after this long (0 = no limit)")
     sp.set_defaults(func=cmd_timing)
@@ -2644,6 +2651,10 @@ def _build_parser():
                     help="sectors per measurement read, not the disc size: 1, or on a DVD 16 for one whole ECC block")
     sp.add_argument("--max-targets", type=int, default=22)
     sp.add_argument("--host-delay-ms", type=float, default=25.0)
+    sp.add_argument("--cache-evict", choices=["default", "flush", "far", "evict"],
+                    default="default",
+                    help="cache eviction strategy: default keeps the existing probe behavior; "
+                         "flush/far/evict force a specific per-read eviction strategy")
     sp.add_argument("--r0-mm", type=float, default=24.0, help="prior geometry (loose)")
     sp.add_argument("--pitch-um", type=float, default=0.74)
     sp.add_argument("--bit-nm", type=float, default=133.3)

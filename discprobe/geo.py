@@ -110,7 +110,7 @@ class Ladder:
                  max_targets=None, sigma_u=None, sigma_v=None, speed_kbs="default", ref_lba=None,
                  host_delay_ms=25.0, log=print, seed=1, media="dvd", chi2_abort=CHI2_ABORT, sectors=1,
                  read_offset_bytes: float = 0.0, state_check: bool = True, completion_sectors: int = 0,
-                 auto_correct: bool = True, resume=None, ref_fraction=None, skip_mm=()):
+                 auto_correct: bool = True, resume=None, ref_fraction=None, skip_mm=(), cache_evict=None):
         self.media = media
         from .read_completion import sectors as check_completion
         self.completion_sectors = check_completion(completion_sectors)
@@ -167,7 +167,8 @@ class Ladder:
         self.ref_fraction = ref_fraction   # reference point as a fraction of the readable span
         self.log = log
         self.tp = TimingProbe(dev, log=lambda *_: None, reps=reps, speed_kbs=speed_kbs,
-                              host_delay_ms=host_delay_ms, seed=seed, media=media, sectors=sectors, cd_audio=is_cd)
+                              host_delay_ms=host_delay_ms, seed=seed, media=media, sectors=sectors, cd_audio=is_cd,
+                              cache_evict=cache_evict)
         self.targets: list[dict] = []
         self.u, self.v, self.c = self.u0, self.v0, 0.0
         self.cov = None

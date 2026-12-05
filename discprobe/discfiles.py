@@ -331,7 +331,7 @@ def add_arguments(parser, *, layout_only=False):
     parser.add_argument('--files', required=layout_only, help='local folder to include (DVD single-layer)')
     parser.add_argument('--files-at', choices=('inner', 'outer'), default='inner')
     parser.add_argument('--files-margin', type=float, help='outer safety fraction; default 0.05 outer, 0 inner')
-    parser.add_argument('--writable-sectors', type=int, help='blank writable capacity; otherwise measured geometry capacity')
+    parser.add_argument('--writable-sectors', type=int, help='blank writable capacity (sectors); also limits a CD image to this blank minus closing room (e.g. 359549). Otherwise measured geometry capacity')
     parser.add_argument('--files-plan-sha256', help=argparse.SUPPRESS)
 
 
