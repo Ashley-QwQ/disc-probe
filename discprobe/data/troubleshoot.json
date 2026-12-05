@@ -27,7 +27,7 @@
     "steps": {"zh": ["空盘用 info 查容量；计时用已有的可读数据盘。没有可用数据盘时才生成并刻一张随机数据盘。"], "en": ["Use info on the blank to get capacity. Use a readable data disc for timing. Make and burn a random-data disc if no usable one is available."]},
     "commands": ["python -m discprobe info --drive <drive>", "python -m discprobe random --output iso/random.iso"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 436, "keyword": "blank media has nothing to read"}, {"path": "discprobe/guide.py", "line": 740, "keyword": "no existing data disc is available"}, {"path": "discprobe/guide.py", "line": 1370, "keyword": "available sector count"}, {"path": "discprobe/zh.py", "line": 697, "keyword": "这张盘上没有数据"}, {"path": "discprobe/guide.py", "line": 655, "keyword": "nothing is recorded on this blank"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 439, "keyword": "blank media has nothing to read"}, {"path": "discprobe/guide.py", "line": 740, "keyword": "no existing data disc is available"}, {"path": "discprobe/guide.py", "line": 1370, "keyword": "available sector count"}, {"path": "discprobe/zh.py", "line": 698, "keyword": "这张盘上没有数据"}, {"path": "discprobe/guide.py", "line": 655, "keyword": "nothing is recorded on this blank"}]
   },
   {
     "id": "burn-browser-closed",
@@ -127,7 +127,7 @@
     "steps": {"zh": ["把设计移出内侧文件系统区域，半径 26 mm 以内留背景。"], "en": ["Move the design away from the file system area and leave the inner 26 mm radius as background."]},
     "commands": ["python -m discprobe edit my_picture.png"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/zh.py", "line": 702, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 932, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 892, "keyword": "inside a radius of 26 mm"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 703, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 932, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 892, "keyword": "inside a radius of 26 mm"}]
   },
   {
     "id": "cd-speed-after-clv",
@@ -534,10 +534,10 @@
     "symptoms": {"zh": ["基准附近测不出盘面角度", "光驱反复返回预读缓存", "第一级测点读得异常快"], "en": ["geo read-ahead cache", "could not measure a sector near the reference", "first geometry target returns too quickly"]},
     "error_patterns": [{"regex": "could not measure lba <n> near the reference"}, {"text": "from its read-ahead cache"}, {"regex": "基准附近的扇区 <n> 测不出来"}, {"text": "光驱反复从预读缓存返回扇区"}],
     "cause": {"zh": "光驱预读了参考扇区后面的数据。测点若反复在远短于一圈的时间内返回，读完的时刻就可能只反映缓存耗时。", "en": "The drive can prefetch sectors after the reference. A target that repeatedly returns much faster than a turn may have come from the drive buffer."},
-    "steps": {"zh": ["用 timing 查看是否检测到预读。如果 FUA 能读盘，程序会自动采用 FUA。若仍提示预读缓存，请用另一台光驱测量同一张盘。"], "en": ["Run timing to check for read-ahead. The probe switches to FUA when it verifies that FUA gets uncached reads. If it still reports read-ahead, try the same disc in another drive."]},
-    "commands": ["python -m discprobe timing --drive <drive>"],
+    "steps": {"zh": ["用 timing 查看是否检测到预读。如果 FUA 能读盘，程序会自动采用 FUA。若仍提示预读缓存，可加 `--cache-evict flush` 重新运行 geo（需手动指定），或换另一台光驱测量同一张盘。"], "en": ["Run timing to check for read-ahead. The probe switches to FUA when it verifies that FUA gets uncached reads. If it still reports read-ahead, run geo again with `--cache-evict flush` (opt-in), or try the same disc in another drive."]},
+    "commands": ["python -m discprobe timing --drive <drive>", "python -m discprobe geo --drive <drive> --media cd --cache-evict flush"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "discprobe/geo.py", "line": 802, "keyword": "could not measure LBA"}, {"path": "discprobe/timing.py", "line": 37, "keyword": "from its read-ahead cache"}]
+    "sources": [{"path": "discprobe/geo.py", "line": 803, "keyword": "could not measure LBA"}, {"path": "discprobe/timing.py", "line": 37, "keyword": "from its read-ahead cache"}]
   },
   {
     "id": "geo-never-settled",
@@ -967,7 +967,7 @@
     "steps": {"zh": ["检查出图输出是否提示已省略外圈。把图案缩小或向内移，检查预览里的可刻环带，再生成镜像。"], "en": ["Check the image output for an omitted outer ring. Shrink or move the artwork inward, check the writable annulus in the preview, then regenerate the image."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/__main__.py", "line": 1387, "keyword": "a drawing out to the rim stops where the disc does"}, {"path": "discprobe/__main__.py", "line": 1392, "keyword": "outermost ring is left out"}, {"path": "docs/MANUAL.md", "line": 212, "keyword": "灰色部分不能绘制"}]
+    "sources": [{"path": "discprobe/__main__.py", "line": 1389, "keyword": "a drawing out to the rim stops where the disc does"}, {"path": "discprobe/__main__.py", "line": 1398, "keyword": "outermost ring is left out"}, {"path": "docs/MANUAL.md", "line": 212, "keyword": "灰色部分不能绘制"}]
   },
   {
     "id": "picture-path",
@@ -1034,10 +1034,10 @@
     "symptoms": {"zh": ["读到十五毫秒假周期", "计时被缓存骗了", "缓存命中测出来的转速不对"], "en": ["cache produces false rotation", "host timer looks like clv", "fua takes fractional turns"]},
     "error_patterns": [{"text": "cache/false period: a FUA read takes"}, {"text": "cache/host timer period near 15.625 ms"}, {"text": "a host timer period is not CLV"}, {"text": "Reuse this disc. Compare FUA or cache eviction"}, {"text": "this period looks like the Windows timer tick"}, {"text": "一次绕过缓存的读取用了这个周期"}],
     "cause": {"zh": "读到了缓存或主机计时节拍，得到的周期可能不代表盘片旋转。", "en": "A cache hit or the host timer can produce a period unrelated to disc rotation."},
-    "steps": {"zh": ["先用同一张盘比较 FUA 或挤缓存，再试不同读速。区分真实旋转后再拟合几何。"], "en": ["Reuse the disc and compare FUA or cache eviction, or try another read speed. Wait until you can distinguish real rotation before fitting geometry."]},
-    "commands": ["python -m discprobe timing --drive <drive>"],
+    "steps": {"zh": ["先用同一张盘比较 FUA 或手动指定的缓存规避方式，再试不同读速。区分真实旋转后再拟合几何。"], "en": ["Reuse the disc and compare FUA or an explicit cache eviction strategy, or try another read speed. Wait until you can distinguish real rotation before fitting geometry."]},
+    "commands": ["python -m discprobe timing --drive <drive>", "python -m discprobe timing --drive <drive> --cache-evict flush"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 55, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 290, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 604, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 605, "keyword": "Windows timer tick"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 813, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 822, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 55, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 290, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 605, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 606, "keyword": "Windows timer tick"}]
   },
   {
     "id": "timing-clv",
@@ -1067,7 +1067,7 @@
     "steps": {"zh": ["先用固定低读速重测同一张盘。DVD 可试 4x，并看 timing 报告的实际转速。", "先别加 --force，它只继续诊断采样。换读速或光驱后仍读不稳，且需要重刻测量盘时，试另一个受支持的刻录速度。"], "en": ["Retest the same disc at a fixed low read speed. For DVD try 4x and check the actual rotation reported by timing.", "Skip --force, which only continues diagnostic sampling. If reads stay unreliable after trying another read speed or drive and the measuring disc needs replacing, try another supported write speed."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 741, "keyword": "no period found"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "have no clear period"}, {"path": "discprobe/timing.py", "line": 905, "keyword": "phase test would not give disc angles"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "Lower speed usually means less noise"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "the speed jumps near the outer edge"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "only continues diagnostic sampling"}, {"path": "discprobe/guide.py", "line": 1073, "keyword": "Try another burn speed"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 762, "keyword": "no period found"}, {"path": "discprobe/timing.py", "line": 842, "keyword": "have no clear period"}, {"path": "discprobe/timing.py", "line": 926, "keyword": "phase test would not give disc angles"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "Lower speed usually means less noise"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "the speed jumps near the outer edge"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "only continues diagnostic sampling"}, {"path": "discprobe/guide.py", "line": 1073, "keyword": "Try another burn speed"}]
   },
   {
     "id": "timing-reference-period",
@@ -1077,7 +1077,7 @@
     "steps": {"zh": ["固定读速，再测一次。"], "en": ["Set a fixed read speed and repeat timing."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 873, "keyword": "reference has no clear period"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "a multiple such as"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 894, "keyword": "reference has no clear period"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "a multiple such as"}]
   },
   {
     "id": "timing-spindle-settling",
@@ -1087,7 +1087,7 @@
     "steps": {"zh": ["查看 timing 的读速和周期，试固定的读速后重测。"], "en": ["Check the speed and periods reported by timing. Repeat with a fixed read speed."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/zh.py", "line": 583, "keyword": "Spindle did not reach a steady speed"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "the speed may be changing"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "check the rotation speed"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 584, "keyword": "Spindle did not reach a steady speed"}, {"path": "discprobe/timing.py", "line": 842, "keyword": "the speed may be changing"}, {"path": "docs/MANUAL.en.md", "line": 187, "keyword": "check the rotation speed"}]
   },
   {
     "id": "timing-timeout",
@@ -1167,7 +1167,7 @@
     "steps": {"zh": ["用 webui status 查看当前地址、运行模式和任务。要换设置，等任务结束后运行 webui stop，再用新参数启动。", "只有明确指定 --new-instance 才会绕过默认实例复用。"], "en": ["Use webui status to see the current address, mode and tasks. To change the settings, wait for the tasks to finish, run webui stop, then start with the new options.", "An explicit --new-instance bypasses the normal instance reuse."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui stop"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/web_instance.py", "line": 166, "keyword": "previous = None if new_instance else _existing(path)"}, {"path": "discprobe/web_instance.py", "line": 196, "keyword": "Run discprobe webui stop before changing them"}, {"path": "discprobe/web_instance.py", "line": 266, "keyword": "if result[\"tasks\"]:"}, {"path": "discprobe/__main__.py", "line": 2950, "keyword": "without replacing the existing instance"}]
+    "sources": [{"path": "discprobe/web_instance.py", "line": 166, "keyword": "previous = None if new_instance else _existing(path)"}, {"path": "discprobe/web_instance.py", "line": 196, "keyword": "Run discprobe webui stop before changing them"}, {"path": "discprobe/web_instance.py", "line": 266, "keyword": "if result[\"tasks\"]:"}, {"path": "discprobe/__main__.py", "line": 2964, "keyword": "without replacing the existing instance"}]
   },
   {
     "id": "web-offline",
@@ -1197,7 +1197,7 @@
     "steps": {"zh": ["打开当前启动输出里的完整地址，或运行 webui status 查看已登记的 URL。需要更换首选端口时，先等任务结束并停止服务，再用 --port 启动。"], "en": ["Open the full address from the launch output, or use webui status to see the registered URL. To change the preferred port, wait for active tasks and stop the service, then relaunch with --port."]},
     "commands": ["python -m discprobe webui status"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/web_instance.py", "line": 173, "keyword": "exc.errno != errno.EADDRINUSE"}, {"path": "discprobe/web_instance.py", "line": 176, "keyword": "server = factory(0)"}, {"path": "discprobe/web_instance.py", "line": 198, "keyword": "previous[\"port\"]"}, {"path": "discprobe/__main__.py", "line": 2946, "keyword": "uses a free port if occupied"}]
+    "sources": [{"path": "discprobe/web_instance.py", "line": 173, "keyword": "exc.errno != errno.EADDRINUSE"}, {"path": "discprobe/web_instance.py", "line": 176, "keyword": "server = factory(0)"}, {"path": "discprobe/web_instance.py", "line": 198, "keyword": "previous[\"port\"]"}, {"path": "discprobe/__main__.py", "line": 2960, "keyword": "uses a free port if occupied"}]
   },
   {
     "id": "web-port-invalid",
@@ -1207,7 +1207,7 @@
     "steps": {"zh": ["使用一个可用的端口，例如手册示例的 8765，打开服务打印的地址。"], "en": ["Use an available port, such as 8765 from the installation guide, and open the address printed by the server."]},
     "commands": ["python -m discprobe webui --port 8765"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 1862, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 1863, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 2946, "keyword": "preferred HTTP port"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 1862, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 1863, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 2960, "keyword": "preferred HTTP port"}]
   },
   {
     "id": "web-startup-error",

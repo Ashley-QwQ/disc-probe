@@ -578,7 +578,8 @@ TEXT = {
     "Disc: {p}, last LBA {l}, reading with {m}": "光盘：{p}，最后扇区号 {l}，读取命令 {m}",
     "Cache: {c} -> strategy {s}": "缓存测试耗时：{c}，采用的读取方式 {s}",
     "The read-ahead cache holds at least {n} following sectors. Read strategy is {s}.": "检测到光驱预读，至少缓存 {n} 个后续扇区。读取方式为 {s}。",
-    "The drive keeps answering LBA {lba} from its read-ahead cache. These reads cannot measure a disc angle. Try the same disc in another drive.": "光驱反复从预读缓存返回扇区 {lba}，这样的读数测不出盘面角度。请用另一台光驱测量同一张盘。",
+    "The read-ahead cache holds at least {n} following sectors. Using forced {s} eviction.": "检测到光驱预读，至少缓存 {n} 个后续扇区。将按指定方式使用 {s} 规避缓存。",
+    "The drive keeps answering LBA {lba} from its read-ahead cache. These reads cannot measure a disc angle. Try the same disc in another drive, or run geo again with --cache-evict flush.": "光驱反复从预读缓存返回扇区 {lba}，这样的读数测不出盘面角度。请用另一台光驱测量同一张盘，或加 --cache-evict flush 重新运行 geo。",
     "Spindle steady: T = {t} ms ({r} rpm)": "转速已稳定：转一圈 {t} ms（{r} 转/分）",
     "Spindle did not reach a steady speed; expect noisy results": "转速一直没稳定，结果可能噪声较大",
     "Zone {f} (LBA {l}): T = {t} ms ({r} rpm), jitter {u} us = {d} deg, coherence {c}":
@@ -1411,6 +1412,7 @@ TEXT = {
     "sectors per measurement read, not the disc size; 16 reads one whole aligned DVD ECC block": "每次测量读几个扇区，不是盘的大小；16 表示读一个完整对齐的 DVD ECC 块",
     "random pause (0..N ms) before each timed read, so repeated reads do not all span the same number of revolutions; should exceed one revolution": "每次计时读之前随机等待 0 到 N 毫秒，避免重复读取都跨过相同圈数；应当长于转一圈的时间",
     "sectors read elsewhere before each measurement when the cache cannot be bypassed": "绕不过缓存时，每次测量前先读别处多少个扇区把缓存挤掉",
+    "cache eviction strategy: default keeps the existing probe behavior; flush/far/evict force a specific per-read eviction strategy": "缓存规避策略：default 保持现有探测行为；flush/far/evict 强制在每次读取前使用指定的缓存规避方式",
     "run the phase test even if the drive did not look CAV": "即使转速看起来不恒定，也继续测盘面角度",
     "give up after this long (0 = no limit)": "超过这么多分钟就放弃（0 表示不限）",
     "disc radius at the image edge: DiscImageStudio canvas radius (CD 57.5, DVD/BD the generation outer radius)": "图片边缘对应的盘面半径：即 DiscImageStudio 的画布半径（CD 57.5，DVD/BD 是生成时的外半径）",

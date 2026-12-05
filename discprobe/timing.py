@@ -35,7 +35,8 @@ CACHE_HIT_US = 3000.0
 CACHE_RATIO = 3.0
 READ_AHEAD_OFFSETS = {"cd": (2, 8, 16, 24, 32, 64), "dvd": (16, 32, 64, 96, 128, 256)}
 READ_AHEAD_STOP = ("The drive keeps answering LBA {lba} from its read-ahead cache. "
-                   "These reads cannot measure a disc angle. Try the same disc in another drive.")
+                   "These reads cannot measure a disc angle. Try the same disc in another drive, "
+                   "or run geo again with --cache-evict flush.")
 EVICT_REGION_SECTORS = 32768
 FAR_STEP_SECTORS = 5000
 FAR_COUNTS = (1, 2, 4)      # far reads tried before each timed read on a CD-DA track
@@ -131,7 +132,8 @@ class TimingProbe:
                  period_reads: int = 60, targets=DEFAULT_TARGETS, ref_fraction: float = 0.05,
                  speed_kbs: int | None = None, pure_cav: bool = False, evict_sectors: int = 1024,
                  sectors: int = 1, host_delay_ms: float = 25.0, seed: int = 1, media="dvd",
-                 stop_if_not_cav: bool = False, time_limit_s: float | None = None, cd_audio: bool = False):
+                 stop_if_not_cav: bool = False, time_limit_s: float | None = None, cd_audio: bool = False,
+                 cache_evict: str | None = None):
         self.media = media
         # With media "cd", also accept a CD-DA track (a DiscImageStudio picture burn) and read it
         # with READ CD. Only geo uses this; it times audio sectors against their own origin.
@@ -156,6 +158,7 @@ class TimingProbe:
         self.speed_kbs = speed_kbs
         self.pure_cav = pure_cav
         self.evict_sectors = evict_sectors
+        self.cache_evict = cache_evict
         self.events: list[Event] = []
         self.summary: dict = {}
         self.reserved_lba = []  # append label bands/markers here too; half-open ranges
@@ -531,6 +534,19 @@ class TimingProbe:
             if pending is not None:
                 raise ValueError('closed pending-label disc has no valid appended layout; do not measure its outer area')
 
+    def _apply_forced_cache_evict(self, out: dict) -> bool:
+        forced = self.cache_evict
+        if not forced or forced in ("default", "off", "auto"):
+            return False
+        aliases = {"zero-fua": "flush"}
+        if forced not in ("flush", "far", "evict", "fua", "zero-fua"):
+            raise ValueError(f"unknown cache eviction mode {forced!r}")
+        self.strategy = aliases.get(forced, forced)
+        out["cache_evict"] = {"mode": forced, "forced": True}
+        out["strategy"] = self.strategy
+        self.summary["cache"] = out
+        return True
+
     def cache_test(self, reads: int = 40):
         self._experiment = "cache"
         lba = self._align(0.5)
@@ -586,10 +602,14 @@ class TimingProbe:
         ahead = self._check_read_ahead(lba, out["plain"]["p50_us"], fua_media)
         if ahead:
             out.update(read_ahead_sectors=ahead, strategy=self.strategy)
+        forced = self._apply_forced_cache_evict(out)
         self.log("Cache: " + ", ".join(f"{k} p50 {v['p50_us']} us" for k, v in out.items()
-                                       if isinstance(v, dict)) + f" -> strategy {self.strategy}")
+                                       if isinstance(v, dict) and "p50_us" in v) + f" -> strategy {self.strategy}")
         if ahead:
-            self.log(f"The read-ahead cache holds at least {ahead} following sectors. Read strategy is {self.strategy}.")
+            if forced:
+                self.log(f"The read-ahead cache holds at least {ahead} following sectors. Using forced {self.strategy} eviction.")
+            else:
+                self.log(f"The read-ahead cache holds at least {ahead} following sectors. Read strategy is {self.strategy}.")
 
     def _check_read_ahead(self, lba, turn_us, fua_media):
         offsets = READ_AHEAD_OFFSETS.get(self.family)
@@ -687,8 +707,9 @@ class TimingProbe:
         out["cache_hit_us"] = round(self.cache_hit_us, 1)
         out.update(plain_served_from_cache=cached, far_read_reads_media=far_from_disc, strategy=self.strategy)
         self.summary["cache"] = out
+        self._apply_forced_cache_evict(out)
         self.log("Cache: " + ", ".join(f"{k} p50 {v['p50_us']} us" for k, v in out.items()
-                                       if isinstance(v, dict)) + f" -> strategy {self.strategy}")
+                                       if isinstance(v, dict) and "p50_us" in v) + f" -> strategy {self.strategy}")
 
     def cover_one_turn(self, period_s: float):
         """The random pause before a timed read has to span a revolution to spread the phases."""
