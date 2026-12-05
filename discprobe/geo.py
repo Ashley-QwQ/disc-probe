@@ -293,11 +293,12 @@ class Ladder:
             raise RuntimeError(f"the drive is not turning at a constant speed here ({periods[0] * 1e3:.2f} ms a turn at "
                                f"{self._radius(inner):.0f} mm, {periods[1] * 1e3:.2f} ms at {self._radius(outer):.0f} mm), and geo needs it to")
         # A whole-turn alias (one estimate locked onto every n-th turn) gives a ratio of n or 1/n.
-        # It says nothing against constant rotation, so fold it before calling the speed unsteady.
+        # It says nothing against constant rotation, so fold it before calling the speed unsteady,
+        # while recording mode="unknown" rather than claiming CAV from an alias.
         folds = round(ratio) if ratio >= 1 else round(1 / ratio)
         if folds >= 2 and abs((ratio / folds if ratio >= 1 else ratio * folds) - 1) <= CAV_RATIO_SLACK:
             tp.summary["rotation_check"]["alias_turns"] = folds
-            tp.summary["rotation_check"]["mode"] = "CAV"
+            tp.summary["rotation_check"]["mode"] = "unknown"
             return
         if abs(ratio - 1) > CAV_RATIO_SLACK:
             raise RuntimeError(f"the drive's speed is not steady ({periods[0] * 1e3:.2f} ms a turn at "
@@ -471,7 +472,8 @@ class Ladder:
         radius = lambda lba: float(self._fit_radius(self._n_end(lba)))
         self._free_empty_slots(lambda a: any(lo <= radius(a) <= hi for lo, hi in gaps)
                                and not any(lo <= a < hi for lo, hi in self.skipped_lbas))
-        lo, hi = self.base_range
+        lo = min([self.base_range[0], *(a for a, _ in self.ranges)])
+        hi = max([self.base_range[1], *(b for _, b in self.ranges)])
         for a, z in gaps:
             # Limit any expansion to the edge of the requested annulus, with a
             # small buffer for changes in the fit. Every new rung is content-checked.
@@ -712,6 +714,14 @@ class Ladder:
         self.started = time.monotonic()
         tp = self.tp
         tp.setup()
+        family = getattr(tp, "family", None)
+        if family in ("cd", "dvd", "bd") and family != self.media:
+            from .timing import NoReadableDisc
+            raise NoReadableDisc(f"--media {self.media} was given, but the disc in the drive is {family.upper()}.")
+        if not tp._layout_loaded:
+            # setup() forces READ(10) for a DVD; retry under the opcode it selected so a
+            # marker the setup scan could not read still drives the reserved ranges.
+            tp.load_layout()
         self.audio = self.media == "cd" and tp.audio
         if self.audio:
             self.log(f"CD-DA track: READ CD, origin at the end of each sector in the burned audio stream, "
@@ -908,9 +918,13 @@ class Ladder:
                 self.u, self.v, self.c, self.bend = previous
                 self.fit()
                 from .varpitch import Bend
-                self.bend = Bend(self._fit_radius([t['n'] for t in self.targets]),
-                                 [t['residual_deg'] for t in self.targets],
-                                 [t['sigma_deg'] for t in self.targets])
+                radii = self._fit_radius([t['n'] for t in self.targets])
+                if len(self.targets) >= 2 and float(np.ptp(radii)) > 0:
+                    self.bend = Bend(radii,
+                                     [t['residual_deg'] for t in self.targets],
+                                     [t['sigma_deg'] for t in self.targets])
+                else:
+                    self.bend = None
                 tried.discard(lba)
                 bridge_to = lba
                 self.progress_total += (64 - self.max_targets) * self.reps + self.reps if self.max_targets < 64 else self.reps

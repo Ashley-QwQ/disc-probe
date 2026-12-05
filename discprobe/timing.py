@@ -161,6 +161,10 @@ class TimingProbe:
         self.reserved_lba = []  # append label bands/markers here too; half-open ranges
         self._experiment = ""
         self._evict_cursor = 0
+        self._layout_loaded = False
+        # Spans in reserved_lba that came from summary['random_label']; a later recovery
+        # replaces them instead of leaving the provisional setup range in place.
+        self._layout_reserved = []
         self.far_count = 1
         # Reads faster than this are taken as cache hits when the cache is defeated indirectly.
         # Raised by the cache test when a slow link makes cache hits slower (see cache_test).
@@ -257,14 +261,40 @@ class TimingProbe:
                               max(3000, self.sectors+self.block+extra_guard))
 
     def safe_lba(self, lba, count=None):
+        read_count = self.sectors if count is None else count
         if not self.reserved_lba and not self.summary.get('random_label'):
-            return lba
+            if getattr(self, 'last_lba', None) is not None:
+                hi = max(0, self.last_lba + 1 - max(1, read_count))
+                return max(0, min(lba, hi))
+            return max(0, lba)
         from .reserved import nearest
         try:
             return nearest(lba, self.safe_ranges([(0, self.last_lba+1)]), self.block,
-                           self.sectors if count is None else count)
+                           read_count)
         except ValueError as exc:
             raise NoReadableDisc(str(exc)) from exc
+
+    def _sync_layout_reservation(self):
+        """Make reserved_lba reflect the current random-label spec.
+
+        The setup scan runs under a forced READ(10); when it cannot read the marker it
+        reserves the outer band from STOP_SECTORS so the edge never becomes a timing
+        target. A retry under the opcode selected afterwards can recover the real marker,
+        whose band must replace that provisional range rather than sit alongside it.
+        """
+        for span in self._layout_reserved:
+            for i, current in enumerate(self.reserved_lba):
+                if current is span:
+                    del self.reserved_lba[i]
+                    break
+        spec = self.summary.get('random_label') or {}
+        spans = list(spec.get('avoid_lba') or [])
+        if spec.get('exclude_lba'):
+            spans.append(spec['exclude_lba'])
+        self.reserved_lba.extend(spans)
+        self._layout_reserved = spans
+        if 'reserved_lba' in self.summary:
+            self.summary['reserved_lba'] = list(self.reserved_lba)
 
     def load_identity_layout(self):
         if self.audio:
@@ -291,8 +321,10 @@ class TimingProbe:
     def _far_lba(self, lba: int, i: int = 0) -> int:
         """The i-th far sector: a third of the disc away on the side with room, then 5000 sectors
         further apart for each next one, so each lands in a different cache segment."""
-        third = self.last_lba // 3 + FAR_STEP_SECTORS * i
-        return self.safe_lba(lba + third if lba < self.last_lba // 2 else lba - third, 1)
+        step = max(1, min(FAR_STEP_SECTORS, max(1, self.last_lba // 12)))
+        third = min(self.last_lba, self.last_lba // 3 + step * i)
+        raw = lba + third if lba < self.last_lba // 2 else lba - third
+        return self.safe_lba(max(0, min(self.last_lba, raw)), 1)
 
     def _far_reads(self, lba: int, k: int):
         for i in range(k):
@@ -301,11 +333,12 @@ class TimingProbe:
     def _evict(self):
         chunk = 32 if self.method != "readcd" else 27
         start = self._align(0.6)
+        region = max(chunk, min(EVICT_REGION_SECTORS, max(chunk, self.last_lba + 1 - start)))
         done = 0
         while done < self.evict_sectors:
             lba = self.safe_lba(start + self._evict_cursor, chunk)
             self._read(lba, chunk, label="evict")
-            self._evict_cursor = (self._evict_cursor + chunk) % EVICT_REGION_SECTORS
+            self._evict_cursor = (self._evict_cursor + chunk) % region
             done += chunk
 
     def _pause(self):
@@ -438,16 +471,13 @@ class TimingProbe:
         self.method = self.read_method
         if self.method == "auto":
             self.method = "readcd" if audio else "read12"
-        spec = self.summary.get('random_label') or {}
-        self.reserved_lba.extend(spec.get('avoid_lba', []))
-        if spec.get('exclude_lba'):
-            self.reserved_lba.append(spec['exclude_lba'])
-        self.load_identity_layout()
+        self._sync_layout_reservation()
         if self.method == "read12":
             res = self._read(self._align(0.5), label="probe")
             # Only a refused command means "try READ(10)"; a medium error says nothing about the opcode.
             if not res.ok and res.sense is not None and res.sense.key == 5:
                 self.method = "read10"
+        self.load_identity_layout()
         probes = [self._read(self._align(f), label="probe") for f in (0.5, 0.25, 0.75)]
         if not any(r.ok for r in probes):
             sense = next((r.sense for r in probes if r.sense is not None), None)
@@ -496,10 +526,16 @@ class TimingProbe:
         # A simulated image explicitly knows whether it has layout sectors.
         # Keep the established no-layout timing simulation's reads and noise stream.
         if getattr(self.dev, 'layout_sectors', None) == {}:
+            self._layout_loaded = True
             return
-        if self.media == "dvd":
-            from .randomlabel import START, END, MARKER_LBA, PENDING_LBA, STOP_SECTORS, read_marker
-            self._experiment = 'layout'
+        if self.media != "dvd":
+            self._layout_loaded = True
+            return
+        from .randomlabel import START, END, MARKER_LBA, PENDING_LBA, STOP_SECTORS, read_marker
+        inconclusive = False
+        prev_exp = self._experiment
+        self._experiment = 'layout'
+        try:
             pending = None
             for anchor in (PENDING_LBA, MARKER_LBA, START):
                 if anchor >= self.last_lba + 1:
@@ -520,16 +556,28 @@ class TimingProbe:
                             state = mmc.parse_disc_information(disc.data) if disc.ok else {}
                             if state.get('disc_status') != 'complete':
                                 self.summary['random_label'] = pending
+                                self._sync_layout_reservation()
+                                self._layout_loaded = True
                                 return
                         else:
                             self.summary['random_label'] = spec
+                            self._sync_layout_reservation()
+                            self._layout_loaded = True
                             return
                 elif anchor != PENDING_LBA and self.last_lba + 1 >= END:
                     # Unknown edge content must not become a timing target. Default geo
                     # still ends inside this band, even on an old disc with an unreadable edge.
                     self.summary["random_label"] = {"exclude_lba": [min(STOP_SECTORS, START), self.last_lba + 1], "unreadable_marker": True}
+                    inconclusive = True
             if pending is not None:
                 raise ValueError('closed pending-label disc has no valid appended layout; do not measure its outer area')
+        finally:
+            self._experiment = prev_exp
+        # A retry under the final read method can still find a marker that the
+        # forced READ(10) setup scan could not read. Replace the provisional range
+        # so the recovered reservation is what the timed targets see.
+        self._sync_layout_reservation()
+        self._layout_loaded = not inconclusive
 
     def cache_test(self, reads: int = 40):
         self._experiment = "cache"
@@ -896,7 +944,8 @@ class TimingProbe:
         gc.disable()
         try:
             self.setup()
-            self.load_layout()
+            if not self._layout_loaded:
+                self.load_layout()
             self.cache_test()
             self.settle_spindle()
             self.period_test()
