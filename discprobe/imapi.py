@@ -416,8 +416,15 @@ class ImapiDevice:
                 self._close_locked()
             return
         # COM apartment, exclusive access and the transfer buffer all belong to
-        # the creating thread. Ask it to finish the cleanup once its current
-        # I/O returns; freeing anything here would leave the device half closed.
+        # the creating thread. If an I/O is in flight there, ask it to finish the
+        # cleanup as soon as the command returns. An idle device has no safe
+        # moment for this thread to release COM objects, so refuse the misuse
+        # here instead of silently leaking the recorder and the buffer.
+        if self._io_lock.acquire(blocking=False):
+            self._io_lock.release()
+            raise RuntimeError(
+                "ImapiDevice must be closed on the thread that opened it while it is idle; "
+                "closing it from another thread would leave COM and the transfer buffer allocated.")
         self._close_event.set()
 
     def _close_locked(self) -> None:

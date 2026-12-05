@@ -146,20 +146,28 @@ def test_spti_and_imapi_safety_guards_on_windows(monkeypatch):
             idev.execute(b"\x00" * 6, 0)
         assert oe.value.winerror == 1204
 
-        # A foreign-thread close only asks the creating thread to clean up:
-        # it must not free the buffer while COM and exclusive access are alive.
+        # An idle device cannot be closed from another thread: the COM
+        # apartment, exclusive access and the transfer buffer must be released
+        # on the creating thread, so the call is refused rather than leaking.
         idev._com = True
-        t = threading.Thread(target=idev.close)
+        errors = []
+
+        def foreign_close():
+            try:
+                idev.close()
+            except BaseException as exc:  # pragma: no cover - asserted below
+                errors.append(exc)
+
+        t = threading.Thread(target=foreign_close)
         t.start()
         t.join()
+        assert isinstance(errors[0], RuntimeError)
         assert freed == []
         assert com_calls == []
-        assert idev._close_event.is_set()
+        assert not idev._close_event.is_set()
 
-        # The creating thread finishes that cleanup before its next command.
-        with pytest.raises(OSError) as closed_err:
-            idev.execute(b"\x00" * 6, 0)
-        assert closed_err.value.errno == errno.EBADF
+        # The creating thread closes cleanly on its own.
+        idev.close()
         assert freed == [12345]
         assert ("Release", 1) in com_calls
         assert "CoUninitialize" in com_calls
@@ -299,3 +307,26 @@ def test_sg_symlink_eintr_and_no_sense_good_on_linux(monkeypatch):
     with pytest.raises(OSError) as ce:
         dev.execute(b"\x00" * 6, 0)
     assert ce.value.errno == errno.EBADF
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux SG_IO test")
+def test_sg_close_clears_fd_before_os_close_on_interrupt(monkeypatch):
+    from discprobe import sg
+
+    calls = []
+
+    def interrupted_close(fd):
+        calls.append(fd)
+        raise OSError(errno.EINTR, "close interrupted")
+
+    monkeypatch.setattr(sg.os, "close", interrupted_close)
+    dev = object.__new__(sg.SgDevice)
+    dev._fd = 123
+    with pytest.raises(OSError) as exc:
+        dev.close()
+    assert exc.value.errno == errno.EINTR
+    # The descriptor is cleared before os.close, so a later close (from
+    # __del__ or an explicit retry) can never close the same fd twice.
+    assert dev._fd is None
+    dev.close()
+    assert calls == [123]

@@ -238,9 +238,11 @@ class SgDevice:
         return ScsiResult(status, data, sense, t0, t1)
 
     def close(self) -> None:
-        if self._fd is not None:
-            os.close(self._fd)
-            self._fd = None
+        # Clear the stored descriptor before closing it: an interrupted or
+        # failed close must not let __del__ close the same descriptor twice.
+        fd, self._fd = self._fd, None
+        if fd is not None:
+            os.close(fd)
 
     def __enter__(self):
         return self
