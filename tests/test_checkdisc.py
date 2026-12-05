@@ -156,3 +156,47 @@ def test_refuse_imported_dis_preset(tmp_path):
         main(['checkdisc', '--geo', str(path), '--sectors', '128'])
     assert '/ A check disc cannot be made' in str(caught.value)
     assert not list(tmp_path.glob('**/*.iso'))
+
+
+def _bent(tmp_path, status=None, write=True):
+    from scipy.interpolate import make_interp_spline
+    path, fit = geo(tmp_path)
+    radii = np.linspace(24, 58, 18)
+    spline = make_interp_spline(radii, 2 * np.sin(2 * np.pi * (radii - 24) / 34), k=3)
+    if write:
+        (tmp_path/'correction.json').write_text(json.dumps(dict(
+            kind='angle-correction', radius_valid_mm=[24, 58],
+            spline=dict(t=spline.t.tolist(), c=spline.c.tolist(), k=3))))
+    fit.update(correction_file='correction.json', **({'completion_status': status} if status else {}))
+    path.write_text(json.dumps(dict(fit=fit, setup=dict(last_lba=127))))
+    return path
+
+
+def test_automatic_correction_lays_out_the_check_disc(tmp_path, monkeypatch, target, capsys):
+    # A bent disc's check disc must carry the same correction image will use, or its photos see the bend
+    # (shape_not_1_over_r) and L counts it twice (Disc Lab S curve, 2026-12-05).
+    from discprobe import guide
+    monkeypatch.setattr(guide, 'optical_drives', lambda: [])
+    monkeypatch.setenv('DISCPROBE_WORKERS', '1')
+    monkeypatch.setattr(checkdisc, 'build_design', lambda: target)
+    seen = []
+    write_iso, verify_iso = imagedisc.write_iso, imagedisc.verify_iso
+    monkeypatch.setattr(imagedisc, 'write_iso', lambda *a, **k: seen.append(('write', k.get('correction'))) or write_iso(*a, **k))
+    monkeypatch.setattr(imagedisc, 'verify_iso', lambda *a, **k: seen.append(('verify', k.get('correction'))) or verify_iso(*a, **k))
+    path = _bent(tmp_path)
+    output = tmp_path/'check.iso'
+    main(['checkdisc', '--geo', str(path), '--output', str(output)])
+    assert [kind for kind, _ in seen] == ['write', 'verify'] and all(c is not None for _, c in seen)
+    spec = json.loads(output.with_suffix('.image.json').read_text())
+    assert spec['correction'] == str((tmp_path/'correction.json').resolve())
+    assert abs(float(seen[0][1](32.5)) - 2) < .05   # the bend's peak, as image would apply it
+    assert 'Using the automatic angle correction' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('status, write, message', [('correction_unvalidated', True, 'failed independent validation'),
+                                                     (None, False, 'correction is missing')])
+def test_check_disc_refuses_an_unusable_correction(tmp_path, status, write, message):
+    path = _bent(tmp_path, status, write)
+    with pytest.raises(SystemExit, match=message):
+        main(['checkdisc', '--geo', str(path), '--output', str(tmp_path/'check.iso')])
+    assert not list(tmp_path.glob('*.iso'))

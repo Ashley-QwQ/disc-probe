@@ -213,6 +213,23 @@ def run(args):
     design = build_design()
     meta = dict(check_disc=True, design='pcal round2', geometry_from=str(path.resolve()), experimental=True)
     extras = {}
+    if not trial and fit.get('correction_file'):
+        # Lay the target out as image will lay the picture out: with the run's automatic angle correction. Without
+        # it a bent disc keeps its bend on the check disc, the photos see an S rather than c + L/r and are refused
+        # (shape_not_1_over_r), and a milder bend would be counted twice, once in L and once in the correction
+        # (Disc Lab, S-shaped pitch 2 deg peak, 2026-12-05).
+        name = fit['correction_file']
+        if Path(name).name != name:
+            raise ValueError('invalid automatic correction filename')
+        if fit.get('completion_status') == 'correction_unvalidated':
+            raise ValueError('The angle correction of this geo run failed independent validation, so a check disc '
+                             'laid out with it would not test the geometry. Measure this batch again.')
+        source = path.parent / name
+        if not source.is_file():
+            raise ValueError('The automatic angle correction is missing; restore correction.json for this geo run.')
+        extras['correction'] = imagedisc.load_correction(str(source))
+        meta['correction'] = str(source.resolve())
+        print(f'Using the automatic angle correction: {source}')
     if trial:
         from PIL import ImageDraw
         from .pcal_assist import arrow_polygon
