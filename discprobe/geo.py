@@ -88,11 +88,14 @@ MAX_COVERAGE_READS = 12     # rung attempts, including unsuccessful reads and re
 MAX_COVERAGE_SECONDS = 120
 MAX_DENSE_POINTS = 384      # distinct attempted LBAs, including independent checks
 MAX_DENSE_SECONDS = 4500    # stop starting drive reads after 75 minutes
-# An independent check between every third pair of neighbouring probes: every fifth gave about 19 checks at the
-# 0.35 mm spacing and would give 10-13 at 0.7 mm, too few to judge a high-noise run (2026-12-05).
-CHECK_EVERY = 3
+# An independent check between every CHECK_EVERY-th pair of neighbouring probes, and the share of the address
+# budget kept for them. At 0.7 mm every fifth pair would leave 10-13 checks, too few to judge a high-noise run, so
+# a DVD with leave-one-out refinement checks every third pair and keeps a quarter of the addresses (288 + 96).
+CHECK_EVERY = 5
+DVD_LOO_CHECK_EVERY = 3
 DENSE_POINTS_PER_FIRST = 2.4  # progress only: expected repeated points per first-round point, from simulation
-DENSE_LOO_POINTS_PER_FIRST = 1.15  # median repeated / first-round points over 18 simulated bent discs at 0.7 mm (1.04-1.39, 2026-12-05)
+DENSE_LOO_POINTS_PER_FIRST = 1.04  # 2730 repeated points / 2619 first-round points in simulation (0.35 mm)
+DVD_LOO_POINTS_PER_FIRST = 1.15  # median over 18 simulated bent DVDs at 0.7 mm (1.04-1.39, 2026-12-05)
 READ_NOISE_WARN_DEG = 1.0
 CLV_RATIO_SLACK = 0.03      # one report's CLV was 0.3 % off the nominal radii, and a period read as twice the turn must not pass
 CAV_RATIO_SLACK = 0.05      # outer/inner periods must agree within 5 % for constant rotation
@@ -958,9 +961,24 @@ class Ladder:
         self.progress_finished = True
         return result
 
+    def _dense_plan(self):
+        """First-round spacing (mm), check cadence and the addresses kept for checks."""
+        from .varpitch import PROBE_GAP_MM, DVD_LOO_PROBE_GAP_MM
+        if self.media == 'dvd' and self.refine_loo:
+            return DVD_LOO_PROBE_GAP_MM, DVD_LOO_CHECK_EVERY, MAX_DENSE_POINTS // 4
+        return PROBE_GAP_MM, CHECK_EVERY, MAX_DENSE_POINTS // 6
+
+    def _range_index(self, lba):
+        """Which readable span a probe belongs to. _allowed aligns down to the block, so the first probe can sit
+        up to a block before the span's start (LBA 22512 for a span from 22519 on a simulated DVD)."""
+        for i, (a, z) in enumerate(self.ranges):
+            if a - a % self.block <= lba < z:
+                return i
+        return None
+
     def _reserve_dense_progress(self):
         """Reserve the reads the dense probes are expected to take: every point is read twice, and about
-        one in CHECK_EVERY gets an independent check. Rounds that plan more points add them (_extend_dense_progress).
+        one in CHECK_EVERY (DVD_LOO_CHECK_EVERY) gets an independent check. Rounds that plan more points add them (_extend_dense_progress).
         Reserving the worst case (MAX_DENSE_POINTS) made the page say two hours left and then jump from
         about half way to 99 % when the probes ended (three users, alpha.1129-1130)."""
         if not self.progress_dense_budget:
@@ -968,15 +986,20 @@ class Ladder:
             # Refinement rounds usually add more points than the first round has: simulated bent discs went
             # from 97 to about 230, and users saw about an hour. Reserving the first round alone made the
             # time left grow from 20 minutes to 50 while the probes ran.
-            points_per_first = DENSE_LOO_POINTS_PER_FIRST if self.refine_loo else DENSE_POINTS_PER_FIRST
-            points = min(MAX_DENSE_POINTS - MAX_DENSE_POINTS // 6, round(first * points_per_first))
+            gap, _, kept = self._dense_plan()
+            if not self.refine_loo:
+                points_per_first = DENSE_POINTS_PER_FIRST
+            else:
+                points_per_first = DVD_LOO_POINTS_PER_FIRST if kept == MAX_DENSE_POINTS // 4 else DENSE_LOO_POINTS_PER_FIRST
+            points = min(MAX_DENSE_POINTS - kept, round(first * points_per_first))
             self._dense_points_reserved, self._dense_points_planned = points, first
             self.progress_dense_budget = self._dense_reads(points)
             self.progress_total += self.progress_dense_budget
 
     def _dense_reads(self, points):
-        # Two reads per point, and an independent check between every CHECK_EVERY-th pair of neighbours.
-        return (2 * points + points // CHECK_EVERY) * self.reps
+        # Two reads per point, and an independent check between every k-th pair of neighbours: ceil((p - 1) / k).
+        every = self._dense_plan()[1]
+        return (2 * points + max(0, points + every - 2) // every) * self.reps
 
     def _extend_dense_progress(self, points):
         """Add reads only once the planned points pass what was reserved."""
@@ -988,12 +1011,12 @@ class Ladder:
 
     def _dense_first_points(self):
         """How many radii the first round of dense probes plans, as dense_correction spaces them."""
-        from .varpitch import PROBE_GAP_MM
+        gap, _, kept = self._dense_plan()
         n = 0
         for a, z in self.ranges:
             lo, hi = (float(self._fit_radius(self._n_end(l))) for l in (a, z - self.block))
-            n += max(2, math.ceil((hi - lo) / PROBE_GAP_MM) + 1)
-        return min(n, MAX_DENSE_POINTS - MAX_DENSE_POINTS // 6)
+            n += max(2, math.ceil((hi - lo) / gap) + 1)
+        return min(n, MAX_DENSE_POINTS - kept)
 
     def _dense_read(self, lba, label):
         # A command already in flight still returns normally. Check before
@@ -1009,9 +1032,9 @@ class Ladder:
             return refinement_mask(points)
         # Keep all four neighbours on the same readable span as the omitted point.
         mask = np.zeros(len(points) - 1, dtype=bool)
-        lbas = np.array([p['lba'] for p in points])
-        for a, z in self.ranges:
-            local = np.flatnonzero((a <= lbas) & (lbas < z))
+        spans = np.array([-1 if (i := self._range_index(p['lba'])) is None else i for p in points])
+        for i in range(len(self.ranges)):
+            local = np.flatnonzero(spans == i)
             if len(local) >= 5:
                 first, last = local[0], local[-1]
                 mask[first:last] |= refinement_mask(points[first:last + 1], loo=True)
@@ -1023,8 +1046,8 @@ class Ladder:
         steep inner bend (simulated I218, 100 us jitter) the smoothing spline swung 68 deg between the first two
         probes 0.7 mm apart while both probes fitted (2026-12-05)."""
         extra = set()
-        for a, z in self.ranges:
-            local = [p for p in pts if a <= p['lba'] < z]
+        for i in range(len(self.ranges)):
+            local = [p for p in pts if self._range_index(p['lba']) == i]
             if len(local) < 2:
                 continue
             for left, right in ((local[0], local[1]), (local[-2], local[-1])):
@@ -1034,12 +1057,13 @@ class Ladder:
 
     def dense_correction(self):
         """Independent repeated, radius-spaced probes followed by local refinement."""
-        from .varpitch import PROBE_GAP_MM, MIN_PROBE_GAP_MM, repeated_spline
+        from .varpitch import MIN_PROBE_GAP_MM, repeated_spline
         from scipy.interpolate import BSpline
         start = time.monotonic()
         deadline = start + MAX_DENSE_SECONDS
-        # Keep one sixth of the address budget for independent checks.
-        max_repeated = MAX_DENSE_POINTS - MAX_DENSE_POINTS // 6
+        gap_mm, check_every, kept = self._dense_plan()
+        # Keep part of the address budget for independent checks.
+        max_repeated = MAX_DENSE_POINTS - kept
         limit = None
         starting_work = self.progress_probe_done
         self._reserve_dense_progress()
@@ -1070,7 +1094,7 @@ class Ladder:
         pending = set()
         for a, z in self.ranges:
             lo, hi = (float(self._fit_radius(self._n_end(l))) for l in (a, z - self.block))
-            pending.update(at_radius(r) for r in np.linspace(lo, hi, max(2, math.ceil((hi - lo) / PROBE_GAP_MM) + 1)))
+            pending.update(at_radius(r) for r in np.linspace(lo, hi, max(2, math.ceil((hi - lo) / gap_mm) + 1)))
         done = set()
         pts = []
         for _ in range(5):
@@ -1111,10 +1135,12 @@ class Ladder:
             for i in np.flatnonzero(self._dense_refinement_mask(pts)):
                 left, right = pts[i:i + 2]
                 gap = right['radius_mm'] - left['radius_mm']
-                same_range = any(a <= left['lba'] <= right['lba'] < z for a, z in self.ranges)
+                span = self._range_index(left['lba'])
+                same_range = span is not None and span == self._range_index(right['lba'])
                 if same_range and gap > MIN_PROBE_GAP_MM * 2:
                     pending.add(at_radius((left['radius_mm'] + right['radius_mm']) / 2))
-            pending |= self._dense_edge_midpoints(pts, at_radius, PROBE_GAP_MM)
+            if self.media == 'dvd' and self.refine_loo:   # the other paths keep their earlier sampling
+                pending |= self._dense_edge_midpoints(pts, at_radius, gap_mm)
             if not pending:
                 break
             self._extend_dense_progress(min(len(pending - done), max(0, max_repeated - len(done))))
@@ -1128,15 +1154,21 @@ class Ladder:
                                         [p['again']['phi_deg'] for p in pts],
                                         [max(p['first']['sigma_deg'], p['again']['sigma_deg']) for p in pts])
         radii = np.array([p['radius_mm'] for p in pts])
-        gaps = [[float(a), float(z)] for a, z in zip(radii, radii[1:]) if z - a > PROBE_GAP_MM * 1.1]
+        gaps = [[float(a), float(z)] for a, z in zip(radii, radii[1:]) if z - a > gap_mm * 1.1]
         curve = BSpline(spline['t'], spline['c'], spline['k'])
         stats.update(points=len(pts), elapsed_s=time.monotonic() - start, thin_intervals_mm=gaps,
                      largest_gap_mm=float(np.max(np.diff(radii))),
                      peak_to_peak_deg=float(np.ptp(curve(np.linspace(radii[0], radii[-1], 1000)))))
         # New radii are independent of spline fitting and of repeat CV. They test
         # interpolation, whereas a repeat at an existing radius only tests noise.
-        check_lbas = {at_radius((a + z) / 2) for a, z in zip(radii[:-1:CHECK_EVERY], radii[1::CHECK_EVERY])}
-        check_lbas -= done
+        # Each readable span gets its own checks, so a small island is not left to its neighbours' count.
+        planned = {}
+        for i in range(len(self.ranges)):
+            local = [p['radius_mm'] for p in pts if self._range_index(p['lba']) == i]
+            wanted = {at_radius((a + z) / 2) for a, z in zip(local[:-1:check_every], local[1::check_every])} - done
+            if wanted:
+                planned[i] = wanted
+        check_lbas = set().union(*planned.values()) if planned else set()
         for lba in sorted(check_lbas):
             if time.monotonic() >= deadline:
                 limit = 'time'
@@ -1163,7 +1195,15 @@ class Ladder:
         stats['elapsed_s'] = time.monotonic() - start
         if limit:
             stats['probe_limit'] = limit
-        if not errors or stats['independent_rms_deg'] > max(.5, 2 * np.median([m['sigma_deg'] for m in self.correction_checks])):
+        checked = {self._range_index(m['lba']) for m in self.correction_checks}
+        unread = len(check_lbas - done)   # planned checks that the time or address limit left out
+        unchecked = [[float(self._fit_radius(self._n_end(a))), float(self._fit_radius(self._n_end(z - self.block)))]
+                     for i, (a, z) in enumerate(self.ranges) if i in planned and i not in checked]
+        stats.update(checks_planned=len(check_lbas), checks_not_read=unread, unchecked_spans_mm=unchecked)
+        if (not errors or unread or unchecked
+                or stats['independent_rms_deg'] > max(.5, 2 * np.median([m['sigma_deg'] for m in self.correction_checks]))):
+            # A check the limits left out, or a span with no successful check, is not validation: the outer
+            # radii could stay unchecked while the inner checks pass (stress test, 2026-12-05).
             self.completion_status = 'correction_unvalidated'
         self.correction = {'kind': 'angle-correction', 'spline': spline,
                            'radius_valid_mm': [float(radii[0]), float(radii[-1])],

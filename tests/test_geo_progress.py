@@ -5,7 +5,7 @@ import json
 import pytest
 
 from discprobe import ui
-from discprobe.geo import CHECK_EVERY, Ladder, SENTINEL_REPS
+from discprobe.geo import Ladder, SENTINEL_REPS
 from discprobe.sim import SimDrive
 
 
@@ -19,7 +19,9 @@ def test_dense_progress_reservation_follows_refinement_mode(monkeypatch, mode, e
     monkeypatch.setattr(ladder, '_dense_first_points', lambda: 100)
     ladder._reserve_dense_progress()
     assert ladder._dense_points_reserved == expected
-    assert ladder.progress_dense_budget == ladder.progress_total == (2 * expected + expected // CHECK_EVERY) * ladder.reps
+    every = ladder._dense_plan()[1]
+    checks = (expected + every - 2) // every   # ceil((p - 1) / every)
+    assert ladder.progress_dense_budget == ladder.progress_total == (2 * expected + checks) * ladder.reps
 
 
 @pytest.mark.parametrize('state_check,max_targets,sectors', [(True, 22, 1), (False, 8, 4)])

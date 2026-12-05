@@ -209,7 +209,7 @@ def test_dense_limits_keep_existing_reads(monkeypatch, limit):
         monkeypatch.setattr(geo, 'MAX_DENSE_SECONDS', deadline)
     ladder.run()
     assert len(ladder.targets) == 64
-    assert len(ladder.probes) >= 24
+    assert len(ladder.probes) >= 22   # a DVD keeps a quarter of the addresses for checks: 23 of 30
     assert ladder.correction['validation']['probe_limit'] == limit
     assert any(f'reached its {"point" if limit == "points" else "time"} limit' in m for m in messages)
     if limit == 'points':
@@ -389,3 +389,54 @@ def test_a_bridge_next_to_a_rung_stops_instead_of_measuring_for_ever():
     with pytest.raises(RuntimeError, match='no closer bridge'):
         ladder.run()
     assert ladder.completion_status == 'unwrap_ambiguous' and ladder.reads < 5000
+
+
+def test_dense_plan_only_widens_a_dvd_with_leave_one_out(monkeypatch):
+    from discprobe import geo
+    from discprobe.varpitch import DVD_LOO_PROBE_GAP_MM, PROBE_GAP_MM
+
+    monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    assert Ladder(None)._dense_plan() == (DVD_LOO_PROBE_GAP_MM, geo.DVD_LOO_CHECK_EVERY, geo.MAX_DENSE_POINTS // 4)
+    assert Ladder(None, media='cd')._dense_plan() == (PROBE_GAP_MM, geo.CHECK_EVERY, geo.MAX_DENSE_POINTS // 6)
+    assert Ladder(None, media='bd')._dense_plan() == (PROBE_GAP_MM, geo.CHECK_EVERY, geo.MAX_DENSE_POINTS // 6)
+    monkeypatch.setenv('DISCPROBE_GEO_REFINE', 'slope')
+    assert Ladder(None)._dense_plan() == (PROBE_GAP_MM, geo.CHECK_EVERY, geo.MAX_DENSE_POINTS // 6)
+
+
+def test_edge_midpoints_use_the_block_aligned_span():
+    # _allowed aligns down: a span from 22519 starts its probes at 22512 (default DVD range, 2026-12-05 review).
+    ladder = Ladder(None)
+    ladder.ranges = [(22519, 900000), (940000, 942000), (960000, 2220000)]
+    point = lambda lba, r: {'lba': lba, 'radius_mm': r}
+    pts = [point(22512, 24.40), point(51072, 25.10), point(80000, 25.80), point(850000, 41.0), point(880000, 41.7),
+           point(940000, 42.30), point(941000, 42.33),
+           point(960000, 42.8), point(990000, 43.5), point(2200000, 57.2), point(2210000, 57.9)]
+    assert ladder._range_index(22512) == 0 and ladder._range_index(22511 - 16) is None
+    halves = sorted(ladder._dense_edge_midpoints(pts, lambda r: round(r, 3), 0.7))
+    # The first interval of the first span (24.40-25.10) is halved, not the second; the 2-point island adds nothing.
+    assert halves == [24.75, 41.35, 43.15, 57.55]
+
+
+def test_checks_left_out_by_the_address_limit_do_not_validate(monkeypatch):
+    from discprobe import geo
+
+    messages = []
+    dev = SimDrive(phi_profile='i218', rev_period_ms=26, jitter_us=20, outlier_rate=0, seed=7)
+    ladder = Ladder(dev, ranges=[(20000, 2294000)], speed_kbs=None, log=messages.append)
+    monkeypatch.setattr(geo, 'MAX_DENSE_POINTS', 48)   # 36 repeated points, 12 addresses for about 12 checks
+    monkeypatch.setattr(ladder, '_dense_plan', lambda: (0.7, 2, 12))   # every second pair: about 17 checks wanted
+    result = ladder.run()
+    validation = ladder.correction['validation']
+    assert validation['checks_not_read'] > 0 and validation['probe_limit'] == 'points'
+    assert result['completion_status'] == 'correction_unvalidated'
+
+
+def test_every_readable_span_with_checks_gets_one():
+    dev = SimDrive(phi_profile='mild', rev_period_ms=26, jitter_us=20, outlier_rate=0, seed=0)
+    ladder = Ladder(dev, ranges=[(20000, 920000), (940000, 942000), (960000, 2220000)], speed_kbs=None,
+                    log=lambda *_: None)
+    result = ladder.run()
+    validation = ladder.correction['validation']
+    spans = {ladder._range_index(m['lba']) for m in ladder.correction_checks}
+    assert {0, 2} <= spans
+    assert validation['unchecked_spans_mm'] == [] or result['completion_status'] == 'correction_unvalidated'
