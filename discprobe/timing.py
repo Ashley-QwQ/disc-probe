@@ -162,6 +162,9 @@ class TimingProbe:
         self._experiment = ""
         self._evict_cursor = 0
         self._layout_loaded = False
+        # Spans in reserved_lba that came from summary['random_label']; a later recovery
+        # replaces them instead of leaving the provisional setup range in place.
+        self._layout_reserved = []
         self.far_count = 1
         # Reads faster than this are taken as cache hits when the cache is defeated indirectly.
         # Raised by the cache test when a slow link makes cache hits slower (see cache_test).
@@ -270,6 +273,28 @@ class TimingProbe:
                            read_count)
         except ValueError as exc:
             raise NoReadableDisc(str(exc)) from exc
+
+    def _sync_layout_reservation(self):
+        """Make reserved_lba reflect the current random-label spec.
+
+        The setup scan runs under a forced READ(10); when it cannot read the marker it
+        reserves the outer band from STOP_SECTORS so the edge never becomes a timing
+        target. A retry under the opcode selected afterwards can recover the real marker,
+        whose band must replace that provisional range rather than sit alongside it.
+        """
+        for span in self._layout_reserved:
+            for i, current in enumerate(self.reserved_lba):
+                if current is span:
+                    del self.reserved_lba[i]
+                    break
+        spec = self.summary.get('random_label') or {}
+        spans = list(spec.get('avoid_lba') or [])
+        if spec.get('exclude_lba'):
+            spans.append(spec['exclude_lba'])
+        self.reserved_lba.extend(spans)
+        self._layout_reserved = spans
+        if 'reserved_lba' in self.summary:
+            self.summary['reserved_lba'] = list(self.reserved_lba)
 
     def load_identity_layout(self):
         if self.audio:
@@ -446,10 +471,7 @@ class TimingProbe:
         self.method = self.read_method
         if self.method == "auto":
             self.method = "readcd" if audio else "read12"
-        spec = self.summary.get('random_label') or {}
-        self.reserved_lba.extend(spec.get('avoid_lba', []))
-        if spec.get('exclude_lba'):
-            self.reserved_lba.append(spec['exclude_lba'])
+        self._sync_layout_reservation()
         if self.method == "read12":
             res = self._read(self._align(0.5), label="probe")
             # Only a refused command means "try READ(10)"; a medium error says nothing about the opcode.
@@ -534,10 +556,12 @@ class TimingProbe:
                             state = mmc.parse_disc_information(disc.data) if disc.ok else {}
                             if state.get('disc_status') != 'complete':
                                 self.summary['random_label'] = pending
+                                self._sync_layout_reservation()
                                 self._layout_loaded = True
                                 return
                         else:
                             self.summary['random_label'] = spec
+                            self._sync_layout_reservation()
                             self._layout_loaded = True
                             return
                 elif anchor != PENDING_LBA and self.last_lba + 1 >= END:
@@ -550,7 +574,9 @@ class TimingProbe:
         finally:
             self._experiment = prev_exp
         # A retry under the final read method can still find a marker that the
-        # forced READ(10) setup scan could not read.
+        # forced READ(10) setup scan could not read. Replace the provisional range
+        # so the recovered reservation is what the timed targets see.
+        self._sync_layout_reservation()
         self._layout_loaded = not inconclusive
 
     def cache_test(self, reads: int = 40):

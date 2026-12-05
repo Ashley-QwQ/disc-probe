@@ -128,6 +128,88 @@ def test_timing_layout_success_scans_once():
     assert probe._layout_loaded is True
 
 
+def test_timing_layout_retry_replaces_provisional_fallback_range():
+    label = randomlabel.Label("LAYOUT-RANGE", 2295104).spec
+    first_session = 1630976
+    spec = dict(label, version=2, state="written", marker_lba=randomlabel.MARKER_LBA,
+                first_lba=first_session,
+                avoid_lba=[[randomlabel.STOP_SECTORS, first_session],
+                           [randomlabel.PENDING_LBA, randomlabel.PENDING_LBA + 1]])
+    marker = randomlabel.marker(spec)
+
+    class _Read12OnlyMarker(SimDrive):
+        def __init__(self):
+            super().__init__(mode="cav", media="dvd", seed=3, jitter_us=0, outlier_rate=0,
+                             layout_sectors={randomlabel.MARKER_LBA: marker})
+
+        def execute(self, cdb, data_len=0, direction=0, timeout_s=10):
+            if cdb[0] == 0x28:
+                lba = int.from_bytes(cdb[2:6], "big")
+                if lba in (randomlabel.PENDING_LBA, randomlabel.MARKER_LBA, randomlabel.START):
+                    return ScsiResult(2, b"", Sense(5, 0x20, 0), 0, 100)
+            return super().execute(cdb, data_len, direction, timeout_s)
+
+    class _Probe(timing.TimingProbe):
+        def cache_test(self):
+            pass
+
+        def settle_spindle(self):
+            pass
+
+        def period_test(self):
+            self.summary["period"] = {"rotation": {"mode": "CAV"}}
+
+        def phase_test(self):
+            pass
+
+    probe = _Probe(_Read12OnlyMarker(), log=lambda *_: None, reps=4, period_reads=20)
+    probe.run()
+    assert probe.summary["random_label"]["state"] == "written"
+    # The provisional outer-band guard from the inconclusive READ(10) setup scan is gone.
+    provisional = [min(randomlabel.STOP_SECTORS, randomlabel.START), probe.last_lba + 1]
+    assert provisional not in probe.reserved_lba
+    # The recovered marker's own bands are what timed targets see.
+    assert probe.reserved_lba == [*spec["avoid_lba"], spec["exclude_lba"]]
+    safe = probe.safe_ranges([(0, probe.last_lba + 1)])
+    outer = randomlabel.END + 4000
+    assert any(a <= outer < b for a, b in safe), safe
+
+
+def test_geo_layout_retry_uses_recovered_reservation():
+    label = randomlabel.Label("GEO-RANGE", 2295104).spec
+    first_session = 1630976
+    spec = dict(label, version=2, state="written", marker_lba=randomlabel.MARKER_LBA,
+                first_lba=first_session,
+                avoid_lba=[[randomlabel.STOP_SECTORS, first_session],
+                           [randomlabel.PENDING_LBA, randomlabel.PENDING_LBA + 1]])
+    marker = randomlabel.marker(spec)
+
+    class _Read12OnlyMarker(SimDrive):
+        def __init__(self):
+            super().__init__(mode="cav", media="dvd", seed=3, jitter_us=0, outlier_rate=0,
+                             layout_sectors={randomlabel.MARKER_LBA: marker})
+
+        def execute(self, cdb, data_len=0, direction=0, timeout_s=10):
+            if cdb[0] == 0x28:
+                lba = int.from_bytes(cdb[2:6], "big")
+                if lba in (randomlabel.PENDING_LBA, randomlabel.MARKER_LBA, randomlabel.START):
+                    return ScsiResult(2, b"", Sense(5, 0x20, 0), 0, 100)
+            return super().execute(cdb, data_len, direction, timeout_s)
+
+    ladder = geo.Ladder(_Read12OnlyMarker(), ranges=[(20000, 2294000)], max_targets=8,
+                        state_check=False, log=lambda *_: None)
+    ladder.run()
+    tp = ladder.tp
+    assert tp.summary["random_label"]["state"] == "written"
+    provisional = [min(randomlabel.STOP_SECTORS, randomlabel.START), tp.last_lba + 1]
+    assert provisional not in tp.reserved_lba
+    assert tp.reserved_lba == [*spec["avoid_lba"], spec["exclude_lba"]]
+    safe = tp.safe_ranges([(0, tp.last_lba + 1)], ladder.completion_sectors)
+    outer = randomlabel.END + 3000 + 16
+    assert any(a <= outer < b for a, b in safe), safe
+    assert all(not (spec["exclude_lba"][0] <= p["lba"] < spec["exclude_lba"][1]) for p in ladder.probes)
+
+
 def test_read_completion_replays_median_mean_and_writes_integer_used(tmp_path):
     run = tmp_path / "geo-skew"
     run.mkdir()

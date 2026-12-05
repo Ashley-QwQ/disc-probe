@@ -718,6 +718,10 @@ class Ladder:
         if family in ("cd", "dvd", "bd") and family != self.media:
             from .timing import NoReadableDisc
             raise NoReadableDisc(f"--media {self.media} was given, but the disc in the drive is {family.upper()}.")
+        if not tp._layout_loaded:
+            # setup() forces READ(10) for a DVD; retry under the opcode it selected so a
+            # marker the setup scan could not read still drives the reserved ranges.
+            tp.load_layout()
         self.audio = self.media == "cd" and tp.audio
         if self.audio:
             self.log(f"CD-DA track: READ CD, origin at the end of each sector in the burned audio stream, "
