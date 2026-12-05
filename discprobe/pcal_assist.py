@@ -186,13 +186,24 @@ def candidates(G, good, T_hp, radii, limit_mm=45.0, k=4, family_deg=3.0):
 # ---------------------------------------------------------------- 3. seeded read
 
 def _formal_sigma(cov, index: int):
-    """The formal standard deviation, or None when the normal matrix left it unconstrained."""
+    """The formal standard deviation, or None when the covariance is not usable."""
     if cov is None:
         return None
     value = float(cov[index, index])
     if not math.isfinite(value) or value <= 0:
         return None
     return math.sqrt(value)
+
+
+def _l_estimable(t, r) -> bool:
+    """True when the vote design identifies L.
+
+    A pseudoinverse always returns a covariance, even when the design is rank
+    deficient: votes at one radius cannot separate L from c and the pose terms,
+    so its formal sigma would be a small positive fiction.
+    """
+    basis = pcal._basis(np.asarray(t, float), np.asarray(r, float))
+    return np.linalg.matrix_rank(basis) == basis.shape[1]
 
 
 def seeded_read(G, T_hp, radii, zones, L0, c0, *, peak_z, runner_up_ratio, ring_locked, design_name="pn_burn",
@@ -220,7 +231,7 @@ def seeded_read(G, T_hp, radii, zones, L0, c0, *, peak_z, runner_up_ratio, ring_
     keep = np.abs(e_) < max(3 * sc, math.radians(0.3))
     res.update(L_mm=L0, c_deg=math.degrees(c0) % 360, n_votes=int(len(V)), n_inliers=int(keep.sum()),
                rms_deg=float(np.degrees(np.sqrt(np.mean(e_[keep] ** 2)))) if keep.any() else None,
-               sigma_L_formal_mm=_formal_sigma(cov, 1),
+               sigma_L_formal_mm=_formal_sigma(cov, 1) if _l_estimable(t, r) else None,
                nuisance={"ty_mm": float(q[2]), "tx_mm": float(-q[3]), "c2": math.degrees(q[4]), "s2": math.degrees(q[5])})
     sec = np.unique(t)
     jack = []

@@ -167,7 +167,7 @@
     "steps": {"zh": ["用 --materials 指向有效 JSON 或核对已设的材料环境变量。文件需要 1 到 254 个纹理规格。"], "en": ["Point --materials at a valid JSON file or check the configured environment variable. Use 1 to 254 texture specs."]},
     "commands": ["python -m discprobe colour-design -h"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/editor_colour.py", "line": 303, "keyword": "use --materials JSON"}, {"path": "discprobe/editor_colour.py", "line": 308, "keyword": "needs 1–254 texture specs"}, {"path": "discprobe/editor_colour.py", "line": 311, "keyword": "needs a hex texture spec"}]
+    "sources": [{"path": "discprobe/editor_colour.py", "line": 295, "keyword": "use --materials JSON"}, {"path": "discprobe/editor_colour.py", "line": 300, "keyword": "needs 1–254 texture specs"}, {"path": "discprobe/editor_colour.py", "line": 303, "keyword": "needs a hex texture spec"}]
   },
   {
     "id": "colour-pose",
@@ -177,7 +177,7 @@
     "steps": {"zh": ["在设计页设定手机和拍摄高度；手动走 CLI 时，查看 colour-design 帮助中的机位参数。"], "en": ["Set the phone and shooting height in the design, or read the pose options in colour-design help."]},
     "commands": ["python -m discprobe colour-design -h"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/editor_colour.py", "line": 52, "keyword": "colour picture needs a phone and shooting height"}, {"path": "discprobe/editor_colour.py", "line": 353, "keyword": "rig_data()['heights']"}, {"path": "discprobe/editor_colour.py", "line": 359, "keyword": "rig_pose(rig)"}]
+    "sources": [{"path": "discprobe/editor_colour.py", "line": 52, "keyword": "colour picture needs a phone and shooting height"}, {"path": "discprobe/editor_colour.py", "line": 345, "keyword": "rig_data()['heights']"}, {"path": "discprobe/editor_colour.py", "line": 351, "keyword": "rig_pose(rig)"}]
   },
   {
     "id": "colour-radial-bands",
@@ -197,7 +197,7 @@
     "steps": {"zh": ["检查自选表路径；如果用的是自选表，可改回随包的表，或指定含有效 A5/B9 参考亮度的表。"], "en": ["Check the custom table path. Use the bundled table or choose a valid table with positive A5/B9 reference brightness."]},
     "commands": ["python -m discprobe colour-design -h"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/editor_colour.py", "line": 110, "keyword": "positive A5/B9"}, {"path": "discprobe/editor_colour.py", "line": 329, "keyword": "path or DEFAULT_TABLE"}, {"path": "discprobe/editor_colour.py", "line": 333, "keyword": "could not load"}, {"path": "discprobe/editor_colour.py", "line": 337, "keyword": "invalid colour print table"}]
+    "sources": [{"path": "discprobe/editor_colour.py", "line": 110, "keyword": "positive A5/B9"}, {"path": "discprobe/editor_colour.py", "line": 321, "keyword": "path or DEFAULT_TABLE"}, {"path": "discprobe/editor_colour.py", "line": 325, "keyword": "could not load"}, {"path": "discprobe/editor_colour.py", "line": 329, "keyword": "invalid colour print table"}]
   },
   {
     "id": "colour-texture-table",
@@ -207,7 +207,7 @@
     "steps": {"zh": ["选择含该纹理的颜色表，或用与当前表匹配的材料集。"], "en": ["Select a table containing the texture or a material set that matches the current table."]},
     "commands": ["python -m discprobe colour-design -h"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/editor_colour.py", "line": 106, "keyword": "is missing from the active colour table"}, {"path": "discprobe/editor_colour.py", "line": 314, "keyword": "if spec not in table"}, {"path": "discprobe/editor_colour.py", "line": 361, "keyword": "palette(materials, table_path)"}]
+    "sources": [{"path": "discprobe/editor_colour.py", "line": 106, "keyword": "is missing from the active colour table"}, {"path": "discprobe/editor_colour.py", "line": 306, "keyword": "if spec not in table"}, {"path": "discprobe/editor_colour.py", "line": 353, "keyword": "palette(materials, table_path)"}]
   },
   {
     "id": "colour-wrong",

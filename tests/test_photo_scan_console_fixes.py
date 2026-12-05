@@ -174,6 +174,27 @@ def test_pcal_formal_sigma_is_unavailable_when_unconstrained():
     assert pcal_assist._formal_sigma(None, 1) is None
 
 
+def test_calscan_report_omits_sigmas_from_invalid_covariance():
+    layout = SimpleNamespace(u0=180000.0, v0=5.5, bit_nm=133.3, phases_deg=(0.0, 0.0))
+
+    def report(cov):
+        return calscan._report(180000.0, 5.5, cov, (180000.0, 5.5), layout, lambda r: 0)
+
+    # A negative or non-finite diagonal is an invalid variance, not zero uncertainty:
+    # the affected sigma is omitted while the usable one is still reported.
+    out = report(np.diag([-1.0, 4.0]))
+    assert "u_sigma" not in out and out["v_sigma"] == 2.0
+    out = report(np.diag([1.0, float("nan")]))
+    assert out["u_sigma"] == 1.0 and "v_sigma" not in out
+    out = report(np.diag([float("nan"), -1.0]))
+    assert not {"u_sigma", "v_sigma", "angle_sigma_deg"} & set(out)
+    # Positive diagonals can still give the angle a negative variance when the
+    # covariance is indefinite; that sigma is omitted too.
+    out = report(np.array([[1.0, -20000.0], [-20000.0, 1.0]]))
+    assert "angle_sigma_deg" not in out
+    assert out["u_sigma"] == 1.0 and out["v_sigma"] == 1.0
+
+
 def test_editor_ops_validation_and_native_colour_codes(tmp_path):
     from discprobe import editor_colour
     doc = {
@@ -296,6 +317,79 @@ def test_editor_native_raster_sharp_edge_keeps_source_codes():
     assert np.array_equal(with_native, without_native)
     # The hard edge survives: the two halves do not collapse to one material.
     assert np.any(with_native[:, :4] != with_native[:, 4:])
+
+
+def test_editor_native_raster_1024_repro_keeps_source_codes():
+    from discprobe import editor_colour
+
+    grey = lambda lightness: editor_colour.WHITE * ((lightness + 16) / 116) ** 3
+    palette = {
+        "specs": {"B9": 0, "A5": 1, "8B00": 2, "92": 3},
+        "delta": np.array([0.0, 1.5]),
+        "xyz": np.array([
+            [editor_colour.WHITE, editor_colour.WHITE],
+            [editor_colour.WHITE, editor_colour.WHITE],
+            [grey(30), grey(30)],
+            [grey(75), grey(75)],
+        ]),
+        "fitted": True,
+        "source_key": "test",
+    }
+    mats = [
+        {"id": "background", "spec": "B9", "rgb": [205, 200, 190]},
+        {"id": "dark", "spec": "A5", "rgb": [40, 40, 40]},
+        {"id": "m0", "spec": "8B00"},
+        {"id": "m1", "spec": "92"},
+    ]
+    # The 1024x1024 native raster carries detail the 8x8 placement preview cannot:
+    # a diagonal black/white edge. Re-quantizing native pixels through the colour
+    # table used to drift the composed edge away from the preview's source codes.
+    side = 1024
+    ys, xs = np.mgrid[0:side, 0:side]
+    native_rgba = np.where(xs + ys >= side, 255, 0).astype(np.uint8)
+    preview = np.array(Image.fromarray(native_rgba).resize((8, 8), Image.Resampling.LANCZOS))
+    preview_rgba = np.zeros((8, 8, 4), dtype=np.uint8)
+    preview_rgba[..., 3] = 255
+    preview_rgba[..., :3] = preview[..., None]
+
+    class FakeExact:
+        side = 1024
+
+        def row(self, xs, ys):
+            out = np.zeros((len(xs), 4), dtype=np.uint8)
+            out[:, 3] = 255
+            out[:, :3] = native_rgba[np.clip(ys, 0, side - 1), np.clip(xs, 0, side - 1)][:, None]
+            return out
+
+    doc = {
+        "format": "disc-probe design",
+        "version": 2,
+        "media": "dvd",
+        "cell": 0.02,
+        "annulus_mm": [24, 58],
+        "maskGrid": editor_ops.grid(side),
+        "scene": {"rig": {"phone": "iphone17pro", "height": "30"}},
+        "materials": mats,
+        "layers": [{
+            "id": 1, "kind": "image", "visible": True, "locked": False, "opacity": 1.0,
+            "x": 0, "y": 0, "width": 120, "height": 120, "rot": 0,
+            "raster": {"width": 8, "height": 8, "rgba": base64.b64encode(preview_rgba.tobytes()).decode()},
+        }],
+        "selections": [],
+        "assignments": [{"id": "c1", "layer": 1, "colour": {"materials": ["m0", "m1"], "dither": "nearest"}}],
+    }
+    native = {1: FakeExact()}
+    with_native = editor_ops._compose(doc, editor_ops.grid(side), None, palette, native)
+    without_native = editor_ops._compose(doc, editor_ops.grid(side), None, palette, {})
+    assert np.array_equal(with_native, without_native)
+    # The edge stays a single step between the two picture materials. Row 768
+    # (y = +30 mm) crosses it inside the writable annulus: 8B00 (index 2) below,
+    # 92 (index 3) above, with no intermediate material in between.
+    row = with_native[768]
+    assert row[100] == 2 and row[900] == 3
+    changes = np.flatnonzero(row[1:] != row[:-1]) + 1
+    assert any(row[k - 1] == 2 and row[k] == 3 for k in changes)
+
 
 def test_editor_preview_swatches_cache_includes_texlib_token(monkeypatch):
     from discprobe import texlib

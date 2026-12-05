@@ -316,6 +316,20 @@ def analyse(path: str | None, layout: CalLayout, out_dir: str, dpi: float | None
     return summary
 
 
+def _sigma_from_variance(value) -> float | None:
+    """The standard deviation, or None when the value is not a usable variance.
+
+    A negative or NaN diagonal means the covariance is invalid, not that the
+    uncertainty is zero: callers omit the field instead of publishing 0.
+    """
+    if value is None:
+        return None
+    value = float(value)
+    if not math.isfinite(value) or value <= 0:
+        return None
+    return math.sqrt(value)
+
+
 def _report(u, v, cov, coarse, layout: CalLayout, n_of_r) -> dict:
     b_nm = layout.bit_nm
     out = {"u": u, "v": v, "coarse_u": coarse[0], "coarse_v": coarse[1],
@@ -343,9 +357,15 @@ def _report(u, v, cov, coarse, layout: CalLayout, n_of_r) -> dict:
         g_hi = np.array(_dtheta(n_hi, u, v))
         g_lo = np.array(_dtheta(n_lo, u, v))
         g = g_hi - g_lo
-        out["angle_sigma_deg"] = math.degrees(math.sqrt(max(0.0, float(g @ cov[:2, :2] @ g))))
-        out["u_sigma"] = math.sqrt(max(0.0, float(cov[0, 0])))
-        out["v_sigma"] = math.sqrt(max(0.0, float(cov[1, 1])))
+        u_sigma = _sigma_from_variance(cov[0, 0])
+        v_sigma = _sigma_from_variance(cov[1, 1])
+        angle_sigma = _sigma_from_variance(float(g @ cov[:2, :2] @ g))
+        if u_sigma is not None:
+            out["u_sigma"] = u_sigma
+        if v_sigma is not None:
+            out["v_sigma"] = v_sigma
+        if angle_sigma is not None:
+            out["angle_sigma_deg"] = math.degrees(angle_sigma)
     return out
 
 
