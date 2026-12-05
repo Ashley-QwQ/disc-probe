@@ -185,7 +185,7 @@
 </main>
 <script type="application/json" id="config">__PHOTO_CONFIG__</script>
 <script type="module">
-  import { photoStage, adoptionWords, deskWords, shootingTips, seconds } from '/home/photowords.mjs';
+  import { photoStage, adoptionWords, applicationWords, deskWords, shootingTips, seconds } from '/home/photowords.mjs';
   'use strict';
   const config = JSON.parse(document.getElementById('config').textContent);
   const $ = id => document.getElementById(id);
@@ -325,7 +325,11 @@
     const overall = $('overall');
     overall.dataset.state = adoption.state;
     overall.hidden = !!blocked || (!photos.length && pending.length > 0);
-    const sub = desk.state !== 'open' ? desk.words : adoption.body;
+    let sub = desk.state !== 'open' ? desk.words : adoption.body;
+    if (desk.state === 'open' && adoption.state === 'adopted' && listing.application?.written && listing.application.completion_blocks) {
+      const timing = applicationWords(listing.application, listing.media).words;
+      sub = {zh: sub.zh + timing.zh, en: sub.en + ' ' + timing.en};
+    }
     const sig = JSON.stringify([adoption.title, sub, link]);
     if (sig !== lastSig) { lastSig = sig; const detail = both(sub, 'span'); detail.className = 'sub'; overall.replaceChildren(both(adoption.title, 'b'), detail); }
     $('sent').replaceChildren(...[...photos].reverse().map(photoItem));

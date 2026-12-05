@@ -7,7 +7,7 @@ import re
 
 from .version import __version__
 
-API_VERSION = "1.12"
+API_VERSION = "1.13"
 SUPPORTED_OLDER_API_MAJORS = ()  # No earlier public API major exists yet.
 CAPABILITIES = (
     "state", "drives-info", "jobs-events", "timing", "geo", "image-design",
@@ -29,6 +29,7 @@ CAPABILITIES = (
     "colour-flash-offset",
     "geo-skip-bands",
     "photo-reject-stage",
+    "dvd-photo-completion",
     "cd-photo-target",
     "data-import",
     "import-photo-warnings",

@@ -838,7 +838,8 @@ def photo_application(run_dir):
     except Exception:          # the gate is advisory here; the picture job runs it again
         return dict(written=False, reason="invalid_photo")
     out = dict(written=bool(decision.get("written")), reason=str(decision.get("reason") or "").split(":", 1)[0] or None)
-    for key in ("L_mm", "frames", "sectors", "channel_bits", "reader_version", "origin"):
+    for key in ("L_mm", "frames", "sectors", "channel_bits", "reader_version", "origin",
+                "completion_blocks", "suggested_completion_sectors"):
         if key in decision:
             out[key] = decision[key]
     provenance = decision.get("provenance") or {}

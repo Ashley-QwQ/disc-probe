@@ -3,6 +3,20 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import * as words from '../discprobe/web/home/photowords.mjs';
 
+for (const blocks of [1, -2]) {
+  const read = {status: 'ok', verdict: 'ok', completion_blocks: blocks};
+  const stage = words.photoStage(read);
+  assert.equal(stage.stage, 'ok');
+  assert.match(stage.why.zh, blocks > 0 ? /晚约 1 个 ECC 块/ : /早约 2 个 ECC 块/);
+  assert.match(stage.why.en, blocks > 0 ? /16 sectors\) later/ : /32 sectors\) earlier/);
+  const absolute = 16 + 16 * blocks;
+  const app = {...read, written: true, L_mm: blocks * 82.5, suggested_completion_sectors: absolute};
+  const message = words.applicationWords(app, 'dvd').words;
+  assert.ok(message.zh.includes(`--completion-sectors ${absolute}`) && message.en.includes(`--completion-sectors ${absolute}`));
+  assert.match(message.zh, /直接出图/);
+  assert.doesNotMatch(words.applicationWords({...app, written: false}, 'dvd').words.zh, /直接出图/);
+}
+
 const html=readFileSync(new URL('../discprobe/web/phone/index.html',import.meta.url),'utf8');
 const source=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*;$/m,'');
 const jpegSource=source.slice(source.indexOf('async function jpegPhoto'),source.indexOf('// XMLHttpRequest'));
@@ -163,6 +177,10 @@ const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
   assert.equal(nodes['tip-list'].children.length,words.shootingTips.length);
   assert.doesNotMatch(nodes['tip-list'].innerText,/ceiling/,'one language at a time');
   assert.match(nodes.overall.innerText,/还没有照片/);
+  state.answer.body={media:'dvd',photos:[],adoption:{state:'adopted'},desk_age:1,
+    application:{written:true,L_mm:81.25,completion_blocks:1,suggested_completion_sectors:16}};
+  await context.poll();
+  assert.match(nodes.overall.innerText,/晚约 1 个 ECC 块.*直接出图.*--completion-sectors 16/);
   // Photos from every device of this run are listed; their stage and time are shown.
   state.answer.body={photos:[{id:'a',name:'a.jpg',url:'/api/photos/run-one/a',time:990,verdict:'unsure',status:'too_few_votes'},{id:'b',name:'b.jpg',url:'/api/photos/run-one/b',time:995}],
     adoption:{state:'none'},now:1000,read_at:999,read_photos:['a'],analysis:{state:'reading',photos:['a','b'],seconds:4},desk_age:1,disc_id:'T1'};

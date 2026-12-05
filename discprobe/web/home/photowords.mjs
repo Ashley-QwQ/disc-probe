@@ -75,6 +75,9 @@ const radiusRetake = {act: pair('补内外圈', 'Cover inner and outer rings'),
 export function reasonOf(photo = {}) {
   const status = photo.status;
   const reason = Object.hasOwn(photoReasons, status) ? photoReasons[status] : null;
+  if (status === 'ok' && photo.completion_blocks) {
+    return {act: reason.act, why: completionWords(photo.completion_blocks)};
+  }
   if (['ok', 'no_rim', 'unreadable_image', 'duplicate_photo'].includes(status)) return reason;
   switch (photo.reject_stage) {
     case 'geometry': return ringsRetake;
@@ -278,6 +281,12 @@ export const applicationReasons = {
   no_accepted_photos: pair('还没有能用的照片。', 'No usable photos yet.'),
 };
 // The value in the run's own units: CD frames, or DVD sectors; never CD frames for a DVD.
+function completionWords(blocks) {
+  const n = Math.abs(blocks), sectors = n * 16;
+  return pair(`这张盘的照片显示，光驱报告读完成的时间比本次测量假设的${blocks > 0 ? '晚' : '早'}约 ${n} 个 ECC 块（${sectors} 扇区）。`,
+    `The photos indicate that this drive reports read completion about ${n} ECC block${n === 1 ? '' : 's'} (${sectors} sectors) ${blocks > 0 ? 'later' : 'earlier'} than assumed for this measurement.`);
+}
+
 function lUnits(app, media, lang) {
   const parts = [mm(app.L_mm)];
   if (media === 'cd' && Number.isFinite(app.frames)) parts.push(`${app.frames.toFixed(2)} frames`);
@@ -291,6 +300,12 @@ export function applicationWords(app = {}, media = 'cd') {
     const disc = app.disc_id ? `（${dvd ? '检查盘' : '标靶盘'} ${app.disc_id}）` : '', discEn = app.disc_id ? ` (${dvd ? 'check' : 'target'} disc ${app.disc_id})` : '';
     const source = manualSourceWords(app.origin);
     if (source) return {applied: true, words: pair(`出图会用 L ${zh}（${source.zh}）。`, `Pictures will use L ${en} (${source.en}).`)};
+    if (dvd && app.completion_blocks && Number.isInteger(app.suggested_completion_sectors)) {
+      const timing = completionWords(app.completion_blocks), option = `--completion-sectors ${app.suggested_completion_sectors}`;
+      return {applied: true, words: pair(
+        `${timing.zh}照片已把这段偏移计入 L ${zh}，这张盘可以直接出图。以后用这台光驱测量时，加 ${option}，也可以把这个值登记到 presets/drives.json 的 dvd_read_completion 里。`,
+        `${timing.en} The measured L ${en} includes this offset. You can generate the picture now. For future measurements use ${option} or record it under dvd_read_completion in presets/drives.json.`)};
+    }
     return {applied: true, words: pair(`出图会用 L ${zh}${disc}。`, `Pictures will use L ${en}${discEn}.`)};
   }
   const why = applicationReasons[app.reason] || pair('出图不会用这次的照片 L。', 'Pictures will not use this photo L.');

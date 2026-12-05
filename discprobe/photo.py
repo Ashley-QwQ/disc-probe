@@ -257,6 +257,8 @@ def photo_l(geo_summary, photo_path=None, *, device_id=None, media=None, frozen=
         if not legacy:
             for saved, original in zip(provenance["photos"], (p for p in record["photos"] if p.get("status") == "ok")):
                 saved["name"] = original.get("name")
+                if "completion_blocks" in original:
+                    saved["completion_blocks"] = original["completion_blocks"]
             provenance["outliers"] = agreement["outliers"]
             provenance["common_interval_mm"] = agreement["common_interval_mm"]
         if record.get("burn_record") is not None:
@@ -277,6 +279,16 @@ def photo_l(geo_summary, photo_path=None, *, device_id=None, media=None, frozen=
             if not _finite(bit) or bit <= 0:
                 return refused("unknown_channel_bit_length")
             result["channel_bits"] = offset / (bit * 1e-6)
+            if any(p.get("completion_blocks") and p["id"] in agreement["photo_ids"] for p in provenance["photos"]):
+                from . import dvd, pcal, read_completion
+                blocks = pcal.dvd_completion_blocks(offset, bit)
+                if blocks is not None:
+                    result["completion_blocks"] = blocks
+                    try:
+                        assumed = read_completion.sectors(fit.get("completion_sectors", 0))
+                        result["suggested_completion_sectors"] = read_completion.sectors(assumed + blocks * dvd.BLOCK_SECTORS)
+                    except ValueError:
+                        pass  # No usable absolute setting; the photo L still applies to this run.
         result["sectors"] = result["channel_bits"] / SECTOR_BITS
         return result
     except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
@@ -534,6 +546,11 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     design = pcal.design_burn() if rings_mm is None else pcal.design_pn(rings=rings_mm)
     source = summary.read_bytes() if summary.is_file() else None
     geo = json.loads(source) if source else {}
+    # A starter preset has no local timing measurement to attribute to this drive.
+    fit = geo.get("fit")
+    bit = (fit.get("bit_nm_assumed") if media == "dvd" and not trial and isinstance(fit, dict)
+           and fit.get("media", "dvd") == "dvd" and fit.get("model") != "clv" else None)
+    dvd_bit_nm = bit if _finite(bit) and bit > 0 else None
     inputs = list(photos)
     if not inputs:
         raise ValueError("at least one photo is required")
@@ -564,7 +581,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
         else:
             # Copies of one shot cannot satisfy the frozen reader's two-photo requirement.
             reading = ({"status": "duplicate_photo"} if duplicate else
-                       pcal.read_photo(image, design, focal_px=focal, log=lambda *p: log(" ".join(map(str, p)))))
+                       pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
+                                       log=lambda *p: log(" ".join(map(str, p)))))
         reading["id"] = ident
         reading["name"] = Path(filename).name
         if Path(filename).resolve().parent == folder / "photos":
@@ -578,6 +596,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
         reading["disc_id"] = disc_id
         reading["input_sha256"] = digest
         diagnostics = photo_diagnostics(reading)
+        if "completion_blocks" in reading:
+            diagnostics["completion_blocks"] = reading["completion_blocks"]
         reading.update(diagnostics)
         readings.append(reading)
         status = reading["status"]
@@ -626,6 +646,19 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     ui.event("result", step="photo", **result)
     log(f"Photo verdict: {result['verdict']}" + (f", offset {offset:+.6f} mm" if offset is not None else
                                               ": " + agreement.get("reason", group.get("why", "take another photo"))))
+    if accepted and any(p.get("completion_blocks") for p in readings):
+        application = photo_l(summary)
+        blocks = application.get("completion_blocks")
+        if blocks and "suggested_completion_sectors" in application:
+            from .dvd import BLOCK_SECTORS
+            direction = i18n.tr("later" if blocks > 0 else "earlier")
+            unit = i18n.tr("ECC block" if abs(blocks) == 1 else "ECC blocks")
+            log(i18n.tr("This drive reports read completion about {n} {unit} ({delta} sectors) {direction} than assumed. "
+                        "The photos include this offset. You can generate the picture now. "
+                        "For future measurements use --completion-sectors {sectors} or record it under "
+                        "dvd_read_completion in presets/drives.json.").format(
+                            n=abs(blocks), unit=unit, delta=abs(blocks) * BLOCK_SECTORS, direction=direction,
+                            sectors=application["suggested_completion_sectors"]))
     if result["provisional_mm"] is not None:
         log(f"Provisional photo L: {result['provisional_mm']:+.6f} mm; take another pose before applying it.")
     for outlier in result["outliers"]:
@@ -947,7 +980,7 @@ class PhotoStore:
             for row in rows:
                 reading = readings.get(row["id"], {})
                 row.update({key: reading.get(key) for key in ("verdict", "status", "reason")})
-                row.update({key: reading[key] for key in ("geometry_locked", "reject_stage") if key in reading})
+                row.update({key: reading[key] for key in ("geometry_locked", "reject_stage", "completion_blocks") if key in reading})
             result = dict(photos=sorted(rows, key=lambda p: (p["time"], p["id"])))
             if record.get("verdict"):
                 result["verdict"] = record["verdict"]

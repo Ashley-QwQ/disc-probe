@@ -7,6 +7,14 @@ Developer output (selftest) stays English on purpose.
 """
 
 TEXT = {
+    "This drive reports read completion about {n} {unit} ({delta} sectors) {direction} than assumed. "
+    "The photos include this offset. You can generate the picture now. "
+    "For future measurements use --completion-sectors {sectors} or record it under dvd_read_completion in presets/drives.json.":
+        "这台光驱报告读完成的时间比本次测量假设的{direction}约 {n} 个 ECC 块（{delta} 扇区）。"
+        "照片已经计入这段偏移，可以直接出图。以后用这台光驱测量时，加 --completion-sectors {sectors}，"
+        "也可以把这个值登记到 presets/drives.json 的 dvd_read_completion 里。",
+    "later": "晚",
+    "earlier": "早",
     'stamp --disc-number on the DVD when writing': '刻录时把 --disc-number 指定的盘号印在 DVD 盘面上',
     'clock position on the data side, clockwise from 12 (default: 6)': '数据面上的钟点位置，从 12 点顺时针数（默认 6 点）',
     'disc-number centre radius in mm (default: 52.25)': '盘号中心半径，单位毫米（默认 52.25）',

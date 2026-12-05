@@ -18,7 +18,7 @@ from discprobe.calib import theta, SECTOR_BITS
 from tests.iso_fixture import write_checked_iso
 
 
-def run_files(root, media="dvd"):
+def run_files(root, media="dvd", offset=20.):
     folder = root / "geo-H-20261112-010101"
     folder.mkdir(parents=True)
     bit = cd.BIT_NM if media == "cd" else 133.3
@@ -26,10 +26,10 @@ def run_files(root, media="dvd"):
     geo = dict(fit=fit, identity=dict(drive="test drive", device_id="H:"))
     summary = folder / "summary.json"
     summary.write_text(json.dumps(geo), encoding="utf-8")
-    shots = [dict(id=str(i), disc_id="physical-target-01", status="ok", L_mm=20., zone_spread_mm=.2,
+    shots = [dict(id=str(i), disc_id="physical-target-01", status="ok", L_mm=offset, zone_spread_mm=.2,
                   c_deg=30 * i, input_sha256=str(i + 1) * 64) for i in range(2)]
-    record = dict(path=str(folder), media=media, verdict="ok", offset_mm=20.,
-                  L_frames=20 / pcal.CD_FRAME_MM if media == "cd" else None,
+    record = dict(path=str(folder), media=media, verdict="ok", offset_mm=offset,
+                  L_frames=offset / pcal.CD_FRAME_MM if media == "cd" else None,
                   disc_id="physical-target-01", photos=shots, reader_version="v1",
                   reader_sha256=photo.READER_SHA256,
                   burn_path=dict(burner="H:", path="recorded writer", mode="recorded mode"),
@@ -322,7 +322,7 @@ def test_geometry_and_actual_iso_bytes(tmp_path, media, sign, monkeypatch):
             return cls(2026, 11, 12, 12, 0, 0, tzinfo=tz)
     # ISO 9660 carries wall-clock timestamps; compare at the same instant.
     monkeypatch.setattr(iso9660.datetime, 'datetime', FixedDate)
-    summary, target, record, fit = run_files(tmp_path, media)
+    summary, target, record, fit = run_files(tmp_path, media, offset=81.25 if media == "dvd" else 20.)
     if sign < 0:
         record['offset_mm'] *= -1
         if record['L_frames'] is not None:

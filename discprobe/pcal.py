@@ -781,7 +781,60 @@ def fit_votes(t, r, tau, w0=None):
 
 # ---------------------------------------------------------------- reader: whole photo
 
-def read_photo(rgb8, design, focal_px=None, L_range=(-45.0, 45.0), log=lambda *_: None):
+DEFAULT_L_RANGE = (-45.0, 45.0)
+
+
+def _dvd_block_mm(bit_nm):
+    from .calib import SECTOR_BITS
+    from .dvd import BLOCK_SECTORS
+    return BLOCK_SECTORS * SECTOR_BITS * (bit_nm * 1e-6)
+
+
+def dvd_completion_blocks(L_mm, bit_nm):
+    """Signed ECC blocks relative to the convention used for this measurement."""
+    block = _dvd_block_mm(bit_nm)
+    for n in (-2, -1, 1, 2):
+        expected = n * block
+        # Allow 1% in bit length plus 3 mm of path residual: registered GT32N
+        # photos measure 79–80 mm for one nominal 82.5 mm block.
+        if abs(L_mm - expected) <= 0.01 * abs(expected) + 3.0:
+            return n
+    return None
+
+
+def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda *_: None,
+               *, dvd_bit_nm=None):
+    """Supply the measured DVD fit's bit length to search for ECC-block offsets.
+
+    CD and DVD use the same target pattern. An unlabelled photo keeps its original search.
+    """
+    step = min(0.6, 0.5 * design.min_feature_mm)
+    Ls = np.arange(L_range[0], L_range[1] + 1e-6, step)
+    first = _read_range(rgb8, design, focal_px, Ls, log)
+    if first["status"] == "ok" and tuple(L_range) != DEFAULT_L_RANGE and dvd_bit_nm is not None:
+        blocks = dvd_completion_blocks(first["L_mm"], dvd_bit_nm)
+        if blocks is not None:
+            first["completion_blocks"] = blocks
+    if (first["status"] not in ("too_few_votes", "weak_peak") or tuple(L_range) != DEFAULT_L_RANGE
+            or dvd_bit_nm is None):
+        return first
+
+    block = _dvd_block_mm(dvd_bit_nm)
+    # Put all four windows and the original peak on one lattice. The runner-up
+    # and peak z are then evaluated across all competing hypotheses together.
+    indices = np.arange(len(Ls))
+    offsets = [round(n * block / step) for n in (-2, -1, 0, 1, 2)]
+    grid = L_range[0] + step * np.unique(np.concatenate([indices + k for k in offsets]))
+    wide = _read_range(rgb8, design, focal_px, grid, log)
+    if wide["status"] == "ok" and not L_range[0] <= wide["L_scan_mm"] <= L_range[1]:
+        blocks = dvd_completion_blocks(wide["L_mm"], dvd_bit_nm)
+        if blocks is not None:
+            wide["completion_blocks"] = blocks
+            return wide
+    return first
+
+
+def _read_range(rgb8, design, focal_px, Ls, log):
     """rgb8: uint8 H x W x 3. Returns a dict; 'status' is 'ok' or names why L should not be trusted."""
     h, w = rgb8.shape[:2]
     if focal_px is None:
@@ -817,7 +870,7 @@ def read_photo(rgb8, design, focal_px=None, L_range=(-45.0, 45.0), log=lambda *_
         if rms < 0.09 and info["ring_frac"] > 0.3:
             break
     tried = sorted(tried, key=lambda t: -t[0])[:3]
-    T_hp, step, Ls = None, min(0.6, 0.5 * design.min_feature_mm), np.arange(L_range[0], L_range[1] + 1e-6, min(0.6, 0.5 * design.min_feature_mm))
+    T_hp = None
     # The pattern itself decides among the best geometries: only a right one gives a sharp peak in L.
     best_scan = None
     for lock, H_, info_, sig_ in tried:

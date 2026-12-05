@@ -148,6 +148,12 @@ API 1.11 also adds optional `cd-photo-target`. `POST /api/run` accepts
 options. It makes a Mode 2 Form 1 target for the existing CD photo job.
 Requests without a media type still generate the DVD check disc.
 
+API 1.13 adds optional `dvd-photo-completion`. A DVD photo result or listing can
+include signed `completion_blocks` relative to the measured run's read-completion
+setting (positive means later). A picture-eligible photo L can also include
+`suggested_completion_sectors`, the absolute setting for future measurements.
+Pictures continue to use the measured `L_mm` with the geometry of the original run.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in
