@@ -192,7 +192,7 @@ def parse_configuration(d: bytes) -> dict:
         code = _be(d, pos, 2)
         flags = d[pos + 2]
         length = d[pos + 3]
-        body = d[pos + 4:pos + 4 + length]
+        body = d[pos + 4:min(end, pos + 4 + length)]
         out["features"].append({"code": f"0x{code:04X}", "current": bool(flags & 1),
                                 "version": (flags >> 2) & 0x0F, "data": body.hex()})
         if code == 0x0000:
@@ -246,12 +246,15 @@ def parse_capacity(d: bytes) -> dict:
 
 
 def parse_toc(d: bytes) -> dict:
+    if len(d) < 4:
+        return {"first": d[2] if len(d) > 2 else None, "last": d[3] if len(d) > 3 else None, "tracks": []}
+    end = min(len(d), (_be(d, 0, 2) or 0) + 2)
     tracks = []
-    for pos in range(4, len(d) - 7, 8):
+    for pos in range(4, end - 7, 8):
         control = d[pos + 1] & 0x0F
         tracks.append({"track": d[pos + 2], "data": bool(control & 0x04),
                        "control": control, "start_lba": int.from_bytes(d[pos + 4:pos + 8], "big", signed=True)})
-    return {"first": d[2] if len(d) > 2 else None, "last": d[3] if len(d) > 3 else None, "tracks": tracks}
+    return {"first": d[2], "last": d[3], "tracks": tracks}
 
 
 def parse_atip(d: bytes) -> dict:
@@ -398,10 +401,15 @@ def parse_get_performance(d: bytes, perf_type: int) -> dict:
 def parse_mode_page_2a(d: bytes) -> dict:
     if len(d) < 8:
         return {}
+    mode_end = min(len(d), (_be(d, 0, 2) or (len(d) - 2)) + 2)
     bdl = _be(d, 6, 2) or 0
-    p = d[8 + bdl:]
-    if len(p) < 2 or (p[0] & 0x3F) != 0x2A:
+    p = d[8 + bdl:mode_end]
+    if len(p) < 4 or (p[0] & 0x3F) != 0x2A:
         return {}
+    page_end = min(len(p), p[1] + 2)
+    if page_end < 4:
+        return {}
+    p = p[:page_end]
     out = {
         "read_caps": f"0x{p[2]:02X}", "write_caps": f"0x{p[3]:02X}",
         "buffer_kB": _be(p, 12, 2),
