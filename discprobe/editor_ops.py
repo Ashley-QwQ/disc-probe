@@ -125,7 +125,9 @@ def validate(d):
             raise ValueError("material must be a supported hex byte texture")
     for l in d["layers"]:
         # Cropping can make a layer arbitrarily large. Sampling still visits only the disc grid.
-        if any(type(l[k]) not in (int,float) or not math.isfinite(l[k]) for k in ("x","y","width","rot","opacity")) or not 0 < l["width"] or not 0 <= l["opacity"] <= 1:
+        if (any(type(l[k]) not in (int,float) or not math.isfinite(l[k]) for k in ("x","y","width","rot","opacity"))
+                or any(k in l and (type(l[k]) not in (int,float) or not math.isfinite(l[k]) or l[k] <= 0) for k in ("w","h"))
+                or not 0 < l["width"] or not 0 <= l["opacity"] <= 1):
             raise ValueError("invalid layer transform")
         if "height" in l and (type(l["height"]) not in (int,float) or not math.isfinite(l["height"]) or not 0<l["height"]):
             raise ValueError("invalid layer height")
@@ -133,7 +135,8 @@ def validate(d):
             raise ValueError("unknown shape")
         if "raster" in l:
             r=l["raster"]
-            if not 0 < r["width"]*r["height"] <= 36_000_000 or len(base64.b64decode(r["rgba"],validate=True)) != r["width"]*r["height"]*4:
+            if (type(r["width"]) is not int or type(r["height"]) is not int or r["width"] <= 0 or r["height"] <= 0
+                    or r["width"]*r["height"] > 36_000_000 or len(base64.b64decode(r["rgba"],validate=True)) != r["width"]*r["height"]*4):
                 raise ValueError("raster dimensions")
         if "tone" in l:
             editor_tone.tone(l["tone"])
@@ -359,7 +362,7 @@ def _compose(d, g, out, colour_table, native, *, report=False):
                         dt = simulate.along_track(x, -y, **pose)
                     slots = np.full(w, -1, dtype=int)
                     matcher, scale, codes = colour[l['id']]
-                    target = codes[cy[hit],cx[hit]] if codes is not None else editor_colour.picture_lab(px[hit,:3])
+                    target = codes[cy[hit], cx[hit]] if codes is not None else editor_colour.picture_lab(px[hit, :3])
                     slots[hit] = matcher.row(dt[hit] * scale, target, j, columns[hit])
                 else:
                     if exact is None:

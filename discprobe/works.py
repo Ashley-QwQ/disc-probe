@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+import errno
 import hashlib
 import io
 import json
@@ -26,6 +27,7 @@ STATUSES = ("draft", "iso_ready", "burned", "done", "failed")
 AFTER_BURN_CHOICES = ("correct", "invisible", "distorted", "gaps")
 _locks = {}
 _locks_guard = threading.Lock()
+_lock_depths = threading.local()
 
 
 class WorkError(ValueError):
@@ -224,6 +226,18 @@ class Store:
     @contextmanager
     def _locked(self):
         with self._thread_lock:
+            depths = getattr(_lock_depths, "by_root", None)
+            if depths is None:
+                depths = _lock_depths.by_root = {}
+            root_key = str(self.root)
+            depth = depths.get(root_key, 0)
+            if depth > 0:
+                depths[root_key] = depth + 1
+                try:
+                    yield
+                finally:
+                    depths[root_key] = depth
+                return
             if redirected(self.root):
                 raise WorkError("unsafe work path")
             self.root.mkdir(parents=True, exist_ok=True)
@@ -239,11 +253,14 @@ class Store:
                             lock.seek(0)
                             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
                             break
-                        except OSError:
+                        except OSError as exc:
+                            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                                raise
                             time.sleep(.025)
                 else:
                     import fcntl
                     fcntl.flock(lock, fcntl.LOCK_EX)
+                depths[root_key] = 1
                 try:
                     trash = self._safe(self.root / ".trash")
                     trash.mkdir(exist_ok=True)
@@ -254,6 +271,7 @@ class Store:
                                 self._recover(folder)
                     yield
                 finally:
+                    depths.pop(root_key, None)
                     if os.name == "nt":
                         lock.seek(0)
                         msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)

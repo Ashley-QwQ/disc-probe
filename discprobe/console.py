@@ -379,6 +379,10 @@ class _WindowsConsoleKeys:
                                                              ctypes.POINTER(ScreenBufferInfo)]
         self.kernel32.GetConsoleScreenBufferInfo.restype = ctypes.c_int
         self.handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+        try:
+            self.out_handle = msvcrt.get_osfhandle(sys.stdout.fileno())
+        except (OSError, ValueError):
+            self.out_handle = None
         self.info = ScreenBufferInfo()
         self.saved = ctypes.c_uint()
         if not self.kernel32.GetConsoleMode(self.handle, ctypes.byref(self.saved)):
@@ -435,7 +439,8 @@ class _WindowsConsoleKeys:
             return []
         event = record.Event.MouseEvent
         x, y = event.dwMousePosition.X + 1, event.dwMousePosition.Y + 1
-        if self.kernel32.GetConsoleScreenBufferInfo(self.handle, self.ctypes.byref(self.info)):
+        if self.out_handle is not None and self.kernel32.GetConsoleScreenBufferInfo(
+                self.out_handle, self.ctypes.byref(self.info)):
             # dwMousePosition is a buffer coordinate; the screen shows only the window rectangle.
             x -= self.info.srWindow.Left
             y -= self.info.srWindow.Top
@@ -744,6 +749,7 @@ class Console:
         self.width, self.height = 100, 30
         self.screen = "home"
         self.row = 0
+        self.palette_row = 0
         self.scroll = 0
         self.message = ""
         self.query = ""
@@ -753,7 +759,7 @@ class Console:
         self.edit_pos = 0
         self.help_name = ""
         self.help_lines: list[str] = []
-        self._previous = "home"
+        self._history: list[str] = []
         self._hits: dict[int, int] = {}
         self._zones: list[tuple[int, int, int, str]] = []
         self._pending_zones: list[tuple[int, int, int, str]] = []
@@ -765,6 +771,20 @@ class Console:
 
     # -- state -----------------------------------------------------------------------------------
 
+    @property
+    def _previous(self) -> str:
+        return self._history[-1] if self._history else "home"
+
+    @_previous.setter
+    def _previous(self, screen: str) -> None:
+        self._history.append(screen)
+
+    def _push_screen(self, screen: str) -> None:
+        self._history.append(screen)
+
+    def _pop_screen(self, fallback: str = "home") -> str:
+        return self._history.pop() if self._history else fallback
+
     def task(self):
         return self.plan.tasks[self.row]
 
@@ -773,6 +793,7 @@ class Console:
         self.plan = guide.workflow(self.plan.media, self.out, notes=True)
         self.out = self.plan.out
         self.row = next((index for index, task in enumerate(self.plan.tasks) if task.key == key), 0)
+        self._history.clear()
         self.screen = "home"
         self.scroll = 0
         self.message = ""
@@ -784,6 +805,7 @@ class Console:
         ui.use_media(media)
         self.out = self.plan.out
         self.row = next((index for index, task in enumerate(self.plan.tasks) if task.key == key), 0)
+        self._history.clear()
         self.screen = "home"
         self.scroll = 0
         self.message = tr("Now showing the {media} steps.").format(media=media.upper())
@@ -913,23 +935,23 @@ class Console:
         if key == "esc":
             self._back()
         elif key == "up":
-            self.row = max(0, self.row - 1)
+            self.palette_row = max(0, self.palette_row - 1)
         elif key == "down":
-            self.row = min(max(0, len(rows) - 1), self.row + 1)
+            self.palette_row = min(max(0, len(rows) - 1), self.palette_row + 1)
         elif key == "pgup":
-            self.row = max(0, self.row - max(1, self.height - 6))
+            self.palette_row = max(0, self.palette_row - max(1, self.height - 6))
         elif key == "pgdn":
-            self.row = min(max(0, len(rows) - 1), self.row + max(1, self.height - 6))
+            self.palette_row = min(max(0, len(rows) - 1), self.palette_row + max(1, self.height - 6))
         elif key in ("enter", "right"):
             if rows:
-                self.row = min(self.row, len(rows) - 1)
-                self._open_help(rows[self.row][0])
+                self.palette_row = min(self.palette_row, len(rows) - 1)
+                self._open_help(rows[self.palette_row][0])
         elif key == "r":
             if rows:
-                return ("run", [rows[min(self.row, len(rows) - 1)][0]])
+                return ("run", [rows[min(self.palette_row, len(rows) - 1)][0]])
         elif key == "c":
             if rows:
-                return ("copy", PROG + " " + rows[min(self.row, len(rows) - 1)][0])
+                return ("copy", PROG + " " + rows[min(self.palette_row, len(rows) - 1)][0])
         elif key in ("left", "right", "home", "end", "backspace", "delete"):
             self._query_edit(key)
         elif len(key) == 1 and key.isprintable():
@@ -938,8 +960,7 @@ class Console:
 
     def _command_key(self, key):
         if key in ("esc", "left", "q"):
-            self.screen = "palette"
-            self.scroll = 0
+            self._back()
         elif key in ("up", "k"):
             self.scroll = max(0, self.scroll - 1)
         elif key in ("down", "j"):
@@ -975,8 +996,7 @@ class Console:
     def _form_key(self, key):
         form = self.form
         if key == "esc":
-            self.screen = "step"
-            self.form = None
+            self._back()
         elif key == "tab":
             if form["field"] == 0:
                 self._complete_picture()
@@ -1048,7 +1068,7 @@ class Console:
         if not text:
             self.message = tr("This step has no command to edit.")
             return None
-        self._previous = self.screen
+        self._push_screen(self.screen)
         self.screen = "edit"
         self.edit_text = text
         self.edit_pos = len(text)
@@ -1090,16 +1110,18 @@ class Console:
         if not argv:
             self.message = tr("The command is empty.")
             return None
-        self.screen = self._previous
+        self.screen = self._pop_screen()
         self.scroll = 0
         return ("run", argv)
 
     def _open_step(self):
+        self._push_screen("home")
         self.screen = "step"
         self.scroll = 0
         self.message = ""
 
     def _open_help(self, name: str):
+        self._push_screen(self.screen)
         self.help_name = name
         self.help_lines = self._command_help(name)
         self.screen = "command"
@@ -1119,34 +1141,27 @@ class Console:
         return [PROG + " " + name + " -h"]
 
     def _open_palette(self):
-        self._previous = self.screen
+        self._push_screen(self.screen)
         self.screen = "palette"
         self.query = ""
         self.query_pos = 0
-        self.row = 0
+        self.palette_row = 0
         self.scroll = 0
         self.message = ""
 
     def _open_keys_screen(self):
-        self._previous = self.screen if self.screen != "keys" else "home"
+        if self.screen != "keys":
+            self._push_screen(self.screen)
         self.screen = "keys"
         self.scroll = 0
         self.message = ""
 
     def _back(self):
-        if self.screen == "step":
-            self.screen = "home"
-        elif self.screen == "palette":
-            self.screen = self._previous
-        elif self.screen == "command":
-            self.screen = "palette"
-        elif self.screen == "edit":
-            self.screen = self._previous
-        elif self.screen == "form":
-            self.screen = "step"
+        if self.screen == "form":
+            self.screen = self._pop_screen("step")
             self.form = None
-        elif self.screen == "keys":
-            self.screen = self._previous
+        elif self.screen in ("step", "palette", "command", "edit", "keys"):
+            self.screen = self._pop_screen("home")
         self.scroll = 0
 
     # -- palette text ----------------------------------------------------------------------------
@@ -1166,7 +1181,7 @@ class Console:
     def _query_insert(self, char: str):
         self.query = self.query[:self.query_pos] + char + self.query[self.query_pos:]
         self.query_pos += 1
-        self.row = 0
+        self.palette_row = 0
         self.scroll = 0
 
     def _query_edit(self, key: str):
@@ -1185,7 +1200,7 @@ class Console:
         elif key == "delete" and pos < len(text):
             text = text[:pos] + text[pos + 1:]
         self.query, self.query_pos = text, pos
-        self.row = 0
+        self.palette_row = 0
         self.scroll = 0
 
     def _paste(self, text: str):
@@ -1193,7 +1208,7 @@ class Console:
         if self.screen == "palette":
             self.query = self.query[:self.query_pos] + text + self.query[self.query_pos:]
             self.query_pos += len(text)
-            self.row = 0
+            self.palette_row = 0
         elif self.screen == "edit":
             self.edit_text = self.edit_text[:self.edit_pos] + text + self.edit_text[self.edit_pos:]
             self.edit_pos += len(text)
@@ -1208,6 +1223,8 @@ class Console:
     # -- form ------------------------------------------------------------------------------------
 
     def _open_form(self):
+        if self.screen != "form":
+            self._push_screen(self.screen)
         self.form = {"field": 0, "values": ["", "iso/picture.iso", "latest"],
                      "pos": [0, len("iso/picture.iso"), len("latest")], "error": ""}
         self.screen = "form"
@@ -1292,7 +1309,7 @@ class Console:
             argv += ["--media", self.plan.media]
         argv += [f"--geo={geometry}", f"--picture={picture}", f"--output={output}"]
         self.form = None
-        self.screen = "step"
+        self.screen = self._pop_screen("step")
         return ("run", argv)
 
     # -- mouse -----------------------------------------------------------------------------------
@@ -1309,7 +1326,7 @@ class Console:
                 self.row = max(0, min(len(self.plan.tasks) - 1, self.row + step))
             elif self.screen == "palette":
                 rows = self._palette_rows()
-                self.row = max(0, min(max(0, len(rows) - 1), self.row + step))
+                self.palette_row = max(0, min(max(0, len(rows) - 1), self.palette_row + step))
             else:
                 self.scroll = max(0, self.scroll + step)
             return None
@@ -1327,7 +1344,7 @@ class Console:
         elif self.screen == "palette":
             rows = self._palette_rows()
             if index < len(rows):
-                self.row = index
+                self.palette_row = index
                 self._open_help(rows[index][0])
         return None
 
@@ -1568,7 +1585,7 @@ class Console:
     def _palette_screen(self) -> list[str]:
         rows = self._palette_rows()
         if rows:
-            self.row = min(max(0, self.row), len(rows) - 1)
+            self.palette_row = min(max(0, self.palette_row), len(rows) - 1)
         head = [self._header(), ""]
         head.append("  " + self._chip(tr("All commands")) + "   " + self.t.style(tr("type to filter"), "dim"))
         head.append("  > " + self._field(self.query, self.query_pos, max(8, self.width - 6), True))
@@ -1577,17 +1594,17 @@ class Console:
         if not rows:
             body = ["  " + self.t.style(tr("No command matches."), "dim")]
         else:
-            if self.row < self.scroll:
-                self.scroll = self.row
-            if self.row >= self.scroll + room:
-                self.scroll = self.row - room + 1
+            if self.palette_row < self.scroll:
+                self.scroll = self.palette_row
+            if self.palette_row >= self.scroll + room:
+                self.scroll = self.palette_row - room + 1
             self.scroll = max(0, min(self.scroll, max(0, len(rows) - room)))
             body = []
             for offset, (name, description) in enumerate(rows[self.scroll:self.scroll + room]):
                 index = self.scroll + offset
                 self._hits[len(head) + offset] = index
-                marker = ">" if index == self.row else " "
-                if index == self.row and self.t.color:
+                marker = ">" if index == self.palette_row else " "
+                if index == self.palette_row and self.t.color:
                     body.append(self._selection("  " + marker + " " + i18n.pad(name, 14) + " " + tr(description)))
                 else:
                     shown = self.t.style(name, "cyan") if self.t.color else name

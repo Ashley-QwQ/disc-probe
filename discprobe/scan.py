@@ -125,19 +125,27 @@ def _edge_points(img, cx, cy, px_per_mm, r_mm, window_mm, outermost):
 
 def fit_axis_ellipse(pts: np.ndarray) -> dict:
     """Least-squares x^2 + B y^2 + C x + D y + E = 0, with outlier rejection."""
+    if len(pts) < 4:
+        raise RuntimeError("too few points for ellipse fit")
     keep = np.ones(len(pts), bool)
     for _ in range(4):
         x, y = pts[keep, 0], pts[keep, 1]
         A = np.column_stack([y * y, x, y, np.ones_like(x)])
         sol, *_ = np.linalg.lstsq(A, -x * x, rcond=None)
         B, C, D, E = sol
+        if not (math.isfinite(B) and B > 0):
+            raise RuntimeError("degenerate ellipse fit")
         cx, cy = -C / 2, -D / (2 * B)
         rhs = cx * cx + B * cy * cy - E
+        if not (math.isfinite(rhs) and rhs > 0):
+            raise RuntimeError("degenerate ellipse fit")
         rx, ry = math.sqrt(rhs), math.sqrt(rhs / B)
         res = np.hypot((pts[:, 0] - cx) / rx, (pts[:, 1] - cy) / ry) - 1
         med = np.median(res[keep])
         mad = np.median(np.abs(res[keep] - med)) * 1.4826
-        keep = np.abs(res - med) < max(4 * mad, 2e-4)
+        new_keep = np.abs(res - med) < max(4 * mad, 2e-4)
+        if int(new_keep.sum()) >= 4:
+            keep = new_keep
     return {"cx": float(cx), "cy": float(cy), "rx": float(rx), "ry": float(ry),
             "used": int(keep.sum()), "total": len(pts),
             "rms_px": float(np.sqrt(np.mean((res[keep] * (rx + ry) / 2) ** 2)))}
@@ -233,12 +241,16 @@ def detect_markers(radii, amp, spec: SpokeSpec, model_to_actual=lambda r: r):
             continue
         r_w, a_w = radii[win], amp[win]
         base = np.nanmedian(a_w)
+        if not (math.isfinite(base) and base > 0):
+            continue
         depth = 1 - a_w / base
         j = int(np.nanargmax(depth))
         if depth[j] < 0.5:
             continue
         sel = (np.abs(r_w - r_w[j]) < spec.marker_width_mm) & (depth > 0.5 * depth[j])
         w = depth[sel]
+        if w.sum() <= 0:
+            continue
         found.append({"model_mm": rm, "actual_mm": round(float((r_w[sel] * w).sum() / w.sum()), 4),
                       "depth": round(float(depth[j]), 3), "width_mm": round(float(sel.sum() * dr), 3)})
     return found

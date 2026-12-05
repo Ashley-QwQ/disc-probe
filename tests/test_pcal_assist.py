@@ -47,6 +47,26 @@ def test_seeded_read_reproduces_read_photo(monkeypatch, L, c, noise):
         assert mine.get(key) == frozen.get(key), key
 
 
+def test_seeded_read_omits_formal_sigma_when_one_radius_leaves_L_unidentifiable(monkeypatch):
+    # Votes from a single radius cannot separate L from c and the pose terms: the
+    # pseudoinverse still returns a covariance, so it used to report a small
+    # positive formal sigma. The third-harmonic residuals keep the fit from being
+    # exact, which is what makes the old bug observable.
+    t = np.tile(np.arange(8) * math.pi / 4, 2)
+    r = np.full(t.size, 24.0)
+    tau = 0.1 * np.cos(3 * t) + 0.02
+    votes = [(float(a), float(b), float(c), 12.0, False) for a, b, c in zip(t, r, tau)]
+    monkeypatch.setattr(pcal, "votes", lambda *a, **k: votes)
+    res = pcal_assist.seeded_read(None, None, None, None, 0.0, 0.0,
+                                  peak_z=20.0, runner_up_ratio=0.2, ring_locked=True)
+    assert res["L_mm"] is not None and math.isfinite(res["L_mm"])
+    assert res["sigma_L_formal_mm"] is None
+    # The case really has a positive formal sigma to suppress when the design is rank deficient.
+    _, _, cov, _ = pcal.fit_votes(t, r, tau)
+    assert pcal_assist._formal_sigma(cov, 1) > 0
+    assert np.linalg.matrix_rank(pcal._basis(t, r)) < 6
+
+
 def test_candidates_put_the_true_peak_first_and_its_arrow_where_the_disc_has_it():
     design, radii, G, good, T = synthetic_polar(33.42, 3.6)
     best = pcal_assist.candidates(G, good, T, radii)[0]
