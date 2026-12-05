@@ -40,7 +40,22 @@ def _sequence(state: int) -> np.ndarray:
 
 # The register always starts with bit 15 set (`0x8000 | (seed & 0x7FFF)`), and XOR is linear, so the
 # sequence for any seed is the 0x8000 one XORed with the basis sequences of the seed's set bits.
+# Splitting the 15 seed bits into 8 low bits (256) and 7 high bits (128, with 0x8000 baked in)
+# lets any seed's 2048-byte sequence be formed with one uint64 XOR from a 768 KiB cache-resident table.
 _BASIS = np.stack([_sequence(0x8000)] + [_sequence(1 << k) for k in range(15)])
+
+
+def _build_split_tables() -> tuple[np.ndarray, np.ndarray]:
+    lo = np.zeros((1, SECTOR_BYTES), dtype=np.uint8)
+    for k in range(8):
+        lo = np.concatenate((lo, lo ^ _BASIS[1 + k]), axis=0)
+    hi = _BASIS[0:1].copy()
+    for k in range(7):
+        hi = np.concatenate((hi, hi ^ _BASIS[9 + k]), axis=0)
+    return lo.view(np.uint64), hi.view(np.uint64)
+
+
+_LO_U64, _HI_U64 = _build_split_tables()
 
 
 def seed(lba: int) -> int:
@@ -50,22 +65,59 @@ def seed(lba: int) -> int:
 
 def sequence(s: int) -> np.ndarray:
     """The 2048 mask bytes of one seed."""
-    out = _BASIS[0].copy()
-    for k in range(15):
-        if (s >> k) & 1:
-            out ^= _BASIS[1 + k]
-    return out
+    s15 = int(s) & 0x7FFF
+    return (_LO_U64[s15 & 0xFF] ^ _HI_U64[s15 >> 8]).view(np.uint8)
 
 
 def masks(lbas: np.ndarray) -> np.ndarray:
     """The (sectors x 2048) mask of a run of consecutive LBAs."""
-    seeds = ((np.asarray(lbas, dtype=np.uint64) + np.uint64(DATA_START_PSN)) >> np.uint64(5)).astype(np.uint16)
-    out = np.tile(_BASIS[0], (len(seeds), 1))
-    for k in range(15):
-        chosen = ((seeds >> np.uint16(k)) & np.uint16(1)).astype(bool)
-        if chosen.any():
-            out[chosen] ^= _BASIS[1 + k]
-    return out
+    if isinstance(lbas, memoryview):
+        # A memoryview can describe buffers whose element iteration numpy cannot
+        # do (for example a non-native endian format); let numpy see the buffer.
+        lbas = np.asarray(lbas)
+    if isinstance(lbas, np.ndarray):
+        # asarray drops MaskedArray subclasses to their backing data, which is how
+        # the base implementation read them (the mask was never applied).
+        arr = np.asarray(lbas)
+        if arr.ndim == 0:
+            raise TypeError("lbas must be a 1D sequence of LBAs")
+        n = arr.shape[0]
+        if n == 0:
+            return np.empty((0, SECTOR_BYTES), dtype=np.uint8)
+        if arr.dtype == object:
+            seeds15 = np.fromiter(
+                (((int(x) + DATA_START_PSN) >> 5) & 0x7FFF for x in arr),
+                dtype=np.uint16,
+                count=n,
+            )
+        elif np.issubdtype(arr.dtype, np.integer):
+            u = arr if arr.dtype == np.uint64 else arr.astype(np.uint64, copy=False)
+            seeds15 = (((u + np.uint64(DATA_START_PSN)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
+        else:
+            # Float inputs were already inexact before they reached us; match the old cast.
+            u = arr.astype(np.uint64)
+            seeds15 = (((u + np.uint64(DATA_START_PSN)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
+    else:
+        items = list(lbas)
+        n = len(items)
+        if n == 0:
+            return np.empty((0, SECTOR_BYTES), dtype=np.uint8)
+        # Python ints keep their low bits exactly; np.asarray would infer float64 for
+        # values near 2**63 and round the seed away.
+        seeds15 = np.fromiter(
+            (((int(x) + DATA_START_PSN) >> 5) & 0x7FFF for x in items),
+            dtype=np.uint16,
+            count=n,
+        )
+
+    if n <= 64:
+        return (_LO_U64[seeds15 & 0xFF] ^ _HI_U64[seeds15 >> 8]).view(np.uint8)
+
+    uniq, inv = np.unique(seeds15, return_inverse=True)
+    if uniq.shape[0] * 2 < n:
+        uniq_seq = _LO_U64[uniq & 0xFF] ^ _HI_U64[uniq >> 8]
+        return uniq_seq[inv].view(np.uint8)
+    return (_LO_U64[seeds15 & 0xFF] ^ _HI_U64[seeds15 >> 8]).view(np.uint8)
 
 
 def payload_for(q: int, lbas: np.ndarray) -> np.ndarray:
