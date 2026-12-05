@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 
 import numpy as np
 from .numerics import least_squares
@@ -31,6 +32,8 @@ CD_VELOCITY_MM_S = 1200     # fixed in DiscImageStudio; 57624 bits of cd.BIT_NM 
 
 def dis_angle_map(ri, ro, c1, c2, c3, total_sectors, bit_nm, sector_bits=SECTOR_BITS):
     """Track position n (channel bits) and accumulated angle (rad) on a radius grid."""
+    if not (math.isfinite(ri) and math.isfinite(ro) and 0 < ri < ro):
+        return None
     b = bit_nm * 1e-6
     r = np.linspace(ri, ro, GRID)
     x = (r - ri) / (ro - ri)
@@ -58,8 +61,11 @@ def target_angle(n, u, v, bit_nm, correction=None):
 
 def fit_preset(u, v, bit_nm, total_sectors, r_lo, r_hi, correction=None, sector_bits=SECTOR_BITS):
     b = bit_nm * 1e-6
-    n_lo = math.pi * ((r_lo / b) ** 2 - u * u) / v
+    n_lo = max(0.0, math.pi * ((r_lo / b) ** 2 - u * u) / v)
     n_hi = math.pi * ((r_hi / b) ** 2 - u * u) / v
+    if n_hi <= n_lo:
+        raise ValueError(f"fit range {r_lo}-{r_hi} mm is empty or inside the inner radius; check --r-min "
+                         "and --r-max. No preset written.")
     n_eval = np.linspace(n_lo, n_hi, 600)
     want = target_angle(n_eval, u, v, bit_nm, correction)
     ri0 = u * b
@@ -122,8 +128,10 @@ def export(geo_summary: str, total_sectors: int, correction_path: str | None, ou
            *, photo_path: str | None = None, device_id: str | None = None,
            completion_sectors: int | None = None) -> dict:
     from .photo import photo_shift, shifted_u
-    from .starter import is_record
-    geo_summary = str(geo_summary)
+    from .read_completion import load_fit, summary_path
+    from .starter import is_record, run_file
+    geo_str = str(geo_summary)
+    geo_summary = str(run_file(geo_str) if os.path.isdir(geo_str) else summary_path(geo_str))
     if is_record(geo_summary):
         raise ValueError('Use image with the starter preset and its verified check-disc photos.')
     decision = photo_shift(geo_summary, photo_path, device_id=device_id, dvd_manual=True)
@@ -135,14 +143,12 @@ def export(geo_summary: str, total_sectors: int, correction_path: str | None, ou
         if not math.isfinite(along_track_frames):
             raise ValueError("--along-track-frames must be finite")
         decision = dict(written=True, frames=along_track_frames, origin="manual")
-    from .read_completion import load_fit
     geo, completion_method = load_fit(geo_summary, completion_sectors)
     from .coverage import range_warning
     warning = range_warning(geo, (r_lo, r_hi))
     if warning:
         print(f'Warning: {warning}')
     if not correction_path and geo.get('correction_file'):
-        import os
         correction_path = os.path.join(os.path.dirname(geo_summary), geo['correction_file'])
     if geo.get("model") == "clv" or geo.get("media") == "bd":
         raise ValueError("this geo result measured a disc the drive reads at a constant linear speed, so it "
