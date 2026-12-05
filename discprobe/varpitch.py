@@ -12,7 +12,11 @@ MIN_POINTS = 7
 TRIGGER_CHI2 = 4.0
 TRIGGER_RMS_DEG = 0.35
 CURVATURE_FLOOR = 60.0  # deg/mm^2, conservative against the I218 inner bend
-PROBE_GAP_MM = 0.35
+# First-round spacing. 0.35 mm took about 200 measurements, 21 of a 30-minute geo on a GH70N (2026-11-22).
+# Simulated with read times fitted to that run, 0.7 mm alone finished every bent disc by itself about 10 minutes
+# sooner, truth rms +0.005 deg (low noise) and +0.026 deg (high noise); refinement still adds midpoints where a
+# point disagrees with its neighbours (two independent reviews, 2026-12-05).
+PROBE_GAP_MM = 0.7
 MIN_PROBE_GAP_MM = 0.025
 LOO_ERROR_DEG = 0.5
 

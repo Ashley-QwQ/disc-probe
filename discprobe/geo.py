@@ -88,8 +88,11 @@ MAX_COVERAGE_READS = 12     # rung attempts, including unsuccessful reads and re
 MAX_COVERAGE_SECONDS = 120
 MAX_DENSE_POINTS = 384      # distinct attempted LBAs, including independent checks
 MAX_DENSE_SECONDS = 4500    # stop starting drive reads after 75 minutes
+# An independent check between every third pair of neighbouring probes: every fifth gave about 19 checks at the
+# 0.35 mm spacing and would give 10-13 at 0.7 mm, too few to judge a high-noise run (2026-12-05).
+CHECK_EVERY = 3
 DENSE_POINTS_PER_FIRST = 2.4  # progress only: expected repeated points per first-round point, from simulation
-DENSE_LOO_POINTS_PER_FIRST = 1.04  # 2730 repeated points / 2619 first-round points in simulation
+DENSE_LOO_POINTS_PER_FIRST = 1.15  # median repeated / first-round points over 18 simulated bent discs at 0.7 mm (1.04-1.39, 2026-12-05)
 READ_NOISE_WARN_DEG = 1.0
 CLV_RATIO_SLACK = 0.03      # one report's CLV was 0.3 % off the nominal radii, and a period read as twice the turn must not pass
 CAV_RATIO_SLACK = 0.05      # outer/inner periods must agree within 5 % for constant rotation
@@ -957,7 +960,7 @@ class Ladder:
 
     def _reserve_dense_progress(self):
         """Reserve the reads the dense probes are expected to take: every point is read twice, and about
-        one in five gets an independent check. Rounds that plan more points add them (_extend_dense_progress).
+        one in CHECK_EVERY gets an independent check. Rounds that plan more points add them (_extend_dense_progress).
         Reserving the worst case (MAX_DENSE_POINTS) made the page say two hours left and then jump from
         about half way to 99 % when the probes ended (three users, alpha.1129-1130)."""
         if not self.progress_dense_budget:
@@ -972,8 +975,8 @@ class Ladder:
             self.progress_total += self.progress_dense_budget
 
     def _dense_reads(self, points):
-        # Two reads per point, and an independent check between every fifth pair of neighbours.
-        return (2 * points + points // 5) * self.reps
+        # Two reads per point, and an independent check between every CHECK_EVERY-th pair of neighbours.
+        return (2 * points + points // CHECK_EVERY) * self.reps
 
     def _extend_dense_progress(self, points):
         """Add reads only once the planned points pass what was reserved."""
@@ -1013,6 +1016,21 @@ class Ladder:
                 first, last = local[0], local[-1]
                 mask[first:last] |= refinement_mask(points[first:last + 1], loo=True)
         return mask
+
+    def _dense_edge_midpoints(self, pts, at_radius, probe_gap):
+        """Halve the first and last interval of each readable span once. Leave-one-out refinement needs two
+        neighbours on each side, so it never refines them, and repeat CV only scores the probed radii: on a
+        steep inner bend (simulated I218, 100 us jitter) the smoothing spline swung 68 deg between the first two
+        probes 0.7 mm apart while both probes fitted (2026-12-05)."""
+        extra = set()
+        for a, z in self.ranges:
+            local = [p for p in pts if a <= p['lba'] < z]
+            if len(local) < 2:
+                continue
+            for left, right in ((local[0], local[1]), (local[-2], local[-1])):
+                if right['radius_mm'] - left['radius_mm'] > probe_gap * .6:
+                    extra.add(at_radius((left['radius_mm'] + right['radius_mm']) / 2))
+        return extra
 
     def dense_correction(self):
         """Independent repeated, radius-spaced probes followed by local refinement."""
@@ -1096,6 +1114,7 @@ class Ladder:
                 same_range = any(a <= left['lba'] <= right['lba'] < z for a, z in self.ranges)
                 if same_range and gap > MIN_PROBE_GAP_MM * 2:
                     pending.add(at_radius((left['radius_mm'] + right['radius_mm']) / 2))
+            pending |= self._dense_edge_midpoints(pts, at_radius, PROBE_GAP_MM)
             if not pending:
                 break
             self._extend_dense_progress(min(len(pending - done), max(0, max_repeated - len(done))))
@@ -1116,7 +1135,7 @@ class Ladder:
                      peak_to_peak_deg=float(np.ptp(curve(np.linspace(radii[0], radii[-1], 1000)))))
         # New radii are independent of spline fitting and of repeat CV. They test
         # interpolation, whereas a repeat at an existing radius only tests noise.
-        check_lbas = {at_radius((a + z) / 2) for a, z in zip(radii[:-1:5], radii[1::5])}
+        check_lbas = {at_radius((a + z) / 2) for a, z in zip(radii[:-1:CHECK_EVERY], radii[1::CHECK_EVERY])}
         check_lbas -= done
         for lba in sorted(check_lbas):
             if time.monotonic() >= deadline:

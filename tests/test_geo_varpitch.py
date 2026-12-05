@@ -78,7 +78,7 @@ def test_variable_pitch_end_to_end():
                 if profile == 'constant':
                     assert ladder.bend is None and ladder.correction is None
                 else:
-                    assert ladder.correction and len(ladder.probes) >= 90
+                    assert ladder.correction and len(ladder.probes) >= 40
                     validation = result['correction_validation']
                     assert validation['independent_checks'] > 10
                     independent_rms.append(validation['independent_rms_deg'])
