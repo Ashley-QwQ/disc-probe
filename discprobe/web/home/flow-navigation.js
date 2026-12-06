@@ -20,7 +20,11 @@ async function stored(id, value) {
 export async function install(api, {setHome, calibration}) {
   const root = document.documentElement, $ = api.$;
   const requested = routeFrom(location.hash);
-  const previous = history.state?.dpNav, attached = root.dataset.mode === 'cal';
+  // Desktop windows share a persistent profile for this workspace. Resume only a saved
+  // snapshot; opening a normal browser tab still starts at its own requested route.
+  const desktop = new URLSearchParams(location.search).get('desktop') === '1';
+  const last = desktop && !requested && await stored('desktop:last').catch(() => null);
+  const previous = history.state?.dpNav || last, attached = root.dataset.mode === 'cal';
   const initial = attached && previous?.view !== 'cal' ? {id: crypto.randomUUID(), view: 'cal'}
     : previous || {id: crypto.randomUUID(), view: requested || root.dataset.mode || root.dataset.home || 'lobby'};
   const workEntry = calibration && await stored(`calibration:${calibration}`).catch(() => null);
@@ -57,7 +61,10 @@ export async function install(api, {setHome, calibration}) {
         : {state: state?.phase === 'making' ? {phase: 'idle'} : state};
     }
     if (portable.form) portable.form = {...portable.form, file: portable.form.file};
-    persist = persist.catch(() => {}).then(() => stored(entry.id, portable));
+    persist = persist.catch(() => {}).then(async () => {
+      await stored(entry.id, portable);
+      if (desktop && controller.current().id === entry.id) await stored('desktop:last', entry);
+    });
     persist.catch(e => console.error('navigation snapshot', e));
     return snap;
   }

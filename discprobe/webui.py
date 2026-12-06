@@ -210,6 +210,8 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         raise APIError("cdprobe requires cd media")
     if action == "calibrate" and media == "bd":
         raise APIError("this action has no Blu-ray path")
+    if sys.platform == "darwin" and action in DRIVE_ACTIONS:
+        raise APIError("Mac 暂不支持接光驱。 / Optical drives are not supported on macOS yet.", 400)
     drive = payload.get("drive")
     if drive is not None and (not isinstance(drive, str) or drive not in [d["id"] for d in drives]):
         raise APIError("unknown drive")
@@ -2827,6 +2829,10 @@ def run(args):
     config = dict(mode="LAN" if lan else "local-only", port=args.port, media=args.media,
                   root=os.path.normcase(root), out=os.path.normcase((root / args.out).resolve()), gui=os.path.normcase(gui),
                   no_drives=no_drives, **asset_paths)
+
+    if getattr(args, "native_window", False):
+        from . import native_app
+        return native_app.launch(config)
 
     def server(port):
         if getattr(args, "texlib", None):

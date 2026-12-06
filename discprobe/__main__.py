@@ -2229,7 +2229,7 @@ def cmd_template(args):
 
 
 COMMAND_GROUPS = (
-    ("Start here", ("menu", "guide", "troubleshoot", "webui", "version", "tutorial", "selftest", "list")),
+    ("Start here", ("menu", "guide", "troubleshoot", "app", "webui", "version", "tutorial", "selftest", "list")),
     ("Measure a disc", ("info", "checkburn", "whois", "timing", "geo", "results", "diagnose")),
     ("Make a disc image", ("random", "label", "compose", "colour-design", "gratingcard", "textures", "files-layout", "edit", "image", "simulate", "tiles", "beacons", "rings", "calib", "spokes",
                            "calibdisc", "checkdisc", "stamp-preview")),
@@ -2938,20 +2938,23 @@ def _build_parser():
                          "survives a wrong preset as a handful of arms, where a thin line does not")
     sp.set_defaults(func=cmd_calibdisc)
 
-    sp = sub.add_parser("webui", help="serve the web GUI backend")
     from . import web_instance
-    sp.add_argument("--open", dest="open_browser", action="store_true", help="open the lobby in the default browser")
-    sp.add_argument("--gui", metavar="PATH", help="GUI folder containing gui.json (default: bundled GUI)")
-    sp.add_argument("--port", type=int, default=web_instance.DEFAULT_PORT,
-                    help="preferred HTTP port (default: 8765; uses a free port if occupied)")
-    sp.add_argument("--lan", action="store_true", help="accepted for compatibility; no-op (LAN is on by default)")
-    sp.add_argument("--local-only", action="store_true", help="listen only on 127.0.0.1; disable LAN phone access")
-    sp.add_argument("--no-drives", action="store_true", help="offline design session; do not enumerate drives (or DISC_PROBE_NO_DRIVES=1)")
-    sp.add_argument("--new-instance", action="store_true", help="start a separate service without replacing the existing instance")
-    sp.add_argument("--media", choices=("dvd", "cd", "bd"), default="dvd", help="disc type")
-    sp.add_argument("--out", default="results", help="results directory (default: results)")
     from .webui import run as run_webui
-    sp.set_defaults(func=run_webui)
+    sp = sub.add_parser("webui", help="serve the web GUI backend")
+    sp.add_argument("--open", dest="open_browser", action="store_true", help="open the lobby in the default browser")
+    sp.add_argument("--new-instance", action="store_true", help="start a separate service without replacing the existing instance")
+    app = sub.add_parser("app", help="open the desktop window")
+    app.set_defaults(native_window=True)
+    for entry in (sp, app):
+        entry.add_argument("--gui", metavar="PATH", help="GUI folder containing gui.json (default: bundled GUI)")
+        entry.add_argument("--port", type=int, default=web_instance.DEFAULT_PORT,
+                        help="preferred HTTP port (default: 8765; uses a free port if occupied)")
+        entry.add_argument("--lan", action="store_true", help="accepted for compatibility; no-op (LAN is on by default)")
+        entry.add_argument("--local-only", action="store_true", help="listen only on 127.0.0.1; disable LAN phone access")
+        entry.add_argument("--no-drives", action="store_true", help="offline design session; do not enumerate drives (or DISC_PROBE_NO_DRIVES=1)")
+        entry.add_argument("--media", choices=("dvd", "cd", "bd"), default="dvd", help="disc type")
+        entry.add_argument("--out", default="results", help="results directory (default: results)")
+        entry.set_defaults(func=run_webui)
     lifecycle = sp.add_subparsers(dest="webui_action", metavar="[status|stop]")
     status_help = i18n.tr("show the running web service and optical-drive lock holders")
     control = lifecycle.add_parser("status", help=status_help, description=status_help)
@@ -2969,11 +2972,12 @@ def _build_parser():
 
     from . import texlib
     texlib.add_parser(sub)
-    for name in ('simulate','image','tiles','compose','colour-design','rings','webui'):
+    for name in ('simulate','image','tiles','compose','colour-design','rings','webui','app'):
         sub.choices[name].add_argument('--texlib', help='read-only texture library directory (otherwise DISCPROBE_TEXLIB)')
-    for name in ('simulate','compose','colour-design','webui'):
+    for name in ('simulate','compose','colour-design','webui','app'):
         sub.choices[name].add_argument('--table', help='override the bundled colour-picture table with an NPZ file')
-    sub.choices['webui'].add_argument('--materials', help='override the bundled colour-picture material set with JSON')
+    for name in ('webui','app'):
+        sub.choices[name].add_argument('--materials', help='override the bundled colour-picture material set with JSON')
 
     # Add media only to commands with an implemented CD path. Existing DVD
     # defaults are retained verbatim; explicit CD options override CD defaults.
@@ -3098,7 +3102,7 @@ def _main(argv=None):
     if raw_args[0] in {"image", "random", "rings", "calib", "tiles", "beacons", "calibdisc", "disexport", "cdprobe", "spokes"}:
         print(i18n.tr("Preparing the design and image data; this may take a few seconds..."), flush=True)
     try:
-        if raw_args[0] != 'webui' and getattr(args,'texlib',None):
+        if raw_args[0] not in ('webui', 'app') and getattr(args,'texlib',None):
             from .texlib import configure
             configure(args.texlib)
         if raw_args[0] in ('simulate','image','tiles','rings'):

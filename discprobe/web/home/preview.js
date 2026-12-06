@@ -243,7 +243,8 @@ function buildRight() {
     `</ul>` + (effects && c.canExperiment ? `<label class="chk pv-exp"><input type="checkbox" data-a="experimental" ${effects === "experimental" ? "checked" : ""} ${busy ? "disabled" : ""}>${t.ck.fxTry}</label>` +
       `<details class="pv-more"><summary>${t.details}</summary><p class="note">${t.ck.fxMore}</p></details>` : "") +
     `<p class="note mono">${[ready ? `${t.ck.time(minutes)} · ${t.ck.size(fmtBytes(s.iso.bytes))}` : t.ck.timeLater, c.cellUm ? t.ck.cell(c.cellUm) : ""].filter(Boolean).join(" · ")}</p></details></section>`;
-  const checkDiscSec = !ctx.batchDeferred && ctx.exportCheck && c && c.geo !== "none" && !c.nominal && !busy && s.phase !== "restoring" && checkApplied !== null
+  const mac = api.platform?.() === "darwin";
+  const checkDiscSec = !mac && !ctx.batchDeferred && ctx.exportCheck && c && c.geo !== "none" && !c.nominal && !busy && s.phase !== "restoring" && checkApplied !== null
     ? `<section class="pv-checkdisc"><h3>${checkApplied ? t.checkDiscDone : t.checkDiscH}</h3>` +
       `<p class="note">${checkApplied ? t.checkDiscApplied : t.checkDiscNote}</p>` +
       `<button class="sbtn wide" type="button" data-a="checkdisc">${checkApplied ? t.checkDiscAgain : t.checkDiscGo}</button></section>` : "";
@@ -273,7 +274,10 @@ function buildRight() {
       (s.code === "nogeo" && ctx.calibrate ? `<button class="sbtn wide pv-make" type="button" data-a="calibrate">${t.calibrate}</button>`
         : "")) + "</section>");
   // while making, the file is the one thing that matters: it comes first, the checklist folds to a line
-  const fileSec = (busy ? fileBody + checkSec : checkSec + checkDiscSec + fileBody) +
+  const macNote = mac ? '<p class="note">' + (api.lang() === 'en'
+    ? 'Optical drives are not supported on macOS yet. Save the image to burn on Windows or Linux.'
+    : 'Mac 暂不支持接光驱。可以生成镜像，再到 Windows 或 Linux 刻录。') + '</p>' : '';
+  const fileSec = macNote + (busy ? fileBody + checkSec : checkSec + checkDiscSec + fileBody) +
     (ctx.media === "cd" && !ctx.alongTrackMeasured ? `<section><p class="note pv-warn">${t.cd}</p></section>` : "");
   let viewSec = "";
   if (view === "off") viewSec = `<section><h3>${t.offH}</h3><p class="note">${t.offNote}</p>` +
@@ -313,7 +317,7 @@ function nextStep() {
   if(ctx.reviewSaved)return 'review';
   if (ctx.batchDeferred) return ctx.chooseBatch ? "batch" : null;
   const c = ctx.checks?.();
-  if (state.phase === "ready") return "burn";
+  if (state.phase === "ready") return api.platform?.() === "darwin" ? null : "burn";
   if (!src || ["making", "restoring"].includes(state.phase) || c?.levels === 4) return null;
   if ((c?.geo === "none" || state.code === "nogeo") && ctx.calibrate) return "calibrate";
   return "make";
@@ -323,6 +327,10 @@ function paintNext() {                                // only from buildRight, w
   $("next-text").textContent = ctx.calibrating ? (api.lang() === "en" ? "Preparing calibration…" : "正在准备标定…")
     : ctx.batchDeferred ? t.nextBatch : step === "burn" ? t.next : step === "calibrate" ? t.nextCal
     : s.phase === "making" ? t.making2(s.fraction == null ? null : Math.floor(s.fraction * 100)) : t.nextMake;
+  if (api.platform?.() === "darwin" && !ctx.batchDeferred && !ctx.calibrating) {
+    if (step === "make") $("next-text").textContent = t.make;
+    if (s.phase === "ready") $("next-text").textContent = t.made;
+  }
   if(ctx.reviewSaved)$("next-text").textContent=api.lang()==='en'?'Back to the burn report':'返回刻录报告';
   $("next").disabled = !step;
   makeRing ||= ringButton($("next"), {lang:api.lang()});
@@ -724,7 +732,7 @@ async function detour() {
 async function advanceToBurn(step) {
   const active = ctx, signal = life.signal;
   if (step === "make") await make();
-  if (signal.aborted || state.phase !== "ready") return;
+  if (signal.aborted || state.phase !== "ready" || api.platform?.() === "darwin") return;
   const iso = state.iso;
   leave(false); active.next?.(iso);
 }
