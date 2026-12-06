@@ -45,6 +45,20 @@
   --disc-f: #eee4cd; --hub-f: #e2d5ba; --hole-f: #f7f3ea; --key-fill: rgba(255,255,255,.25); --key-line: #bdb4a0; --key-ink: #8b8576;
   --key-on: #22231f; --key-on-fill: rgba(255,255,255,.6); --key-blank: #ddd4c2; --warn-f: #a8692e; --note-f: rgba(168,105,46,.09); }
 /* the letterhead: the folded wordmark, large, and the release after it (the header hides its own here) */
+.np-sheet[data-paper]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  mask: url(newplan/paper_paper.webp) 0 0 / 100% auto no-repeat;
+  color: var(--link-f);
+}
+.np-sheet[data-paper="laid"]::before {
+  background: repeating-linear-gradient(0deg, currentColor 0 1px, transparent 1px 4px);
+  opacity: .12;
+}
+.np-sheet[data-paper="woven"]::before {
+  background: repeating-linear-gradient(13deg, currentColor 0 1px, transparent 1px 5px),
+              repeating-linear-gradient(101deg, currentColor 0 1px, transparent 1px 7px);
+  opacity: .10;
+}
 .np-head { display: flex; align-items: flex-end; gap: .9em; }
 .np-wm { font-size: 3em; color: var(--ink-f); }
 .np-ver { font: 600 .95em var(--font); letter-spacing: .02em; color: var(--soft-f); padding-bottom: .35em; }

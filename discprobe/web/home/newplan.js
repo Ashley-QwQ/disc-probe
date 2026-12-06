@@ -296,6 +296,8 @@ function build() {
   W.querySelector(".np-head").append(mark, ver);
   const q = (s) => W.querySelector(s);
   Object.assign(W, { q, sheet: q(".np-sheet"), name: q(".np-name"), batch: q(".np-batch"), dial: q(".np-dial-svg"), toast: q(".np-toast") });
+  const paper = new URLSearchParams(location.search).get("paper");
+  if (paper === "laid" || paper === "woven") W.sheet.dataset.paper = paper;
   W.batchMenu = q(".np-matches");
   W.batchToggle = q(".np-batch-toggle");
   q(".np-library").addEventListener("click", () => {
