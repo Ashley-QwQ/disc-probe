@@ -33,11 +33,11 @@
     "id": "burn-browser-closed",
     "symptoms": {"zh": ["刻录中把网页关掉了", "烧盘时误关浏览器标签页", "关掉刻录页面还在写吗"], "en": ["closed browser during burn", "accidentally shut the browser tab whilst writing", "will burn continue if i close the page"]},
     "error_patterns": [],
-    "cause": {"zh": "只关浏览器页面时，仍在运行的本机服务可以继续刻录。关掉启动服务的终端会停止服务。", "en": "Closing the browser page leaves a running local service free to continue the burn. Closing the console that started the service stops it."},
+    "cause": {"zh": "关闭原生窗口或浏览器页面后，本机服务会继续刻录。前台运行 webui 时，关掉它的终端会停止该服务。", "en": "Closing the desktop window or browser page leaves the local burn running. Closing a foreground webui console stops its service."},
     "steps": {"zh": ["重新打开服务打印的地址，查看已有刻录任务和结果；也可用 webui status 确认服务和活动任务。让光驱保持连接，等写入结束。"], "en": ["Reopen the printed service address and check the existing burn task and result. You can also use webui status to check the service and active tasks. Keep the drive connected until the write finishes."]},
     "commands": ["python -m discprobe webui status"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/web/home/burn.js", "line": 44, "keyword": "Burning; the page can be closed"}, {"path": "discprobe/web/home/burn.js", "line": 44, "keyword": "Keep the drive connected"}, {"path": "discprobe/web/home/api.js", "line": 38, "keyword": "A job already running"}, {"path": "README.en.md", "line": 83, "keyword": "Closing the console"}]
+    "sources": [{"path": "discprobe/web/home/burn.js", "line": 44, "keyword": "Burning; the page can be closed"}, {"path": "discprobe/web/home/burn.js", "line": 44, "keyword": "Keep the drive connected"}, {"path": "discprobe/web/home/api.js", "line": 38, "keyword": "A job already running"}, {"path": "README.en.md", "line": 83, "keyword": "Desktop jobs continue"}]
   },
   {
     "id": "burn-erase-media",
@@ -1177,7 +1177,7 @@
     "steps": {"zh": ["先用 webui status 查看服务。若未运行，用完整包启动器，或在源码目录运行 webui --open。打开这次打印的地址，并保持服务的终端窗口打开。"], "en": ["Check webui status first. If the service is stopped, use the full-package launcher or run webui --open from the source checkout. Open the newly printed address and leave the service console open."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui --open"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "README.en.md", "line": 83, "keyword": "Closing the console that started the service also stops it"}, {"path": "discprobe/web_instance.py", "line": 265, "keyword": "Service is not running"}, {"path": "discprobe/web/home/kit/errors.mjs", "line": 196, "keyword": "Start the local webui service"}]
+    "sources": [{"path": "README.en.md", "line": 83, "keyword": "closing its console stops the service"}, {"path": "discprobe/web_instance.py", "line": 265, "keyword": "Service is not running"}, {"path": "discprobe/web/home/kit/errors.mjs", "line": 196, "keyword": "Start the local webui service"}]
   },
   {
     "id": "web-phone-lan",
