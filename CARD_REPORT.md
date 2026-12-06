@@ -1,95 +1,126 @@
-# 社区提示卡交付报告
+# 原生窗口与纸张贴图试点验收
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+分支 `codex/native-window-1206`，基点按派卡补记取 `03e5704`。Windows 源码入口和便携包均开出了 WebView2 原生窗口。模拟测量跨关窗、重开完成，服务 PID 与任务编号都相同。试点页四组默认截图与基点逐像素一致。Linux、macOS 真机未测。源码 selftest 有一项失败，修复后的定点复核和整次自检的结果分别列在下文。
 
-## 按提交交付
+## 提交
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
-
-## 数据及出处
-
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
-
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
-
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
-
-新增 id：
-
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
-
-修改 id（含仅补充来源/复用报告的记录）：
-
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
-
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
-
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
-
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
-
-## 下发与程序行为
-
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
-
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
-
-## 验收
-
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
-
-| 命令/检查 | 结果 |
+| 提交 | 内容 |
 | --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
+| `7d48e3a` | 为新作品纸张增加两种显式选择的贴图，默认样式沿用基点。 |
+| `a7ed776` | 增加 `discprobe app`、独立服务生命周期、关窗提示、窗口快照恢复、浏览器回退和 Mac 光驱入口提示。 |
+| `507564b` | Windows、Linux 便携入口优先开原生窗口，锁定 Windows 依赖，更新构建核验、单实例测试、中英手册和故障索引。 |
+| `fc1f10e` | 打包核验读取 wheel 自身的元数据，解决 setuptools 内含其他包的元数据导致校验拒绝的问题。 |
+| `4cc8eed` | 补入随 Python 包分发的 WebView2 SDK 和 proxy-tools 内嵌源码的再分发声明。 |
+| `b261ca8` | 重开窗口只恢复作品快照及视图，使预览的“返回”能回到可编辑的作品。 |
+| `3e8d558` | 两种语言的快速开始写清关窗、关闭前台服务及停止后台服务的区别，更新故障引用。 |
+| `f458922` | 修正 JavaScript 源码截取测试的换行边界，并给嵌套打包测试单独的 pytest 临时目录。 |
 
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
+## 验收一 · Windows 原生窗口、关窗与重开
 
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
+在隔离的工作区和用户状态目录下运行 `python -X utf8 -B -m discprobe app --local-only --no-drives --port 0`。实窗报告标题 `disc-probe`、渲染器 `edgechromium` 和有效 HWND。由 pywebview 在页面内点击大厅、新作品、编辑器示例和下一步，再用 WebView2 的 `CoreWebView2.CapturePreviewAsync` 保存内容区。重开回到 `#/preview`，返回到 `#/design` 时“下一步”可用。下列截图均为 2374 × 1570。[大厅](../../tmp/native-window-1206/proof/source-lobby.png) · [编辑器](../../tmp/native-window-1206/proof/source-editor.png) · [出图预览](../../tmp/native-window-1206/proof/source-preview.png) · [重开](../../tmp/native-window-1206/proof/reopen-restored.png) · [重开后返回编辑器](../../tmp/native-window-1206/proof/packed-return-back.png)
 
-## 未测及边界
+| 关窗时的任务 | 重开时及完成后查到的结果 |
+| --- | --- |
+| 通过已有任务接口运行 `timing --sim cav --seed 5`。夹具只暴露 SIM 光驱，并让子进程等到重开，确保覆盖任务还在运行的时刻。 | 服务 PID `69616`、任务 `j-5c7a335118e0e33c`。关窗前和第二个窗口均查到同一运行中任务，放行后退出码 0，生成测量结果。[关窗](../../tmp/native-window-1206/proof/measure.log) · [重开与结束](../../tmp/native-window-1206/proof/measure-return.log) · [测量输出](../../tmp/native-window-1206/proof/timing-summary.json) |
+| 运行 `random` 生成本地镜像，工作期间关闭窗口。 | 服务 PID `60148`、任务 `j-b0526570032055e2`。同一服务返回退出码 0，镜像长 16,777,216 字节。[记录](../../tmp/native-window-1206/proof/task-result.json) |
 
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
+窗口沿用现有工作区的启动锁、令牌和服务记录。运行中关窗会提示任务继续以及重开命令；终端也提供浏览器地址，可用 `python -m discprobe webui status` 再取。验收夹具自动确认了关窗，确认框外观未用屏幕验证。窗口属性读到 64 × 64 品牌图标，代码设置了独立 AppUserModelID。Windows 任务栏最终显示的图标未用屏幕验证；可双击便携入口，查看任务栏按钮及标题，再关闭窗口重新打开。[窗口属性](../../tmp/native-window-1206/proof/packed.log)
 
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+## 验收二 · 原生内核缺失时的回退
+
+`test_missing_webview2_reuses_browser_service` 模拟 pywebview 只提供旧内核 `mshtml`，断言窗口拒绝该内核、终端提示检查 WebView2 Runtime、浏览器入口恰好收到一次原服务的带令牌地址。`test_single_instance.py` 还覆盖启动器与命令行两种启动顺序、同时启动、工作区复用、运行中任务及虚拟光驱冲突。上述测试通过。未卸载本机 WebView2，系统默认浏览器的真实启动未测。[回退测试](tests/test_native_app.py) · [单实例测试](tests/test_single_instance.py)
+
+Windows 窗口进程以当前用户身份运行。访问光驱沿用已有的 `auto` 传输选择，SPTI 拒绝访问后尝试 IMAPI；Windows DVD 写入沿用现有 IMAPI 流程。普通用户实机读盘、刻录均未测。本卡没有接入物理光驱。[手册](docs/MANUAL.md)
+
+## 验收三 · 相关测试、自检与便携包
+
+测试根目录为 `C:/dp-rel/tmp/native-window-1206`。设置 `TEMP`、`TMP`、`MPLCONFIGDIR` 和各次 pytest 的 `--basetemp`；pytest 使用 `--ignore-glob=*b[l]ind*`。临时 pytest 启动插件将仓库选择器内置的三个 worker 调成共用卡要求的两个。浏览器测试通过仓库入口选择 `chrome-headless-shell` 154.0.8037.57，日志未见 Edge 回退警告。
+
+| 命令或复核 | 实际结果 |
+| --- | --- |
+| `python -X utf8 -B tools/related_tests.py --base 03e5704 --run` | 选中 94 个 pytest 文件、16 个 Node 测试。首轮 pytest 有 1,573 通过、3 失败、2 跳过，另有 197 个子测试通过、7 条警告，耗时 582.17 秒。16 个 Node 全部通过。[完整记录](../../tmp/native-window-1206/related.log) |
+| `python -X utf8 -B -m discprobe selftest`，源码单独运行一次 | 1,523 个检查标为 ok，1 个失败，退出码 1。失败为 `test_geo_unsteady::test_page_calibrate_arguments`。修正后未重跑整套源码 selftest。[自检记录](../../tmp/native-window-1206/selftest.log) |
+| `python -X utf8 -B "$env:TEMP/retry_related.py" --base 03e5704 --run`，以 `-k` 定点复核 | 4 通过，2.88 秒。覆盖首轮失败的 JavaScript 截取用例、打包用例 `test_disc_lab_export_gate` 的两个参数，以及中英故障引用校验。原失败分别源于行尾注释吞掉测试拼接的 `return`、嵌套 pytest 继承外层 `--basetemp`。[复核记录](../../tmp/native-window-1206/repair-checks.log) |
+| 网页卡补扫测试源码，同样通过相关测试运行器执行额外命中 | `grep_related.py --base 03e5704 --run` 补跑 `test_community_feed.py`，19 通过，1.88 秒。`grep_labels.py --base 03e5704 --run` 补跑 `test_cd_target_browser.mjs` 的 Disc Lab 虚拟 CD 流程，通过。 [打包引用补测](../../tmp/native-window-1206/grep-checks.log) · [界面文字补测](../../tmp/native-window-1206/grep-labels.log) |
+
+对 `tests/` 全目录检查了以下引用。相关测试选择器、补测和截图均只在本机运行。
+
+- `calibrate.js`、`newplan.js`、`preview.js`、`flow-navigation.js`、`newplan.css` 命中通过的 `test_web_guidance.py`，以及 16 个通过的 Node 文件：`test_calibration_capacity`、`test_generation_progress_browser`、`test_geo_progress`、`test_geo_unsteady`、`test_ime_activity`、`test_motion_browser`、`test_narrow_en_browser`、`test_novice_flow_browser`、`test_photo_wire`、`test_photo_wire_browser`、`test_review_library_newwork`、`test_rwb_flow`、`test_start_guide`、`test_walk2_preview_browser`、`test_web_errors_browser`、`test_web_retry_browser`。`realCalibrate`、`stopText =` 的匹配涵盖容量和不稳定转速两个测试，后者的源码截取边界已修复。
+- `build_winpack` 命中 `test_brand_assets`、`test_community_feed`、`test_focal_packaging`、`test_pack_inputs`、`test_release_packaging`、`test_single_instance` 和 `test_start_linux`。除上表已列出的打包夹具首轮失败外，各命中通过。还核对了 `discprobe.webui`、`discprobe.__main__` 等改动模块的导入。相关文件名和各轮失败项见日志。
+- 中文和英文旧文字查了“检测光盘 / Check disc”“下一步：刻录 / Next: burn”。中文“检测光盘”命中 `test_cd_target_browser.mjs`，补测结果见表。启动命令 `webui --open`、`discprobe app` 命中已通过的 `test_single_instance.py`。功能代码沿用原有函数名。已运行仓库指定的故障引用迁移脚本并复核 `test_troubleshoot.py`。
+
+### Windows 打包与离线启动
+
+在 `fc1f10e` 上执行 `python -X utf8 -B tools/build_winpack.py --ref HEAD --label native-1206 --out C:/dp-rel/tmp/native-window-1206/pack --cache C:/dp-rel/tmp/native-window-1206/inputs`。成功完整构建一次。裁剪前后两次包内 selftest 均通过，核对 674 个应用文件及各平台文件。[构建日志](../../tmp/native-window-1206/winpack.log) · [裁剪前](../../tmp/native-window-1206/pack-untrimmed.log) · [裁剪后](../../tmp/native-window-1206/pack-trimmed.log)
+
+| ZIP | 字节 |
+| --- | ---: |
+| Windows x64 | 127,656,432 |
+| Linux x86_64 | 170,670,367 |
+| 完整双平台 | 275,230,627 |
+| 核心 | 22,928,132 |
+
+Windows 新增 8 个运行依赖，共 180 个文件，解压后 3,641,267 字节。其实际 ZIP 条目占 1,166,797 字节，其中压缩数据 1,123,141 字节。这个增量按新增依赖条目计，未另建基点整包相减。[体积明细](../../tmp/native-window-1206/pack-sizes.json)
+
+原始 ZIP 解压后，实际启动 `Start (Windows).bat --local-only --no-drives --port 0`。日志确认用了包内 Python 和 pywebview，能从大厅进入编辑器和出图预览。其后把修正的返回导航和许可声明同步到解压副本，限制 WebView2 外部域名解析后再启动，确认重开回到预览并可返回编辑器。系统 WebView2 Runtime 和 .NET Framework 已预装，制作包时用本地锁定材料离线安装。未物理断网。表中 ZIP 取自 `fc1f10e`；后续导航、声明、文档和测试提交未另打最终 ZIP。[原包大厅](../../tmp/native-window-1206/proof/packed-lobby.png) · [原包预览](../../tmp/native-window-1206/proof/packed-preview.png) · [解压副本复验日志](../../tmp/native-window-1206/proof/packed-return.log)
+
+### 依赖下载与许可
+
+新增下载均来自 PyPI 官方文件服务，版本、文件名、标签、URL、SHA-256 已入锁。原有便携 Python 和两平台原有科学计算 wheel 使用本机缓存。proxy-tools 上游此版本只有源码包，构建时用锁定的 setuptools 离线生成 wheel。[仓库锁](tools/pack_inputs.lock.json) · [本次下载清单和散列](../../tmp/native-window-1206/pypi-inputs.json)
+
+| 包 | 版本 | 下载字节 | 许可或用途 |
+| --- | --- | ---: | --- |
+| pywebview | 6.2.1 | 525,463 | BSD-3-Clause |
+| pythonnet | 3.2.1 | 222,572 | MIT |
+| clr-loader | 0.3.1 | 55,730 | MIT |
+| cffi | 2.1.1 | 185,688 | MIT-0 |
+| pycparser | 3.12 | 62,600 | BSD-3-Clause |
+| proxy-tools | 0.1.0 | 2,978 | MIT，内含 Werkzeug 的 BSD 源码 |
+| bottle | 0.13.5 | 104,846 | MIT |
+| typing-extensions | 4.16.0 | 45,571 | PSF-2.0 |
+| setuptools | 84.2.1 | 876,263 | MIT，仅构建阶段 |
+
+上述 Python 运行依赖适合与 GPL-3.0-or-later 项目一同分发，须保留各自声明。pywebview wheel 带 Microsoft.Web.WebView2 SDK 1.0.3856.49，其 BSD 三条款声明和 proxy-tools 来源声明均已收录。Windows 系统 WebView2 Runtime 由操作系统提供；Linux 侧 PyGObject 由系统提供（LGPL-2.1+），macOS 侧 PyObjC 为 MIT。[随包声明](tools/native_window_licenses.txt) · [WebView2 SDK 上游许可](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49/License) · [pywebview](https://pypi.org/project/pywebview/6.2.1/) · [PyGObject](https://pygobject.gnome.org/) · [PyObjC](https://pypi.org/project/pyobjc-core/) · [GNU 许可证兼容说明](https://www.gnu.org/licenses/license-list.html)
+
+## 验收四 · 平台差异与真机复核步骤
+
+Windows WebView2 的 `navigator.gpu.requestAdapter()` 实际返回可用适配器。在指定的 headless shell 运行 `node C:/dp-rel/tmp/native-window-1206/platform.mjs`，模拟服务器返回 `darwin`、浏览器无 `navigator.gpu`。实际灯光预览走 CPU，首帧宽 384、无错误；测量页给出“Mac 暂不支持接光驱”并禁用下一步，出图预览说明仍可生成镜像。后端对 9 个光驱动作逐项测试，均返回明确的平台提示。[Windows 渲染器记录](../../tmp/native-window-1206/proof/source.log) · [平台复核脚本](../../tmp/native-window-1206/platform.mjs) · [平台接口测试](tests/test_native_app.py)
+
+**Linux WebKitGTK 真机未测。** 在有图形桌面的 Debian / Ubuntu x86_64 上，用同一可写目录复核：
+
+1. 解压 Linux 便携包。为系统 Python 3.11+ 安装 `python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 python3-venv`。
+2. 执行 `python3 -m venv --system-site-packages ~/.venvs/disc-probe-window`，再用 `~/.venvs/disc-probe-window/bin/python -m pip install pywebview==6.2.1`。
+3. 在解压目录执行 `DISC_PROBE_WINDOW_PYTHON=~/.venvs/disc-probe-window/bin/python bash start-linux.sh --local-only --no-drives`。确认出现原生大厅，打开示例的灯光预览，在无 WebGPU 的机器上确认出现画面并可旋转，无渲染错误；关窗、重开、返回编辑器。
+4. 在同一图形会话另选一个未装 pywebview 或 GI 的窗口解释器运行这条命令，核对终端给出缺包提示、浏览器可打开同一工作区。完成后从大厅退出或运行 `./linux/python/bin/python3 -m discprobe webui stop`。[Linux 安装说明](INSTALL-linux.md)
+
+**macOS WKWebView 真机未测。** 在有桌面的 Mac 上复核：
+
+1. 在源码根目录执行 `python3 -m venv .venv`、`source .venv/bin/activate`、`python -m pip install . pywebview==6.2.1`、`python -m discprobe app --local-only`。
+2. 打开原生大厅，导入作品或测量结果，进入编辑器和出图预览，生成本地镜像。进入测量及刻录相关入口，检查“Mac 暂不支持接光驱”提示。
+3. 打开灯光预览，核对能显示、旋转；在 WKWebView 检查器中记录 `await navigator.gpu?.requestAdapter?.()` 是否有适配器，以及无适配器时的 CPU 出图结果。关窗并用原命令重开，检查预览及返回操作。用 `python -m discprobe webui stop` 结束。[源码运行说明](docs/MANUAL.md)
+
+## 验收五 · 贴图试点与默认像素
+
+只选“新作品”的纸面。显式查询参数 `paper=laid` 为横向帘纹，`paper=woven` 为交织纤维。去掉参数即为默认；带令牌地址在 `#` 前添加 `&paper=laid` 或 `&paper=woven`。大厅描边、材质颜色保持原样。
+
+在着手改前端之前拍摄基点，改后用同一夹具、主题、尺寸和设备缩放重新拍摄，以整幅 RGB 图中任意通道有差异的像素数计。四组各含基点、默认、帘纹、交织，共 16 张 PNG。复核命令为 `node "$env:TEMP/shots.mjs" before`、`node "$env:TEMP/shots.mjs" after`、`python -X utf8 -B "$env:TEMP/compare.py"`。[并排对比页，点击图片可看原尺寸](../../tmp/native-window-1206/comparison/index.html) · [逐图差异数字](../../tmp/native-window-1206/comparison/pixels.json)
+
+| 主题与视口 | 默认相对基点 | 帘纹相对基点 | 交织相对基点 |
+| --- | ---: | ---: | ---: |
+| 纸色 1440 × 900 | 0 | 170,144 | 213,133 |
+| 墨色 1440 × 900 | 0 | 170,058 | 213,110 |
+| 纸色 390 × 844 | 0 | 37,529 | 46,716 |
+| 墨色 390 × 844 | 0 | 37,565 | 46,756 |
+
+## 临时文件、磁盘与待决定事项
+
+开跑前 C / D 盘空闲 8,405,843,968 / 9,009,250,304 字节；成功打包前 7,993,569,280 / 9,008,529,408；相关测试前 6,293,934,080 / 9,008,517,120；单独 selftest 前 6,024,179,712 / 9,008,496,640。打包和大测试期间监控两盘 3 GiB 停止线，未触发。已清理四个 ZIP、解压运行时、依赖缓存、本地测试镜像和构建中间件。截图、数字和日志保存在本机临时目录。本卡仅在指定分支提交，未推送、未合并，未上传，未接真光驱。
+
+| 待用户决定 | 本卡提供的依据 |
+| --- | --- |
+| 是否采用 pywebview 作为发行默认入口 | Windows 源码和便携入口有真窗证据，沿用原服务和系统网页内核。Linux 与 Mac 仍需要真机验收。 |
+| 普通 Windows 用户的权限策略 | 当前沿用 SPTI → IMAPI；是否另做按需提权，由实际用户的权限和设备测试决定。 |
+| 便携包可接受的体积与系统前提 | 新依赖的压缩条目共 1,166,797 字节。当前离线原生窗口以目标机预装 WebView2 Runtime 为前提；是否另发运行时离线安装材料待定。 |
+| 纸张外观 | 原纸面、横向帘纹、交织纤维均可在两主题、两宽度下比较，默认仍为原纸面。 |
+
+STATUS: DONE
