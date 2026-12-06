@@ -747,7 +747,7 @@
     "steps": {"zh": ["在同一张标靶盘上转不同角度再拍几张，等有一致的读数。"], "en": ["Take more photos of the same target from different angles and look for agreeing readings."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 203, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 227, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 1009, "keyword": "L scans disagree"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 203, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 227, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 1026, "keyword": "L scans disagree"}]
   },
   {
     "id": "photo-duplicate",
@@ -777,7 +777,7 @@
     "steps": {"zh": ["再拍一张不同角度的照片，让条纹覆盖更完整。"], "en": ["Take another photo from a different angle with fuller pattern coverage."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 204, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 53, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1061, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1067, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1069, "keyword": "L moves when one photo is left out"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 204, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 53, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1078, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1084, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1086, "keyword": "L moves when one photo is left out"}]
   },
   {
     "id": "photo-large-residual",
@@ -827,7 +827,7 @@
     "steps": {"zh": ["用同一张盘，转一下再拍不同角度的照片。"], "en": ["Turn the same disc and take another photo from a different angle."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 227, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 248, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1083, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 1005, "keyword": "fewer than two photos"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 227, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 248, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1100, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 1022, "keyword": "fewer than two photos"}]
   },
   {
     "id": "photo-pending",

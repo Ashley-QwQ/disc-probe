@@ -810,7 +810,10 @@ def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda 
     """
     step = min(0.6, 0.5 * design.min_feature_mm)
     Ls = np.arange(L_range[0], L_range[1] + 1e-6, step)
-    first = _read_range(rgb8, design, focal_px, Ls, log)
+    # The rim, ring and polar stages do not depend on L: a retry reuses them and only scans the new windows.
+    # Redoing them doubled the time of a failing photo (20 s to 45 s on a Disc Lab photo, 2026-12-05).
+    geometry = {}
+    first = _read_range(rgb8, design, focal_px, Ls, log, geometry)
     if first["status"] == "ok" and tuple(L_range) != DEFAULT_L_RANGE and dvd_bit_nm is not None:
         blocks = dvd_completion_blocks(first["L_mm"], dvd_bit_nm)
         if blocks is not None:
@@ -825,7 +828,7 @@ def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda 
     indices = np.arange(len(Ls))
     offsets = [round(n * block / step) for n in (-2, -1, 0, 1, 2)]
     grid = L_range[0] + step * np.unique(np.concatenate([indices + k for k in offsets]))
-    wide = _read_range(rgb8, design, focal_px, grid, log)
+    wide = _read_range(rgb8, design, focal_px, grid, log, geometry)
     if wide["status"] == "ok" and not L_range[0] <= wide["L_scan_mm"] <= L_range[1]:
         blocks = dvd_completion_blocks(wide["L_mm"], dvd_bit_nm)
         if blocks is not None:
@@ -834,8 +837,12 @@ def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda 
     return first
 
 
-def _read_range(rgb8, design, focal_px, Ls, log):
-    """rgb8: uint8 H x W x 3. Returns a dict; 'status' is 'ok' or names why L should not be trusted."""
+def _read_range(rgb8, design, focal_px, Ls, log, geometry=None):
+    """rgb8: uint8 H x W x 3. Returns a dict; 'status' is 'ok' or names why L should not be trusted.
+
+    geometry, when given, keeps the L-independent stages for a second scan of the same photo."""
+    if geometry:
+        return _scan_range(dict(geometry["base"]), geometry, design, Ls)
     h, w = rgb8.shape[:2]
     if focal_px is None:
         focal_px = 26.0 / 36.0 * max(w, h)
@@ -870,20 +877,30 @@ def _read_range(rgb8, design, focal_px, Ls, log):
         if rms < 0.09 and info["ring_frac"] > 0.3:
             break
     tried = sorted(tried, key=lambda t: -t[0])[:3]
-    T_hp = None
+    state = dict(base=dict(res), tried=tried, lg=lg_cache, polar={}, px_mm_of=px_mm_of, T_hp=None)
+    if geometry is not None:
+        geometry.update(state)
+    return _scan_range(res, state, design, Ls)
+
+
+def _scan_range(res, state, design, Ls):
+    """Scan L over the located geometries, then vote; the second half of _read_range."""
+    tried, lg_cache, polar, px_mm_of = state["tried"], state["lg"], state["polar"], state["px_mm_of"]
+    T_hp = state["T_hp"]
     # The pattern itself decides among the best geometries: only a right one gives a sharp peak in L.
     best_scan = None
-    for lock, H_, info_, sig_ in tried:
-        radii, G_, good_ = prepare_polar(lg_cache[sig_], H_, design)
+    for k, (lock, H_, info_, sig_) in enumerate(tried):
+        if k not in polar:
+            polar[k] = prepare_polar(lg_cache[sig_], H_, design)
+        radii, G_, good_ = polar[k]
         if T_hp is None:
-            T_hp = _template_f(design, radii)
+            T_hp = state["T_hp"] = _template_f(design, radii)
         score_, cs_ = scan_L(G_, good_, T_hp, radii, Ls)
         z_ = float(_z_peak(score_).max())
         if best_scan is None or z_ > best_scan[0]:
             best_scan = (z_, H_, info_, G_, good_, score_, cs_)
         if z_ > 15:
             break
-    lg_cache = None
     zmax, H, info, G, good, score, cs = best_scan
     res.update(info)
     res["px_per_mm"] = px_mm_of(H)
