@@ -210,8 +210,8 @@ def verify_wheel(path, entry, platform):
         names = archive.namelist()
         if any(not allowed(member) for member in names):
             raise ValueError(f"excluded entry in {path.name}")
-        metadata, = (member for member in names if member.endswith(".dist-info/METADATA"))
-        wheel_file, = (member for member in names if member.endswith(".dist-info/WHEEL"))
+        metadata, = (member for member in names if member.count("/") == 1 and member.endswith(".dist-info/METADATA"))
+        wheel_file, = (member for member in names if member.count("/") == 1 and member.endswith(".dist-info/WHEEL"))
         info = BytesParser().parsebytes(archive.read(metadata))
         wheel = BytesParser().parsebytes(archive.read(wheel_file))
     if canonicalize_name(info["Name"]) != name or info["Version"] != str(version):
