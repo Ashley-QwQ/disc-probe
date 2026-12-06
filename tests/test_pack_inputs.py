@@ -39,7 +39,7 @@ def inputs(tmp_path):
     for target in ("windows", "linux"):
         for entry in lock[target]:
             path = cache / entry["file"]
-            if entry["kind"] == "wheel":
+            if entry["kind"] in ("wheel", "build-wheel"):
                 wheel(path, entry)
             else:
                 path.write_bytes(b"runtime stub: invalid inputs are rejected before extraction")

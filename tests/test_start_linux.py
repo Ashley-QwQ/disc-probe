@@ -71,7 +71,7 @@ def test_linux_launcher_execs_bundled_python_from_package_root(package):
     assert result.returncode == 0, result.stderr
     cwd, argv = json.loads(result.stdout)
     assert Path(cwd) == root
-    assert argv == ["-X", "utf8", "-B", "-m", "discprobe", "webui", "--open",
+    assert argv == ["-X", "utf8", "-B", "-m", "discprobe", "app",
                     "--local-only", "--out", "my results"]
     assert not (root / ".venv").exists()
 
