@@ -28,6 +28,9 @@ def test_full_placement_must_be_usable():
         placement({**params, 'centre_mm': [0, -50.5]})
     with pytest.raises(ValueError, match='out of range'):
         placement({**params, 'fade_views': [float('nan')] * 16})
+    # Include the horizontal margin reserved for the projected side faces.
+    default = placement(dict(centre_mm=[0, -38.6], size_mm=[27.25, 15]))
+    assert default['size_mm'] == [27.25, 15]
 
 
 def test_jobs_require_dvd_and_never_take_a_drive(tmp_path):

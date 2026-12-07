@@ -149,9 +149,19 @@ export const controls={
   listKey(e){if(e.target.closest('input'))return;const row=e.target.closest('[data-mask-id]');if(row){if(isActionEnter(e)){e.preventDefault();e.stopPropagation();this.maskClick(e);}if(e.key==='F2'){e.preventDefault();e.stopPropagation();this.maskRename(e);}if(e.key==='Delete'){e.preventDefault();e.stopPropagation();row.querySelector('button').click();}return;}this.layerKey(e);},
   right(){const w=this.h.dom();if(!w)return;this.init();this.rigSync?.();const scroll=w.right.querySelector('.ed-material-scroll')?.scrollTop??0;
     mountColourShootStyles();
+    const state=this.panelState(),holo=this.h.holo,previousTab=state.tab;
+    const selected=holo?.enabled()&&this.s.layers.find(l=>l.id===this.s.selected&&l.holo);
+    if((selected?.id??null)!==(state.holoLayer??null)){
+      state.holoLayer=selected?.id??null;
+      if(selected){if(state.tab!=='holo')state.beforeHolo=state.tab;state.tab='holo';}
+      else if(state.tab==='holo')state.tab=state.beforeHolo??'tone';
+    }
+    holo?.unmount();
     w.right.innerHTML=this.materialsHTML();
     if(this.rigOpen?.())this.swatches();const content=w.right.querySelector('.ed-material-scroll');
-    this.h.holo?.(content);content.scrollTop=scroll;
+    holo?.mountAdd(w.right.querySelector('.holo-add'));
+    holo?.mount(content.querySelector('#ed-holo-panel:not([hidden])'));
+    content.scrollTop=previousTab===state.tab?scroll:0;
     if(!w.right.dataset.edBound){
       w.right.dataset.edBound='yes';
       w.right.addEventListener('click',e=>this.materialClick(e));
@@ -263,7 +273,7 @@ export const controls={
   },
   // DVD opens the picture workflow; hand-picked materials share the existing rig.
   materialsHTML(){const s=this.s,t=this.t,lang=this.h.lang(),w=rigWords(lang),open=!!this.rigOpen?.(),zh=lang==='zh';
-    const tab=this.panelState().tab,info=zh?'说明':'About',hasMask=this.hasFillSelection(),dvd=s.media==='dvd';
+    const state=this.panelState(),tab=state.tab,info=zh?'说明':'About',hasMask=this.hasFillSelection(),dvd=s.media==='dvd',holo=this.h.holo;
     const segments=(key,label,keys,disabled=()=>false)=>`<div class="ed-fill-choice"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${keys.map(k=>`<button type="button" data-ed-choice="${key}" data-value="${k}" aria-pressed="${this.options[key]===k}" ${disabled(k)?'disabled aria-describedby="ed-mask-why"':''}>${t[k]}</button>`).join('')}</div></div>`;
     const modes=segments('fillKind',t.pattern,['material','pattern','effect']);
     const canFill=open&&(this.options.target==='mask'?hasMask:!!s.layers.find(l=>l.id===s.selected&&!l.locked));
@@ -288,12 +298,15 @@ export const controls={
     const picture=dvd?`<section id="ed-colour-picture-panel" class="ed-rig ed-colour-picture" aria-label="${this.colourWords.label}" ${tab==='colour-picture'?'':'hidden'}>
       ${tab==='colour-picture'?this.colourPictureHTML():''}</section>`:'';
     const manual=`<section id="ed-colour-panel" class="ed-rig" aria-label="${w.title}" ${tab==='colour'?'':'hidden'}>${!dvd||tab==='colour'?colour:''}</section>`;
-    const advanced=dvd?`<details class="ed-material-advanced" ${tab==='colour'?'open':''}>
+    const advanced=dvd?`<details class="ed-material-advanced" ${tab==='colour'?'open':''} ${tab==='holo'?'hidden':''}>
       <summary data-ed-tab="colour" aria-controls="ed-colour-panel">${colourPictureWords(lang).advanced}</summary>${manual}</details>`:manual;
     return `<section class="ed-materials"><div class="seg ed-panel-tabs" role="group" aria-label="${zh?'编辑':'Edit'}">
-      ${dvd?button('colour-picture',this.colourWords.label):''}${button('tone',t.toneH)}${dvd?'':button('colour',w.title)}</div>
+      ${dvd?button('colour-picture',this.colourWords.label):''}${button('tone',t.toneH)}${dvd?'':button('colour',w.title)}
+      ${state.holoLayer==null?'':button('holo',holo.t.name)}</div>
+      ${holo?.supported()?this.h.proSwitch():''}${holo?.enabled()?'<div class="holo-add"></div>':''}
       <div class="ed-material-scroll">${picture}<div id="ed-tone-panel" ${tab==='tone'?'':'hidden'}>
       ${this.toneSection()||`<p class="note quiet">${zh?'先选一张图片，再调整影调。':'Select a picture to adjust its tone.'}</p>`}</div>
+      ${state.holoLayer==null?'':`<section id="ed-holo-panel" class="holo-panel" aria-label="${holo.t.name}" ${tab==='holo'?'':'hidden'}></section>`}
       ${advanced}</div></section>`;
   },
   showTab(tab){

@@ -48,10 +48,10 @@ export function drawView(g, face, layer, angle, distance, size) {
   g.filter = 'none';
 }
 
-export async function textFace(settings) {
+export async function textFace(settings, width = 500, height = 300) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
+  canvas.width = width;
+  canvas.height = height;
   const g = canvas.getContext('2d');
   const lines = settings.text.split('\n');
   const family = settings.font === 'Mona Sans' ? 'Holo Mona Sans' : 'Archivo';
@@ -59,12 +59,12 @@ export async function textFace(settings) {
   const font = size => `800 ${size}px "${family}", "Microsoft YaHei UI", sans-serif`;
   g.font = font(100);
   const longest = Math.max(1, ...lines.map(line => g.measureText(line).width));
-  const size = Math.min(100 * 464 / longest, 216 / (1.18 * lines.length));
+  const size = Math.min(100 * width * .90625 / longest, height * .84375 / (1.18 * lines.length));
   g.font = font(size);
   g.fillStyle = '#f5f5f5';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  lines.forEach((line, i) => g.fillText(line, 256, 128 + (i - (lines.length - 1) / 2) * size * 1.18));
+  lines.forEach((line, i) => g.fillText(line, width / 2, height / 2 + (i - (lines.length - 1) / 2) * size * 1.18));
   return canvas;
 }
 

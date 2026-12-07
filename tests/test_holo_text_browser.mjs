@@ -13,6 +13,7 @@ const base = await realpath(tmpdir());
 const temp = await mkdtemp(join(base, 'holo-browser-'));
 const run = join(temp, 'results', 'sample');
 const shots = process.env.DP_HOLO_SHOTS;
+const defaultPreview = process.argv.includes('--default-preview');
 const pending = new Map();
 let server, browser, socket, seq = 0, stdout = '', stderr = '', passed = false;
 
@@ -37,6 +38,21 @@ async function evaluate(expression) {
   const result = await cdp('Runtime.evaluate', {expression, awaitPromise:true, returnByValue:true});
   assert.ok(!result.exceptionDetails, result.exceptionDetails?.exception?.description ?? result.exceptionDetails?.text);
   return result.result.value;
+}
+
+const press = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+async function escapeKey() {
+  const key = {key:'Escape', code:'Escape', windowsVirtualKeyCode:27};
+  await cdp('Input.dispatchKeyEvent', {type:'keyDown', ...key});
+  await cdp('Input.dispatchKeyEvent', {type:'keyUp', ...key});
+}
+
+async function capture(name) {
+  if (!shots) return;
+  await mkdir(shots, {recursive:true});
+  await evaluate('document.fonts.ready');
+  const {data} = await cdp('Page.captureScreenshot', {format:'png'});
+  await writeFile(join(shots, name + '.png'), Buffer.from(data, 'base64'));
 }
 
 try {
@@ -72,6 +88,7 @@ try {
   };
   await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', {width:1440, height:900, deviceScaleFactor:1, mobile:false});
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'no-preference'}]});
   await cdp('Page.addScriptToEvaluateOnNewDocument', {source:`
     localStorage.setItem('dp-lang','zh'); localStorage.setItem('dp-theme','dark');
     window.testErrors = [];
@@ -95,25 +112,57 @@ try {
     const item = {kind:'disc', id:'sample', name:'DVD-R sample', s:'good', geo:${JSON.stringify(geo)}};
     start({$:id=>document.getElementById(id), lang:()=> 'zh', T:()=>({}), reduce:true, current:()=>({col:'dvd',item}),
       focusDisc:()=>null, nextWhy(){}, state:()=>({}), catalogue:()=>[item], backend:{state:async()=>({})}},
-      {newPlan:true, name:'Two-line sample', fly:false});
+      {newPlan:true, name:${JSON.stringify(defaultPreview ? '立体字样例' : 'Two-line sample')}, fly:false});
     window.edit = editorActions(); window.makeBurnFile = makeBurnFile;
-    document.querySelector('.holo-panel summary').click();
-    if (!document.querySelector('.holo-panel').open) throw Error('The PRO-Experimental panel did not open');
-    document.querySelector('[data-holo-add]').click();
   })()`);
+  assert.equal(await evaluate(`document.querySelector('[data-a=pro]').getAttribute('aria-checked')`), 'false');
+  assert(await evaluate(`!document.querySelector('[data-holo-add], [data-ed-tab=holo]')`));
+  await press('[data-a=pro]');
+  assert(await evaluate(`!document.querySelector('[data-ed-tab=holo]')`));
+  await press('[data-holo-add]');
   await until(() => evaluate('edit.state().layers.some(layer => layer.holo)'), 'Text layer was not created');
+  const initial = await evaluate(`(() => {
+    const {id, x, y, width, w, h} = edit.state().layers[0];
+    return {id, x, y, width, height:width * h / w};
+  })()`);
+  assert.deepEqual({...initial, id:undefined}, {id:undefined, x:0, y:38.6, width:25, height:15});
+  const holoTab = '[data-ed-tab=holo]';
+  assert.equal(await evaluate(`document.querySelector('${holoTab}').getAttribute('aria-pressed')`), 'true');
+  const drag = await evaluate(`(() => {
+    const {cx, cy, s} = edit.editor.h.view();
+    return {x:cx, y:cy + 38.6 * s, blockedX:cx + 40 * s, blockedY:cy};
+  })()`);
+  await cdp('Input.dispatchMouseEvent', {type:'mousePressed', x:drag.x, y:drag.y, button:'left', buttons:1, clickCount:1});
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved', x:drag.blockedX, y:drag.blockedY, button:'left', buttons:1});
+  await cdp('Input.dispatchMouseEvent', {type:'mouseReleased', x:drag.blockedX, y:drag.blockedY, button:'left', clickCount:1});
+  assert.deepEqual(await evaluate(`edit.state().layers.map(({x,y})=>[x,y])`), [[0,38.6]]);
+  assert.match(await evaluate(`document.querySelector('.toast.on')?.textContent ?? ''`), /可用区域/);
+
+  await evaluate(`document.querySelector('canvas.main').focus()`);
+  await escapeKey();
+  assert(await evaluate(`!document.querySelector('${holoTab}')`));
+  await press(`.lay[data-id="${initial.id}"] .nm`);
+  assert.equal(await evaluate(`document.querySelector('${holoTab}').getAttribute('aria-pressed')`), 'true');
+  await press('[data-ed-tab=tone]');
+  assert.equal(await evaluate(`document.querySelector('[data-ed-tab=tone]').getAttribute('aria-pressed')`), 'true');
+  await press('[data-a=pro]');
+  assert(await evaluate(`!document.querySelector('[data-holo-add], [data-ed-tab=holo], .holo-panel')`));
+  await press('[data-a=pro]');
+  assert.equal(await evaluate(`document.querySelector('${holoTab}').getAttribute('aria-pressed')`), 'true');
   await evaluate(`(() => {
     window.change = (selector, value, type='change') => {
       const field = document.querySelector(selector); field.value=value; field.dispatchEvent(new Event(type,{bubbles:true}));
     };
-    change('.fbar [data-k=width]', '1.8', 'input');
-    change('[data-holo=text]', ${JSON.stringify('HI\nOK')});
   })()`);
-  await until(() => evaluate(`edit.state().layers[0].holo.text === ${JSON.stringify('HI\nOK')} && !document.querySelector('[data-holo-solve]').disabled`), 'Invalid text placement');
+  if (!defaultPreview) {
+    await evaluate(`change('.fbar [data-k=width]', '1.8', 'input'); change('[data-holo=text]', ${JSON.stringify('HI\nOK')});`);
+    await until(() => evaluate(`edit.state().layers[0].holo.text === ${JSON.stringify('HI\nOK')}`), 'Text edit did not apply');
+  }
+  await until(() => evaluate(`!document.querySelector('[data-holo-solve]').disabled`), 'Invalid text placement');
   await evaluate(`change('.fbar [data-k=x]', '41', 'input')`);
   assert.equal(await evaluate('edit.state().layers[0].x'), 0);
   await evaluate(`change('.fbar [data-k=x]', '0', 'input'); document.querySelector('[data-holo-solve]').click()`);
-  await until(() => evaluate(`!document.querySelector('.holo-comparison img').hidden && document.querySelector('.holo-comparison img').naturalWidth > 0`), 'No prediction', 175000);
+  await until(() => evaluate(`!document.querySelector('.holo-comparison img').hidden && document.querySelector('.holo-comparison img').naturalWidth > 0`), 'No prediction', defaultPreview ? 720000 : 175000);
   const comparison = await evaluate(`(async () => {
     const image = document.querySelector('.holo-comparison img');
     const job = new URL(image.src).pathname.split('/')[3];
@@ -124,29 +173,83 @@ try {
   assert.equal(comparison.report.views.length, 16);
   assert(comparison.report.lit_pixels > 0 && comparison.report.brightness_limit > 0 && comparison.events >= 3);
   assert.equal(comparison.target, comparison.prediction);
-  await evaluate(`change('[data-holo-view]', '15', 'input'); document.querySelector('.holo-comparison').scrollIntoView({block:'center'})`);
-  if (shots) {
-    await mkdir(shots, {recursive:true});
-    const {data} = await cdp('Page.captureScreenshot', {format:'png'});
-    await writeFile(join(shots, 'holo-text-prediction.png'), Buffer.from(data, 'base64'));
-  }
-  const result = await evaluate(`(async () => {
-    const iso = await makeBurnFile();
-    const result = await (await fetch('/api/jobs/' + iso.job)).json();
-    const works = await (await fetch('/api/works')).json();
-    const recover = await (await fetch('/api/image-job?job=' + iso.job)).json();
-    return {iso, channel:result.result.channels, works, recover};
+  const view = defaultPreview ? 12 : 15;
+  await evaluate(`change('[data-holo-view]', '${view}', 'input')`);
+  await until(() => evaluate(`(() => {
+    const image = document.querySelector('.holo-comparison img');
+    return image.src.endsWith('/${view}') && image.complete && image.naturalWidth > 0;
+  })()`), 'Right-column prediction did not load');
+  const panel = await evaluate(`(() => {
+    const img = document.querySelector('.holo-comparison img'), col = document.querySelector('.col-r');
+    return {width:img.clientWidth, height:img.clientHeight, col:col.clientWidth,
+      visible:img.getBoundingClientRect().bottom <= col.getBoundingClientRect().bottom};
   })()`);
-  assert.equal(result.iso.sectors, 64);
-  assert(result.channel.design_frames > 0 && result.channel.sample_lbas.length > 0);
-  assert(result.channel.baseline_dsv_max <= 100);
-  assert.match(JSON.stringify(result.works), /iso_ready/);
-  assert.equal(result.recover.phase, 'ready');
-  assert.equal(result.recover.iso.grating, true);
+  assert(panel.width / panel.col > .85 && panel.height > 60 && panel.visible);
+  await capture('holo-text-prediction');
+
+  await evaluate(`document.querySelector('[data-holo-expand]').focus()`);
+  await press('[data-holo-expand]');
+  await until(() => evaluate(`(() => {
+    const dlg = document.querySelector('.holo-dialog'), img = dlg.querySelector('img');
+    return dlg.open && img.complete && img.naturalWidth > 0;
+  })()`), 'Expanded prediction did not load');
+  const modal = await evaluate(`(() => {
+    const dlg = document.querySelector('.holo-dialog'), cv = document.querySelector('.cv');
+    return {width:dlg.clientWidth, img:dlg.querySelector('img').clientWidth, canvas:cv.clientWidth,
+      count:dlg.querySelectorAll('.holo-comparison figure').length, focused:document.activeElement.hasAttribute('data-holo-close')};
+  })()`);
+  assert.equal(modal.count, 2);
+  assert(modal.focused && modal.width / modal.canvas > .95 && modal.img > panel.width * 1.5);
+  assert.match(await evaluate(`document.querySelector('.holo-dialog').textContent`), /模型预测，不是照片/);
+  await capture('holo-text-expanded');
+  await evaluate(`change('.holo-dialog [data-holo-view]', '0', 'input')`);
+  assert.equal(await evaluate(`document.querySelector('[data-holo-view]').value`), '0');
+  await press('.holo-dialog [data-holo-play]');
+  await until(() => evaluate(`+document.querySelector('.holo-dialog [data-holo-view]').value > 0`), 'Expanded playback did not move');
+  await evaluate(`change('.holo-dialog [data-holo-view]', '15', 'input')`);
+  await until(() => evaluate(`+document.querySelector('.holo-dialog [data-holo-view]').value < 15`), 'Expanded playback did not reverse');
+  await escapeKey();
+  assert(await evaluate(`!document.querySelector('.holo-dialog').open && document.activeElement.hasAttribute('data-holo-expand')`));
+  assert.equal(await evaluate(`edit.state().selected`), initial.id);
+  await press('.holo-panel > [data-holo-preview] canvas');
+  assert(await evaluate(`document.querySelector('.holo-dialog').open`));
+  await press('[data-holo-close]');
+  assert(await evaluate(`!document.querySelector('.holo-dialog').open`));
+
+  await cdp('Emulation.setDeviceMetricsOverride', {width:375, height:800, deviceScaleFactor:1, mobile:false});
+  await press('.ed-panel-picker [data-panel=tone]');
+  await press(holoTab);
+  await press('[data-holo-expand]');
+  assert(await evaluate(`(() => {
+    const dlg = document.querySelector('.holo-dialog'), box = dlg.getBoundingClientRect();
+    return dlg.open && box.left >= 0 && box.right <= innerWidth && dlg.scrollWidth <= dlg.clientWidth;
+  })()`));
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'reduce'}]});
+  await evaluate(`change('.holo-dialog [data-holo-view]', '8', 'input')`);
+  assert(await evaluate(`document.querySelector('.holo-dialog [data-holo-play]').disabled`));
+  await press('[data-holo-close]');
+  await cdp('Emulation.setDeviceMetricsOverride', {width:1440, height:900, deviceScaleFactor:1, mobile:false});
+  let exported;
+  if (!defaultPreview) {
+    const result = await evaluate(`(async () => {
+      const iso = await makeBurnFile();
+      const result = await (await fetch('/api/jobs/' + iso.job)).json();
+      const works = await (await fetch('/api/works')).json();
+      const recover = await (await fetch('/api/image-job?job=' + iso.job)).json();
+      return {iso, channel:result.result.channels, works, recover};
+    })()`);
+    assert.equal(result.iso.sectors, 64);
+    assert(result.channel.design_frames > 0 && result.channel.sample_lbas.length > 0);
+    assert(result.channel.baseline_dsv_max <= 100);
+    assert.match(JSON.stringify(result.works), /iso_ready/);
+    assert.equal(result.recover.phase, 'ready');
+    assert.equal(result.recover.iso.grating, true);
+    exported = {sectors:result.iso.sectors, channel:result.channel};
+  }
   assert.deepEqual(await evaluate('testErrors'), []);
-  console.log(JSON.stringify({lit_pixels:comparison.report.lit_pixels, limit:comparison.report.brightness_limit,
+  console.log(JSON.stringify({defaultPlacement:initial, panel, modal, lit_pixels:comparison.report.lit_pixels, limit:comparison.report.brightness_limit,
     mean_error:comparison.report.lum_abs_err_rel, weak_views:comparison.report.views.flatMap((v,i)=>v.below_target?[i+1]:[]),
-    progress_events:comparison.events, sectors:result.iso.sectors, channel:result.channel}));
+    progress_events:comparison.events, ...exported}));
   passed = true;
 } catch (error) {
   await writeFile(join(temp, 'core.log'), `${stdout}\n${stderr}`);

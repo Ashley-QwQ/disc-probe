@@ -548,9 +548,9 @@ function addImageLayer(name, source, w, h, gridSource, placement = {}) {
 }
 
 function addHoloText(settings, picture) {
-  const candidate = {holo:settings, x:0, y:38.6, w:picture.width, h:picture.height, width:12, rot:0};
+  const candidate = {holo:settings, x:0, y:38.6, w:picture.width, h:picture.height, width:25, rot:0};
   // Prefer six o'clock, then look for a usable place inside the currently drawable ranges.
-  for (const width of [12, 8, 4]) {
+  for (const width of [25, 20, 15, 12, 8, 4]) {
     for (const direction of [1, -1]) {
       for (const radius of [38.6, 32, 45, 28, 49]) {
         Object.assign(candidate, {width, y:radius * direction});
@@ -562,7 +562,13 @@ function addHoloText(settings, picture) {
 }
 
 function validHoloMove(layer, changes) {
-  return !layer.holo || holo.canPlace({...layer, ...changes});
+  if (!layer.holo) return true;
+  const valid = holo.canPlace({...layer, ...changes});
+  if (drag?.L === layer) {
+    if (!valid && !drag.holoWarned) toast(holo.t.misplaced);
+    drag.holoWarned = !valid;
+  }
+  return valid;
 }
 function addEffect(kind) {
   if(S.layers.length>=16){toast(T().tooMany);return;}
@@ -1410,10 +1416,10 @@ function onWheel(e) {
   else { followFit = false; V.cx -= e.deltaX; V.cy -= e.deltaY; viewChanged(); }
 }
 function onKey(e) {
-  if (!isOn() || !S) return;
+  if (!isOn() || !S || holo?.dialog?.open) return;
   if (e.key === "Escape" && editor?.closeLayerActions()) { e.preventDefault(); e.stopPropagation(); return; }
   if (e.target.closest?.("input, select, textarea")) return;
-  if (e.target.closest?.(".lay button, .ed-colour-picture :is(button, summary), .ed-material-advanced > summary") &&
+  if (e.target.closest?.(".lay button, .ed-materials :is(button, summary)") &&
       (e.key === " " || isActionEnter(e))) return;
   if ((e.ctrlKey || e.metaKey) && (e.key === "g" || e.key === "G")) {
     e.preventDefault();
@@ -1766,12 +1772,14 @@ function slider(id, label, min, max, step, value) {
   return `<div class="ctl"><label for="${id}">${label}</label><input class="num" id="${id}-n" type="number" min="${min}" max="${max}" step="${step}" value="${esc(value)}" data-k="${id}">` +
     `<input class="rng" id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${esc(value)}" data-k="${id}"></div>`;
 }
+function proSwitch() {
+  return `<div class="pro-sw"><span class="lbl"><span class="pr">PRO</span>-Experimental</span>` +
+    `<button class="sw" type="button" role="switch" aria-checked="${S.pro}" aria-label="${T().proAria}" data-a="pro"></button></div>`;
+}
 function buildRight() {
   if(editor){editor.right();return;}
   if (!W) return;
   const t = T(), tone = S.tone, L = sel();
-  const proSw = `<div class="pro-sw"><span class="lbl"><span class="pr">PRO</span>-Experimental</span>` +
-    `<button class="sw" type="button" role="switch" aria-checked="${S.pro}" aria-label="${t.proAria}" data-a="pro"></button></div>`;
   const toneS = `<section><h3>${t.tone}</h3>` +
     slider("dither", t.dither, 0, 100, 1, tone.dither) + slider("bright", t.bright, -64, 64, 1, tone.bright) +
     `<div class="ctl-line"><span>${t.levels}</span><div class="seg" role="group" aria-label="${t.levels}">` +
@@ -1819,7 +1827,7 @@ function buildRight() {
     `<p class="note">${t.precNote[um]}</p>` + (um < 20 ? `<p class="note quiet">${t.precCost(cells)}</p>` : "") +
     `<label class="chk"><input type="checkbox" data-k="loupe" ${S.loupe ? "checked" : ""}>${t.loupe}</label></section>`;
 
-  W.right.innerHTML = proSw + toneS + `<p class="note quiet pro-only" style="padding:0 0 12px">${t.proNote}</p>` + colourS + fxS + precS;
+  W.right.innerHTML = proSwitch() + toneS + `<p class="note quiet pro-only" style="padding:0 0 12px">${t.proNote}</p>` + colourS + fxS + precS;
   W.ws.classList.toggle("pro-on", S.pro);
   bindScene();
   updateTilt();
@@ -1856,7 +1864,15 @@ function rightInput(e) {
 function rightClick(e) {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.a === "pro") { S.pro = !S.pro; buildRight(); draw(); return; }
+  if (b.dataset.a === "pro") {
+    S.pro = !S.pro;
+    S.dirty = true;
+    W.dirty.classList.add("on");
+    W.ws.classList.toggle("pro-on", S.pro);
+    buildRight(); draw();
+    W.right.querySelector('[data-a="pro"]')?.focus({preventScroll:true});
+    return;
+  }
   if (b.dataset.lv) { S.tone.levels = Number(b.dataset.lv); buildRight(); queueCompose(); return; }
   if (b.dataset.a === "reset") { S.tone = { ...DEFAULT_TONE }; buildRight(); queueCompose(); return; }
   if (b.dataset.a === "auto") {
@@ -2734,7 +2750,8 @@ function build() {
     if (proj) openProject(proj); else importFiles(files);
   });
   holo ??= new HoloPanel({plan:()=>S, layer:sel, rings:()=>S.rings?.length ? S.rings : [pictureRange()],
-    lang:()=>api.lang(), active:isOn, enabled:()=>hasCapability("holo-text"), draw, error:toast, add:addHoloText,
+    lang:()=>api.lang(), active:isOn, supported:()=>hasCapability("holo-text"),
+    bounds:()=>W.cv.getBoundingClientRect(), draw, error:toast, add:addHoloText,
     dark(value) { checkpoint(); S.holoDark = value; changed(); },
     change(layer, settings, picture) {
       checkpoint();
@@ -2746,7 +2763,7 @@ function build() {
       changed();
     }});
   editor ??= new Editor({state:()=>S,dom:()=>W,lang:()=>api.lang(),view:()=>V,colour:cssVar,active:isOn,source:rasterSource,
-    holo:parent=>holo.mount(parent),
+    holo, proSwitch,
     checkpoint, changed, draw, status:viewNote, annulus, fit, undo, redo, selectionEdit, rollback:history=>{const snap=S.past.pop();if(snap)restore(snap);Object.assign(S,history);W.dirty.classList.toggle('on',S.dirty);refreshLayerRows();}, rename:id=>{const row=W.left.querySelector(`[data-id="${id}"]`);if(row)leftDbl({target:row.querySelector(".nm")});}, error:toast,tool:setTool,rebuild:()=>{buildLeft();buildRight();},
     raster:g=>rasterise(-60,-60,60,60,g.width/120,false),
     shapeLayer:(name, geometry, rgb)=>{
@@ -2782,6 +2799,7 @@ addEventListener("beforeunload", e => {
 });
 function resize(force = false) {
   const r = W.cv.getBoundingClientRect(), stage = W.surface.getBoundingClientRect();
+  holo?.positionDialog();
   if (!(stage.width > 0 && stage.height > 0 && r.width > 0 && r.height > 0)) return;
   // Both rectangles move together during the editor's entrance.
   const x = r.left - stage.left, y = r.top - stage.top, dpr = devicePixelRatio || 1;
@@ -3033,7 +3051,7 @@ function experimentalNow(P = S) {
   return value;
 }
 function hideDesign() {
-  holo?.stop();
+  holo?.unmount();
   editor?.lamp?.pause();
   editor?.colourRenderer?.pause();
   composeRevision++;

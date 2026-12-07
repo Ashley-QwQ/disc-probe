@@ -518,18 +518,39 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
   font-weight: 200 900;
   font-display: swap;
 }
-.holo-panel > section { display: grid; gap: 10px; padding: 0 0 12px; }
-.holo-panel p { margin: 0; }
-.holo-panel button[data-holo-add] { justify-self: start; }
+.ws .holo-add { flex: none; padding-bottom: 10px; }
+.ws .holo-panel:not([hidden]), .holo-view-controls, [data-holo-preview] { display: grid; gap: 10px; }
+.holo-panel p { margin: 0; text-wrap: pretty; }
 .holo-inputs, .holo-fades { display: grid; gap: 8px; }
 .holo-inputs label, .holo-fades label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .holo-inputs label:first-child { display: grid; }
 .holo-inputs textarea { resize: vertical; padding: 6px; background: var(--bg-2); color: var(--ink); border: 1px solid var(--rule); font: inherit; }
-.holo-fades, .holo-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.holo-fades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .holo-fades input { width: 4rem; min-width: 0; }
 .holo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .holo-panel progress, .holo-panel input[type="range"] { width: 100%; }
+.holo-comparison { display: grid; gap: 10px; min-height: 0; }
 .holo-comparison figure { margin: 0; min-width: 0; }
 .holo-comparison canvas, .holo-comparison img { width: 100%; height: auto; background: #000; display: block; }
 .holo-comparison [hidden] { display: none; }
-.holo-comparison figcaption { font-size: var(--small, .82rem); color: var(--ink-2); }
+.holo-comparison figcaption { margin-bottom: 4px; font-size: var(--small, .82rem); color: var(--ink-2); }
+.holo-panel > [data-holo-preview] :is(canvas, img) { cursor: zoom-in; }
+.holo-panel [data-holo-angle] { font-variant-numeric: tabular-nums; }
+.holo-dialog {
+  position: fixed;
+  inset: var(--holo-top) auto auto var(--holo-left);
+  width: var(--holo-width); height: var(--holo-height);
+  box-sizing: border-box;
+  margin: 0; padding: 12px;
+  border: 1px solid var(--rule); border-radius: var(--panel-radius);
+  background: var(--paper); color: var(--ink);
+}
+.holo-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+.holo-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.holo-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.holo-dialog header h3 { margin: 0; text-wrap: balance; }
+.holo-dialog [data-holo-preview] { grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.holo-dialog .holo-comparison { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.holo-dialog figure { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.holo-dialog :is(canvas, img) { height: 100%; min-height: 0; object-fit: contain; }
+.holo-dialog .holo-view-controls { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }

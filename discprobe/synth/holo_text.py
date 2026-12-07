@@ -27,7 +27,7 @@ ORBIT_GAIN = 1.3
 ANGLES = tuple(angle * ORBIT_GAIN for angle in ORBIT)
 FADE = (.3, .6, .85, 1, 1, 1, 1, 1, 1, 1, 1, .85, .65, .45, .3, .2)
 MIN_RESPONSE = .005
-MAX_PIXELS = 300_000
+MAX_PIXELS = 400_000  # Holds the 25 × 15 mm front plane and its default extrusion.
 UPLOAD_LIMIT = 12 * 1024**2
 
 
