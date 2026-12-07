@@ -150,7 +150,8 @@ export const controls={
   right(){const w=this.h.dom();if(!w)return;this.init();this.rigSync?.();const scroll=w.right.querySelector('.ed-material-scroll')?.scrollTop??0;
     mountColourShootStyles();
     w.right.innerHTML=this.materialsHTML();
-    if(this.rigOpen?.())this.swatches();w.right.querySelector('.ed-material-scroll').scrollTop=scroll;
+    if(this.rigOpen?.())this.swatches();const content=w.right.querySelector('.ed-material-scroll');
+    this.h.holo?.(content);content.scrollTop=scroll;
     if(!w.right.dataset.edBound){
       w.right.dataset.edBound='yes';
       w.right.addEventListener('click',e=>this.materialClick(e));
@@ -192,10 +193,10 @@ export const controls={
       (w.right.querySelector('[data-ed-offset]')??w.right.querySelector('.ed-colour-intro summary'))?.focus();
       return;
     }
-    if(e.target.closest('.ed-material-advanced > summary')){
+    if(e.target.closest('.ed-material-advanced > summary[data-ed-tab]')){
       e.preventDefault();
       this.showTab(state.tab==='colour'?'colour-picture':'colour');
-      w.right.querySelector('.ed-material-advanced > summary')?.focus({preventScroll:true});
+      w.right.querySelector('.ed-material-advanced > summary[data-ed-tab]')?.focus({preventScroll:true});
       return;
     }
     const rigButton=e.target.closest('.ed-colour-picture [data-ed-rig]');

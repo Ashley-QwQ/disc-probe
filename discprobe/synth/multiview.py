@@ -268,7 +268,8 @@ def _metrics(actual, target, desired, limit):
 
 
 def solve(views, orbit, *, centre_mm, size_mm, mode="white", fade_views=None, pose_delta=None,
-          crop=None, bottom_fade=0.0, patch=None, calibration=CALIBRATION, workers=1):
+          crop=None, bottom_fade=0.0, patch=None, calibration=CALIBRATION, workers=1,
+          rig_centre_mm=None, rotation_cw_deg=0, progress=None):
     """Solve 16-bit PNG or RGBA arrays, in increasing orbit order (degrees).
 
     Canvas coordinates are on the data side, x right and y up. Crop is a render
@@ -304,9 +305,13 @@ def solve(views, orbit, *, centre_mm, size_mm, mode="white", fade_views=None, po
     x0 = centre[0] - width * PIXEL_MM / 2
     y1 = centre[1] + height * PIXEL_MM / 2
     x, y = np.meshgrid(x0 + (np.arange(width) + 0.5) * PIXEL_MM, y1 - (np.arange(height) + 0.5) * PIXEL_MM)
-    radius = np.hypot(x, y)
-    azimuth = np.degrees(np.arctan2(y, x))
-    centre_azimuth = np.degrees(np.arctan2(centre[1], centre[0]))
+    rotation = math.radians(rotation_cw_deg)
+    c, s = math.cos(rotation), math.sin(rotation)
+    world_x, world_y = c * x + s * y, -s * x + c * y
+    world_centre = np.array([c * centre[0] + s * centre[1], -s * centre[0] + c * centre[1]])
+    radius = np.hypot(world_x, world_y)
+    azimuth = np.degrees(np.arctan2(world_y, world_x))
+    centre_azimuth = np.degrees(np.arctan2(world_centre[1], world_centre[0]))
     inside = (radius >= 25.9) & (radius < 51.3) & (np.abs((azimuth - centre_azimuth + 180) % 360 - 180) < 40)
     if patch is not None:
         px, py = patch
@@ -326,7 +331,7 @@ def solve(views, orbit, *, centre_mm, size_mm, mode="white", fade_views=None, po
     active = intensity.max(axis=1) >= 0.02
     locations = np.flatnonzero(body)[active]
     frame_xyz, intensity = frame_xyz[active], intensity[active]
-    xy = np.column_stack((x.flat[locations], y.flat[locations]))
+    xy = np.column_stack((world_x.flat[locations], world_y.flat[locations]))
 
     guarded = np.r_[0.13, 0.17, delta, 0.76, 0.82]
     poses = np.empty(2 * len(guarded) - 1)
@@ -356,8 +361,8 @@ def solve(views, orbit, *, centre_mm, size_mm, mode="white", fade_views=None, po
         chromas = np.where(pad[..., None], refs, chromas)
         weights = np.where(pad, weight, np.where(targets >= 0.02, WHITE_WEIGHT, 0.0))
 
-    rigs = _rigs(poses, centre)
-    d, e = (np.concatenate(values) for values in zip(*(_view_eyes(centre[None, :], *rig) for rig in rigs)))
+    rigs = _rigs(poses, world_centre if rig_centre_mm is None else rig_centre_mm)
+    d, e = (np.concatenate(values) for values in zip(*(_view_eyes(world_centre[None, :], *rig) for rig in rigs)))
     white = (d >= WHITE_WINDOW[0] - 1e-3) & (d <= WHITE_WINDOW[1] + 1e-3)
     at_centre = model.response(d[white], e[white])
     lit = _flat_limit(at_centre, model.white, 0.10) if np.any(white) else 0.0
@@ -385,10 +390,20 @@ def solve(views, orbit, *, centre_mm, size_mm, mode="white", fade_views=None, po
                         idx[p, :len(indices)], w[p, :len(shares)] = indices, shares
                         ach[p] = prediction[real]
                         offset += 1
+                    if progress:
+                        progress(offset / len(xy))
     report = dict(mode=mode, lit=lit, lit_free=lit_free, brightness_limit=ceiling, input_y_p995=float(p995),
                   inside_pixels=int(inside.sum()), body_pixels=int(body.sum()), lit_pixels=len(xy),
                   orbit=orbit.tolist(), pose_delta=poses.tolist(), real_poses=real.tolist(), fade_views=fade.tolist())
     report.update(_metrics(ach[locations], intensity, frame_xyz, ceiling))
+    if rig_centre_mm is not None:
+        report["views"] = []
+        for i, angle in enumerate(orbit):
+            metrics = _metrics(ach[locations, i], intensity[:, i], frame_xyz[:, i], ceiling)
+            ratio = metrics['lum_ratio_median']
+            report["views"].append(dict(angle=float(angle), requested_pixels=int((intensity[:, i] >= .05).sum()),
+                                        below_target=bool((ratio is not None and ratio < .65)
+                                                          or (ceiling == 0 and np.any(intensity[:, i] >= .05))), **metrics))
     return MultiviewResult(np.array([x0, y1, PIXEL_MM, width, height]), idx.reshape(height, width, MAX_MIX),
                            w.reshape(height, width, MAX_MIX), ach.reshape(height, width, len(orbit), 3),
                            model.periods, report)

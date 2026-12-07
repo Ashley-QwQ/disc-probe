@@ -170,7 +170,7 @@ public static class FakeHarness {
         MachineBurn.RunWithFactory("H:", "", 8, true, null,
             name => name.EndsWith("Master2") ? (object)new FakeMaster() :
                     name.EndsWith("Recorder2") ? (object)new FakeRecorder() : format,
-            (obj, handler) => { }, (obj, handler) => { }, false, false, -1, "", 43008, bytes);
+            (obj, handler) => { }, (obj, handler) => { }, false, false, -1, "", 43008, streamBytes: bytes);
         Console.WriteLine("STREAM " + format.Bytes + " " + format.Sum);
         bool failed = false;
         try { new InputStream(new System.IO.MemoryStream(new byte[2048]), 4096).Read(new byte[4096], 4096, IntPtr.Zero); }

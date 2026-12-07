@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import signal
 import socket
 import subprocess
@@ -39,10 +40,13 @@ def version():
     return "v" + api.version_payload()["core_version"]
 
 ACTIONS = {"info", "timing", "geo", "random", "image", "checkdisc", "disexport", "cdprobe", "burn", "erase", "swap", "calibrate", "photo", "curve-edit", "starter", "reread",
-           "gratingcard"}
+           "gratingcard", "holo-text-solve", "holo-text-export"}
+HOLO_ACTIONS = {"holo-text-solve", "holo-text-export"}
 DRIVE_ACTIONS = {"info", "timing", "geo", "burn", "erase", "swap", "calibrate", "starter", "reread"}
 # Deliberately exclude force/install/replace, raw transport commands and arbitrary flags.
 OPTIONS = {
+    "holo-text-solve": {},  # validated PNG upload from the dedicated route
+    "holo-text-export": dict(layers="holo", geo="holo", output="holo", background="holo", work="work"),
     "curve-edit": {"run": "path", "edit_json": "curve_document", "save": "flag"},
     "info": {},
     "starter": {"source": "starter_source"},
@@ -231,6 +235,10 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
     # -P: the workspace (the child's cwd) is not put in front of the import path, so a checkout of
     # another version there cannot stand in for this one (PYTHONPATH, set in start(), names this copy)
     argv = [sys.executable, *(["-P"] if sys.version_info >= (3, 11) else []), "-m", "discprobe", action]
+    if action in HOLO_ACTIONS:
+        if media != 'dvd' or drive is not None:
+            raise APIError('3D text requires DVD and does not use a drive')
+        return argv[:-2] + ['discprobe.synth.holo_text', action], None
     if action == "photo":
         # Photo ids are resolved by Backend against its configured results folder.
         if drive is not None:
@@ -1057,7 +1065,7 @@ class Backend:
         if ident is not None:
             with self.lock:
                 job = self.get_job(ident)
-                if job.action not in {"image", "gratingcard"}:
+                if job.action not in {"image", "gratingcard", "holo-text-export"}:
                     raise APIError("not an image job", 404)
                 return self._image_job_state(job)
         try:
@@ -1067,7 +1075,7 @@ class Backend:
             raise APIError(str(exc), getattr(exc, "status", 400)) from exc
         with self.lock:
             for job in reversed(self.jobs.values()):
-                if job.action in {"image", "gratingcard"} and (job.work, job.work_design) == (work, design):
+                if job.action in {"image", "gratingcard", "holo-text-export"} and (job.work, job.work_design) == (work, design):
                     return self._image_job_state(job)
         for record in reversed(saved["discs"]):
             if record.get("type") == "iso" and record.get("source_design_asset", record.get("design_asset")) == design:
@@ -1104,7 +1112,10 @@ class Backend:
             source = Path(info["geometry_from"]).resolve()
             if source.is_relative_to(self.root):
                 iso["geo"] = source.relative_to(self.root).as_posix()
-        iso["experimental"] = any(tex.upper() not in defaults for tex in textures)
+        if info.get('kind') == 'dvd-synth':
+            iso.update(grating=True, experimental=False)
+        else:
+            iso["experimental"] = any(tex.upper() not in defaults for tex in textures)
         if info.get("cell_mm"):
             iso["cellUm"] = round(info["cell_mm"] * 1000)
         return dict(phase="ready", iso=iso)
@@ -1214,16 +1225,20 @@ class Backend:
             raise APIError("files changed; review and confirm the files list again", 409)
         return layout
 
-    def start(self, payload):
+    def start(self, payload, *, holo_upload=None):
         is_photo = isinstance(payload, dict) and payload.get("action") == "photo"
-        drives = [] if is_photo or isinstance(payload, dict) and payload.get("action") == "curve-edit" else self.drive_provider()
+        action = payload.get('action') if isinstance(payload, dict) else None
+        is_holo = isinstance(action, str) and action in HOLO_ACTIONS
+        if action == 'holo-text-solve' and holo_upload is None:
+            raise APIError('upload target views to /api/holo-text/solve')
+        drives = [] if is_photo or is_holo or action == "curve-edit" else self.drive_provider()
         argv, drive = command(payload, self.root, drives)
         work_id = payload.get("work") or payload.get("args", {}).get("work")
         work_design = None
         if work_id:
             try:
                 self.works.show(work_id)
-                if payload["action"] in {"image", "gratingcard"}:
+                if payload["action"] in {"image", "gratingcard", "holo-text-export"}:
                     work_design = self._work_design(work_id)
                 if payload["action"] == "gratingcard":
                     argv += ["--work", work_id]
@@ -1306,6 +1321,24 @@ class Backend:
             folder = Path(tempfile.mkdtemp(prefix=ident + "-", dir=self.folder))
             job = Job(ident, drive, folder)
             job.action, job.media, job.args = payload["action"], payload.get("media", "dvd"), payload.get("args", {})
+            if is_holo:
+                from PIL import Image
+                try:
+                    if holo_upload is not None:
+                        from .synth.holo_text import save_upload
+                        if not isinstance(holo_upload, dict):
+                            raise ValueError('invalid target upload')
+                        save_upload(holo_upload, folder)
+                    else:
+                        config = self._holo_export(args, work_id)
+                        (folder / 'export.json').write_text(json.dumps(config), encoding='utf-8')
+                except (OSError, ValueError, KeyError, Image.DecompressionBombError) as exc:
+                    if folder.resolve().is_relative_to(self.folder.resolve()):
+                        shutil.rmtree(folder)
+                    if isinstance(exc, APIError):
+                        raise
+                    raise APIError(str(exc)) from exc
+                argv.append(str(folder))
             if job.action == "image" and (textures := job.args.get("textures")) is not None:
                 manifest = folder / "textures.json"
                 job_io.set_output(manifest)
@@ -1355,6 +1388,38 @@ class Backend:
             self.jobs[ident] = job
             threading.Thread(target=self._watch, args=(job,), daemon=True).start()
             return dict(job=ident)
+
+    def _holo_export(self, args, work):
+        layers = args.get('layers')
+        if (not isinstance(layers, list) or not 1 <= len(layers) <= 16
+                or any(not isinstance(ident, str) or not re.fullmatch(r'j-[0-9a-f]+', ident) for ident in layers)
+                or len(set(layers)) != len(layers)):
+            raise APIError('select completed 3D text jobs')
+        files = []
+        for ident in layers:
+            job = self.get_job(ident)
+            if job.action != 'holo-text-solve' or job.exit != 0 or not (job.folder / 'layer.npz').is_file():
+                raise APIError('3D text model is not ready', 409)
+            files.append(str(job.folder / 'layer.npz'))
+        geo = Path(local_path(self.root, args['geo']))
+        geo = geo / 'summary.json' if geo.is_dir() else geo
+        if geo.name != 'summary.json' or not geo.is_file():
+            raise APIError('select a DVD geometry summary')
+        output = Path(local_path(self.root, args['output']))
+        if not output.is_relative_to(self.root / 'iso') or output.suffix.lower() != '.iso':
+            raise APIError('output must be an ISO under iso/')
+        background = args.get('background')
+        if background not in (None, 'flat'):
+            raise APIError('invalid dark background')
+        config = dict(layers=files, geo=str(geo), output=str(output), background=background,
+                      relative_output=output.relative_to(self.root).as_posix(), work=work)
+        # The harness exercises the normal export path on a small simulated geometry.
+        if sample := os.environ.get('DISCPROBE_HOLO_SAMPLE_SECTORS'):
+            count = int(sample)
+            if not 64 <= count <= 4096 or count % 16:
+                raise APIError('invalid sample sector count')
+            config['sample'] = count
+        return config
 
     def photo_burn_listing(self, run):
         from .photo_burns import listing
@@ -1559,6 +1624,12 @@ class Backend:
     def _watch(self, job):
         code = job.child.wait()
         job.child.close()
+        if job.action == 'holo-text-export':
+            staging = job.folder / 'staging'
+            if staging.resolve().is_relative_to(job.folder.resolve()):
+                shutil.rmtree(staging, ignore_errors=True)
+            if code:
+                (job.folder / 'target.npz').unlink(missing_ok=True)
         with self.lock:
             # Even a failed write may have changed the disc. Invalidate before publishing
             # completion or interpreting reports, which can themselves be incomplete.
@@ -1619,7 +1690,7 @@ class Backend:
                             job.result['starter_candidates'] = [row['source'] for row in starters]
                     self.discs[job.drive] = dict(job.result["disc"], tray="ready", read_at=round(time.time()))
                 job.history.append(dict(type="result", job=job.id, step=job.action, **job.result))
-            elif job.action in {"curve-edit", "starter"}:
+            elif job.action in {"curve-edit", "starter"} or (job.action in HOLO_ACTIONS and code == 0):
                 done = next((e for e in reversed(job.history) if e.get("type") == "result" and e.get("step") == job.action), None)
                 if done:
                     job.result = {k: v for k, v in done.items() if k not in {"type", "job", "step", "time"}}
@@ -2271,6 +2342,16 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             path = unquote(url.path)
             backend = self.server.backend
+            if path == '/api/holo-text/coverage':
+                from .synth.holo_text import coverage
+                self._json(200, coverage())
+                return
+            if match := re.fullmatch(r'/api/holo-text/(j-[0-9a-f]+)/prediction/(1[0-5]|[0-9])', path):
+                job = backend.get_job(match[1])
+                if job.action != 'holo-text-solve' or job.exit != 0:
+                    raise APIError('prediction is not available', 404)
+                self._send(200, (job.folder / f'prediction-{match[2]}.png').read_bytes(), 'image/png')
+                return
             if path == "/api/ping":
                 if backend.closed:
                     raise APIError("service is closing", 503)
@@ -2629,6 +2710,13 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get_content_type() != "application/octet-stream":
                     raise APIError("application/octet-stream required", 415)
                 self._json(200, self.server.backend.save_design(self._body(max(DESIGN_SIDES))))
+                return
+            if urlsplit(self.path).path == '/api/holo-text/solve':
+                from .synth.holo_text import UPLOAD_LIMIT
+                if self.headers.get_content_type() != 'application/json':
+                    raise APIError('application/json required', 415)
+                payload = json.loads(self._body(UPLOAD_LIMIT))
+                self._json(200, self.server.backend.start({'action': 'holo-text-solve'}, holo_upload=payload))
                 return
             if self.headers.get_content_type() != "application/json":
                 raise APIError("application/json required", 415)

@@ -2,6 +2,8 @@ import {loadModule} from "./kit/load-module.mjs";
 import {errorToast, explain, showNotice} from "./kit/errors.mjs";
 import { responseError } from "./api.js";
 import { isActionEnter, observeActivity, dataURLBlob } from "./kit/shared.js";
+import {HoloPanel, runHoloJob} from "./design/holo-panel.mjs";
+import {textSettings} from "./design/holo-text.mjs";
 // The design page: put pictures on the disc and set the tone. A mode of the home page, like
 // calibrate.js. Brief: docs/goals/gui-pages/design.md.
 //
@@ -288,6 +290,7 @@ const FLASH = [-43.66, 19.79];               // iPhone 17 Pro flash relative to 
 const FWHM = 0.08;                           // measured peak width in δ (the model said 0.04)
 
 let editor = null;
+let holo = null;
 let S = null;                                // the project on screen
 // The plans (works) made or opened while the page lives, newest first. A plan is a work, not a disc:
 // one batch of discs can carry many plans (docs/goals/gui-flow.md 1.1).
@@ -346,9 +349,9 @@ function pictureRange() {
 // ---------------------------------------------------------------- history (undo / redo)
 // A snapshot is the layer list with each layer's properties; pixels are immutable ImageData, so a
 // snapshot only holds references to them.
-const PROPS = ["name", "x", "y", "width", "height", "rot", "opacity", "visible", "locked", "px", "colour", "y1", "y2", "fxKind", "tone", "alphaEdited", "shape", "sourceKind", "group", "angle"];
+const PROPS = ["name", "x", "y", "width", "height", "rot", "opacity", "visible", "locked", "px", "colour", "y1", "y2", "fxKind", "tone", "alphaEdited", "shape", "sourceKind", "group", "angle", "holo"];
 function snapshot() {
-  return { editor: structuredClone({groups:S.groups ?? [], selections:S.selections, assignments:S.assignments, activeMask:S.activeMask, maskGrid:S.maskGrid, importIssues:S.importIssues ?? [], materials:S.materials, cell:S.cell, scene:S.scene, lookY:S.lookY}), layers: S.layers.map((L) => ({ obj: L, props: Object.fromEntries(PROPS.map((k) => [k, L[k]])) })), selected: S.selected };
+  return { editor: structuredClone({groups:S.groups ?? [], selections:S.selections, assignments:S.assignments, activeMask:S.activeMask, maskGrid:S.maskGrid, importIssues:S.importIssues ?? [], materials:S.materials, cell:S.cell, scene:S.scene, lookY:S.lookY, holoDark:S.holoDark}), layers: S.layers.map((L) => ({ obj: L, props: Object.fromEntries(PROPS.map((k) => [k, L[k]])) })), selected: S.selected };
 }
 let lastMark = { key: "", t: 0 };
 function checkpoint(key = "") {
@@ -519,7 +522,7 @@ function drawShape(g, shape, rgb = [30, 30, 30]) {
   g.putImageData(px, 0, 0);
   return px;
 }
-function addImageLayer(name, source, w, h, gridSource) {
+function addImageLayer(name, source, w, h, gridSource, placement = {}) {
   if (S.layers.length >= 16) { toast(T().tooMany); return null; }
   const k = Math.min(1, MAX_SIDE / Math.max(w, h));
   const c = document.createElement("canvas");
@@ -535,12 +538,31 @@ function addImageLayer(name, source, w, h, gridSource) {
     id: newLayerId(), kind: "image", name: uniqueLayerName(S.layers, name, api.lang()==="zh"?"图片":"Image"), w: c.width, h: c.height,
     x: 0, y: 0, width, rot: 0, opacity: 1, visible: true, locked: false, colour: "none",
     px: g.getImageData(0, 0, c.width, c.height), src: c, version: 1,
+    ...placement,
   };
   if (gridSource) L.gridSource = gridSource;
   S.layers.push(L);
   S.selected = L.id;
   changed(); buildLeft(); buildRight();
   return L;
+}
+
+function addHoloText(settings, picture) {
+  const candidate = {holo:settings, x:0, y:38.6, w:picture.width, h:picture.height, width:12, rot:0};
+  // Prefer six o'clock, then look for a usable place inside the currently drawable ranges.
+  for (const width of [12, 8, 4]) {
+    for (const direction of [1, -1]) {
+      for (const radius of [38.6, 32, 45, 28, 49]) {
+        Object.assign(candidate, {width, y:radius * direction});
+        if (holo.canPlace(candidate)) return addImageLayer(holo.t.name, picture, picture.width, picture.height, null, candidate);
+      }
+    }
+  }
+  toast(holo.t.misplaced);
+}
+
+function validHoloMove(layer, changes) {
+  return !layer.holo || holo.canPlace({...layer, ...changes});
 }
 function addEffect(kind) {
   if(S.layers.length>=16){toast(T().tooMany);return;}
@@ -1098,6 +1120,7 @@ function paintCanvas() {
     g.restore();
   }
   editor?.paint(g);
+  if (S.media === "dvd" && hasCapability("holo-text")) holo?.paint(g, V, p0, p1);
   const L = sel();
   // everything outside the burnable ring stays in sight at about a quarter, with its outline (as DIS does)
   // Reveal the continuous desk under the out-of-disc picture at 25% opacity.
@@ -1227,11 +1250,12 @@ function barInput(e) {
   const L = sel(), inp = e.target.closest("input[data-k]");
   if (!L || !inp) return;
   const k = inp.dataset.k, v = Number(inp.value);
-  if (!Number.isFinite(v)) return;
+  if (!Number.isFinite(v) || inp.value === "") return;
+  let value = k === "opacity" ? Math.max(0, Math.min(1, v / 100)) : k === "width" || k === "height" ? Math.max(1, v) : v;
+  if (L.holo && k === "rot") value = ((v % 360) + 540) % 360 - 180;
+  if (!validHoloMove(L, {[k]:value})) { toast(holo.t.misplaced); return; }
   checkpoint(`bar-${k}-${L.id}`);
-  if (k === "opacity") L.opacity = Math.max(0, Math.min(1, v / 100));
-  else if (k === "width" || k === "height") L[k] = Math.max(1, v);
-  else L[k] = v;
+  L[k] = value;
   changed();
 }
 function barClick(e) {
@@ -1263,6 +1287,7 @@ function changed() {
   if (W) W.dirty.title = T().unsaved;
   draw(); queueCompose();
   refreshLayerRows();
+  if (!drag) holo?.refresh();
   $("next").disabled = !imageLayers().length && !S.assignments?.length; api.nextWhy?.(T().whyNoPicture);
 }
 
@@ -1343,18 +1368,24 @@ function onMove(e) {
     const mm = toMm(...p);
     let dx = mm[0] - drag.m0[0], dy = mm[1] - drag.m0[1];
     if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
-    drag.L.x = drag.x0 + dx; drag.L.y = drag.y0 + dy;
+    const position = {x:drag.x0 + dx, y:drag.y0 + dy};
+    if (!validHoloMove(drag.L, position)) return;
+    Object.assign(drag.L, position);
     changed();
   } else if (drag.kind === "scale") {
     const L = drag.L, cx = V.cx + L.x * V.s, cy = V.cy + L.y * V.s, k = Math.max(0.02, Math.hypot(p[0] - cx, p[1] - cy) / drag.d0);
-    L.width = Math.max(1, drag.w0 * k);
+    const width = Math.max(1, drag.w0 * k);
+    if (!validHoloMove(L, {width})) return;
+    L.width = width;
     if (L.kind === "fx") L.height = Math.max(1, drag.h0 * k);
     changed();
   } else if (drag.kind === "rot") {
     const L = drag.L, a = Math.atan2(p[1] - (V.cy + L.y * V.s), p[0] - (V.cx + L.x * V.s));
     let r = drag.rot0 + (a - drag.a0) * 180 / Math.PI;
     if (e.shiftKey) r = Math.round(r / 15) * 15;
-    L.rot = ((r % 360) + 540) % 360 - 180;
+    const rot = ((r % 360) + 540) % 360 - 180;
+    if (!validHoloMove(L, {rot})) return;
+    L.rot = rot;
     changed();
   }
 }
@@ -1364,6 +1395,7 @@ function onUp(e) {
   if (drag?.kind === "pan") W.cv.classList.remove("panning");
   if (pointers.size < 2 && drag?.kind === "pinch") drag = null;
   if (!pointers.size) drag = null;
+  holo?.refresh();
 }
 function onWheel(e) {
   const p = canvasPoint(e);
@@ -1419,9 +1451,11 @@ function onKey(e) {
   } else if (k.startsWith("Arrow") && L && !L.locked) {
     e.preventDefault();
     const step = e.shiftKey ? 1 : 0.1;
+    const x = L.x + (k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0);
+    const y = L.y + (k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0);
+    if (!validHoloMove(L, {x, y})) return;
     checkpoint(`nudge-${L.id}`);
-    if (k === "ArrowLeft") L.x -= step; if (k === "ArrowRight") L.x += step;
-    if (k === "ArrowUp") L.y -= step; if (k === "ArrowDown") L.y += step;
+    Object.assign(L, {x, y});
     changed();
   }
 }
@@ -1955,6 +1989,7 @@ async function projectText() {
     ...(plan.batchDeferred ? { batch_deferred: true } : {}),
     tone: plan.tone, files: fileDisplay(plan.files), pro: plan.pro, cell: plan.cell,
     scene: plan.scene, lookColour: plan.lookColour, lookY: plan.lookY,
+    ...(plan.holoDark ? {holoDark:true} : {}),
     ...(plan.groups?.length ? { groups: plan.groups } : {}),
   };
   const layers = [];
@@ -1963,6 +1998,7 @@ async function projectText() {
       ...(L.group != null ? { group: L.group, ...(Number.isFinite(L.angle) ? { angle: L.angle } : {}) } : {}) };
     if (L.kind === "image") {
       Object.assign(e, { colour: L.colour, w: L.w, h: L.h, alphaEdited: !!L.alphaEdited, picture: await blobURL(await canvasBlob(rasterSource(L))) });
+      if (L.holo) e.holo = L.holo;
       if (L.file) e.original = await blobURL(L.file);
       if (L.gridSource && !L.alphaEdited) {
         e.gridPng = await gridPngURL(L.gridSource);
@@ -2081,6 +2117,7 @@ async function openProject(file, handle = null, work = null, dirty = false) {
       else drawShape(g, e.shape, e.shape.directionArrow === true ? directionArrow.material.rgb : undefined);
       const L = { ...base, w: c.width, h: c.height, colour: e.colour ?? "none", alphaEdited: !!e.alphaEdited, px: g.getImageData(0, 0, c.width, c.height), src: c, version: 1 };
       Object.assign(L,{sourceKind:e.sourceKind,shape:e.shape,svg:e.svg,tone:e.tone});
+      if (e.holo && data.media === "dvd") L.holo = textSettings(e.holo);
       if (typeof e.original === "string" && e.original.startsWith("data:image/")) L.file = dataURLBlob(e.original);
       if (!L.alphaEdited && typeof e.gridPng === 'string' && e.gridPng.startsWith(GRID_PNG_PREFIX)) {
         // Keep large saved originals encoded. Only the IHDR is needed here.
@@ -2124,6 +2161,7 @@ async function openProject(file, handle = null, work = null, dirty = false) {
   editor?.init();editor?.invalidate();
   S.selected = null;
   S.files = fileDisplay(data.files);
+  S.holoDark = data.holoDark === true;
   for (const k of ["pro", "lookColour"]) if (k in data) S[k] = !!data[k];
   if (data.tone) S.tone = { ...DEFAULT_TONE, ...data.tone };
   if (data.scene) S.scene = { ...S.scene, ...data.scene };
@@ -2235,6 +2273,8 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   const geo = planGeo(state), geoPath = geo.path;
   if (!geoPath) throw Object.assign(new Error(t.noGeo), { code: "nogeo" });
   useMeasured(geo);                                    // the burn file keeps the picture inside the measured ring
+  const textLayers = plan.layers.filter(L => L.holo && L.visible && L.opacity > 0);
+  if (textLayers.length) return makeHoloFile(plan, textLayers, geo, onProgress, {signal, stop});
   const grating = gratingGroup(plan);
   if (grating) return makeGratingFile(plan, grating, geo, onProgress, { signal, stop });
   if (files?.folder) {
@@ -2329,6 +2369,31 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath,
     geoSource: geo.source, geoName: geo.name, cellUm: um, effects: burn?.mode ?? "bw", experimental: burn?.mode === "experimental",
     textures: saved.textures_used ?? null };
+}
+
+async function makeHoloFile(plan, layers, geo, onProgress, {signal, stop}) {
+  const t = holo.t;
+  if (!hasCapability("holo-text") || plan.media !== "dvd" || plan.files?.folder ||
+      plan.layers.some(L => !L.holo && L.visible) || plan.assignments?.length) throw new Error(t.mixed);
+  await holo.load();
+  const keys = layers.map(L => holo.signature(L));
+  const ids = [];
+  for (const L of layers) {
+    if (!holo.canPlace(L)) throw new Error(t.misplaced);
+    ids.push((await holo.solve(L, {signal, onProgress:p => onProgress({stage:t.waiting, fraction:p.fraction})})).job);
+    stop();
+  }
+  const link = await workForISO();
+  stop();
+  if (S !== plan || layers.some((L, i) => keys[i] !== holo.signature(L))) throw new DOMException("cancelled", "AbortError");
+  const output = `iso/${isoStem(plan.name)}-3d-text-${crypto.randomUUID()}.iso`;
+  const result = await runHoloJob('/api/run', {action:'holo-text-export', ...(link ? {work:link.id} : {}),
+    args:{geo:geo.path, output, layers:ids, background:plan.holoDark ? 'flat' : null}},
+  {signal, onProgress:p => onProgress({...p, stage:t.making, imageStage:p.stage})});
+  plan.geo = geo.path;
+  if (link) await afterWorkISO(link, geo.path);
+  return {path:result.path, bytes:result.sectors * 2048, sectors:result.sectors, job:result.job,
+    geo:geo.path, geoSource:geo.source, geoName:geo.name, cellUm:20, effects:'grating', grating:true};
 }
 // A grating group's burn file. Each picture is drawn where it sits on the canvas into one common box on the
 // core's 0.06 mm picture grid (gratingcard.py GRID), so the core, which centres every picture in that box, puts
@@ -2668,7 +2733,20 @@ function build() {
     const files = [...e.dataTransfer.files], proj = files.find((f) => /\.(discdesign|json)$/i.test(f.name));
     if (proj) openProject(proj); else importFiles(files);
   });
+  holo ??= new HoloPanel({plan:()=>S, layer:sel, rings:()=>S.rings?.length ? S.rings : [pictureRange()],
+    lang:()=>api.lang(), active:isOn, enabled:()=>hasCapability("holo-text"), draw, error:toast, add:addHoloText,
+    dark(value) { checkpoint(); S.holoDark = value; changed(); },
+    change(layer, settings, picture) {
+      checkpoint();
+      layer.holo = settings;
+      if (picture) {
+        layer.px = picture.getContext('2d').getImageData(0, 0, picture.width, picture.height);
+        pixelsChanged(layer);
+      }
+      changed();
+    }});
   editor ??= new Editor({state:()=>S,dom:()=>W,lang:()=>api.lang(),view:()=>V,colour:cssVar,active:isOn,source:rasterSource,
+    holo:parent=>holo.mount(parent),
     checkpoint, changed, draw, status:viewNote, annulus, fit, undo, redo, selectionEdit, rollback:history=>{const snap=S.past.pop();if(snap)restore(snap);Object.assign(S,history);W.dirty.classList.toggle('on',S.dirty);refreshLayerRows();}, rename:id=>{const row=W.left.querySelector(`[data-id="${id}"]`);if(row)leftDbl({target:row.querySelector(".nm")});}, error:toast,tool:setTool,rebuild:()=>{buildLeft();buildRight();},
     raster:g=>rasterise(-60,-60,60,60,g.width/120,false),
     shapeLayer:(name, geometry, rgb)=>{
@@ -2955,6 +3033,7 @@ function experimentalNow(P = S) {
   return value;
 }
 function hideDesign() {
+  holo?.stop();
   editor?.lamp?.pause();
   editor?.colourRenderer?.pause();
   composeRevision++;

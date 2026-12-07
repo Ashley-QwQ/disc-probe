@@ -32,3 +32,10 @@ The bundled `discprobe/synth/multiview_calibration.npz` contains `periods_cb`, `
 | `D:/dp-overflow/synth/t8/mixes.json` | Optional dark mix and control recipes computed by `track-mix/dark_mix.py`. Pass its path or provide a JSON with the same `mixes` and `textures` structure. |
 
 To reconstruct the compact response, take 64 geometrically spaced periods from 6 to 22 channel bits. For each period `p`, find the nearest `seg13_freq` to `1/p` and take the median of that row in `seg13_amp`. Linearly interpolate the fitted operator at frequency `1/(p*0.1333)` in µm⁻¹, reshape its response into XYZ triplets and multiply by `0.087 * median_amplitude**2`. Place those triplets in the delta table starting at index 40 and leave the other samples zero. Append one zero row for D363. The calibration and render sources stay in their original locations and are independently configurable.
+## 设计页立体字 / 3D text in the editor
+
+在 DVD 设计页打开 **PRO-Experimental · 立体字**，添加图层。在可用视角图上摆放文字，调深度、视差和各视角亮度，再点 **求解预览**。预测图和目标图共用 16 个机位。视角数以模型中单一光栅的峰值亮度 0.005 为门槛，并给 12 点对准箭头和盘面编号留位置。
+
+生成镜像走现有的预览、作品库和刻录页。先完成 DVD 照片标定，并把段字典放在工作区的 `presets/synth/dict-v1.npz`，或设 `DISCPROBE_SYNTH_DICTIONARY`。启用暗混铺时，配方可以放在 `presets/synth/mixes.json` 或由 `DISCPROBE_SYNTH_MIXES` 指定。开发机也可从卡片指定的 D 盘路径读取这两个文件。多层立体字按图层顺序输出。生成这类镜像时请隐藏其他图层，清除填充和随盘文件。
+
+Open **PRO-Experimental · 3D text** in the DVD editor. Place the full frame in the usable area, then solve and compare the 16 views. Image generation uses the selected DVD's photo calibration and a local segment dictionary. The optional dark background uses a local mix recipe. The preview and works library use the existing ISO workflow.
