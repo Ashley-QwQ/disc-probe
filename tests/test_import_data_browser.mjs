@@ -87,7 +87,12 @@ test('the lobby imports old works, presets and results once', {timeout: 100000},
       assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails));
       return result.result.value;
     };
-    const wait = expression => until(() => evaluate(expression), expression);
+    // A click or reload can replace the page while a poll is in flight; poll again in the new page.
+    const settled = error => /navigated or closed|Cannot find context|context was destroyed/.test(error.message);
+    const wait = expression => until(() => evaluate(expression).catch(error => {
+      if (settled(error)) return false;
+      throw error;
+    }), expression);
     const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
     const prompt = '#import-data-prompt', dialog = '#import-data-dialog';
     await send('Page.addScriptToEvaluateOnNewDocument', {source: `
