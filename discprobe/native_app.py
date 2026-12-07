@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from . import web_instance
+from . import native_frame, web_instance
 from .drive_lock import user_state
 
 BACKENDS = {
@@ -96,7 +96,11 @@ def show_window(record, url):
                 "任务会继续。再开 discprobe app 即可查看进度。现在关闭窗口？\n"
                 "Tasks will continue. Reopen discprobe app to check progress. Close the window?")
 
+    def shown():
+        native_frame.apply()  # Windows: square corners, 1200:820 client area.
+
     window.events.initialized += check_renderer
+    window.events.shown += shown
     window.events.closing += closing
     webview.start(check_loaded, gui=gui, private_mode=False, storage_path=str(profile), icon=str(icon))
     if failure:
