@@ -1,0 +1,34 @@
+# DVD 多视角光栅 / DVD multiview gratings
+
+同一画面位置可以混合多种光栅周期，让不同机位看到不同的渲染。求解器使用 T6/T7 的 25° 点光源模型，以约 33.325 µm 的网格求解每个像素的面积配比。`white` 用白色窗口和暖色参考，`colour` 跟随每个渲染像素的色度，`free` 只拟合亮度。输出的 XYZ 是模型预测。
+
+The solver accepts one 16-bit sRGB RGBA PNG per orbit angle, in increasing angle order. Python callers can pass `uint16` or normalized floating-point RGBA arrays to `discprobe.synth.multiview.solve`. Transparent pixels use the same black component as the historical grating layers. The data-side coordinates are relative to the disc centre, with x right and y up. Place the picture inside the model's 25.9–51.3 mm radial range. The picture sector extends 40° to each side of its centre bearing.
+
+## 求解与验收 / Solve and verify
+
+```powershell
+python -m discprobe synth-multiview view_00.png view_01.png view_02.png --orbit -2.193 0.426 3.833 --centre-mm 0 38.6 --size-mm 20 24 --mode white --output view-layer.npz
+python -m discprobe synth-multiview-target --layers view-layer.npz --geo results/geo-run --correction results/geo-run/correction.json --output multiview-target.npz --preview multiview-target.png
+python -m discprobe synth-image --target multiview-target.npz --dict dict-v1.npz --geo results/geo-run --correction results/geo-run/correction.json --output multiview.iso
+python -m discprobe.synth.verify multiview.iso multiview-target.npz --blocks 32
+```
+
+- `--poses` 接受 `orbit` 和可选的 `pose_delta`。省略后者时，在随包的 T6 机位表内插值。表外机位需要明确提供 `pose_delta`，其取值须位于 0.17 和 0.76 两个保护姿态之间。`--fade-views` 接受每个机位一个 0–1 亮度倍率，省略时沿用 T6 的前几帧渐暗。
+- `--patch X Y` 只解画面相对坐标处的 4×4 mm。输出仍使用原画布，块外为无图层。亮度归一化使用块内样本，所以补丁结果用于对拍和检查局部，整幅画面请一次求解。`--render-params` 可读旧渲染配置中的裁切、渐暗和画布尺寸。`--workers` 控制跨像素并行，默认 1。
+- NPZ 沿用 T9 的 `names`、`periods_cb`、`background` 和 `<name>__canvas`、`<name>__idx`、`<name>__w`、`<name>__rot`。`canvas` 为 `[左边界, 上边界, 像素尺寸, 宽像素数, 高像素数]`，`idx=-1` 为空槽，索引 `len(periods_cb)` 为 D363 黑。`ach` 为高 × 宽 × 输入机位数 × XYZ。报告默认写在 `<output-stem>.report.json`，`lum_abs_err_rel` 是目标亮度达到上限 5% 的样本中，平均绝对亮度误差除以亮度上限。
+- `--rotate-cw` 把写盘时绕盘心的顺时针角度写入图层。目标可以从多个颜色光栅池相同的 NPZ 读取图层，后面的有内容像素覆盖前面的。同一目标还可用 `--mixes mixes.json --background cap015 --control-arcs d363 cap020 cap015 flat` 加暗背景及 6 点对照弧。新目标使用 12 点随机数据箭头及 7:30 盘号留白。T5/T7/T8/T9 的历史目标沿用各自的光栅箭头。
+- `synth-image` 使用相同的 DVD 几何及角度修正。`--allow-no-photo-l` 适用于离线软件测试。`--lba0`、`--count` 可限制目标的 ECC 对齐范围。只需串流计划时给 `synth-image` 加 `--stream`。独立 `synth.verify` 读取生成的 ISO 和同一份目标。
+
+## 模型数据 / Model data
+
+The bundled `discprobe/synth/multiview_calibration.npz` contains `periods_cb`, `delta`, `xyz`, `paper_white`, and `xyz_to_srgb`. It is the subset needed for the historical T3/T6/T7 optical response. `--calibration` accepts a replacement with the same schema. The final `xyz` row is the zero-response D363 component. The columns are XYZ at each `delta`, before angular attenuation and lamp-distance scaling. The T6 `ORBIT` and `POSE_DELTA` constants come from the `orbit` and `pose_delta` arrays in `F:/dp-dev-tmp/track-mix-f/blender/t6_d5.json`.
+
+| Source | Data used |
+| --- | --- |
+| `D:/disc-probe-scratch/flip-pairs/delta-lookup.npz` | `delta`, `paper_white` |
+| `F:/dp-archive/texlib/latest/colour_table.npz` | `xyz_to_srgb` only |
+| `F:/dp-dev-tmp/colour-table-fitted/fitted_operator.npy` | Fitted first-order XYZ array, with frequency step 0.0005 µm⁻¹ from `flip-pairs/wave.py` |
+| `D:/dp-overflow/synth/dict-v1.npz` | `seg13_freq`, `seg13_amp`; also the external segment dictionary used by `synth-image` |
+| `D:/dp-overflow/synth/t8/mixes.json` | Optional dark mix and control recipes computed by `track-mix/dark_mix.py`. Pass its path or provide a JSON with the same `mixes` and `textures` structure. |
+
+To reconstruct the compact response, take 64 geometrically spaced periods from 6 to 22 channel bits. For each period `p`, find the nearest `seg13_freq` to `1/p` and take the median of that row in `seg13_amp`. Linearly interpolate the fitted operator at frequency `1/(p*0.1333)` in µm⁻¹, reshape its response into XYZ triplets and multiply by `0.087 * median_amplitude**2`. Place those triplets in the delta table starting at index 40 and leave the other samples zero. Append one zero row for D363. The calibration and render sources stay in their original locations and are independently configurable.

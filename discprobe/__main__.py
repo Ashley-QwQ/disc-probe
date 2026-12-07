@@ -1298,6 +1298,24 @@ def _image_geometry(args, fit, trial_document, writer):
     return u, v, bit, total, photo_decision
 
 
+def cmd_synth_image(args):
+    from .synth.layout import write_iso
+
+    try:
+        if args.stream:
+            from .synth.stream import write_plan
+            plan = write_plan(args.output, args.target, args.dictionary, args.geo, args.correction,
+                              progress=lambda f: print(f"  {100 * f:5.1f} %", flush=True))
+            print("已核对抽样扇区；没有写 ISO / Sampled sectors verified; no ISO written.")
+            print(f"串流计划 / Stream plan: {plan}")
+            print(f"刻录时照常给 ISO 路径 / To burn, give the ISO path as usual: --iso {Path(args.output).resolve()}")
+            return
+        spec = write_iso(args.output, args.target, args.dictionary, args.geo, args.correction)
+    except (OSError, RuntimeError) as exc:
+        sys.exit(str(exc))
+    print(f"已核对抽样扇区 / Sampled sectors verified.\nSpec: {spec}")
+
+
 def cmd_image(args, *, show_next=True):
     job_io.set_output(getattr(args, "output", None))
     ui.stage("Preparing the image design", .01)
@@ -2780,6 +2798,20 @@ def _build_parser():
     textures.add_argument("--textures-file", dest="textures", type=_texture_manifest, metavar="PATH",
                           help="read textures in label order from a JSON manifest, such as compose's .textures.json")
     sp.set_defaults(func=cmd_image)
+
+    from .synth.multiview_cli import add_parsers as add_multiview_parsers
+    add_multiview_parsers(sub)
+
+    sp = sub.add_parser("synth-image", help="从光栅目标和段字典生成 DVD ISO / synthesize a DVD ISO")
+    sp.add_argument("--target", required=True, help="光栅目标 / target NPZ")
+    sp.add_argument("--dict", required=True, dest="dictionary", help="段字典 / segment dictionary NPZ")
+    sp.add_argument("--geo", required=True, help="测量结果目录或 summary.json / geometry run or summary.json")
+    sp.add_argument("--correction", help="角度修正；省略则不修正 / angle-correction JSON (omit for none)")
+    sp.add_argument("--output", required=True, help="输出 / output ISO")
+    sp.add_argument("--stream", action="store_true",
+                    help="不写 ISO，只做串流计划，刻录时边生成边写 / write a stream plan instead of the ISO; "
+                         "burn generates the sectors while writing")
+    sp.set_defaults(func=cmd_synth_image)
 
     sp = sub.add_parser("tiles", help="write a self-locating texture palette target (IDs + swatches in every tile)")
     sp.add_argument("--geo", required=True, help="summary.json of a geo run, its folder, latest, or pick to choose")

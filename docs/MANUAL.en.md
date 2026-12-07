@@ -762,6 +762,11 @@ then `photo --media dvd --run RUN --photos one.jpg two.jpg three.jpg --burn-reco
 If the saved number is missing or differs, supply the number on the disc with
 `--disc-id`.
 
+
+### DVD multiview gratings
+
+Use `synth-multiview` to solve rendered views into a grating layer and `synth-multiview-target` to lay those layers on the DVD spiral. The resulting target works with `synth-image` and the independent `discprobe.synth.verify` command. See the [multiview workflow](multiview.md) for inputs, sample commands, and calibration sources.
+
 ## CD-R: textures, timing and burning pictures
 
 `rings`, `random`, `timing`, `geo`, `image`, `tiles` and `gridscan` support `--media cd`; DVD remains the default.

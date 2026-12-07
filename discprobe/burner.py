@@ -41,6 +41,65 @@ def reject(gate, *, cli_hint=False):
         raise BurnError(message, gate=gate)
 
 
+def streamed(image):
+    """True for an image generated while it is written (a synth stream plan), not read from an ISO."""
+    return getattr(image, "streamed", False) is True
+
+
+def stream_plan(image):
+    """The generated image for `image` when only its stream plan exists, else None."""
+    from .synth.stream import plan_for
+    try:
+        return plan_for(image)
+    except ValueError as exc:
+        raise BurnError(str(exc)) from exc
+
+
+def start_stream(source, selected, requested, speeds, cancel, record):
+    """Fill the burn buffer and return the write speed it can keep fed. Nothing is written yet."""
+    from .synth.stream import speed_limit
+    feed = source.start_feed()
+    print(f"Filling the burn buffer ({feed.prebuffer >> 20} of {feed.capacity >> 20} MiB) before writing ...", flush=True)
+    try:
+        rate = feed.wait_ready(cancel)
+    except InterruptedError:
+        source.close_feed()
+        raise BurnError("Cancelled while filling the burn buffer; nothing was written.") from None
+    except BaseException as exc:
+        source.close_feed()
+        raise BurnError(f"Generating the image failed before writing; nothing was written: {exc}") from exc
+    # The whole-disc pass that made the plan is the other measurement; use the slower one (the plan may have been
+    # made on a faster machine, and the first chunks can run faster than the disc's average).
+    rate = min(rate, float(source.plan.get("generation_bytes_per_s") or rate))
+    limit = speed_limit(rate)
+    print(f"Generation runs at {rate / 1e6:.1f} MB/s, enough for {limit:.1f}x with margin.", flush=True)
+    record("stream_start", generation_bytes_per_s=round(rate), speed_limit_x=round(limit, 2),
+           queue_bytes=feed.capacity, prebuffer_bytes=feed.prebuffer, selected_speed_x=selected)
+    if selected <= limit:
+        return selected
+    slower = [s for s in sorted({float(v) for v in speeds}) if s <= limit]
+    if requested is None and slower:
+        print(f"Writing at {slower[-1]:g}x instead of {selected:g}x so generation keeps ahead of the drive.", flush=True)
+        return slower[-1]
+    source.close_feed()
+    raise BurnError(f"Generation ({rate / 1e6:.1f} MB/s) cannot keep {selected:g}x fed; nothing was written. "
+                    + (f"Burn at {slower[-1]:g}x or slower, " if slower else "")
+                    + "or make the ISO with synth-image (without --stream) and burn that.")
+
+
+def finish_stream(source, record):
+    """Stop a streamed image's generation and log what reached the recorder; None for an ISO."""
+    if not streamed(source) or source.feed is None:
+        return None
+    source.close_feed()
+    report = source.feed.report()
+    record("stream_result", plan_sha256=source.plan["stream_sha256"], **report)
+    if report["empty_waits"]:
+        print(f"Note: the recorder caught up with generation {report['empty_waits']} time(s); "
+              "the drive's own buffer covered the gap unless the write failed.", flush=True)
+    return report
+
+
 def choose_speed(requested, supported, media="dvd"):
     speeds = sorted({float(s) for s in supported if math.isfinite(float(s)) and float(s) > 0})
     if not speeds:
@@ -206,12 +265,32 @@ class WindowsDVD:
                 patch_file = Path(folder) / "identity.bin"
                 patch_file.write_bytes(image.patch_bundle())
                 patch_args = ["-IdentityPatch", str(patch_file), "-IdentityOffset", str(image.patch_offset)]
+            stream_args = []
+            if streamed(image):
+                source = image.path
+                stream_args = ["-StreamBytes", str(image.size)]
             if before_write is not None:
                 before_write()
-            process = self.popen(self.base + patch_args + ["-Burn", "-Iso", str(source), "-Speed", str(speed),
-                                            "-CancelFile", str(marker)] + session, stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=0x08000000,
-                                 env=child_env(self.drive))
+            process = self.popen(self.base + patch_args + stream_args + ["-Burn", "-Iso", str(source),
+                                            "-Speed", str(speed), "-CancelFile", str(marker)] + session,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                                 creationflags=0x08000000, env=child_env(self.drive),
+                                 **({"stdin": subprocess.PIPE} if stream_args else {}))
+            feed_errors = []
+            feeder = None
+            if stream_args:
+                def feed():
+                    try:
+                        image.feed.write_to(process.stdin.buffer, cancel)
+                    except (OSError, ValueError) as exc:
+                        feed_errors.append(exc)
+                    finally:
+                        try:
+                            process.stdin.close()   # end of stream; after a cancel the recorder fails at once
+                        except OSError:
+                            pass
+                feeder = threading.Thread(target=feed, daemon=True)
+                feeder.start()
             stop = threading.Event()
             def watch():
                 while not stop.wait(.1):
@@ -240,8 +319,14 @@ class WindowsDVD:
             finally:
                 stop.set()
                 watcher.join()
+                if feeder:
+                    if feeder.is_alive():
+                        image.feed.close()
+                    feeder.join()
             if cancel.is_set():
                 raise BurnError("Burn cancelled. The cancelled disc is unusable; do not retry it.")
+            if feed_errors and code:
+                diagnostics.append(f"Image stream: {feed_errors[0]}")
             if code:
                 detail = "\n".join(diagnostics)
                 hint = (" CD DAO devices may need raw P-W subchannels (type 3)."
@@ -327,18 +412,32 @@ class LinuxBurner:
                 raise BurnError("cdrdao requires an integer CD speed multiplier.")
             argv = [self.writer, "write", "--device", self.drive, "--speed", str(int(speed)), toc]
         else:
+            piped = patched or streamed(image)
             argv = [self.writer, "-dvd-compat", "-speed=" + str(speed), "-Z",
-                    self.drive + "=" + ("/dev/fd/0" if patched else str(image))]
-            if patched:
+                    self.drive + "=" + ("/dev/fd/0" if piped else str(image))]
+            if piped:
                 argv.insert(1, "-use-the-force-luke=tracksize:" + str(image.stat().st_size // 2048))
         if before_write is not None:
             before_write()
         process = self.popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                             **({"stdin": subprocess.PIPE} if patched else {}),
+                             **({"stdin": subprocess.PIPE} if patched or streamed(image) else {}),
                              env={**os.environ, "LC_ALL": "C"}, start_new_session=True)
         feed_errors = []
         feeder = None
-        if patched:
+        if streamed(image):
+            def feed():
+                try:
+                    image.feed.write_to(process.stdin.buffer, cancel)
+                except (OSError, ValueError) as exc:
+                    feed_errors.append(exc)
+                finally:
+                    try:
+                        process.stdin.close()
+                    except OSError as exc:
+                        feed_errors.append(exc)
+            feeder = threading.Thread(target=feed, daemon=True)
+            feeder.start()
+        elif patched:
             def feed():
                 try:
                     with image.open("rb") as source:
@@ -482,14 +581,25 @@ def _write_preflight(drive, image, *, media, speed, recorder, cancel, keep_open,
         raise BurnError('--append requires a positive --expect-start, and vice versa.')
     if erase and append:
         raise BurnError('--erase cannot be combined with --append.')
-    try:
-        stat = image_output.finished_stat(image)
-        image_output.require_checked(image, stat)
-        with image.open('rb') as stream:
-            stream.read(1)
-    except (OSError, ValueError) as exc:
-        raise BurnError(str(exc)) from exc
-    size = stat.st_size
+    generated = stream_plan(image)
+    if generated is not None:
+        if media != 'dvd' or keep_open or append or erase or stamp_placement is not None or discid.requested(disc_id, disc_id_code):
+            raise BurnError('串流计划只能整张刻到空白 DVD，一次封盘，不带盘内身份记录。 / A stream plan burns a blank DVD '
+                            'in one closed session, without erasing or disc identity copies; make the ISO for those.')
+        problems = generated.problems()
+        if problems:
+            raise BurnError('串流计划不能用 / The stream plan cannot be burned: ' + '; '.join(problems)
+                            + '. Run synth-image --stream again.')
+        size = generated.size
+    else:
+        try:
+            stat = image_output.finished_stat(image)
+            image_output.require_checked(image, stat)
+            with image.open('rb') as stream:
+                stream.read(1)
+        except (OSError, ValueError) as exc:
+            raise BurnError(str(exc)) from exc
+        size = stat.st_size
     try:
         spec = json.loads(image.with_suffix('.image.json').read_text(encoding='utf-8'))
     except FileNotFoundError:
@@ -514,7 +624,7 @@ def _write_preflight(drive, image, *, media, speed, recorder, cancel, keep_open,
                 raise ValueError("Burn identity requires an ISO generated with --disc-id")
         except ValueError as exc:
             raise BurnError(str(exc)) from exc
-    elif not append and size >= 25 * 2048:
+    elif not append and size >= 25 * 2048 and generated is None:
         try:
             identity = discid.read_image(image)
         except ValueError:
@@ -555,7 +665,7 @@ def _write_preflight(drive, image, *, media, speed, recorder, cancel, keep_open,
             raise BurnError('cdrdao 要求整数 CD 刻录倍速。 / cdrdao requires an integer CD speed multiplier.')
     if cancel.is_set():
         raise BurnError("Cancelled before writing; nothing was written.")
-    source = image
+    source = generated or image
     if enabled:
         try:
             if isinstance(recorder, (WindowsDVD, LinuxBurner)):
@@ -670,7 +780,7 @@ def reread(drive, iso, media="dvd", *, cancel=None, verifier=None):
     if not isinstance(identity, dict):
         identity = next((row['identity'] for row in reversed(rows[since:results[-1]])
                          if row.get('type') == 'disc_identity' and isinstance(row.get('identity'), dict)), None)
-    source = discid.PatchedImage(image, identity) if identity else image
+    source = discid.PatchedImage(image, identity) if identity else (stream_plan(image) or image)
     if 'stamp' in last:
         saved = last['stamp']
         try:
@@ -793,6 +903,8 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
             info['blank'] = True
             info['free_sectors'] = erased['disc'].get('capacity_sectors') or info.get('free_sectors', 0)
         validate_media(info, media, size // 2048)
+    if streamed(source):
+        selected = start_stream(source, selected, speed, info.get("speeds_x") or [], cancel, record)
     record("burn_speed", requested_speed_x=speed, selected_speed_x=selected, actual_speed_x=None)
     if identity:
         record("disc_identity", id=identity["body"]["id"], identity=identity)
@@ -848,6 +960,7 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
             before_write()
         actual = recorder.write(source, selected, cancel, progress, **options)
     except (BurnError, OSError) as exc:
+        finish_stream(source, record)
         elapsed = time.monotonic() - started
         message = str(exc)
         if info.get('rewritable'):
@@ -857,6 +970,10 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
                requested_speed_x=speed, selected_speed_x=selected, actual_speed_x=reported,
                elapsed_s=elapsed, verified=False, **stamp_record)
         raise BurnError(f"{message}\nElapsed: {elapsed:.1f}s.", gate=burn_gate.write_problem(message)) from exc
+    except BaseException:
+        finish_stream(source, record)
+        raise
+    stream_report = finish_stream(source, record)
     elapsed = time.monotonic() - started
     record("burn_speed", requested_speed_x=speed, selected_speed_x=selected, actual_speed_x=actual)
     print(f"Write completed in {elapsed:.1f}s; drive/utility reports: "
@@ -913,6 +1030,9 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
     if identity:
         result["identity"] = identity
     reasons = []
+    if stream_report is not None and stream_report.get('sha256') != source.plan['stream_sha256']:
+        reasons.append('The bytes sent to the drive differ from the stream plan (SHA-256 '
+                       f"{stream_report.get('sha256')} against {source.plan['stream_sha256']}).")
     if state['status'] == 'failed':
         reasons.append(state['reason'])
     if not no_verify and (not result['verified'] or verification.get('untested')):
