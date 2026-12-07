@@ -4,7 +4,13 @@ Chinese original: [MANUAL.md](MANUAL.md) (in Chinese).
 
 How each command works, its parameters, outputs and self-test results. For an introduction and quick start, see [README](../README.en.md); for experiment records, see [KNOWLEDGE.md](KNOWLEDGE.md) (in Chinese).
 
-To open the web lobby, double-click `Start (Windows).bat` in the Windows portable package, or run `./start-linux.sh` or `bash start-linux.sh` in the Linux portable package. For offline design on this computer, run `python -m discprobe webui --local-only --no-drives` and open the address printed in the terminal. Choose **Quit** in the lobby or run `python -m discprobe webui stop` from the same workspace when finished.
+To open the desktop window, double-click `Start (Windows).bat` in the Windows portable package, or run `./start-linux.sh` or `bash start-linux.sh` in the Linux portable package. For offline design on this computer, run `python -m discprobe webui --local-only --no-drives` and open the address printed in the terminal. Choose **Quit** in the lobby or run `python -m discprobe webui stop` from the same workspace when finished.
+
+Run `python -m discprobe app` to open the same lobby in a desktop window. Closing the window leaves the service and its jobs running. Reopen it in the same workspace, or use the launch link from `python -m discprobe webui status`. With a missing window runtime, the launcher explains why and opens the default browser.
+
+Windows uses the installed WebView2 Runtime and .NET Framework 4.6.2 or later. The portable package includes the Python window dependencies. Launch as a standard user. Drive commands retain their automatic SPTI-to-IMAPI fallback on access denial.
+
+For macOS, from the checkout run `python3 -m venv .venv`, `source .venv/bin/activate`, `python -m pip install . pywebview==6.2.1`, then `python -m discprobe app --local-only`. WKWebView uses PyObjC. Editing, image generation and saved results are available. Measure and burn on Windows or Linux. See [Linux installation](../INSTALL-linux.md) for GTK packages.
 
 ## Update to a new version
 

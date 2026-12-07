@@ -1448,6 +1448,11 @@ function realPaint() {
   if (phase === "inspect") {
     text = liveText('放入这种盘，再点检测。检测只读，不会打开托盘。', 'Insert this disc, then check it. Checking is read-only and leaves the tray alone.');
     button = liveText('检测光盘', 'Check disc');
+    if (api.platform?.() === "darwin") {
+      text = liveText('Mac 暂不支持接光驱。可以导入测量结果，继续编辑和出图。',
+        'Optical drives are not supported on macOS yet. Import a measurement to edit and make images.');
+      disabled = true;
+    }
     if (flow.starterFailure) html = note('warn', [esc(flow.starterFailure), '']);
   } else if (phase === "capacityBlank") {
     title = liveText('读取空白盘容量', 'Read blank disc capacity');

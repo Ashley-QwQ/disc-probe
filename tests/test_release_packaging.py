@@ -231,7 +231,10 @@ def test_disc_lab_export_gate(tmp_path, passes):
     logs = tmp_path / 'logs'
     logs.mkdir()
     checks = []
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTEST_DISABLE_PLUGIN_AUTOLOAD='1')
+    # The exported package runs a separate pytest. Its cwd is below the outer
+    # worker's basetemp, which pytest correctly refuses to clear for a nested run.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTEST_DISABLE_PLUGIN_AUTOLOAD='1',
+               PYTEST_ADDOPTS=f'"--basetemp={tmp_path / "lab-pytest"}" --ignore-glob=*b[l]ind*')
     args = (snapshot, candidates, '1.0.0.0-alpha', [sys.executable, '-B'], logs, env, checks)
     if passes:
         result = release.build_disc_lab(*args)

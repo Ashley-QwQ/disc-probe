@@ -11,9 +11,20 @@
 bash start-linux.sh
 ```
 
-浏览器会打开大厅。无图形桌面时，使用终端打印的带令牌地址。
+启动器优先在 GTK 原生窗口打开大厅，关窗后任务继续。再次运行同一条命令可回到作品。缺少窗口依赖时自动打开浏览器；无图形桌面时，使用终端打印的带令牌地址。
+
+Debian / Ubuntu 的原生窗口使用系统 Python 3.11+。安装 `python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 python3-venv`，再为窗口准备可以读系统 GI 的环境：
+
+```sh
+python3 -m venv --system-site-packages ~/.venvs/disc-probe-window
+~/.venvs/disc-probe-window/bin/python -m pip install pywebview==6.2.1
+DISC_PROBE_WINDOW_PYTHON=~/.venvs/disc-probe-window/bin/python bash start-linux.sh
+```
+
+核心继续用包内 Python。系统 `python3` 已具备这些依赖时可直接运行启动脚本。灯光预览在内核无 WebGPU 时选用 CPU。
+
 在大厅点“退出”，或在包目录运行 `./linux/python/bin/python3 -m discprobe webui stop` 停止服务。
-单平台包和完整包都直接用包内的 Python，无需系统 Python、虚拟环境或安装依赖。
+浏览器模式只用包内 Python。
 在 Windows 上解压 win64 或 full 后，双击 `Start (Windows).bat` 即可启动。
 
 ## 通用 wheel 或源码

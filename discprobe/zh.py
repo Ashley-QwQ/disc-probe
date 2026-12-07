@@ -517,6 +517,7 @@ TEXT = {
     "cdprobe requires cd media": "cdprobe 需要 CD 盘片类型",
     "choose picture or design": "请选择图片或设计文件之一",
     "job directory must stay inside the workspace": "任务目录必须位于工作目录内",
+    "open the desktop window": "打开桌面窗口",
     "serve the web GUI backend": "启动网页界面后端",
     "open the lobby in the default browser": "用默认浏览器打开大厅",
     "start a separate service without replacing the existing instance": "单独启动一个服务，保留已有实例的登记",

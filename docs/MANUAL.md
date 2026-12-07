@@ -2,7 +2,22 @@
 
 各命令的原理、参数、输出和自检结果。项目介绍和快速开始见 [README](../README.md)，实验记录见 [KNOWLEDGE.md](KNOWLEDGE.md)。
 
-打开网页大厅时，Windows 便携包双击 `Start (Windows).bat`，Linux 便携包运行 `./start-linux.sh` 或 `bash start-linux.sh`。只在本机离线设计可运行 `python -m discprobe webui --local-only --no-drives`，按终端打印的地址打开。用完在大厅点「退出」，也可以从同一个工作区运行 `python -m discprobe webui stop`。
+打开桌面大厅时，Windows 便携包双击 `Start (Windows).bat`，Linux 便携包运行 `./start-linux.sh` 或 `bash start-linux.sh`。只在本机离线设计可运行 `python -m discprobe webui --local-only --no-drives`，按终端打印的地址打开。用完在大厅点「退出」，也可以从同一个工作区运行 `python -m discprobe webui stop`。
+
+源码或安装版运行 `python -m discprobe app`。关窗后，服务继续完成测量和刻录；在同一工作区再次启动即可回来，也可以运行 `python -m discprobe webui status` 取得浏览器地址。原生窗口不可用时会说明原因并打开默认浏览器。
+
+Windows 便携包随附 Python 窗口依赖，系统需要 WebView2 Runtime 和 .NET Framework 4.6.2 或更新。普通用户可直接启动，光驱访问沿用 SPTI 被拒绝后改走 IMAPI 的机制。
+
+macOS 从源码运行，在仓库目录执行：
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install . pywebview==6.2.1
+python -m discprobe app --local-only
+```
+
+macOS 通过 PyObjC 使用 WKWebView，可以编辑、出图和看结果。Mac 暂不支持接光驱，测量和刻录请在 Windows 或 Linux 上进行。[Linux 安装说明](../INSTALL-linux.md)列出了 GTK 依赖。
 
 ## 更新到新版本
 

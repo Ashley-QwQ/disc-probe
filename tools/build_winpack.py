@@ -67,7 +67,7 @@ START = (
     "This is the Windows launcher. On Linux, run bash start-linux.sh.'; exit 1 #\n"
     # Double-clicked inside the zip, Explorer copies only this file to a temporary folder: no Python beside it.
     '@if not exist "%~dp0python\\python.exe" goto unzip\n'
-    '@cd /d "%~dp0" && "%~dp0python\\python.exe" -X utf8 -B -m discprobe webui --open %*\n'
+    '@cd /d "%~dp0" && "%~dp0python\\python.exe" -X utf8 -B -m discprobe app %*\n'
     '@exit /b %errorlevel%\n'
     ':unzip\n'
     # cmd reads each line in the code page current at that moment, so the Chinese line comes after chcp.
@@ -203,14 +203,15 @@ def verify_wheel(path, entry, platform):
                   and wanted.interpreter[2:].isdigit() and 32 <= int(wanted.interpreter[2:]) <= int(PY_TAG[2:]))
     if name != entry["name"] or str(version) != entry["version"]:
         raise ValueError(f"wheel name or version does not match lock: {path.name}")
-    if wanted not in tags or wanted.platform not in WHEEL_PLATFORMS[platform] or not compatible:
+    pure = (wanted.platform == "any" and wanted.abi == "none" and wanted.interpreter in ("py3", PY_TAG))
+    if wanted not in tags or not (pure or wanted.platform in WHEEL_PLATFORMS[platform] and compatible):
         raise ValueError(f"wheel platform or ABI does not match {platform} lock: {path.name}")
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
         if any(not allowed(member) for member in names):
             raise ValueError(f"excluded entry in {path.name}")
-        metadata, = (member for member in names if member.endswith(".dist-info/METADATA"))
-        wheel_file, = (member for member in names if member.endswith(".dist-info/WHEEL"))
+        metadata, = (member for member in names if member.count("/") == 1 and member.endswith(".dist-info/METADATA"))
+        wheel_file, = (member for member in names if member.count("/") == 1 and member.endswith(".dist-info/WHEEL"))
         info = BytesParser().parsebytes(archive.read(metadata))
         wheel = BytesParser().parsebytes(archive.read(wheel_file))
     if canonicalize_name(info["Name"]) != name or info["Version"] != str(version):
@@ -255,8 +256,13 @@ def stage_inputs(cache, windows_cache, stage):
             raise ValueError(f"duplicate {platform} input in lock")
         runtimes = [entry for entry in entries if entry["kind"] == "runtime"]
         wheels = [entry for entry in entries if entry["kind"] == "wheel"]
-        if (len(runtimes) != 1 or len(runtimes) + len(wheels) != len(entries)
-                or not set(PACKAGES) <= {entry["name"] for entry in wheels}):
+        sources = [entry for entry in entries if entry["kind"] == "sdist"]
+        builders = [entry for entry in entries if entry["kind"] == "build-wheel"]
+        if (len(runtimes) != 1 or len(runtimes + wheels + sources + builders) != len(entries)
+                or not set(PACKAGES) <= {entry["name"] for entry in wheels}
+                or platform == "windows" and ("pywebview" not in {w["name"] for w in wheels}
+                    or [s["name"] for s in sources] != ["proxy-tools"]
+                    or [b["name"] for b in builders] != ["setuptools"])):
             raise ValueError(f"incomplete {platform} input lock")
         windows = platform == "windows"
         runtime = runtimes[0]
@@ -266,7 +272,7 @@ def stage_inputs(cache, windows_cache, stage):
         for entry in entries:
             file = entry["file"]
             parsed_url = urlsplit(entry["url"])
-            expected_host = "files.pythonhosted.org" if entry["kind"] == "wheel" else (
+            expected_host = "files.pythonhosted.org" if entry is not runtime else (
                 "www.python.org" if windows else "github.com")
             if (not allowed(file) or Path(file).name != file or "/" in file or "\\" in file
                     or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
@@ -289,24 +295,41 @@ def stage_inputs(cache, windows_cache, stage):
             shutil.copyfile(source, staged)
             if sha256(staged) != entry["sha256"]:
                 raise ValueError(f"SHA-256 mismatch for locked {platform} input {source}")
-            if entry is not runtime:
+            if entry["kind"] == "sdist":
+                if file != f"proxy_tools-{entry['version']}.tar.gz":
+                    raise ValueError(f"unexpected source distribution: {file}")
+            elif entry is not runtime:
                 try:
-                    requires.append((file, verify_wheel(staged, entry, platform)))
+                    fields = verify_wheel(staged, entry, platform)
+                    if entry["kind"] == "wheel":
+                        requires.append((file, fields))
                 except ValueError as exc:
                     raise ValueError(f"invalid wheel {file}: {exc}") from exc
-        verify_requirements(platform, {item["name"]: item["version"] for item in wheels}, requires)
+        verify_requirements(platform, {item["name"]: item["version"] for item in wheels + sources}, requires)
         provenance[platform] = [dict(entry, verified=True) for entry in entries]
     return provenance
 
 
 def install_wheels(stage, platform, destination, entries):
+    from pip._vendor.packaging.utils import canonicalize_name
+
     wheelhouse = stage / platform
     wheels = {entry["name"]: entry for entry in entries if entry["kind"] == "wheel"}
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PIP_")}
+    env["PIP_CONFIG_FILE"] = os.devnull
+    # PyPI publishes proxy-tools only as source. Build it offline with the locked
+    # setuptools wheel. The builder stays in staging, outside the portable runtime.
+    for source in (entry for entry in entries if entry["kind"] == "sdist"):
+        subprocess.run([sys.executable, "-B", "-m", "pip", "--disable-pip-version-check", "wheel",
+                        "--no-index", "--no-deps", "--no-cache-dir", "--find-links", str(wheelhouse),
+                        "--wheel-dir", str(wheelhouse), str(wheelhouse / source["file"])], env=env, check=True)
+        built = wheelhouse / f"proxy_tools-{source['version']}-py3-none-any.whl"
+        fields = verify_wheel(built, source, platform)
+        verify_requirements(platform, {n: e["version"] for n, e in wheels.items()}, [(built.name, fields)])
+        wheels[source["name"]] = dict(source, sha256=sha256(built))
     requirements = wheelhouse / "requirements.txt"
     requirements.write_text("".join(f"{name}=={item['version']} --hash=sha256:{item['sha256']}\n"
                                     for name, item in wheels.items()), encoding="ascii", newline="\n")
-    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PIP_")}
-    env["PIP_CONFIG_FILE"] = os.devnull
     if Path(destination).exists():
         raise FileExistsError(f"wheel target must be new: {destination}")
     subprocess.run([sys.executable, "-B", "-m", "pip", "--disable-pip-version-check", "install",
@@ -316,7 +339,7 @@ def install_wheels(stage, platform, destination, entries):
                     "--find-links", str(wheelhouse), "-r", str(requirements), "--target", str(destination)],
                    env=env, check=True)
     expected = {name: entry["version"] for name, entry in wheels.items()}
-    versions = {dist.metadata["Name"].lower(): dist.version
+    versions = {canonicalize_name(dist.metadata["Name"]): dist.version
                 for dist in importlib.metadata.distributions(path=[str(destination)])}
     if versions != expected:
         raise ValueError(f"unexpected installed {platform} dependency set: {versions}")

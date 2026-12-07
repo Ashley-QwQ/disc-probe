@@ -450,7 +450,10 @@ def test_actual_winpack_batch_and_cli_share_one_server(lab, batch_first):
     winpack.write_start(virtual.root)
     batch = virtual.root / "Start (Windows).bat"
     guard, *rest = batch.read_bytes().splitlines()
-    assert guard.startswith(b":; ") and any(b"-m discprobe webui --open" in line for line in rest)
+    assert guard.startswith(b":; ") and any(b"-m discprobe app " in line for line in rest)
+    # Exercise the actual launcher with a missing native runtime on either start order.
+    Path(env["DP_TEST_BROWSER"]).with_name("webview.py").write_text(
+        "raise ImportError('missing WebView2 Runtime')\n", encoding="ascii")
     python = virtual.root / "python"
     subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(python), str(Path(sys.executable).parent)],
                    check=True, capture_output=True)
@@ -461,7 +464,9 @@ def test_actual_winpack_batch_and_cli_share_one_server(lab, batch_first):
         if batch_first:
             with subprocess.Popen(argv, **options) as bat:
                 try:
-                    data = wait_primary(state, bat, child_is_service=False)
+                    out, err = bat.communicate(timeout=20)
+                    assert bat.returncode == 0 and "missing WebView2 Runtime" in err
+                    data = record(state)
                     code, out, err = control(lab, "--local-only", "--port", "0")
                     assert (code, err) == (0, "")
                     assert record(state) == data
@@ -476,11 +481,11 @@ def test_actual_winpack_batch_and_cli_share_one_server(lab, batch_first):
             with process(lab, *CLI, "--local-only") as child:
                 data = wait_primary(state, child)
                 bat = subprocess.run(argv, **options, timeout=15)
-                assert (bat.returncode, bat.stderr) == (0, "")
+                assert bat.returncode == 0 and "missing WebView2 Runtime" in bat.stderr
                 out = bat.stdout
                 assert record(state) == data
                 assert request(address(data), "/api/disc", {"drive": "X:"})[1]["disc"]["present"]
                 stopped = control(lab, "stop"); assert stopped[0] == 0, stopped; assert child.wait(timeout=10) == 0
-        assert calls.read_text(encoding="utf-8").splitlines() == [out.strip()]
+        assert calls.read_text(encoding="utf-8").splitlines() == [web_instance._url(data["port"], data["token"])]
     finally:
         python.rmdir()  # Remove the junction itself.
