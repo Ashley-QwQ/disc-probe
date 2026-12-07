@@ -431,6 +431,34 @@ def test_checks_left_out_by_the_address_limit_do_not_validate(monkeypatch):
     assert result['completion_status'] == 'correction_unvalidated'
 
 
+def test_a_check_cut_short_by_the_deadline_is_not_read(monkeypatch):
+    # A deadline inside a check's reads left its address counted as done, so checks_not_read missed it and a
+    # span with another successful check still validated (docs review, 2026-12-06).
+    from discprobe import geo
+
+    def run(cut=None):
+        dev = SimDrive(phi_profile='i218', rev_period_ms=26, jitter_us=20, outlier_rate=0, seed=7)
+        ladder = Ladder(dev, ranges=[(20000, 2294000)], speed_kbs=None, log=lambda *_: None)
+        original = ladder._measure_retry
+
+        def cut_short(lba, *args, **kw):
+            if lba == cut and ladder._dense_deadline is not None:
+                raise geo._DenseDeadlineReached
+            return original(lba, *args, **kw)
+        monkeypatch.setattr(ladder, '_measure_retry', cut_short)
+        return ladder, ladder.run()
+
+    ladder, result = run()
+    assert ladder.correction['validation']['checks_not_read'] == 0
+    assert result['completion_status'] != 'correction_unvalidated'
+    last = ladder.correction_checks[-1]['lba']
+    ladder, result = run(cut=last)                 # the deadline arrives during the last independent check
+    validation = ladder.correction['validation']
+    assert validation['probe_limit'] == 'time' and validation['checks_not_read'] == 1
+    assert last not in {m['lba'] for m in ladder.correction_checks}
+    assert result['completion_status'] == 'correction_unvalidated'
+
+
 def test_every_readable_span_with_checks_gets_one():
     dev = SimDrive(phi_profile='mild', rev_period_ms=26, jitter_us=20, outlier_rate=0, seed=0)
     ladder = Ladder(dev, ranges=[(20000, 920000), (940000, 942000), (960000, 2220000)], speed_kbs=None,

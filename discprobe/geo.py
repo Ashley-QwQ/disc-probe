@@ -1179,6 +1179,7 @@ class Ladder:
             done.add(lba)
             m = measure(lba)
             if limit == 'time':
+                done.discard(lba)   # the deadline stopped this check before its reads finished: not read
                 break
             if m is None:
                 self.probe_failures.append({'lba': lba, 'reason': 'independent check failed'})
