@@ -154,10 +154,12 @@ try {
       const field = document.querySelector(selector); field.value=value; field.dispatchEvent(new Event(type,{bubbles:true}));
     };
   })()`);
-  if (!defaultPreview) {
-    await evaluate(`change('.fbar [data-k=width]', '1.8', 'input'); change('[data-holo=text]', ${JSON.stringify('HI\nOK')});`);
-    await until(() => evaluate(`edit.state().layers[0].holo.text === ${JSON.stringify('HI\nOK')}`), 'Text edit did not apply');
-  }
+  // Use a few strokes for the full-size screenshots, so the test solves the
+  // actual default footprint without spending most of its time on glyph area.
+  const text = JSON.stringify(defaultPreview ? '十\n一' : 'HI\nOK');
+  if (!defaultPreview) await evaluate(`change('.fbar [data-k=width]', '1.8', 'input')`);
+  await evaluate(`change('[data-holo=text]', ${text})`);
+  await until(() => evaluate(`edit.state().layers[0].holo.text === ${text}`), 'Text edit did not apply');
   await until(() => evaluate(`!document.querySelector('[data-holo-solve]').disabled`), 'Invalid text placement');
   await evaluate(`change('.fbar [data-k=x]', '41', 'input')`);
   assert.equal(await evaluate('edit.state().layers[0].x'), 0);
