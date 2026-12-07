@@ -1,12 +1,10 @@
 # Appendix D — Self-check record
 
-Source snapshot `1828c0e`. Back to the [algorithm reference](../algorithm.md) · [中文版](../../zh/appendix/self-checks.md)
+Source snapshot `124fa03` (2026-12-06). Back to the [algorithm reference](../algorithm.md) · [中文版](../../zh/appendix/self-checks.md)
 
-Two audits are recorded here:
-- **S.1–S.4**: the original documentation audit (checks executed against the pinned source).
-- **S.5**: the re-verification done for this rewrite.
+S.1–S.5 preserve the original documentation audit and the December 2 rewrite checks. [S.6](#s6) records the December 6 refresh and identifies the results carried forward.
 
-Neither audit ran hardware timing, a physical burn or an OpenCV photo end-to-end test. That limits empirical accuracy claims, not the algebraic and source checks below. Grids, perturbations and tolerances in this appendix are **audit inputs**, not production defaults.
+The numerical checks use synthetic data, source definitions and the packaged target. Audit grids, perturbations and tolerances are listed with the checks.
 
 <a id="s1"></a>
 
@@ -14,14 +12,14 @@ Neither audit ran hardware timing, a physical burn or an OpenCV photo end-to-end
 
 | Check | Result | Executed evidence / scope | Source |
 |---|---|---|---|
-| Spiral radius and both angle forms | Pass | Using b=133.3×10⁻⁶ mm/bit, r₀=24 mm, p=0.74×10⁻³ mm/turn and 1001 addresses (0 plus a geometric grid from 1 to 8×10¹⁰ bits), max angle difference was 8.731e-11 rad; max radius difference was 1.421e-14 mm. Algebraic rationalization: algorithm §3.1. | [calib.py · theta · L97–107](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/calib.py#L97-L107)<br>[imagedisc.py · _design_polar · L278–286](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/imagedisc.py#L278-L286) |
+| Spiral radius and both angle forms | Pass | Using b=133.3×10⁻⁶ mm/bit, r₀=24 mm, p=0.74×10⁻³ mm/turn and 1001 addresses (0 plus a geometric grid from 1 to 8×10¹⁰ bits), max angle difference was 8.731e-11 rad; max radius difference was 1.421e-14 mm. Algebraic rationalization: algorithm §3.1. | [calib.py · theta · L97–102](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/calib.py#L97-L102)<br>[imagedisc.py · _design_polar · L278–286](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/imagedisc.py#L278-L286) |
 | Shifted u′ versus address translation | Pass | For L∈{−35,−5,−0.2,0,0.2,5,35} mm, the equality including the free-rotation constant C_d had max error 1.164e-10 rad and radius error 1.421e-14 mm. Algorithm §8.2 gives the exact derivation. | [photo.py · shifted_u · L481–496](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/photo.py#L481-L496) |
 | L/r numerical example | Pass | Executing the unchanged pure _basis function gave L=1 mm at r=40 mm → 0.025 rad → 1.4323944878270582°. This tests the local photo basis, not an exact finite-shift physical law. | [pcal.py · _basis · L764–765](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L764-L765) |
 | Analytic model Jacobian | Pass | Central finite differences at four addresses gave maximum relative differences 2.917e-11 for Θ_u and 2.834e-07 for Θ_v. | [calscan.py · _dtheta · L50–53](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/calscan.py#L50-L53) |
 | Writer/DIS sign and clipped spline | Pass | A known degree-one spline gave exactly opposite native drawing and DIS target angles in the checked arrays; evaluations outside [25,55] mm stayed at the endpoint values. The test spline is a fixture, not the production smoothing choice. | [imagedisc.py · SplineCorrection · L171–179](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/imagedisc.py#L171-L179)<br>[disexport.py · target_angle · L49–56](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/disexport.py#L49-L56) |
 | Timing synthetic case | Pass | True T=0.021 s; returned T=0.02099999737957099 s, absolute error 2.620e-09 s, 50 retained samples. Angles 359°,0°,1° serialize mean=360.0°, scatter=0.817°, SEM=0.471°; the mean is 0° modulo a turn. | [analysis.py · estimate_period · L73–136](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/analysis.py#L73-L136)<br>[analysis.py · robust_median_mean · L169–186](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/analysis.py#L169-L186) |
 | Consensus boundary order | Pass | Four accepted shots split into two disjoint pairs returned photos_disagree (2<3). Three shots with a broad bridging interval and two incompatible narrow intervals returned ambiguous_majority (2 meets quorum). Two distinct, rotated shots with intervals [−1,1] and [1,3] accepted their shared endpoint L=1 mm. | [photo.py · photo_agreement · L414–470](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/photo.py#L414-L470) |
-| Packaged target and reader template | Executed; difference recorded | The full generated .npy hash matched TARGET_SHA256. All 4,429,736 ring-core cells matched the default reader; 858,680/11,798,768 PN-zone cells differed. Algorithm §5.3 gives the exact sampling convention. This is an observed discrepancy, not a failed algebra check or proof of L bias. | [checkdisc.py · build_design · L30–62](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/checkdisc.py#L30-L62)<br>[pcal.py · design_burn · L175–179](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L175-L179) |
+| Packaged target and reader template | Executed; difference recorded | The full generated .npy hash matched TARGET_SHA256. All 4,429,736 ring-core cells matched the default reader; 858,680/11,798,768 PN-zone cells differed. Algorithm §5.3 gives the exact sampling convention. This is an observed discrepancy, not a failed algebra check or proof of L bias. | [checkdisc.py · <module> · L11–22](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/checkdisc.py#L11-L22)<br>[checkdisc.py · build_design · L32–62](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/checkdisc.py#L32-L62)<br>[pcal.py · design_burn · L175–179](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L175-L179) |
 | Every production threshold/default cited | Pass | The 298 grouped parameter rows and the numeric branches in algorithm §2–8 were checked against code, with definition-chain citations where a function reads a named constant. Derived examples are labeled; API and CLI differences are retained. Physical performance promises without evidence remain marked 【未在源码中确认】. | See appendices A and C; exact citations are attached to each row/branch. |
 | File, function and line references | Pass | All final pinned links were checked for the exact SHA, existing file and valid line interval. Code-shaped function captions were checked against Python AST definitions. Exact evidence excerpts and parameter source excerpts were compared to git show of the pinned tree. The explicit function sample below exceeds the requested ten. | See algorithm §10 and S.3. |
 
@@ -33,12 +31,12 @@ No unaccounted degree ↔ radian crossing was found in the documented pipeline. 
 
 | Boundary | Verified unit treatment | Source |
 |---|---|---|
-| Timestamp → period | ns → s after subtracting base; s → ms/µs only in summary | [analysis.py · estimate_period · L73–78](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/analysis.py#L73-L78)<br>[analysis.py · PeriodFit.summary · L59–70](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/analysis.py#L59-L70) |
+| Timestamp → period | ns → s after subtracting base; s → ms/µs only in summary | [analysis.py · estimate_period · L73–78](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/analysis.py#L73-L78)<br>[analysis.py · PeriodFit.summary · L67–70](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/analysis.py#L67-L70) |
 | Reference interpolation and circular estimator | Residual seconds divided by T → phase rad; mean/scatter ×180/π → saved deg | [analysis.py · phase_offsets · L189–211](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/analysis.py#L189-L211)<br>[analysis.py · robust_median_mean · L169–186](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/analysis.py#L169-L186) |
 | Ladder unwrapping and solve | Predicted rad → deg for whole-turn decision; phase/sigma deg → rad before the weighted solve | [geo.py · Ladder._add · L440–444](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/geo.py#L440-L444)<br>[geo.py · Ladder.fit · L374–411](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/geo.py#L374-L411) |
 | Temporary Bend and final spline | Bend/spline residuals remain deg; Bend enters prediction through radians(); image adds radians(Φ) | [geo.py · Ladder._predict · L219–221](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/geo.py#L219-L221)<br>[imagedisc.py · _design_polar · L278–286](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/imagedisc.py#L278-L286) |
-| Photo polar grid, votes and IRLS | Polar angles, rotations and vote tau are rad; windows in deg are converted by /360×N; robust angular floor uses radians(0.05) | [pcal.py · polar_sample · L514–526](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L514-L526)<br>[pcal.py · votes · L712–761](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L712-L761)<br>[pcal.py · fit_votes · L764–779](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L764-L779) |
-| Photo reporting and consensus | Fitted c, angular residual RMS and harmonic amplitude → deg for reports; pose distance is wrapped in deg | [pcal.py · read_photo · L934–968](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L934-L968)<br>[photo.py · photo_agreement · L414–470](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/photo.py#L414-L470) |
+| Photo polar grid, votes and IRLS | Polar angles, rotations and vote tau are rad; windows in deg are converted by /360×N; robust angular floor uses radians(0.05) | [pcal.py · polar_sample · L514–526](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L514-L526)<br>[pcal.py · votes · L712–761](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L712-L761)<br>[pcal.py · fit_votes · L768–779](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L768-L779) |
+| Photo reporting and consensus | Fitted c, angular residual RMS and harmonic amplitude → deg for reports; pose distance is wrapped in deg | [pcal.py · _scan_range · L934–968](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L934-L968)<br>[photo.py · photo_agreement · L414–470](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/photo.py#L414-L470) |
 | DIS fitting and saved completion intercept | Target rad; subtract radians(Φ); residual ×180/π for optimization; replay reads c_deg with radians() | [disexport.py · target_angle · L49–56](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/disexport.py#L49-L56)<br>[disexport.py · fit_preset · L69–105](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/disexport.py#L69-L105)<br>[read_completion.py · _reapply · L225–233](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/read_completion.py#L225-L233) |
 
 <a id="s3"></a>
@@ -162,9 +160,9 @@ print(json.dumps(report,indent=2))
 
 <a id="s5"></a>
 
-## S.5 Re-verification for this rewrite
+## S.5 December 2 rewrite checks
 
-Done on 2026-12-02 against a fresh clone of `Ashley-QwQ/disc-probe` checked out at `1828c0ea5cf09e21f9c72bc25c3f5b82c902c19f`.
+Historical results from the December 2, 2026 source snapshot. The DVD LOO values added after that audit are recorded in S.6.
 
 **1. S.4 re-run.** Output identical to the recorded audit:
 
@@ -209,7 +207,7 @@ Done on 2026-12-02 against a fresh clone of `Ashley-QwQ/disc-probe` checked out 
 | 1.5°, 0.05°, 0.3° in rad | 0.026180, 0.000873, 0.005236 | §2.7, §6.4 |
 | CD half-frame centres | 51 + 5.5 × 17 = 144.5; 51 + 21.5 × 17 = 416.5 (source: `cdimage._labels`) | §8.5 |
 | DVD group length at 10 / 5 µm | 2 × 16 × 0.13333 = 4.27 µm < 5; 1 × 16 × 0.13333 = 2.13 µm < 2.5 | §8.4 |
-| Dense budget; thin interval; midpoint gap | 384 − 64 = 320 (DVD with LOO: 384 − 96 = 288); 1.1 × 0.35 = 0.385 mm (DVD with LOO: 1.1 × 0.7 = 0.77 mm); 2 × 0.025 = 0.05 mm | §4.3–4.4 |
+| Dense budget, thin interval and midpoint gap | 384 − 64 = 320; 1.1 × 0.35 = 0.385 mm; 2 × 0.025 = 0.05 mm | §4.3–4.4 |
 | CD cap; timer aliases; search band | 359849 − 249 = 359600; 15.625, 7.8125, 5.2083 ms; 2.5–333.3 Hz | §8.6, §2.6, §2.5 |
 | PN-zone mismatch | 858680 / 11798768 = 7.27770899 % | §5.3 |
 
@@ -301,7 +299,6 @@ num["thin_interval_mm"] = 1.1*0.35
 num["thin_interval_dvd_loo_mm"] = 1.1*0.7
 num["min_midpoint_gap_mm"] = 2*0.025
 num["dense_fit_budget"] = 384 - 384//6
-num["dense_fit_budget_dvd_loo"] = 384 - 384//4
 num["cd_cap"] = 359849 - 249
 num["1.5deg_in_rad"] = 1.5*math.pi/180
 num["0.05deg_in_rad"] = math.radians(0.05)
@@ -318,3 +315,20 @@ num["rpm_from_T_example"] = 60/0.021
 out["numbers"] = num
 print(json.dumps(out, indent=1, default=str))
 ```
+
+
+<a id="s6"></a>
+
+## S.6 Checks on 2026-12-06 (`124fa03`)
+
+| Check | December 2 record | December 6 result |
+|---|---|---|
+| S.4 core algebra, both language copies | Eight results in S.5.1 | All eight matched, including the two Jacobian errors and the spline clipping check. |
+| Default reader and synthetic fractional-roll sweeps | v1, +1; one-sample error limit from the frozen sign | Default v2, −1. The explicit +1 sweep still exceeds 0.15° peak-to-peak, and the corrected sign stays below 0.003° absolute error in the same regression cases. |
+| Packaged DVD target and reader template | SHA-256 `052d1835137d0b9173251d14ea44212b85acef2e8eb7c3970957114991565be7`; 0 / 4,429,736 ring differences and 858,680 / 11,798,768 PN differences | Identical hash and counts. Rebuilt the array and sampled the template at all 36,000,000 cell centres as in §5.3. |
+| Dense DVD with LOO | 0.35 mm; every fifth pair; 64 check addresses, 320 fitting addresses; thin-gap threshold 0.385 mm | 0.7 mm; every third pair per span; 96 check addresses, 288 fitting addresses; thin-gap threshold 0.77 mm. CD, angular BD and DVD slope retain the old spacing, cadence and budgets. |
+| DVD ECC retry and origin | No whole-block search | Four injected scan results recovered −2, −1, +1 and +2 blocks and reused the same geometry state. At 133.3 nm/bit, one block is 82.5137664 mm; tolerances are 3.825137664 mm for one block and 4.650275328 mm for two. Substituting equivalent $L$ and completion sectors gave zero difference in the shifted origin in all four cases. |
+
+Timing synthesis and the consensus boundary cases retain the December 2 results. The relevant timing, circular statistics and `photo_agreement` code is unchanged. The symbolic identities use no repository code and retain the results in S.5.2. Checks of geometry reuse and offset equivalence use synthetic inputs.
+
+**Sources** [pcal.py · DEFAULT_READER · L31](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L31)<br>[pcal.py · SUBSAMPLE_SIGN · L42](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L42)<br>[geo.py · Ladder._dense_plan · L964–969](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/geo.py#L964-L969)<br>[geo.py · Ladder.dense_correction · L1157–1207](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/geo.py#L1157-L1207)<br>[pcal.py · read_photo · L805–837](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/pcal.py#L805-L837)<br>[photo.py · shifted_u · L481–496](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/photo.py#L481-L496)<br>[read_completion.py · corrected_u · L86–91](https://github.com/Ashley-QwQ/disc-probe/blob/124fa039dc90accf922c798978cb8ff2dce46713/discprobe/read_completion.py#L86-L91)
