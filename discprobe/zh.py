@@ -284,8 +284,8 @@ TEXT = {
     "geo run folder or summary.json": "geo 测量文件夹或其中的 summary.json",
     "ISO output (default: iso/check-<stamp>.iso or iso/cd-target-<stamp>.iso)":
         "ISO 输出路径（默认 iso/check-<时间>.iso 或 iso/cd-target-<时间>.iso）",
-    "image sectors (default: recorded sector count, capped at 359600 for CD)":
-        "镜像扇区数（默认取已刻长度，CD 最多 359600）",
+    "image sectors (default: recorded sector count; on CD at most 359600, 359549 on Linux)":
+        "镜像扇区数（默认取已刻长度；CD 最多 359600，Linux 上 359549）",
     "CD angle correction file (default: the correction saved by geo, if present)":
         "CD 角度修正文件（默认用 geo 保存的修正，有的话）",
     "write a DVD check disc or data CD photo target using measured geometry": "用实测几何生成 DVD 检查盘或数据 CD 拍照标靶",

@@ -327,6 +327,11 @@ class BurnerTests(unittest.TestCase):
         report = rec.inspect()
         self.assertEqual({k:report[k] for k in ('media','blank','free_sectors','speeds_x')}, dict(media="cd", blank=True, free_sectors=359549, speeds_x=[4]))
         self.assertFalse(report['rewritable'])
+        # A default-size CD image made on Linux fits this blank; the Windows size does not.
+        from discprobe import burn_gate
+        self.assertIsNone(burn_gate.capacity_problem(burn_gate.cd_image_sectors('linux'), report['free_sectors']))
+        self.assertEqual(burn_gate.capacity_problem(burn_gate.cd_image_sectors('win32'), report['free_sectors'])['code'],
+                         'too_small')
         with self.assertRaisesRegex(burner.BurnError, "unusable"):
             rec.write(self.iso, 4, cancel, Mock())
         toc = Path(cd.toc_path(str(self.iso)))

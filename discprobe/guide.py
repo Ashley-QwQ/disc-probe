@@ -15,7 +15,7 @@ import os
 import re
 import sys
 
-from . import i18n, iso9660, mmc
+from . import burn_gate, i18n, iso9660, mmc
 
 RESULT_DIR = re.compile(r"^(?P<kind>[a-z]+)-(?:(?P<tag>.+)-)?(?P<stamp>\d{8}-\d{6})(?:_(?P<suffix>\d+))?$")
 PROG = "python -m discprobe"
@@ -45,7 +45,7 @@ MATCH_INFO_S = 24 * 3600    # how far from a measurement an `info` run can be an
 ALTERNATIVE_SPEEDS = {"dvd": ("3324", "5540", "11080"),
                       "cd": ("1411", "2822", "4234", "5645", "7056", "8467"),
                       "bd": ("8990", "17980", "35960")}
-RANDOM_SECTORS = {"dvd": 2295104, "cd": 359600}
+RANDOM_SECTORS = {"dvd": 2295104, "cd": burn_gate.cd_image_sectors()}
 # Spare room a random disc needs. CD: on a 359,847-sector disc 359,800 was refused and 359,600 went through.
 # DVD: the usual 2,295,104 has burned many times on 2,295,104-sector discs, so it only has to fit. A smaller
 # image for a smaller disc still leaves room: a 713,936-sector miniDVD refused its full count by 4 KB.

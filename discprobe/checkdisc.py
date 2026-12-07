@@ -21,7 +21,6 @@ TEXTURES = (
 )
 RANDOM = ((24.6, 26.0), (57.85, 58.198))
 CD_TARGET_MM = (26.2, 57.2)
-CD_IMAPI_TESTED_SECTORS = 359_600
 DIS_PRESET_REFUSAL = ('导入的 DiscImageStudio 预设不能用来做检查盘：照片要对照 disc-probe 的 geo 测量来量，'
                       '结果也存进那次测量。请用这批盘的 geo 测量（在别的文件夹就把旧的 results 拷过来）。 / '
                       'A check disc cannot be made from an imported DiscImageStudio preset: the photos are '
@@ -82,7 +81,7 @@ def build_cd_design():
 
 
 def cd_target_sectors(document, requested):
-    from . import cd
+    from . import burn_gate, cd
 
     total = requested
     if total is None:
@@ -90,7 +89,7 @@ def cd_target_sectors(document, requested):
         if type(last) is not int or last < 0:
             raise ValueError('The geo run has no known sector count; give --sectors N.')
         # The standard 80-minute trial left closure room for Windows IMAPI.
-        total = min(last + 1, CD_IMAPI_TESTED_SECTORS)
+        total = min(last + 1, burn_gate.cd_image_sectors())
     cd.check_capacity(total)
     return total
 

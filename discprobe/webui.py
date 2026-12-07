@@ -464,7 +464,7 @@ def check_run_space(root, action, media, args, drive, files_layout):
     }
     output = local_path(root, args.get("output") or defaults.get(action))
     if action == "random":
-        total = args.get("sectors") or {"cd": 359600, "dvd": 2295104, "bd": 12_219_392}[media]
+        total = args.get("sectors") or {"cd": burn_gate.cd_image_sectors(), "dvd": 2295104, "bd": 12_219_392}[media]
     elif files_layout:
         total = files_layout["total_sectors"]
     else:
@@ -501,8 +501,7 @@ def check_run_space(root, action, media, args, drive, files_layout):
                         r_max=args.get("r_max") or (54. if action == "gratingcard" else IMAGE_OUTER_MM))
                     _, _, _, total, _ = _image_geometry(image, document["fit"], document if trial else None, writer)
                     if media == "cd":
-                        from .cd import CAPACITY
-                        total = min(total, CAPACITY - 249)
+                        total = min(total, burn_gate.cd_image_sectors())
                 totals.append(total)
             except (FileNotFoundError, KeyError, ValueError, TypeError, AttributeError):
                 # Leave invalid or missing geometry to the command's own input validation.

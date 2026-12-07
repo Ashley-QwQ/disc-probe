@@ -1383,10 +1383,10 @@ def cmd_image(args, *, show_next=True):
         sys.exit(f"{starter.REFUSAL} ({photo_decision.get('reason', 'starter_changed')})")
     _say_photo_l(photo_decision)
     if args.media == "cd":
-        from .cd import check_capacity, CAPACITY
-        # As on DVD, a drawing out to the rim stops where the disc does. IMAPI refused 359849 and 359800 sectors
-        # on an 80-minute CD-R and burned 359600 (KNOWLEDGE, 2026-11-04): closing the disc needs room.
-        room = CAPACITY - 249
+        from .cd import check_capacity
+        from .burn_gate import cd_image_sectors
+        # As on DVD, a drawing out to the rim stops where the disc does. Closing the disc needs room.
+        room = cd_image_sectors()
         if total > room:
             print(f"The disc ends before {args.r_max:g} mm: the image stops at {room} sectors, and the picture's "
                   "outermost ring is left out.")
@@ -2917,7 +2917,7 @@ def _build_parser():
     sp.add_argument("--media", choices=("dvd", "cd"), default="dvd", help="disc type (default: dvd)")
     sp.add_argument("--geo", required=True, help="geo run folder or summary.json")
     sp.add_argument("--output", help="ISO output (default: iso/check-<stamp>.iso or iso/cd-target-<stamp>.iso)")
-    sp.add_argument("--sectors", type=int, help="image sectors (default: recorded sector count, capped at 359600 for CD)")
+    sp.add_argument("--sectors", type=int, help="image sectors (default: recorded sector count; on CD at most 359600, 359549 on Linux)")
     sp.add_argument("--correction", help="CD angle correction file (default: the correction saved by geo, if present)")
     sp.add_argument("--disc-code", dest="disc_id_code", help="disc code for the work ISO record")
     sp.set_defaults(func=cmd_checkdisc)
@@ -2982,10 +2982,11 @@ def _build_parser():
 
     # Add media only to commands with an implemented CD path. Existing DVD
     # defaults are retained verbatim; explicit CD options override CD defaults.
+    from .burn_gate import cd_image_sectors
     cd_defaults = {
         "rings": dict(output="iso/cd-rings.iso", textures="0D,AA,10,63,RND", filler="AA",
                       r0_mm=25.0, pitch_um=1.6, start_mm=26.0, ring_width_mm=2.0),
-        "random": dict(output="iso/cd-random.iso", sectors=359600),  # IMAPI needs room to close the disc
+        "random": dict(output="iso/cd-random.iso", sectors=cd_image_sectors()),  # the burner needs room to close the disc
         "geo": dict(r0_mm=25.0, pitch_um=1.6, speed=1411, reps=32, max_targets=36, host_delay_ms=35.0),
         "timing": dict(speed=1411, host_delay_ms=35.0),  # a turn takes about 29 ms at this speed
         "image": dict(output="iso/cd-grid.iso", dark="0D", light="AA", line_mm=0.6),

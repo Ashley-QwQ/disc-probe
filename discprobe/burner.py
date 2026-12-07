@@ -292,7 +292,7 @@ class LinuxBurner:
             capacity = re.search(r"ATIP start of lead out:\s*(\d+)", text)
             speeds = re.findall(r"Write speed #.*?\bCD\s+([\d.]+)x", caps.stdout + caps.stderr, re.I)
         # Leave space for CD DAO closing, as the legacy burn notes require.
-        free = max(0, int(capacity[1]) - (300 if self.media == "cd" else 0)) if capacity else 0
+        free = max(0, int(capacity[1]) - (burn_gate.LINUX_CD_CLOSING_ROOM if self.media == "cd" else 0)) if capacity else 0
         report = dict(media=self.media if kind else "unknown", blank=blank,
                     **mmc.rewritable(
                         0x0A if re.search(r'CD-RW\b', text) else
@@ -540,7 +540,7 @@ def _write_preflight(drive, image, *, media, speed, recorder, cancel, keep_open,
             raise BurnError('This disc is not rewritable; erasing is refused.')
         capacity = target.get('capacity_sectors') or info.get('capacity_sectors')
         if isinstance(recorder, LinuxBurner) and media == 'cd' and capacity:
-            capacity -= 300  # same closing reserve as LinuxBurner.inspect
+            capacity -= burn_gate.LINUX_CD_CLOSING_ROOM  # same closing reserve as LinuxBurner.inspect
         reject(burn_gate.capacity_problem(size // 2048, capacity))
     else:
         validate_media(info, media, size // 2048, append=append, expect_start=expect_start)

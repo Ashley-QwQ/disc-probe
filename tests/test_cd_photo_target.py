@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from discprobe import cd, cdimage, checkdisc, job_io, pcal, tiledisc, webui
+from discprobe import burn_gate, cd, cdimage, checkdisc, job_io, pcal, tiledisc, webui
 from discprobe.__main__ import main
 
 
@@ -49,7 +49,7 @@ def test_cd_target_cli_and_web_use_capped_size_and_output_volume(tmp_path, monke
     with pytest.raises(job_io.SpaceError) as web:
         webui.check_run_space(tmp_path, 'checkdisc', 'cd', dict(geo='summary.json', output='new/target.iso'), None, None)
     for error in (cli.value, web.value):
-        assert error.size == 359600 * 2048 and error.free == 1234
+        assert error.size == burn_gate.cd_image_sectors() * 2048 and error.free == 1234
         assert Path(error.filename) == output
     assert volumes == [tmp_path, tmp_path] and not output.parent.exists()
 
@@ -148,7 +148,7 @@ def test_cd_target_iso_to_photo_l(tmp_path, monkeypatch):
     assert spec['check_disc'] and spec['design'] == 'pn_burn' and spec['along_track_frames'] == 0
     assert spec['rings_mm'] == [r for r, _, _ in pcal.design_burn().rings]
     assert spec['cd_sector_layout'] == 'mode2form1' and spec['user_offset'] == 24
-    assert path.stat().st_size == checkdisc.CD_IMAPI_TESTED_SECTORS * cd.SECTOR_BYTES
+    assert path.stat().st_size == burn_gate.cd_image_sectors() * cd.SECTOR_BYTES
     assert 'TRACK MODE2_FORM1' in path.with_suffix('.toc').read_text(encoding='utf-8')
 
     offset = 206 * pcal.CD_FRAME_MM
@@ -162,3 +162,12 @@ def test_cd_target_iso_to_photo_l(tmp_path, monkeypatch):
     record = json.loads((tmp_path / 'photo.json').read_text(encoding='utf-8'))
     assert record['verdict'] == 'ok', [(p['status'], p.get('L_mm')) for p in record['photos']]
     assert record['L_frames'] == pytest.approx(206, abs=3)
+
+
+def test_cd_target_fits_the_linux_burner(monkeypatch):
+    # The Linux burner keeps 300 sectors back from the lead-out: 359,549 on an 80-minute CD-R. The Windows
+    # size, 359,600, would be refused there before writing.
+    assert burn_gate.CD_CAPACITY == cd.CAPACITY
+    assert burn_gate.cd_image_sectors('win32') == 359_600
+    monkeypatch.setattr(burn_gate.sys, 'platform', 'linux')
+    assert checkdisc.cd_target_sectors({'setup': {'last_lba': cd.CAPACITY - 1}}, None) == 359_549
