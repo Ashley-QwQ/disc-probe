@@ -108,24 +108,24 @@ export class HoloPanel {
     };
   }
 
-  comparisonHTML(expand = false) {
+  comparisonHTML() {
     const t = this.t;
     return `<div data-holo-preview>
       <div class="holo-comparison"><figure><figcaption>${t.target}</figcaption><canvas role="img" aria-label="${t.target}" hidden></canvas></figure>
       <figure><figcaption>${t.prediction}</figcaption><img hidden alt="${t.prediction}"></figure></div>
       <div class="holo-view-controls">
       <label><span>${t.view} <output data-holo-angle></output></span><input type="range" class="rng" min="0" max="15" step="1" data-holo-view disabled></label>
-      <div class="holo-actions"><button class="sbtn" type="button" data-holo-play disabled>${t.play}</button>
-      ${expand ? `<button class="sbtn" type="button" data-holo-expand aria-haspopup="dialog" disabled>${t.expand}</button>` : ''}</div></div></div>`;
+      <div class="holo-actions"><button class="sbtn" type="button" data-holo-play disabled>${t.play}</button></div></div></div>`;
   }
 
   mount(el) {
     if (!el) return;
     const t = this.t, plan = this.host.plan(), layer = this.host.layer(), config = layer.holo;
     el.innerHTML = `<div class="holo-actions"><button class="sbtn" type="button" data-holo-solve disabled>${t.solve}</button>
-      <button class="sbtn" type="button" data-holo-cancel hidden>${t.cancel}</button></div>
+      <button class="sbtn" type="button" data-holo-cancel hidden>${t.cancel}</button>
+      <button class="sbtn" type="button" data-holo-expand aria-haspopup="dialog" disabled>${t.expand}</button></div>
       <progress max="1" value="0" hidden></progress><p class="note" role="status" data-holo-status></p>
-      ${this.comparisonHTML(true)}
+      ${this.comparisonHTML()}
       <p class="note" data-holo-area>${this.model ? t.area : t.loading}</p>
       <div class="holo-inputs">
       <label>${t.text}<textarea rows="3" maxlength="120" data-holo="text"></textarea></label>

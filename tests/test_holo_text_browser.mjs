@@ -184,9 +184,10 @@ try {
   const panel = await evaluate(`(() => {
     const img = document.querySelector('.holo-comparison img'), col = document.querySelector('.col-r');
     return {width:img.clientWidth, height:img.clientHeight, col:col.clientWidth,
-      visible:img.getBoundingClientRect().bottom <= col.getBoundingClientRect().bottom};
+      visible:img.getBoundingClientRect().bottom <= col.getBoundingClientRect().bottom,
+      expandAbove:document.querySelector('[data-holo-expand]').getBoundingClientRect().bottom < img.getBoundingClientRect().top};
   })()`);
-  assert(panel.width / panel.col > .85 && panel.height > 60 && panel.visible);
+  assert(panel.width / panel.col > .85 && panel.height > 60 && panel.visible && panel.expandAbove);
   await capture('holo-text-prediction');
 
   await evaluate(`document.querySelector('[data-holo-expand]').focus()`);
