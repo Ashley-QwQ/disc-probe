@@ -2,6 +2,7 @@ import {errorHTML, errorToast, explain} from "./kit/errors.mjs";
 import { observeActivity } from "./kit/shared.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { drawFileGuides } from "./design/disc-files.mjs";
+import { drawLampStage, lampStage } from "./design/lamp-stage.mjs";
 import { skippedRadiiWords } from "./guidance.mjs";
 import { photoCountAdvice } from "./photowords.mjs";
 import { geometryId, importedPresetWords } from "./batches.mjs";
@@ -538,8 +539,13 @@ function draw() {
       if (lampMode !== mode) { lampView?.dispose(); lampView = null; lampMode = mode; }
       if (mode === "bw") W.note.textContent = `${bwModeLabel(api.lang())} · ${W.note.textContent}`;
       lampView ??= mode !== "bw" && lamp.colour ? new ColourPreview(draw) : new LampPreview({ onChange: draw });
-      const image = lampView.view({ rev: lamp.revision(), document: () => lamp.document(mode), pose: lookPose(), screen: side * V.dpr, exposure: look.exposure });
+      const pose = lookPose();
+      const image = lampView.view({ rev: lamp.revision(), document: () => lamp.document(mode), pose, screen: side * V.dpr, exposure: look.exposure });
       if (image) g.drawImage(image, (V.w - side) / 2, (V.h - side * squash) / 2, side, side * squash);
+      if (lampStage && ctx.media === "dvd" && image) {
+        drawLampStage(g, {...V, cx: V.w/2, cy: V.h/2, s: side/120, squash}, pose,
+          ctx.project.artworkRange?.(), ctx.project.dataRings?.() ?? [], root.dataset.theme === "dark");
+      }
       status = { waiting: image ? "refining" : "loading", refining: "refining", error: "error" }[lampView.phase] ?? "ready";
     } else {
       try {
