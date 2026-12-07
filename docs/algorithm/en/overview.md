@@ -1,6 +1,6 @@
 # disc-probe — How the two-stage calibration works
 
-Source snapshot `124fa03` (2026-12-06) · [algorithm reference](algorithm.md) · [中文版](../zh/overview.md)
+Source snapshot `17a9a6b` (2026-12-07) · [algorithm reference](algorithm.md) · [中文版](../zh/overview.md)
 
 disc-probe draws pictures on recordable CDs and DVDs using ordinary data. Each byte you write becomes a tiny mark that is slightly lighter or darker. Choose the right bytes in the right places and a picture appears on the data side.
 

@@ -1,6 +1,6 @@
 # disc-probe：两阶段标定为什么成立
 
-源码快照 `124fa03` (2026-12-06) · [算法参考](algorithm.md) · [English](../en/overview.md)
+源码快照 `17a9a6b` (2026-12-07) · [算法参考](algorithm.md) · [English](../en/overview.md)
 
 disc-probe 用普通数据在可刻录 CD、DVD 上画图。写进去的每个字节都会变成一小段刻痕，颜色略深或略浅。把合适的字节放在合适的位置，数据面上就会显出图案。
 
