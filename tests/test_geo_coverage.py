@@ -366,3 +366,24 @@ def test_blu_ray_geo_points_at_the_blu_ray_preset_only(tmp_path):
     text = '\n'.join(guide.after_geo(args, res, str(run)))
     assert 'disexport --media bd --geo' in text
     assert ' image ' not in text and '--r-min' not in text and '--r-max' not in text
+
+
+def test_installing_a_blu_ray_preset_checks_the_preset_range(tmp_path, monkeypatch):
+    # --install skipped the plain export's gate and called install_blocker without a range, so an angular
+    # Blu-ray fit too loose to export could still be installed (docs review, 2026-12-06).
+    import json
+    from discprobe import guide
+    from discprobe.__main__ import main
+    run = tmp_path / 'geo-E-20261205-104016'
+    run.mkdir()
+    (run / 'summary.json').write_text(json.dumps({'fit': _ltva_bd_fit(4e-4)}), encoding='utf-8')
+    seen = []
+
+    def blocker(geo_summary, allow_simulated=False, radius_range=None):
+        seen.append(radius_range)
+        return 'stop here'
+    monkeypatch.setattr(guide, 'install_blocker', blocker)
+    with pytest.raises(SystemExit):
+        main(['disexport', '--media', 'bd', '--geo', str(run / 'summary.json'), '--sectors', '12219392',
+              '--install', '--dis-presets', str(tmp_path / 'presets.json'), '--lang', 'en'])
+    assert seen == [coverage.BD_PRESET_MM]

@@ -1566,7 +1566,8 @@ def _disexport_bd(args):
                 disinstall.refuse_same_file(args.output, target)
         except disinstall.InstallError as e:
             sys.exit(str(e))
-        blocker = guide.install_blocker(args.geo)
+        # The same 24-58 mm angle-sigma check as a plain Blu-ray export (cmd_disexport sets the range).
+        blocker = guide.install_blocker(args.geo, radius_range=args._radius_range)
         if blocker:
             _fail(f"Not installing this geo result: {blocker}")
         warning = guide.install_warning(args.geo)
