@@ -1068,6 +1068,9 @@ def cmd_geo(args, *, speed_check=None):
         if res.get('skipped_mm'):
             bands = ', '.join(f'{a:.2f}-{b:.2f}' for a, b in coverage['skipped_intervals_mm'])
             detail(f'Skipped radii (mm): {bands}. Picture positions there are interpolated.')
+        if coverage.get('identity_intervals_mm'):
+            bands = ', '.join(f'{a:.2f}-{b:.2f}' for a, b in coverage['identity_intervals_mm'])
+            detail(f'Disc identity slots (mm): {bands}. Picture positions there are interpolated.')
         detail(f"Geometry measurement took {res['elapsed_s']:.1f} s; status: {res['completion_status']}.")
     if res and res["chi2_per_dof"] > 2 and not at_terminal and not res.get('correction_file'):
         print(f"The constant-pitch fit leaves more than noise. See whether a varying pitch fits better: "

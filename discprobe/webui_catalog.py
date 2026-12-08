@@ -270,6 +270,7 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None, runs_o
         disc = record.get('disc') or {}
         if run.fit.get('skipped_mm'):
             entry['skipped_mm'] = run.fit['coverage']['skipped_intervals_mm']
+        if run.fit.get('skipped_mm') or (run.fit.get('coverage') or {}).get('identity_intervals_mm'):
             entry['drawable_intervals_mm'] = drawable_intervals(run.fit, rings)
         if isinstance(disc, dict) and disc.get('kind'):
             entry['media_kind'] = disc['kind']

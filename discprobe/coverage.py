@@ -55,10 +55,16 @@ def calibration_gaps(fit, media):
     return uncovered_gaps(fit, assess_range(fit, required)) if required else []
 
 
+def bracketed_intervals(fit):
+    """Holes no reading can go into: bands the user skipped and disc identity slots (geo._identity_gaps)."""
+    coverage = fit.get('coverage') or {}
+    return [*(coverage.get('skipped_intervals_mm') or []), *(coverage.get('identity_intervals_mm') or [])]
+
+
 def uncovered_gaps(fit, assessment):
-    """Keep all gaps except explicitly skipped ones bracketed by nearby readings."""
+    """Keep all gaps except skipped bands and identity slots bracketed by nearby readings."""
     missing = assessment['extrapolated_mm']
-    if not (fit.get('coverage') or {}).get('skipped_intervals_mm'):
+    if not bracketed_intervals(fit):
         return missing
     intervals = drawable_intervals(fit, assessment['measured_intervals_mm'] or [])
     return [[lo, hi] for lo, hi in missing if not any(a <= lo + RADIUS_TOL_MM and hi <= b + RADIUS_TOL_MM
@@ -66,8 +72,8 @@ def uncovered_gaps(fit, assessment):
 
 
 def drawable_intervals(fit, measured):
-    """Join measured intervals across skips only when both boundaries were sampled."""
-    skipped = (fit.get('coverage') or {}).get('skipped_intervals_mm') or []
+    """Join measured intervals across skips and identity slots only when both boundaries were sampled."""
+    skipped = bracketed_intervals(fit)
     intervals = []
     for lo, hi in measured:
         if intervals and any(abs(intervals[-1][1] - a) <= SKIP_EDGE_TOL_MM and abs(lo - b) <= SKIP_EDGE_TOL_MM
