@@ -19,18 +19,22 @@ def verify(scratch):
         for folder in (clock, before, after):
             folder.mkdir()
         (clock / 'sitecustomize.py').write_text(CLOCK, encoding='utf-8')
-        fixtures = '''from pathlib import Path
-import numpy as np
+        fixtures = '''import json
+from pathlib import Path
 from PIL import Image, ImageDraw
-from discprobe.gratingcard import add_arrow
+from discprobe.editor_colour import DIRECTION_ARROW
 
-labels = np.zeros((6000, 6000), dtype=np.uint8)
-labels[2800:3200, 4750:5140] = 1
-specs = ['B9', 'A5']
-add_arrow(labels, specs, (24., 54.))
-np.save('ordinary.npy', labels)
-import json
-Path('ordinary.json').write_text(json.dumps(dict(textures=specs)), encoding='utf-8')
+arrow = json.loads(DIRECTION_ARROW.read_text(encoding='utf-8'))
+points = arrow['data_side_mm']
+cx, cy = 0, -(52.8 + 43.5) / 2
+width, height = 6.96, 52.8 - 43.5
+marker = dict(id='marker', kind='image', width=width, height=height, x=cx, y=cy,
+              shape=dict(type='polygon', points=[[(x-cx)/width, (-y-cy)/height] for x,y in points]))
+picture = dict(id='picture', kind='image', width=6, height=8, x=39, y=0, shape=dict(type='rectangle'))
+work = dict(media='dvd', layers=[picture, marker], materials=[dict(id='background', spec='B9'),
+            dict(id='dark', spec='A5'), dict(id='arrow', spec='RND')],
+            assignments=[dict(id='mark', layer='marker', material='arrow')])
+Path('ordinary.discdesign').write_text(json.dumps(work), encoding='utf-8')
 for name, xy in [('one', (4, 4, 14, 26)), ('two', (18, 4, 28, 26))]:
     image = Image.new('RGBA', (32,32))
     ImageDraw.Draw(image).ellipse(xy, fill=(240, 170, 100, 255))
@@ -39,7 +43,7 @@ for name, xy in [('one', (4, 4, 14, 26)), ('two', (18, 4, 28, 26))]:
         (clock / 'fixtures.py').write_text(fixtures, encoding='utf-8')
         cmds = {
             'ordinary': ['image', '--geo', 'geometry.json', '--no-photo-l', '--r-max', '54',
-                         '--design-npy', 'ordinary.npy', '--textures-file', 'ordinary.json'],
+                         '--design-npy', 'ordinary.npy', '--textures-file', 'ordinary.textures.json'],
             'grating': ['gratingcard', 'one.png', 'two.png', '--angles', '0', '6', '--axis', 'x',
                         '--geo', 'geometry.json', '--centre', '39', '0', '--width', '5'],
         }
@@ -52,6 +56,7 @@ for name, xy in [('one', (4, 4, 14, 26)), ('two', (18, 4, 28, 26))]:
                 (work / 'geometry.json').write_text(json.dumps(dict(fit=fit)), encoding='utf-8')
                 run(REPO, clock, work, [str(clock / 'fixtures.py')])
             for source, work in ((old, before), (REPO, after)):
+                run(source, clock, work, ['-m', 'discprobe', 'compose', 'ordinary.discdesign', '--out', 'ordinary.npy'])
                 for name, args in cmds.items():
                     run(source, clock, work, ['-m', 'discprobe', *args, '--output', name + '.iso'])
         rows = {}
@@ -63,7 +68,8 @@ for name, xy in [('one', (4, 4, 14, 26)), ('two', (18, 4, 28, 26))]:
             rows[name] = dict(bytes=len(expected), before_sha256=digest(old), after_sha256=digest(new), byte_equal=True)
         label_name = 'grating.labels.npy'
         assert (before / label_name).read_bytes() == (after / label_name).read_bytes()
-        return dict(base=git('rev-parse', BASE).decode().strip(), iso=rows, grating_labels_equal=True)
+        assert (before / 'ordinary.npy').read_bytes() == (after / 'ordinary.npy').read_bytes()
+        return dict(base=git('rev-parse', BASE).decode().strip(), iso=rows, grating_labels_equal=True, ordinary_labels_equal=True)
 
 
 if __name__ == '__main__':
