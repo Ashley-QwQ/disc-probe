@@ -88,13 +88,18 @@ class GratingPreviews:
         # groups of cells. The angle slider only renders from the prepared weights.
         with self.solving:
             entry.check()
-            design = prepare(payload.get('document'))
+            design = prepare(payload.get('document'), allow_ordinary=True)
             if self.setup is None:
                 self.setup = core.response_setup()
             preview = core.solve_preview(design, *self.setup, check=entry.check)
             preview.prepare_exposure(entry.check)
             report = core.preview_report(preview, entry.check)
             report['targets'] = [png(image) for image in preview.targets()]
+            report['visibility'] = dict(box_mm=[(design.box[0] * 120 / core.GRID) - 60,
+                                                (design.box[1] * 120 / core.GRID) - 60,
+                                                design.width, (design.box[3] - design.box[1]) * 120 / core.GRID],
+                                        images=[png(image) for image in preview.overlays(entry.check)])
+            report['thresholds']['tilt_separation_deg'] = core.TILT_SPAN_WARNING
             with self.lock:
                 entry.check()
                 entry.preview = preview

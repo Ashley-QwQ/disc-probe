@@ -9,7 +9,7 @@ const words = {
     area:'可用视角数 0–16。越暗，可用视角越少。', misplaced:'请把整幅立体字放在可用区域。',
     loading:'正在读取可用区域…', loadFailed:'读取可用区域失败。', waiting:'正在求解…', edited:'已修改，请重新求解。',
     noText:'请先输入文字。', level:'亮度上限', error:'相对亮度误差', missed:'未达到目标的视角', none:'无',
-    mixed:'生成立体字镜像前，请隐藏普通图层和效果。', making:'生成立体字镜像', defaultText:'立体\n文字'},
+    files:'多视角镜像暂时不能带随盘文件。', making:'生成多视角镜像', defaultText:'立体\n文字'},
   en: {name:'3D text', add:'Add 3D text', text:'Text', font:'Font', depth:'Equivalent depth (mm)', parallax:'Parallax gain',
     colour:'Colour', white:'Limit to white', free:'Unrestricted colour', solve:'Solve preview', cancel:'Cancel solve',
     play:'Play back and forth', pause:'Pause', view:'View', target:'Target', prediction:'Model prediction, not a photo. End views drift blue or amber',
@@ -18,7 +18,7 @@ const words = {
     misplaced:'Place the entire 3D text frame in a usable area.', loading:'Loading the usable area…',
     loadFailed:'Could not load the usable area.', waiting:'Solving…', edited:'Text changed. Solve the preview again.',
     noText:'Enter some text first.', level:'Brightness limit', error:'Relative luminance error', missed:'Views below target',
-    none:'None', mixed:'Hide ordinary layers and effects before generating a 3D text image.', making:'Generate 3D text image',
+    none:'None', files:'Multiview images cannot carry files on the disc yet.', making:'Generate multiview image',
     defaultText:'Hello\nDisc'},
 };
 
@@ -82,8 +82,8 @@ export class HoloPanel {
 
   canPlace(layer) { return !!this.model && usable(layer, this.model, this.host.rings()); }
 
-  paint(g, v, inner, outer) {
-    if (!this.map || !this.element?.isConnected || !this.enabled()) return;
+  paint(g, v, inner, outer, force = false) {
+    if (!this.map || (!force && (!this.element?.isConnected || !this.enabled()))) return;
     g.save();
     g.beginPath();
     g.arc(v.cx, v.cy, outer * v.s, 0, 2 * Math.PI);

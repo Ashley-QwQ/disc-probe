@@ -32,7 +32,7 @@ def git(*args, **kwargs):
 
 
 @contextmanager
-def archived(revision, scratch):
+def archived(revision, scratch, *, extra=()):
     # A scratch index supplies only the package and assets needed by this proof.
     # The worktree and its index stay on the assigned branch.
     with TemporaryDirectory(prefix="alpha-source-", dir=scratch) as folder:
@@ -43,7 +43,7 @@ def archived(revision, scratch):
         git("read-tree", revision, env=env)
         paths = git("ls-files", "-z", "--", ":(glob)discprobe/*.py", "discprobe/data", "discprobe/grating_card",
                     "discprobe/colour_print", "discprobe/web/gui.json", "discprobe/web/home/index.html",
-                    ":(glob)discprobe/web/home/design/*.json", "presets",
+                    ":(glob)discprobe/web/home/design/*.json", "presets", *extra,
                     ":(icase,exclude,glob)**/*b[l]ind*", ":(icase,exclude,glob)**/*b[l]ind*/**", env=env)
         assert paths and b"b" + b"lind" not in paths.lower()
         git("checkout-index", "--stdin", "-z", f"--prefix={source.as_posix()}/", env=env, input=paths)

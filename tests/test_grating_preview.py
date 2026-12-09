@@ -151,7 +151,7 @@ def test_preview_http_validation_renders_and_supersedes(tmp_path, monkeypatch):
         frame = dict(session, operation='frame', angle=3, quality='quick')
         try:
             _, version = exchange()
-            assert version['api_version'] == '1.14' and 'grating-preview' in version['capabilities']
+            assert version['api_version'] == '1.16' and 'grating-preview' in version['capabilities']
             assert exchange(first, 'text/plain')[0] == 415
             assert exchange([])[0] == 400
             assert exchange({**first, 'session': 'bad'})[0] == 400

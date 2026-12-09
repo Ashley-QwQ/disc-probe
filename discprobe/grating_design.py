@@ -40,7 +40,7 @@ class GratingDesign:
             yield _render(layer, height, self.box)
 
 
-def prepare(document):
+def prepare(document, *, allow_ordinary=False):
     """Validate a saved work or compose document with one DVD grating group."""
     if not isinstance(document, dict) or not isinstance(document.get("layers"), list):
         raise ValueError(tr("Invalid grating design document."))
@@ -81,7 +81,7 @@ def prepare(document):
             or len(set(angles)) != len(angles)):
         raise ValueError(tr("Choose two or three distinct target angles between −15° and +15°."))
     ids = {layer["id"] for layer in members}
-    if (any(layer["visible"] and layer["id"] not in ids for layer in d["layers"])
+    if not allow_ordinary and (any(layer["visible"] and layer["id"] not in ids for layer in d["layers"])
             or any(fill.get("layer") not in ids for fill in d["assignments"])):
         raise ValueError(tr("Hide the layers and remove the fills outside the grating group."))
     if d.get("files") is not None:

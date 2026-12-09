@@ -30,6 +30,7 @@ PREVIEW_SIZES = dict(quick=80, fine=320)
 CROSSTALK_WARNING = .25
 CONTRAST_WARNING = .15
 MAX_PREVIEW_ANGLES = 120
+TILT_SPAN_WARNING = 2 * max(ANGLE_WINDOWS)  # The solved viewing windows touch at this separation.
 
 
 def read_json(path):
@@ -140,7 +141,7 @@ class Lookup:
         return xyz[:, hi-1]*(1-weight[..., None]) + xyz[:, hi]*weight[..., None]
 
 
-def source_pixels(sources, width):
+def source_pixels(sources, width, *, each=False):
     """Fit each source to a common centred box, retaining its aspect and opacity."""
     from PIL import Image, ImageOps
 
@@ -164,20 +165,24 @@ def source_pixels(sources, width):
         rgb = np.asarray(pixels[...,:3]*opacity, dtype=np.uint8)
         frames.append(Image.fromarray(rgb).quantize(24, dither=Image.Dither.NONE))
         coverage.append(opacity[...,0] >= .5)
-    return frames, np.any(coverage, axis=0)
+    return frames, coverage if each else np.any(coverage, axis=0)
 
 
-def position(images, centre, width):
+def position(images, centre, width, *, each=False):
     pitch = 120 / GRID
     width_px = round(width/pitch)
-    frames, coverage = source_pixels(images, width_px)
+    frames, coverage = source_pixels(images, width_px, each=each)
+    individual = coverage if each else None
+    if each:
+        coverage = np.any(individual, axis=0)
     height_px = coverage.shape[0]
     x0 = round((60+centre[0])/pitch-width_px/2)
     y0 = round((60-centre[1])/pitch-height_px/2)
     if x0 < 0 or y0 < 0 or x0+width_px > GRID or y0+height_px > GRID:
         raise ValueError(tr('Place the pictures inside the disc.'))
     x, y = np.meshgrid((x0+np.arange(width_px)+.5)*pitch-60, 60-(y0+np.arange(height_px)+.5)*pitch)
-    return frames, coverage, x, y, x0, y0
+    positioned = frames, coverage, x, y, x0, y0
+    return (positioned, individual) if each else positioned
 
 
 def illumination(x, y, camera, flash, axis, angles, scale):
@@ -355,6 +360,7 @@ class Preview:
     annulus: tuple[float, float]
     view: dict
     exposure_gain: float = 1.
+    footprints: list | None = None
 
     def sample(self, size):
         height, width = self.pixels.shape
@@ -396,6 +402,27 @@ class Preview:
         rows, columns = self.sample(PREVIEW_SIZES['fine'])
         return [Image.fromarray(np.asarray(frame.convert('RGB'))[np.ix_(rows, columns)]) for frame in self.frames]
 
+    def overlays(self, check=lambda: None):
+        from PIL import Image
+
+        rows, cols = self.sample(PREVIEW_SIZES['fine'])
+        samples = np.ix_(rows, cols)
+        footprints = np.stack([footprint[samples] for footprint in self.footprints])
+        overlap = footprints.sum(axis=0) > 1
+        light = np.stack([self.xyz(view['angle_deg'], rows, cols, check)[..., 1] * self.exposure_gain
+                          for view in self.view['views']])
+        active = self.pixels[samples] >= 0
+        y, x = np.indices(active.shape)
+        striped = (x + y) % 7 < 2
+        for i, footprint in enumerate(footprints):
+            other = np.max(np.delete(light, i, axis=0), axis=0)
+            weak = (light[i] < CONTRAST_WARNING) | ~active
+            competition = overlap & ((light[i] - other) < CONTRAST_WARNING * np.maximum(light[i], other))
+            rgba = np.zeros((*active.shape, 4), dtype=np.uint8)
+            rgba[..., 3] = np.where(footprint & competition & striped, 185,
+                                    np.where(footprint & weak, 115, 0))
+            yield Image.fromarray(rgba)
+
     def metrics(self, check=lambda: None):
         rows, columns = self.sample(192)
         active = self.pixels[np.ix_(rows, columns)] >= 0
@@ -414,13 +441,14 @@ class Preview:
 
 
 def solve_preview(design, table, camera, flash, annulus, check=lambda: None):
-    positioned = position(design.pictures(), design.centre, design.width)
+    positioned, footprints = position(design.pictures(), design.centre, design.width, each=True)
     check()
     pixels, weights, names = solve_weights(table, positioned, design.angles, design.axis, camera, flash, annulus, check)
     frames, coverage, _, _, x0, y0 = positioned
     h, w = coverage.shape
     view = describe(design.axis, design.angles, design.titles, camera, flash)
-    return Preview(table, pixels[y0:y0+h, x0:x0+w].copy(), weights, names, frames, (x0, y0), annulus, view)
+    return Preview(table, pixels[y0:y0+h, x0:x0+w].copy(), weights, names, frames, (x0, y0), annulus, view,
+                   footprints=footprints)
 
 
 def preview_report(preview, check=lambda: None):

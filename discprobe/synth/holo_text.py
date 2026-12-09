@@ -26,6 +26,7 @@ RIG_CENTRE = (0, -38.6)
 ORBIT_GAIN = 1.3
 ANGLES = tuple(angle * ORBIT_GAIN for angle in ORBIT)
 FADE = (.3, .6, .85, 1, 1, 1, 1, 1, 1, 1, 1, .85, .65, .45, .3, .2)
+MIN_STATE_VIEWS = 3
 MIN_RESPONSE = .005
 MAX_PIXELS = 400_000  # Holds the 25 × 15 mm front plane and its default extrusion.
 UPLOAD_LIMIT = 12 * 1024**2
@@ -58,7 +59,8 @@ def coverage():
     x, y = np.meshgrid(np.arange(-60, 61), np.arange(60, -61, -1))
     counts = available(np.stack((x, y), axis=-1))
     return dict(side=121, origin_mm=[-60, 60], step_mm=1, counts=counts.ravel().tolist(),
-                angles=ANGLES, fades=FADE, distance_mm=249, pixel_mm=PIXEL_MM, max_pixels=MAX_PIXELS,
+                angles=ANGLES, fades=FADE, min_state_views=MIN_STATE_VIEWS,
+                distance_mm=249, pixel_mm=PIXEL_MM, max_pixels=MAX_PIXELS,
                 min_radius_mm=25.9, max_radius_mm=51.3)
 
 
@@ -85,18 +87,67 @@ def placement(payload):
     a = math.radians(rotation)
     c, s = math.cos(a), math.sin(a)
     points = np.stack((centre[0] + c * x + s * y, centre[1] - s * x + c * y), axis=-1)
-    if not available(points).all():
+    counts = available(points)
+    motion = 'motion' in payload
+    if motion and not (counts == len(ANGLES)).all():
+        raise ValueError('请把整幅小动作移到可显示全部视角的区域。 / Move the entire action into an area with all views.')
+    if not counts.all():
         raise ValueError('请把整幅立体字移到可用区域。 / Move the entire 3D text frame into a usable area.')
     return dict(centre_mm=centre, size_mm=size, rotation_cw_deg=rotation, mode=mode, fade_views=fade)
 
 
+def motion_views(frames, settings):
+    """Hold each state over its assigned range, then interpolate any intervening views."""
+    spans = settings.get('spans') if isinstance(settings, dict) else None
+    if not isinstance(spans, list) or len(spans) != len(frames):
+        raise ValueError('每个状态需要指定视角。 / Assign views to each state.')
+    previous = -1
+    for span in spans:
+        if (not isinstance(span, list) or len(span) != 3
+                or any(type(v) is not int for v in span[:2])
+                or not previous < span[0] <= span[1] < len(ANGLES)
+                or span[1] - span[0] + 1 < MIN_STATE_VIEWS or span[2] not in ('blend', 'cut')):
+            raise ValueError(f'每个状态至少占 {MIN_STATE_VIEWS} 个视角，范围不能重叠。 / '
+                             f'Give every state at least {MIN_STATE_VIEWS} views without overlap.')
+        previous = span[1]
+    rect = settings.get('rect')
+    if rect is not None:
+        x0, y0, x1, y1 = numbers(rect, 4, 0, 1)
+        if not x0 < x1 or not y0 < y1:
+            raise ValueError('请选择有面积的区域。 / Select a region with a positive area.')
+        w, h = frames[0].size
+        box = math.floor(w*x0), math.floor(h*y0), math.ceil(w*x1), math.ceil(h*y1)
+        composed = [frames[0]]
+        for key in frames[1:]:
+            state = frames[0].copy()
+            state.paste(key.crop(box), box[:2])
+            composed.append(state)
+        frames = composed
+    result = [frames[0]] * len(ANGLES)
+    for i, ((start, end, transition), state) in enumerate(zip(spans, frames, strict=True)):
+        result[start:end + 1] = [state] * (end - start + 1)
+        if i == len(frames) - 1:
+            result[end + 1:] = [state] * (len(ANGLES) - 1 - end)
+            break
+        next_start = spans[i+1][0]
+        for j in range(end + 1, next_start):
+            result[j] = (Image.blend(state.convert('RGBa'), frames[i+1].convert('RGBa'),
+                                     (j - end) / (next_start - end)).convert('RGBA')
+                         if transition == 'blend' else state)
+    return result
+
+
 def save_upload(payload, folder):
     params = placement(payload)
-    frames = payload.get('frames')
-    if not isinstance(frames, list) or len(frames) != len(ANGLES):
+    encoded_frames = payload.get('frames')
+    motion = 'motion' in payload
+    if motion:
+        if not isinstance(encoded_frames, list) or not 2 <= len(encoded_frames) <= len(ANGLES) // MIN_STATE_VIEWS:
+            raise ValueError('请添加主图和关键帧。 / Add a main picture and keyframes.')
+    elif not isinstance(encoded_frames, list) or len(encoded_frames) != len(ANGLES):
         raise ValueError('需要 16 幅目标图。 / Send all 16 target views.')
-    size = None
-    for i, encoded in enumerate(frames):
+    size, frames = None, []
+    for encoded in encoded_frames:
         if not isinstance(encoded, str):
             raise ValueError('需要 PNG 目标图。 / Target views must be PNGs.')
         raw = base64.b64decode(encoded, validate=True)
@@ -105,14 +156,18 @@ def save_upload(payload, folder):
                     or frame.size != (size or frame.size)):
                 raise ValueError('目标图尺寸或格式无效。 / Target view size or format is invalid.')
             size = frame.size
-            # Decode here so a malformed upload cannot start a job.
-            frame.load()
-            frame.save(folder / f'target-{i}.png')
+            frames.append(frame.copy())
+    if motion:
+        frames = motion_views(frames, payload['motion'])
+        params['motion'] = True
+    for i, frame in enumerate(frames):
+        frame.save(folder / f'target-{i}.png')
     (folder / 'placement.json').write_text(json.dumps(params), encoding='utf-8')
 
 
 def solve_text(folder):
     params = json.loads((folder / 'placement.json').read_text(encoding='utf-8'))
+    motion = params.pop('motion', False)
     x, y = params.pop('centre_mm')
     rotation = params['rotation_cw_deg']
     a = math.radians(rotation)
@@ -127,8 +182,8 @@ def solve_text(folder):
     result = solve(frames, ANGLES, centre_mm=centre, pose_delta=POSE_DELTA, rig_centre_mm=RIG_CENTRE,
                    progress=lambda fraction: ui.event('progress', fraction=.95 * fraction, stage='solve'), **params)
     if result.report['lit_pixels'] == 0:
-        raise ValueError('目标图没有可求解的文字。 / The targets contain no solvable text.')
-    result.save(folder / 'layer.npz', name='text', rotation_cw_deg=rotation)
+        raise ValueError('目标图没有可求解的内容。 / The targets contain no solvable artwork.')
+    result.save(folder / 'layer.npz', name='motion' if motion else 'text', rotation_cw_deg=rotation)
     model = rig_data()[0]
     matrix = np.linalg.inv(model.rgb_to_xyz)
     # The lamp's paper white is warmer than sRGB's D65. Balance to it, as the
@@ -177,7 +232,7 @@ def export_text(folder, config):
     staging = folder / 'staging'
     staging.mkdir()
     ui.event('progress', fraction=0, stage='target')
-    field = MultiviewField(config['layers'], background=background, mixes=mixes)
+    field = MultiviewField(config['layers'], background=background, mixes=mixes, base=config.get('base'))
     target = write_target(staging / 'target.npz', geometry, field, lba0=0, count=count,
                           textures=field.textures, design=field.metadata())
     ui.event('progress', fraction=0, stage='image')

@@ -22,6 +22,16 @@ STRIP_DEG, GAP_DEG = 14.0, 3.0
 ARROW_TIP_MM = 52.8
 
 
+def check_base_texture(spec, layer):
+    try:
+        drift = texture_drift(spec) if spec else None
+    except (TypeError, ValueError):
+        drift = None
+    if drift is None or drift > MAX_TEXTURE_DRIFT:
+        raise ValueError(f'“{layer}”的纹理 {spec} 未通过光栅通道检查。请换一种纹理。 / '
+                         f'Texture {spec} in “{layer}” failed the grating channel check. Choose another texture.')
+
+
 def _hash01(x, y, salt):
     ix = np.floor((x + 60) / CELL_MM).astype(np.uint64)
     iy = np.floor((60 - y) / CELL_MM).astype(np.uint64)
@@ -37,13 +47,15 @@ class MultiviewField(T3):
 
     ``layers`` accepts one named-layer NPZ or a sequence of NPZs with the same
     period palette. Historical targets keep the T3 grating arrow. New targets
-    can request the 12 o'clock random-data arrow.
+    can request the 12 o'clock random-data arrow. ``base`` optionally supplies
+    a ``design_npy`` on the data-side 120 mm grid and its ``textures``. The
+    optional ``layers`` array names the origin of each texture for diagnostics.
     """
 
     replace_pictures = True
     preserve_stamp = True
 
-    def __init__(self, layers, *, mixes=None, background=None, controls=(), arrow="random"):
+    def __init__(self, layers, *, mixes=None, background=None, controls=(), arrow="random", base=None):
         paths = [Path(layers)] if isinstance(layers, (str, Path)) else [Path(path) for path in layers]
         if not paths:
             raise ValueError("at least one layer archive is required")
@@ -95,6 +107,33 @@ class MultiviewField(T3):
             self.textures.append("RND")
         else:
             self.random_arrow = None
+        self.base = None
+        if base is not None:
+            labels = np.load(base['design_npy'], mmap_mode='r', allow_pickle=False)
+            specs = base['textures']
+            layers = base.get('layers', [f'底图格 / Base slot {i}' for i in range(len(specs))])
+            if (labels.dtype != np.uint8 or labels.ndim != 2 or labels.shape[0] != labels.shape[1]
+                    or not labels.size or not 1 <= len(specs) == len(layers) <= 256
+                    or int(labels.max()) >= len(specs)):
+                raise ValueError('Invalid multiview base label grid or texture table')
+            slots = [-1]  # Label zero leaves the base uncovered.
+            for spec, layer in zip(specs[1:], layers[1:], strict=True):
+                check_base_texture(spec, layer)
+                if spec not in self.textures:
+                    self.textures.append(spec)
+                slots.append(self.textures.index(spec))
+            self.base = labels, np.asarray(slots, dtype=np.int16)
+
+    def _paint_base(self, x, y, period, tex, keep):
+        labels, slots = self.base
+        side = labels.shape[0]
+        free = (period == 0) & (tex == -1) & ~keep & (np.abs(x) < 60) & (np.abs(y) < 60)
+        col = np.minimum(side - 1, ((x[free] + 60) * (side / 120)).astype(np.intp))
+        row = np.minimum(side - 1, ((60 - y[free]) * (side / 120)).astype(np.intp))
+        chosen = slots[labels[row, col]]
+        tex[free] = chosen
+        free[free] = chosen >= 0
+        return free
 
     def _pictures(self, radius, x, y, period, tex):
         track = np.floor(radius / TRACK_MM)
@@ -146,10 +185,13 @@ class MultiviewField(T3):
 
         keep = self.stamp_zone(radius, angle)
         period[keep], tex[keep] = 0, -1
+        base = self._paint_base(x, y, period, tex, keep) if self.base is not None else False
         if self.background is not None or self.controls:
             masks, gap = self.strip_masks(radius, angle)
             if self.background is not None:
                 background = (radius >= BG_R0) & ~keep & ~gap & (((period == 0) & (tex == -1)) | (tex == 0))
+                if self.base is not None:
+                    background &= ~base
                 for mask in masks:
                     background &= ~mask
                 self._fill(background, x, y, period, tex, self.background, 0)
@@ -168,6 +210,8 @@ class MultiviewField(T3):
         for picture, layer in zip(meta["pictures"], self.layers):
             picture["rotation_cw_deg"] = layer["rot"]
         meta["stamp_zone"] = dict(clock=STAMP_CLOCK, **STAMP_KEEP)
+        if self.base is not None:
+            meta['base_grid'] = dict(side=self.base[0].shape[0], background_label=0)
         if self.random_arrow is not None:
             meta["arrow"] = dict(texture="RND", data_side_mm=self.random_arrow.tolist(), tip_mm=ARROW_TIP_MM)
         if self.background is not None:
