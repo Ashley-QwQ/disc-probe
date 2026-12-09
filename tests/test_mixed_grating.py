@@ -61,6 +61,7 @@ def test_compose_holo_and_grating_sample(tmp_path, monkeypatch):
     geometry(tmp_path)
     backend = Backend(root=tmp_path, drive_provider=lambda: pytest.fail('opened drive listing'))
     document = work()
+    document['materials'].extend(dict(id=f'unused-{i}', spec='A5') for i in range(254))
     base = backend.compose_mixed(dict(document=document, synth=True))
     text, _ = state(backend, backend.start(dict(action='holo-text-solve'), holo_upload=dict(
         frames=[png('white')] * len(ANGLES), centre_mm=[0, -38.6], size_mm=[.8, .8])))

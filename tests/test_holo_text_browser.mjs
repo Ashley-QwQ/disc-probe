@@ -247,7 +247,21 @@ try {
     assert.match(JSON.stringify(result.works), /iso_ready/);
     assert.equal(result.recover.phase, 'ready');
     assert.equal(result.recover.iso.grating, true);
-    exported = {sectors:result.iso.sectors, channel:result.channel};
+    const mixed = await evaluate(`(async () => {
+      const doc = JSON.parse(await edit.projectText());
+      const ordinary = {id:'ordinary', kind:'image', name:'Ordinary picture', width:4, height:3, x:-38.5, y:0,
+        shape:{type:'rectangle'}, visible:true};
+      doc.layers.push(ordinary, {...ordinary, id:'first', name:'First', group:'flip', x:38.5, angle:6},
+        {...ordinary, id:'second', name:'Second', group:'flip', x:39.5, angle:0});
+      doc.groups = [{id:'flip', name:'Flip', mode:'grating', effect:'flip', axis:'x'}];
+      await edit.openProject(new File([JSON.stringify(doc)], 'Mixed sample.discdesign', {type:'application/json'}));
+      const iso = await makeBurnFile();
+      const info = await (await fetch('/api/iso?path=' + encodeURIComponent(iso.path))).json();
+      return {sectors:iso.sectors, view:info.grating_view};
+    })()`);
+    assert.equal(mixed.sectors, 64);
+    assert.deepEqual(mixed.view.views.map(view => view.angle_deg), [0, 6]);
+    exported = {sectors:result.iso.sectors, channel:result.channel, mixed};
   }
   assert.deepEqual(await evaluate('testErrors'), []);
   console.log(JSON.stringify({defaultPlacement:initial, panel, modal, lit_pixels:comparison.report.lit_pixels, limit:comparison.report.brightness_limit,

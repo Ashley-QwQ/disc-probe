@@ -90,7 +90,7 @@ def _merge(labels, specs, active, optical, palette, synth, sources, group_name):
             hit = active[np.ix_(py, px)]
             if not synth:
                 hit |= ink == len(palette) - 1  # The reserved 12 o'clock arrow.
-            row[hit] = ink[hit] + len(specs)
+            row[hit] = ink[hit].astype(row.dtype) + len(specs)
         return row
 
     for start in range(0, side, 128):

@@ -212,9 +212,17 @@ async function checkMotion(third) {
   await click('[data-grating-view="edit"]');
   await change('[data-span="1"]', last);
   await captureThemes('grating-motion-edit-wide');
+  await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'no-preference'}]});
   await click('[data-grating-view="preview"]');
   await click('[data-motion-solve]');
   await until(`document.querySelector('.grating-motion-image img')?.naturalWidth > 0`, 'motion model prediction', 120000);
+  const slider = `document.querySelector('.grating-motion-preview input')`;
+  const flatView = await evaluate(`${slider}.valueAsNumber`);
+  await click('[data-motion-play]');
+  await until(`${slider}.valueAsNumber !== ${flatView}`, 'motion playback advances');
+  await click('[data-motion-play]');
+  await click('[data-motion-flat]');
+  assert.equal(await evaluate(`${slider}.valueAsNumber`), flatView);
   await captureThemes('grating-motion-preview-wide');
   await evaluate(`document.getElementById('lang').click()`);
   await viewport(390, 844, true);
@@ -228,6 +236,7 @@ async function checkMotion(third) {
   await click('.ed-panel-picker [data-panel="tone"]');
   await viewport(1440, 900);
   await evaluate(`document.getElementById('lang').click()`);
+  await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
   await click('[data-frame="2"]');
   await click('.grating-panel [data-remove]');
   await click('[data-effect="flip"]');
