@@ -172,6 +172,29 @@ frames with baseline frame-end absolute DSV at most 100. The result also reports
 the cross-encoder waveform comparisons and the period 7–15 amplitude check.
 The normal job cancel and image recovery routes apply.
 
+API 1.15 adds optional `grating-preview`. POST JSON to `/api/grating-preview`
+with a client-generated 32-character lowercase hexadecimal `session` and
+a strictly increasing integer `request` for that session.
+
+- `operation:"prepare"` takes a `document` in grating-compose format. It
+  returns `model_estimate:true`, target PNG data URLs, the viewing pose, and
+  metrics and thresholds. The metrics describe each target angle, including
+  intended luminance contrast and leakage from each other frame. The contrast
+  and leakage fractions are in 0–1. Frame numbers start at 1 in layer-list order.
+- `operation:"frame"` takes an `angle` in degrees (−15 to +15) and a
+  `quality` of `quick` or `fine`. It reuses the prepared weights and returns
+  `angle_deg`, `quality`, and a `png` data URL. The longest image edge is
+  at most 80 px or 320 px, respectively.
+- A newer request supersedes an older one in the same session. Send
+  `operation:"cancel"` to release the solution. HTTP 409 with
+  `grating_preview_replaced` means a newer request superseded the work.
+  HTTP 409 with `grating_preview_expired` means the client must prepare again.
+
+Verified grating image results from `GET /api/iso` and image-job recovery
+may include `grating_view`, with `axis`, `camera_mm`, `flash_mm`, and the
+ordered `views` entries (`angle_deg` and `picture`). The vectors use the data
+side of the flat disc, with +X right, +Y towards 12 o’clock, and +Z above.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

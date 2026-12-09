@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import contextlib
 import csv
+from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -23,6 +25,11 @@ ASSETS = Path(__file__).with_name('grating_card')
 DEFAULT_LOOKUP = ASSETS / 'delta-lookup.npz'
 DEFAULT_INDEX = ASSETS / 'angle-curves-index.csv'
 DEFAULT_CHECKS = ASSETS / 'channel-checks.json'
+PREVIEW_SIZES = dict(quick=80, fine=320)
+# Model estimates, expressed as fractions of local luminance modulation.
+CROSSTALK_WARNING = .25
+CONTRAST_WARNING = .15
+MAX_PREVIEW_ANGLES = 120
 
 
 def read_json(path):
@@ -124,26 +131,29 @@ class Lookup:
                     or not np.isfinite(self.xyz).all() or (self.xyz < 0).any()):
                 raise ValueError(tr('Invalid role card response table.'))
 
-    def response(self, delta):
+    def response(self, delta, materials=slice(None)):
         if np.any(delta < self.grid[0]) or np.any(delta > self.grid[-1]):
             raise ValueError(tr('An angle leaves the range of the texture response table.'))
         hi = np.searchsorted(self.grid, delta, side='right').clip(1, len(self.grid)-1)
         weight = ((delta-self.grid[hi-1])/(self.grid[hi]-self.grid[hi-1])).astype(np.float32)
-        return self.xyz[:, hi-1]*(1-weight[..., None]) + self.xyz[:, hi]*weight[..., None]
+        xyz = self.xyz[materials, :]
+        return xyz[:, hi-1]*(1-weight[..., None]) + xyz[:, hi]*weight[..., None]
 
 
-def source_pixels(paths, width):
+def source_pixels(sources, width):
     """Fit each source to a common centred box, retaining its aspect and opacity."""
     from PIL import Image, ImageOps
 
     images = []
-    for path in paths:
-        with Image.open(texlib.safe(path)) as original:
-            picture = ImageOps.exif_transpose(original).convert('RGBA')
-            scale = min(width/picture.width, GRID/picture.height)
-            new_size = tuple(max(1,round(size*scale)) for size in picture.size)
-            picture = picture.resize(new_size,Image.Resampling.LANCZOS)
-            images.append(picture)
+    for source in sources:
+        if isinstance(source, Image.Image):
+            picture = source
+        else:
+            with Image.open(texlib.safe(source)) as original:
+                picture = ImageOps.exif_transpose(original).convert('RGBA')
+        scale = min(width/picture.width, GRID/picture.height)
+        new_size = tuple(max(1,round(size*scale)) for size in picture.size)
+        images.append(picture.resize(new_size, Image.Resampling.LANCZOS))
     height = max(image.height for image in images)
     frames, coverage = [], []
     for im in images:
@@ -213,16 +223,22 @@ def target_mixes(table, delta, irradiance, colours):
 
 
 def solve(table, images, angles, axis, camera, flash, annulus, centre, width):
-    frames, coverage, x, y, x0, y0 = position(images,centre,width)
+    return solve_weights(table, position(images, centre, width), angles, axis, camera, flash, annulus)
+
+
+def solve_weights(table, positioned, angles, axis, camera, flash, annulus, check=lambda: None):
+    frames, coverage, x, y, x0, y0 = positioned
     active = coverage & (np.hypot(x,y) >= annulus[0]) & (np.hypot(x,y) < annulus[1])
     if not active.any():
         raise ValueError(tr('No picture overlaps the writable ring.'))
     poses = [angle+offset for angle in angles for offset in ANGLE_WINDOWS]
     delta, light = illumination(x[active],y[active],camera,flash,axis,poses,table.scale)
+    check()
     # Bucket by the full δ path, so images at different physical angles stay coupled.
     bins = np.rint(delta/.01).astype(np.int16)
     _, groups = np.unique(bins,axis=0,return_inverse=True)
     order = np.argsort(groups,kind='stable')
+    check()
     boundaries = np.r_[0,np.flatnonzero(np.diff(groups[order]))+1,len(order)]
     codes = np.stack([np.asarray(im)[active] for im in frames],axis=1)
     palettes = np.zeros((len(frames),24,3),np.float32)
@@ -232,6 +248,7 @@ def solve(table, images, angles, axis, camera, flash, annulus, centre, width):
     pix = np.full(active.sum(),-1,np.int32)
     solutions, counts, first = [], [], 0
     for left,right in zip(boundaries,boundaries[1:]):
+        check()
         cells = order[left:right]
         paths = delta[cells].mean(axis=0)
         if np.any(paths > table.grid[-1]) or np.any(paths < table.grid[0]):
@@ -259,6 +276,165 @@ def solve(table, images, angles, axis, camera, flash, annulus, centre, width):
     grid = np.full((GRID, GRID),-1,np.int32)
     grid[y0:y0+active.shape[0],x0:x0+active.shape[1]][active] = pix
     return grid, used, names
+
+
+def preview_angles(angles, *, limit=MAX_PREVIEW_ANGLES):
+    if (not isinstance(angles, list) or not 1 <= len(angles) <= limit
+            or any(type(a) not in (int, float) or not -15 <= a <= 15 for a in angles)):
+        raise ValueError(tr('Preview angles must be between −15° and +15°.'))
+    return angles
+
+
+def predict_xyz(table, rows, columns, pixels, weights, materials, camera, flash, axis, angle, annulus,
+                check=lambda: None):
+    """Evaluate the expected XYZ of the recorded weight grid at sampled cell centres."""
+    pitch = 120 / GRID
+    x, y = np.meshgrid((columns + .5)*pitch - 60, 60 - (rows + .5)*pitch)
+    radius = np.hypot(x, y)
+    ring = (radius >= annulus[0]) & (radius < annulus[1])
+    positions = np.flatnonzero(ring)
+    xyz = np.zeros((pixels.size, 3), np.float32)
+    for start in range(0, len(positions), 1024):
+        check()
+        cells = positions[start:start+1024]
+        delta, light = illumination(x.flat[cells], y.flat[cells], camera, flash, axis, [angle], table.scale)
+        valid = (delta[:, 0] >= table.grid[0]) & (delta[:, 0] <= table.grid[-1])
+        cells, delta, light = cells[valid], delta[valid, 0], light[valid]
+        if not len(cells):
+            continue
+        slots = pixels.flat[cells]
+        mix = weights[slots.clip(min=0)]
+        mix /= mix.sum(axis=1, keepdims=True)
+        mix[slots < 0] = 0
+        mix[slots < 0, 0] = 1
+        response = table.response(delta, materials)
+        xyz[cells] = (np.einsum('cm,mck->ck', mix, response) + table.background) * light / table.white
+    return xyz.reshape((*pixels.shape, 3))
+
+
+def view_quality(targets, prediction, intended):
+    """Fit positive luminance patterns on the same part of the disc, with a free black level."""
+    from scipy.optimize import nnls
+
+    prediction = np.asarray(prediction, dtype=float)
+    targets = np.asarray(targets, dtype=float)
+    centered = targets - targets.mean(axis=1, keepdims=True)
+    norm = np.linalg.norm(centered, axis=1)
+    templates = centered.T / np.where(norm > 0, norm, 1)
+    # Equal patterns share the fit. Opposite patterns don't count as positive leakage.
+    ridge = np.eye(len(targets)) * .01
+    coefficients, _ = nnls(np.vstack((templates, ridge)), np.r_[prediction - prediction.mean(), np.zeros(len(targets))])
+    signal = coefficients[intended]
+    spread = np.ptp(np.quantile(templates[:, intended], [.05, .95]))
+    contrast = min(1., float(signal * spread / max(2 * prediction.mean(), 1e-9)))
+    leakage = []
+    for i, ghost in enumerate(coefficients):
+        if i == intended:
+            continue
+        pair = signal + ghost
+        fraction = float(ghost / pair) if pair > 1e-9 else 0.
+        if np.array_equal(targets[i], targets[intended]):
+            fraction = max(.5, fraction)
+        leakage.append(dict(frame=i+1, fraction=fraction, warning=fraction >= CROSSTALK_WARNING))
+    return dict(contrast=contrast, low_contrast=contrast < CONTRAST_WARNING, leakage=leakage)
+
+
+def preview_samples(length, size):
+    count = min(length, size)
+    return ((np.arange(count) + .5) * length / count).astype(np.intp)
+
+
+@dataclass
+class Preview:
+    table: Lookup
+    pixels: np.ndarray
+    weights: np.ndarray
+    names: list[str]
+    frames: list
+    origin: tuple[int, int]
+    annulus: tuple[float, float]
+    view: dict
+    exposure_gain: float = 1.
+
+    def sample(self, size):
+        height, width = self.pixels.shape
+        return (preview_samples(height, round(size * height / max(height, width)) or 1),
+                preview_samples(width, round(size * width / max(height, width)) or 1))
+
+    def xyz(self, angle, rows, columns, check):
+        x0, y0 = self.origin
+        return predict_xyz(self.table, rows+y0, columns+x0, self.pixels[np.ix_(rows, columns)], self.weights,
+                           [self.table.specs.index(name) for name in self.names], self.view['camera_mm'],
+                           self.view['flash_mm'], self.view['axis'], angle, self.annulus, check)
+
+    def prepare_exposure(self, check=lambda: None):
+        """Set a single exposure for the whole sweep from the target angles."""
+        rows, columns = self.sample(PREVIEW_SIZES['quick'])
+        x0, y0 = self.origin
+        pitch = 120 / GRID
+        radius = np.hypot(((columns + x0 + .5)*pitch - 60)[None, :],
+                          (60 - (rows + y0 + .5)*pitch)[:, None])
+        active = (radius >= self.annulus[0]) & (radius < self.annulus[1])
+        peak = 0.
+        if active.any():
+            peak = max(float(np.quantile(self.xyz(view['angle_deg'], rows, columns, check)[..., 1][active], .98))
+                       for view in self.view['views'])
+        self.exposure_gain = 1 / min(1., max(1/16, peak))
+
+    def render(self, angle, quality, check=lambda: None):
+        from PIL import Image
+
+        rows, columns = self.sample(PREVIEW_SIZES[quality])
+        xyz = self.xyz(angle, rows, columns, check) * self.exposure_gain
+        linear = np.clip((xyz * editor_colour.WHITE) @ np.linalg.inv(editor_colour.SRGB_XYZ).T, 0, 1)
+        rgb = np.where(linear <= .0031308, 12.92*linear, 1.055*linear**(1/2.4)-.055)
+        return Image.fromarray(np.rint(255*rgb).astype(np.uint8))
+
+    def targets(self):
+        from PIL import Image
+
+        rows, columns = self.sample(PREVIEW_SIZES['fine'])
+        return [Image.fromarray(np.asarray(frame.convert('RGB'))[np.ix_(rows, columns)]) for frame in self.frames]
+
+    def metrics(self, check=lambda: None):
+        rows, columns = self.sample(192)
+        active = self.pixels[np.ix_(rows, columns)] >= 0
+        if not active.any():
+            # A sparse artwork can fall between the samples. Use its solved cells.
+            y, x = np.nonzero(self.pixels >= 0)
+            rows, columns = np.array([y[0]]), np.array([x[0]])
+            active = np.ones((1, 1), dtype=bool)
+        targets = []
+        for frame in self.frames:
+            palette = np.asarray(frame.getpalette()).reshape(-1, 3)
+            colours = palette[np.asarray(frame)[np.ix_(rows, columns)][active]]
+            targets.append(editor_colour.LINEAR[colours] @ editor_colour.SRGB_XYZ[1])
+        return [dict(frame=i+1, **view, **view_quality(targets, self.xyz(view['angle_deg'], rows, columns, check)[..., 1][active], i))
+                for i, view in enumerate(self.view['views'])]
+
+
+def solve_preview(design, table, camera, flash, annulus, check=lambda: None):
+    positioned = position(design.pictures(), design.centre, design.width)
+    check()
+    pixels, weights, names = solve_weights(table, positioned, design.angles, design.axis, camera, flash, annulus, check)
+    frames, coverage, _, _, x0, y0 = positioned
+    h, w = coverage.shape
+    view = describe(design.axis, design.angles, design.titles, camera, flash)
+    return Preview(table, pixels[y0:y0+h, x0:x0+w].copy(), weights, names, frames, (x0, y0), annulus, view)
+
+
+def preview_report(preview, check=lambda: None):
+    return dict(model_estimate=True, viewing=preview.view, metrics=preview.metrics(check),
+                thresholds=dict(crosstalk=CROSSTALK_WARNING, contrast=CONTRAST_WARNING))
+
+
+def response_setup(lookup=None, index=None, checked=None, camera=None, flash=None, r_max=54.):
+    lookup = lookup or DEFAULT_LOOKUP
+    if checked is None:
+        checked = checked_textures(read_json(DEFAULT_CHECKS))
+    table = Lookup(lookup, index or lookup.with_name(DEFAULT_INDEX.name), checked)
+    annulus = (float(table.annulus[0]), min(float(table.annulus[1]), r_max))
+    return table, camera or table.camera.tolist(), flash or table.flash.tolist(), annulus
 
 
 def dither(pixels, weights, names, background):
@@ -342,10 +518,11 @@ def write_card(args, labels, specs, output, image_args, view):
     from .image_output import exclusive
 
     labels_path, view_path = output.with_suffix('.labels.npy'), output.with_suffix('.view.md')
+    view_json = output.with_suffix('.view.json')
     manifest_path = labels_path.with_suffix('.textures.json')
     output.parent.mkdir(parents=True,exist_ok=True)
     with exclusive(labels_path):
-        ensure_new((output,labels_path,manifest_path,view_path))
+        ensure_new((output,labels_path,manifest_path,view_path,view_json))
         np.save(labels_path,labels)
         manifest_path.write_text(json.dumps(dict(textures=specs,background=specs[0]),indent=2)+'\n',encoding='utf-8')
         image_args.design_npy = str(labels_path)
@@ -354,9 +531,42 @@ def write_card(args, labels, specs, output, image_args, view):
         with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
             cmd_image(image_args,show_next=False)
         write_view(view_path,view)
+        if view['camera_mm'] is not None and view['flash_mm'] is not None:
+            iso = output.stat()
+            record = dict(size=iso.st_size, mtime_ns=iso.st_mtime_ns, view=view)
+            view_json.write_text(json.dumps(record, ensure_ascii=False) + '\n', encoding='utf-8')
     return dict(iso=str(output), labels=str(labels_path), textures=str(manifest_path),
                 preview=str(output.with_suffix('.preview.png')), verified=True,
                 viewing_guide=str(view_path), replay=bool(args.replay), **view)
+
+
+def write_preview(args, design):
+    angles = preview_angles(args.preview_angles)
+    checked = checked_textures(read_json(args.channel_checks or DEFAULT_CHECKS))
+    setup = response_setup(args.lookup, args.index, checked, args.camera, args.flash, args.r_max)
+    preview = solve_preview(design, *setup)
+    preview.prepare_exposure()
+    report = dict(preview_report(preview), exposure_gain=preview.exposure_gain)
+    output = texlib.safe(args.preview_out)
+    output.mkdir(parents=True, exist_ok=True)
+    images = [output / f'view-{i+1:03}.png' for i in range(len(angles))]
+    metrics = output / 'metrics.json'
+    from .image_output import exclusive
+
+    with exclusive(metrics):
+        ensure_new([*images, metrics])
+        with TemporaryDirectory(dir=output, prefix='.preview-') as staged, contextlib.ExitStack() as rollback:
+            directory = Path(staged)
+            for angle, path in zip(angles, images, strict=True):
+                preview.render(angle, 'fine').save(directory / path.name)
+            report['predictions'] = [dict(angle_deg=angle, png=path.name)
+                                     for angle, path in zip(angles, images, strict=True)]
+            (directory / metrics.name).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            for path in [*images, metrics]:
+                (directory / path.name).replace(path)
+                rollback.callback(path.unlink, missing_ok=True)
+            rollback.pop_all()
+    return {**report, 'report': str(metrics)}
 
 
 def run(args):
@@ -364,18 +574,38 @@ def run(args):
     from .__main__ import _build_parser, _geo_fit, _image_geometry, _require_fit_media
 
     try:
-        if (len(args.angles) not in (2,3) or len(set(args.angles)) != len(args.angles)
-                or not all(math.isfinite(a) and abs(a) <= 15 for a in args.angles)):
+        previewing = args.preview_angles is not None or args.preview_out is not None
+        design = None
+        geo = args.geo
+        if args.design is not None:
+            from .grating_design import prepare
+
+            if args.images or any(v is not None for v in (args.replay, args.titles, args.axis, args.centre, args.width)):
+                raise ValueError(tr('The design supplies the pictures, titles, axis and placement.'))
+            document = read_json(args.design)
+            design = prepare(document)
+            angles, axis, centre, width = design.angles, design.axis, design.centre, design.width
+            if geo is None:
+                geo = document.get('geo')
+                if isinstance(geo, str) and geo and geo.lower() not in ('latest', 'pick'):
+                    from .works import data_root
+                    geo = str(texlib.safe(data_root() / geo))
+        else:
+            angles, axis = args.angles, args.axis or 'x'
+            centre = (39., 0.) if args.centre is None else args.centre
+            width = 24. if args.width is None else args.width
+        if (len(angles) not in (2,3) or len(set(angles)) != len(angles)
+                or not all(math.isfinite(a) and abs(a) <= 15 for a in angles)):
             raise ValueError(tr('Choose two or three distinct target angles between −15° and +15°.'))
         if (not math.isfinite(args.r_max) or not 25. <= args.r_max <= 58.
-                or not math.isfinite(args.width) or not 120 / GRID <= args.width <= 120
-                or not all(math.isfinite(v) for v in args.centre)):
+                or not math.isfinite(width) or not 120 / GRID <= width <= 120
+                or not all(math.isfinite(v) for v in centre)):
             raise ValueError(tr('Invalid card dimensions.'))
-        if args.geo.lower() in ('latest','pick'):
+        if not previewing and (not isinstance(geo, str) or not geo or geo.lower() in ('latest','pick')):
             raise ValueError(tr('Give the path to a DVD geometry JSON or run folder.'))
-        if (args.replay and args.images) or (not args.replay and len(args.images) != len(args.angles)):
+        if not design and ((args.replay and args.images) or (not args.replay and len(args.images) != len(angles))):
             raise ValueError(tr('Give one picture per angle, or supply an archived input with --replay.'))
-        if args.titles and len(args.titles) != len(args.angles):
+        if args.titles and len(args.titles) != len(angles):
             raise ValueError(tr('Give one title per angle.'))
         if bool(args.camera) != bool(args.flash):
             raise ValueError(tr('Give both lens and flash positions to override the table pose.'))
@@ -383,13 +613,19 @@ def run(args):
             raise ValueError(tr('Lens and flash coordinates must be finite.'))
         if (args.lookup or args.replay) and args.channel_checks is None:
             raise ValueError(tr('Custom lookup and replay inputs need their original channel report.'))
+        if previewing:
+            if not design or args.preview_angles is None or args.preview_out is None or getattr(args, 'work', None):
+                raise ValueError(tr('Preview needs --design, --preview-angles and --preview-out without --work.'))
+            result = write_preview(args, design)
+            print(json.dumps(result, ensure_ascii=False) if args.json else result['report'])
+            return
         output = texlib.safe(args.output)
         if output.suffix.lower() != '.iso':
             raise ValueError(tr('The output path must end in .iso.'))
         ensure_new((output,output.with_suffix('.labels.npy'),output.with_suffix('.labels.textures.json'),
-                    output.with_suffix('.view.md')))
+                    output.with_suffix('.view.md'),output.with_suffix('.view.json')))
         parser = _build_parser()[0]
-        image_args = parser.parse_args(['image',f'--geo={args.geo}','--no-photo-l',
+        image_args = parser.parse_args(['image',f'--geo={geo}','--no-photo-l',
                                        '--r-max',str(args.r_max),'--output',str(output)])
         fit = _geo_fit(image_args,'dvd', report_io=True)
         _require_fit_media(image_args,fit)
@@ -399,24 +635,20 @@ def run(args):
         cam, flash = args.camera, args.flash
         if args.replay:
             labels, specs = replay(args.replay)
-            labels_for_views = [tr('Archived view') + f' {i+1}' for i in range(len(args.angles))]
+            labels_for_views = [tr('Archived view') + f' {i+1}' for i in range(len(angles))]
         else:
-            lookup = args.lookup or DEFAULT_LOOKUP
-            index = args.index or lookup.with_name(DEFAULT_INDEX.name)
-            table = Lookup(lookup,index,checked)
-            cam = cam or table.camera.tolist()
-            flash = flash or table.flash.tolist()
-            annulus = (float(table.annulus[0]),min(float(table.annulus[1]),args.r_max))
-            pixels, weights, specs = solve(table,args.images,args.angles,args.axis,cam,flash,annulus,args.centre,args.width)
+            table, cam, flash, annulus = response_setup(args.lookup, args.index, checked, cam, flash, args.r_max)
+            sources = design.pictures() if design else args.images
+            pixels, weights, specs = solve(table,sources,angles,axis,cam,flash,annulus,centre,width)
             labels, specs = dither(pixels,weights,specs,0)
-            labels_for_views = [Path(name).stem for name in args.images]
+            labels_for_views = design.titles if design else [Path(name).stem for name in args.images]
         if missing := set(specs)-checked:
             raise ValueError(tr('Missing passing channel evidence for texture:') + ' ' + sorted(missing)[0])
         if not args.replay:
             add_arrow(labels,specs,annulus)
             if not gate_passed(arrow_channel()):
                 raise ValueError(tr('The random orientation arrow did not pass the channel gate.'))
-        view = describe(args.axis,args.angles,args.titles or labels_for_views,cam,flash)
+        view = describe(axis,angles,args.titles or labels_for_views,cam,flash)
         result = write_card(args,labels,specs,output,image_args,view)
     except (ValueError,TypeError,KeyError) as exc:
         sys.exit(str(exc))

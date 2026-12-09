@@ -1,0 +1,13 @@
+{
+  "base": "6c08cd19662f767e7f4f270f67ad0a5fe0ec0ac5",
+  "work": "three overlapping DVD grating frames",
+  "timestamp_utc": "2026-12-02T12:00:00Z",
+  "bytes": 16777216,
+  "iso_sha256": {
+    "base": "0488d3cb9ead987d74f059ca151b3aeb94624fb9864322591172fea8b51823b5",
+    "current": "0488d3cb9ead987d74f059ca151b3aeb94624fb9864322591172fea8b51823b5"
+  },
+  "byte_equal": true,
+  "labels_equal": true,
+  "verified_commit": "a738fb3a3928da2d94e281deaec90d960a9c5752"
+}

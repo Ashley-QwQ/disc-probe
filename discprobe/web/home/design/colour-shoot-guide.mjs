@@ -1,4 +1,5 @@
 import {flashDistance, IPHONE_OFFSET, phoneAxes, PHOTO_GRID_HALF_MM} from './phone-placement.mjs';
+import {tiltAngle} from './lamp-controls.mjs';
 
 const DOCS = 'https://github.com/Ashley-QwQ/disc-probe/blob/main/docs/';
 const WORDS = {
@@ -87,8 +88,78 @@ function customFigure(w, lens, flash, offset) {
   </svg>`;
 }
 
+const GRATING = {
+  zh: {
+    title: '怎么看光栅盘', figure: '数据面俯视图：12 点在上方，十字是眼位，圆点是灯位，虚线是摇盘轴。',
+    up: '让数据面朝向眼睛。把盘上的 12 点箭头朝上。',
+    horizontal: (left, mm) => `向${left ? '左' : '右'} ${mm} mm`,
+    vertical: (down, mm) => `向 ${down ? 6 : 12} 点 ${mm} mm`,
+    at: parts => parts.length ? `从盘心${parts.join('、')} ` : '盘心正上方',
+    eye: (distance, at, z) => `眼睛离盘心 ${distance} mm。盘放平。${at}就是眼位。眼睛比盘面高 ${z} mm。`,
+    lamp: (azimuth, at, z) => `用一盏小灯。从 12 点顺时针数 ${azimuth}° 找灯的方向。${at}就是灯位。灯比盘面高 ${z} mm。`,
+    x: '头和灯保持不动。以穿过盘心、连接 9 点和 3 点的轴摇盘。正角度时，抬起 12 点这一边。',
+    y: '头和灯保持不动。以穿过盘心、连接 6 点和 12 点的轴摇盘。正角度时，压低 3 点这一边。',
+    order: '从小角度慢慢摇到大角度，依次看这些图。角度是模型估计。',
+    frame: i => `第 ${i} 张`,
+  },
+  en: {
+    title: 'Viewing the grating disc', figure: 'Data-side plan view. Twelve o’clock is at the top, the cross marks the eye, the dot marks the lamp and the dashed line marks the tilt axis.',
+    up: 'Face the data side. Point the disc’s 12 o’clock arrow up.',
+    horizontal: (left, mm) => `${mm} mm to the ${left ? 'left' : 'right'}`,
+    vertical: (down, mm) => `${mm} mm towards ${down ? 6 : 12} o’clock`,
+    at: parts => parts.length ? `${parts.join(' and ')} from the centre` : 'directly above the centre',
+    eye: (distance, at, z) => `Keep your eye ${distance} mm from the centre. With the disc flat, position your eye ${at}. Keep your eye ${z} mm above the disc.`,
+    lamp: (azimuth, at, z) => `Use one small lamp. Find its direction ${azimuth}° clockwise from 12 o’clock. Set it ${at}. Keep it ${z} mm above the disc.`,
+    x: 'Keep your head and lamp still. Rock the disc around the 9–3 o’clock axis through the centre. For positive angles, lift the 12 o’clock edge.',
+    y: 'Keep your head and lamp still. Rock the disc around the 6–12 o’clock axis through the centre. For positive angles, lower the 3 o’clock edge.',
+    order: 'Rock slowly from the lowest angle to the highest to see the pictures in this order. The angles are model estimates.',
+    frame: i => `Picture ${i}`,
+  },
+};
+
+const escapeText = value => String(value).replace(/[&<>]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;'}[c]));
+const vector = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+
+function gratingGuide(view, lang, open) {
+  const {axis, camera_mm: camera, flash_mm: flash, views} = view;
+  if (!['x', 'y'].includes(axis) || !vector(camera) || !vector(flash) ||
+      !Array.isArray(views) || !views.every(item => Number.isFinite(item?.angle_deg))) return '';
+  const w = GRATING[lang] ?? GRATING.zh;
+  const fmt = value => Math.round(value).toLocaleString(lang);
+  // A direction that rounds to 0 mm is left out ("0 mm to the right" reads as an instruction to move).
+  const position = ([x, y, z]) => [w.at([Math.round(x) ? w.horizontal(x < 0, fmt(Math.abs(x))) : null,
+    Math.round(y) ? w.vertical(y < 0, fmt(Math.abs(y))) : null].filter(Boolean)), fmt(z)];
+  const [x, y] = camera, [lx, ly] = flash;
+  const azimuth = (Math.round(Math.atan2(lx, ly) * 180 / Math.PI) + 360) % 360;
+  const left = Math.min(-70, x-10, lx-10), right = Math.max(70, x+10, lx+10);
+  const top = Math.min(-70, -y-10, -ly-10), bottom = Math.max(70, 10-y, 10-ly);
+  const frames = views.map((item, i) => ({...item, frame: i+1})).sort((a, b) => a.angle_deg-b.angle_deg);
+  return `<details class="colour-shoot-guide grating-shoot-guide" ${open ? 'open' : ''}>
+    <summary>${w.title}</summary>
+    <svg viewBox="${left} ${top} ${right-left} ${bottom-top}" role="img" aria-label="${w.figure}">
+      <g fill="none" stroke="currentColor" stroke-width="1.4">
+        <circle r="60"/><circle r="7.5"/>
+        <path d="${axis === 'x' ? 'M-60 0H60' : 'M0 -60V60'}" stroke-dasharray="4 3"/>
+        <path d="M0 -44v-9m-3 3 3 -3 3 3"/>
+        <path d="M${x-4} ${-y}h8 M${x} ${-y-4}v8"/>
+        <circle cx="${lx}" cy="${-ly}" r="2.6" fill="currentColor"/>
+      </g>
+    </svg>
+    <ol>
+      <li>${w.up}</li>
+      <li class="grating-guide-eye">${w.eye(fmt(Math.hypot(...camera)), ...position(camera))}</li>
+      <li class="grating-guide-lamp">${w.lamp(fmt(azimuth), ...position(flash))}</li>
+      <li class="grating-guide-motion">${w[axis]}</li>
+    </ol>
+    <p>${w.order}</p>
+    <ol class="grating-guide-order">${frames.map(item =>
+      `<li>${w.frame(item.frame)} · ${tiltAngle(item.angle_deg)} · ${escapeText(item.picture ?? '')}</li>`).join('')}</ol>
+  </details>`;
+}
+
 export function colourShootGuide(setup, lang, open = false) {
   if (!setup) return '';
+  if (setup.grating) return gratingGuide(setup.grating, lang, open);
   const w = WORDS[lang] ?? WORDS.zh;
   const height = Number.isFinite(setup.height) ? setup.height.toLocaleString(lang) : null;
   const suffix = lang === 'en' ? '.md' : '.zh.md';

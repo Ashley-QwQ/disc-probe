@@ -554,3 +554,18 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .holo-dialog figure { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .holo-dialog :is(canvas, img) { height: 100%; min-height: 0; object-fit: contain; }
 .holo-dialog .holo-view-controls { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.grating-preview { min-width:0; border-block:1px solid var(--rule); }
+.grating-preview > summary { cursor:pointer; padding-block:6px; font-size:14px; font-weight:600; }
+.grating-preview-body { display:grid; gap:8px; padding-block:4px 8px; overflow-wrap:anywhere; }
+.grating-tilt { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; align-items:center; font-size:14px; }
+.grating-tilt input { grid-column:1 / -1; width:100%; min-width:0; margin:0; accent-color:var(--copper); }
+.grating-tilt output, .grating-metrics { font-variant-numeric:tabular-nums; }
+.grating-frames { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px; }
+.grating-frames[hidden] { display:none; }
+.grating-frames figure { display:grid; grid-row:span 2; grid-template-rows:subgrid; align-items:start; min-width:0; margin:0; }
+.grating-frames figcaption { align-self:stretch; font-size:13px; color:var(--ink-2); }
+.grating-frames img { inline-size:100%; background:var(--bg-2); border:1px solid var(--rule); }
+.grating-metrics { list-style:none; display:grid; gap:6px; margin:0; padding:0; font-size:13px; }
+.grating-metrics:empty { display:none; }
+.grating-metrics li { padding-block-start:5px; border-block-start:1px solid var(--rule); }
+.grating-metrics p { margin:0; color:var(--ink-2); }
