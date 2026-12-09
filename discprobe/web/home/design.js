@@ -17,6 +17,8 @@ import { selectionPixels, uniqueLayerName } from "./design/selection-edit.mjs";
 import { Editor } from "./design/editor-ui.mjs";
 import * as EditorOps from "./design/editor-ops.mjs";
 import { updateDesk } from "./design/editor-desk.mjs";
+import { drawLampStage, lampStage } from "./design/lamp-stage.mjs";
+import { lampPose } from "./design/lamp-pose.mjs";
 
 import { processingWorker } from "./design/worker-client.mjs";
 import { downloadTemplate, gridArtworkPitch, GRID_PNG_LIMIT, templateDetails, templateWords } from "./design/template-download.mjs";
@@ -1216,6 +1218,8 @@ function paintCanvas() {
   // what is not yours to draw on, as on a drawing: fine 45° hatching on the clamp ring and the rim
   hatch(g, 7.5, r0, ink); hatch(g, r1, 60, ink);
   for (const [a, b] of gaps) hatch(g, a, b, ink);
+  const staged = lampStage && editor && S.view === "lamp" && S.media === "dvd";
+  if (staged) drawLampStage(g, V, lampPose(S), [p0, p1], S.files?.layout?.occupied_radius_mm ?? [], root.dataset.theme === "dark");
   // the hole shows the page through it
   // the ring that holds files: light diagonal lines
   if (fr) {
@@ -1228,8 +1232,10 @@ function paintCanvas() {
   }
   drawFileGuides(g, V, occupiedRings(S.files).slice(1), cssVar);
   if (gratingGroup() || multiviewLayers(S).length) paintGratingArrow(g, V);
-  g.save(); g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
-  g.beginPath(); g.arc(V.cx, V.cy, 7.5 * V.s, 0, Math.PI * 2); g.fill(); g.restore();
+  if (!staged) {
+    g.save(); g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
+    g.beginPath(); g.arc(V.cx, V.cy, 7.5 * V.s, 0, Math.PI * 2); g.fill(); g.restore();
+  }
   // Screen-only thickness: a fine 1 px dark outer edge; structure stays at 70%.
   g.save(); g.strokeStyle = ink;
   g.lineWidth = 1; g.beginPath(); g.arc(V.cx, V.cy, 60 * V.s, 0, Math.PI * 2); g.stroke();
@@ -3289,6 +3295,8 @@ async function openPreview() {
     imageWork: () => !P.batchDeferred && !P.dirty && hasCapability("image-job-recovery") ? P.work?.id : null,
     project: { name: P.name ?? P.item?.name, cellMm: P.cell, render: projection,
       lamp: editor?.lampProject(() => gratingGroup(P) ? null : burnMode()) ?? null,
+      artworkRange: () => filePictureRange(P.files, P.ring ?? RANGE[P.media]),
+      dataRings: () => P.files?.layout?.occupied_radius_mm ?? [],
       fileRegions:()=>occupiedRings(P.files) },
     colourGuide: gratingGroup(P) ? null : editor?.shootingSetup() ?? null,
     // colours and effects burn in black and white unless the person asks for the experiment (DVD only)
