@@ -4,7 +4,7 @@ import {cancel as cancelJob, follow, request} from '../api.js';
 const words = {
   zh: {name:'立体字', add:'添加立体字', text:'文字', font:'字体', depth:'等效深度（mm）', parallax:'视差倍数',
     colour:'颜色', white:'限白', free:'不限颜色', solve:'求解预览', cancel:'取消求解', play:'来回播放', pause:'暂停',
-    view:'视角', target:'目标', prediction:'模型预测，不是照片', fade:'各视角亮度', dark:'暗混铺背景',
+    view:'视角', target:'目标', prediction:'模型预测，不是照片。两端视角会偏蓝或偏黄', fade:'各视角亮度', dark:'暗混铺背景',
     expand:'查看大图', close:'关闭大图', comparison:'立体字对照',
     area:'可用视角数 0–16。越暗，可用视角越少。', misplaced:'请把整幅立体字放在可用区域。',
     loading:'正在读取可用区域…', loadFailed:'读取可用区域失败。', waiting:'正在求解…', edited:'已修改，请重新求解。',
@@ -12,7 +12,7 @@ const words = {
     mixed:'生成立体字镜像前，请隐藏普通图层和效果。', making:'生成立体字镜像', defaultText:'立体\n文字'},
   en: {name:'3D text', add:'Add 3D text', text:'Text', font:'Font', depth:'Equivalent depth (mm)', parallax:'Parallax gain',
     colour:'Colour', white:'Limit to white', free:'Unrestricted colour', solve:'Solve preview', cancel:'Cancel solve',
-    play:'Play back and forth', pause:'Pause', view:'View', target:'Target', prediction:'Model prediction, not a photo',
+    play:'Play back and forth', pause:'Pause', view:'View', target:'Target', prediction:'Model prediction, not a photo. End views drift blue or amber',
     expand:'View larger', close:'Close preview', comparison:'3D text comparison',
     fade:'Brightness by view', dark:'Dark mixed background', area:'Available views 0–16. Darker areas have fewer views.',
     misplaced:'Place the entire 3D text frame in a usable area.', loading:'Loading the usable area…',

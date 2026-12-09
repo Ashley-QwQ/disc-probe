@@ -129,10 +129,14 @@ def solve_text(folder):
     if result.report['lit_pixels'] == 0:
         raise ValueError('目标图没有可求解的文字。 / The targets contain no solvable text.')
     result.save(folder / 'layer.npz', name='text', rotation_cw_deg=rotation)
-    matrix = np.linalg.inv(rig_data()[0].rgb_to_xyz)
+    model = rig_data()[0]
+    matrix = np.linalg.inv(model.rgb_to_xyz)
+    # The lamp's paper white is warmer than sRGB's D65. Balance to it, as the
+    # eye does under the lamp, so a solved white shows as white on screen.
+    balance = 1 / (matrix @ model.white)
     ceiling = result.report['brightness_limit'] or 1
     for i in range(len(ANGLES)):
-        rgb = np.clip(result.ach[:, :, i] @ matrix.T / ceiling, 0, 1)
+        rgb = np.clip(result.ach[:, :, i] @ matrix.T * balance / ceiling, 0, 1)
         srgb = np.where(rgb <= .0031308, 12.92 * rgb, 1.055 * rgb**(1 / 2.4) - .055)
         Image.fromarray(np.rint(255 * srgb).astype(np.uint8)).save(folder / f'prediction-{i}.png')
     ui.event('progress', fraction=1, stage='solve')
