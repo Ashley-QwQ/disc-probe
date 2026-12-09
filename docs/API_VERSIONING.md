@@ -172,6 +172,56 @@ frames with baseline frame-end absolute DSV at most 100. The result also reports
 the cross-encoder waveform comparisons and the period 7–15 amplitude check.
 The normal job cancel and image recovery routes apply.
 
+API 1.15 adds optional `grating-preview`. POST JSON to `/api/grating-preview`
+with a client-generated 32-character lowercase hexadecimal `session` and
+a strictly increasing integer `request` for that session.
+
+- `operation:"prepare"` takes a `document` in grating-compose format. It
+  returns `model_estimate:true`, target PNG data URLs, the viewing pose, and
+  metrics and thresholds. The metrics describe each target angle, including
+  intended luminance contrast and leakage from each other frame. The contrast
+  and leakage fractions are in 0–1. Frame numbers start at 1 in layer-list order.
+- `operation:"frame"` takes an `angle` in degrees (−15 to +15) and a
+  `quality` of `quick` or `fine`. It reuses the prepared weights and returns
+  `angle_deg`, `quality`, and a `png` data URL. The longest image edge is
+  at most 80 px or 320 px, respectively.
+- A newer request supersedes an older one in the same session. Send
+  `operation:"cancel"` to release the solution. HTTP 409 with
+  `grating_preview_replaced` means a newer request superseded the work.
+  HTTP 409 with `grating_preview_expired` means the client must prepare again.
+
+Verified grating image results from `GET /api/iso` and image-job recovery
+may include `grating_view`, with `axis`, `camera_mm`, `flash_mm`, and the
+ordered `views` entries (`angle_deg` and `picture`). The vectors use the data
+side of the flat disc, with +X right, +Y towards 12 o’clock, and +Z above.
+
+API 1.16 adds optional `mixed-grating`. `POST /api/mixed-compose` takes a
+portable `document` and `synth` (boolean). It uses the normal artwork
+composer and can overlay a two- or three-frame optical grating group. It
+returns `design_npy`, `textures`, and an optional `grating_view`. For
+`synth:true`, pass `design_npy` as `args.base_design` to `holo-text-export`.
+Slot zero leaves the synthesized background uncovered. Other slots pass the
+synthesis texture drift limit of 80. For `synth:false`, pass `design_npy` to
+`image`. The core supplies the saved texture table and preserves the viewing
+guide. Both mixed paths preserve the 12 o’clock arrow and disallow disc files.
+
+The optional `motion` object on `/api/holo-text/solve` makes `frames` carry
+the main image followed by keyframes. `motion.spans` supplies one
+`[first, last, transition]` entry per state, with inclusive zero-based view
+indices and `blend` or `cut` for the transition to the next state. Ranges
+must be ordered and disjoint. Each spans at least the `min_state_views`
+reported by coverage. A gap blends between states or holds the preceding
+state until the next range. `motion.rect` can restrict changes to normalized
+left, top, right and bottom coordinates. The main image fills the rest.
+The worker solves all 16 expanded targets and publishes predictions at the
+same job URLs as 3D text. Motion requires usable coverage at all rig angles.
+
+Grating preview preparation also returns `visibility` with a `box_mm`
+(`left`, `top`, `width`, `height` in editor coordinates) and frame-sized PNG
+masks in layer order. The masks mark low modeled response and overlapping
+frames with poor predicted separation. `thresholds.tilt_separation_deg`
+gives the spacing at which the target-angle optimization windows meet.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

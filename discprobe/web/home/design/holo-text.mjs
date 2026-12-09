@@ -76,7 +76,7 @@ export function targetView(layer, model, index, canvas = document.createElement(
   return canvas;
 }
 
-export function usable(layer, model, rings) {
+export function usable(layer, model, rings, minimum = 1) {
   const size = frame(layer, model);
   if (Math.max(...size) > 40 || size.reduce((w, h) => w * h) / model.pixel_mm ** 2 > model.max_pixels) return false;
   const a = layer.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
@@ -88,7 +88,7 @@ export function usable(layer, model, rings) {
       const col = Math.round((x - model.origin_mm[0]) / model.step_mm);
       const row = Math.round((model.origin_mm[1] + y) / model.step_mm);
       const radius = Math.hypot(x, y);
-      if (col < 0 || row < 0 || col >= model.side || row >= model.side || !model.counts[row * model.side + col]
+      if (col < 0 || row < 0 || col >= model.side || row >= model.side || model.counts[row * model.side + col] < minimum
           || radius < model.min_radius_mm || radius >= model.max_radius_mm
           || !rings.some(([inner, outer]) => radius >= inner && radius <= outer)) return false;
     }

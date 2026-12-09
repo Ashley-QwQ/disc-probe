@@ -256,7 +256,7 @@ def compose(data, g=None, out=None, *, colour_table=None, scratch=None):
         return _compose(d, g, out, colour_table, native)
 
 
-def _compose(d, g, out, colour_table, native, *, report=False):
+def _compose(d, g, out, colour_table, native, *, report=False, painted=None):
     g=g or grid(round(120/d["cell"]))
     w,h=g["width"],g["height"]
     out=np.zeros((h,w),np.uint8) if out is None else out
@@ -383,12 +383,16 @@ def _compose(d, g, out, colour_table, native, *, report=False):
                     z=shade(a,x,y,u,v,j);slots=np.where(z>=0,z,slots)
             hit &= slots >= 0  # A fitted colour with no table support leaves the underlying cells alone.
             row[hit]=slots[hit]
+            if painted is not None:
+                painted(l.get('name') or str(l['id']), slots[hit & writable])
         for a in d["assignments"]:
             if a.get("selection"):
                 mg=d["maskGrid"];sx=np.floor((x-mg["left_mm"])/mg["cell_mm"]).astype(int);sy=math.floor((y-mg["top_mm"])/mg["cell_mm"])
                 if not 0<=sy<mg["height"]:continue
                 hit=(sx>=0)&(sx<mg["width"])&(masks[a["selection"]][sy,np.clip(sx,0,mg["width"]-1)]!=0)
                 z=shade(a,x,y,x/120,np.full(w,y/120),j);hit&=z>=0;row[hit]=z[hit]
+                if painted is not None:
+                    painted(a.get('name') or str(a['selection']), z[hit & writable])
         row[~writable]=0
     return out
 
@@ -399,7 +403,7 @@ def label_side(document):
     return round(120 / document["cell"])
 
 
-def compose_file(source, target, *, table_path=None):
+def compose_file(source, target, *, table_path=None, painted=None):
     ui.stage("Preparing the work for composition", .01)
     d=validate(migrate(json.loads(Path(source).read_text(encoding="utf-8-sig"))))
     n, target = label_side(d), Path(target)
@@ -417,7 +421,7 @@ def compose_file(source, target, *, table_path=None):
     with _native_layers(d, target.parent, reserve=reserve) as native:
         job_io.set_output(target, n**2)
         out = np.lib.format.open_memmap(target, mode="w+", dtype=np.uint8, shape=(n, n))
-        _compose(d, None, out, table, native, report=ui.events_enabled())
+        _compose(d, None, out, table, native, report=ui.events_enabled(), painted=painted)
         out.flush()
     manifest=target.with_suffix(".textures.json")
     manifest.write_text(json.dumps(dict(textures=[m["spec"] for m in d["materials"]],document_version=2),indent=2),encoding="utf8")

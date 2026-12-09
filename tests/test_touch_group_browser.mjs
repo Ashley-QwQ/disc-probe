@@ -173,8 +173,8 @@ async function makeGrating() {
   await press(group);
   assert.equal(await evaluate('document.querySelectorAll(".grp .lay").length'), 2);
   assert.equal(await evaluate('edit.state().picked.length'), 0);
-  await press('[data-g="grating"]');
-  assert.deepEqual(await page(() => Array.from(document.querySelectorAll('.grp .lay input[data-a="angle"]'), input => input.value)), ['0', '6']);
+  await press('[data-effect="flip"]');
+  assert.deepEqual(await evaluate('edit.state().layers.slice().reverse().map(layer => layer.angle)'), [0, 6]);
 }
 
 try {
@@ -233,8 +233,9 @@ try {
     await press(second); await checkPick(selected, 2, true);
     await shot(`${lang}-390x844-picking`);
     await makeGrating();
-    await assertToggle(label, false);
     await shot(`${lang}-390x844-grating`);
+    await press('.ed-panel-picker [data-panel="layers"]');
+    await assertToggle(label, false);
     assert.deepEqual(await evaluate('touchErrors'), []);
     console.log(`PASS ${lang} 390x844 touch import, toggle, deselect, clear, group, angles, AX state`);
   }

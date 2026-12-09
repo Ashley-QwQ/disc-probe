@@ -46,7 +46,7 @@ DRIVE_ACTIONS = {"info", "timing", "geo", "burn", "erase", "swap", "calibrate", 
 # Deliberately exclude force/install/replace, raw transport commands and arbitrary flags.
 OPTIONS = {
     "holo-text-solve": {},  # validated PNG upload from the dedicated route
-    "holo-text-export": dict(layers="holo", geo="holo", output="holo", background="holo", work="work"),
+    "holo-text-export": dict(layers="holo", geo="holo", output="holo", background="holo", base_design="holo", work="work"),
     "curve-edit": {"run": "path", "edit_json": "curve_document", "save": "flag"},
     "info": {},
     "starter": {"source": "starter_source"},
@@ -94,6 +94,7 @@ DESIGN_SIDES = {side * side // 8: side for side in (6000, 12000, 24000)}
 # An editor work as the design page sends it to /api/compose: up to 16 layers of RGBA (2048 px a side at most)
 # in base64. Three photos are already over 64 MB; 16 full-size layers are about 360 MB.
 COMPOSE_BYTES = 384 * 1024 * 1024
+MIXED_LABELS = re.compile(r'designs/mixed-[0-9a-f]{16}\.npy')
 # Bound the work done before authentication. Keep loopback slots available to the desktop.
 HEADER_SECONDS = 3
 HEADER_CONNECTIONS = 24
@@ -903,7 +904,9 @@ class Backend:
         self.closed = False
         self.folder = self.root / ".webui-jobs"
         from .editor_preview import Renderer
+        from .grating_preview_api import GratingPreviews
         self.editor_renderer = Renderer()
+        self.grating_previews = GratingPreviews()
 
     def state(self, media=None):
         """The workflow for one disc type. The page asks for the type of the work it has open; the server's
@@ -1251,6 +1254,15 @@ class Backend:
         if payload["action"] in {"info", "timing", "geo", "calibrate", "starter"}:
             argv += ["--out", self.out]
         args = payload.get("args", {})
+        mixed_image = None
+        if action == 'image' and MIXED_LABELS.fullmatch(args.get('design_npy') or ''):
+            base, manifest = self._mixed_base(args['design_npy'])
+            if base.get('synth') or args.get('files') or payload.get('media', 'dvd') != 'dvd' or not args.get('output'):
+                raise APIError('mixed grating images require a DVD, an output path and no disc files')
+            if 'textures' in args:
+                raise APIError('mixed grating images use the composed texture table')
+            argv.append(f'--textures-file={manifest}')
+            mixed_image = base['grating_view']
         files_layout = None
         if payload["action"] == "image" and args.get("files"):
             files_layout = self._check_files_permit(args, payload.get("files_token"))
@@ -1330,6 +1342,7 @@ class Backend:
                         save_upload(holo_upload, folder)
                     else:
                         config = self._holo_export(args, work_id)
+                        job.mixed_view = (config.get('base') or {}).get('grating_view')
                         (folder / 'export.json').write_text(json.dumps(config), encoding='utf-8')
                 except (OSError, ValueError, KeyError, Image.DecompressionBombError) as exc:
                     if folder.resolve().is_relative_to(self.folder.resolve()):
@@ -1343,6 +1356,8 @@ class Backend:
                 job_io.set_output(manifest)
                 manifest.write_text(json.dumps({"textures": textures}), encoding="utf-8")
                 argv.append(f"--textures-file={manifest}")
+            if mixed_image:
+                job.mixed_view = mixed_image
             job.argv = argv
             job.work, job.work_design = work_id, work_design
             job.writes_drive = writes
@@ -1412,6 +1427,13 @@ class Backend:
             raise APIError('invalid dark background')
         config = dict(layers=files, geo=str(geo), output=str(output), background=background,
                       relative_output=output.relative_to(self.root).as_posix(), work=work)
+        if 'base_design' in args:
+            name = args['base_design']
+            base, _ = self._mixed_base(name)
+            path = Path(local_path(self.root, name))
+            if not base.get('synth') or not path.is_file():
+                raise APIError('select a composed multiview base')
+            config['base'] = dict(base, design_npy=str(path))
         # The harness exercises the normal export path on a small simulated geometry.
         if sample := os.environ.get('DISCPROBE_HOLO_SAMPLE_SECTORS'):
             count = int(sample)
@@ -1419,6 +1441,15 @@ class Backend:
                 raise APIError('invalid sample sector count')
             config['sample'] = count
         return config
+
+    def _mixed_base(self, name):
+        if not isinstance(name, str) or not MIXED_LABELS.fullmatch(name):
+            raise APIError('select a composed mixed design')
+        manifest = Path(local_path(self.root, str(Path(name).with_suffix('.mixed.json'))))
+        try:
+            return json.loads(manifest.read_text(encoding='utf-8')), manifest
+        except (OSError, ValueError) as exc:
+            raise APIError('select a composed mixed design') from exc
 
     def photo_burn_listing(self, run):
         from .photo_burns import listing
@@ -1536,7 +1567,14 @@ class Backend:
         """Report a finished, self-checked ISO under iso/ without reading its sectors."""
         path, info = self._iso_stat(value)
         size = info.st_size
-        return dict(path=path.relative_to(self.root).as_posix(), bytes=size, sectors=size // 2048)
+        result = dict(path=path.relative_to(self.root).as_posix(), bytes=size, sectors=size // 2048)
+        viewing = path.with_suffix('.view.json').resolve()
+        if viewing.is_relative_to(self.root):
+            record = guide._load(str(viewing))
+            if (isinstance(record, dict) and record.get('size') == size
+                    and record.get('mtime_ns') == info.st_mtime_ns and isinstance(record.get('view'), dict)):
+                result['grating_view'] = record['view']
+        return result
 
     def _template_source(self, payload, fields):
         if not isinstance(payload, dict) or payload.keys() - fields:
@@ -1604,6 +1642,34 @@ class Backend:
             seen |= np.bincount(np.asarray(labels[y:y + 1024]).ravel(), minlength=256)[:256] > 0
         return sorted({str(textures[i]).upper() for i in np.nonzero(seen)[0] if i < len(textures)})
 
+    def compose_mixed(self, payload):
+        from .mixed_design import compose
+
+        if not isinstance(payload, dict) or type(payload.get('synth')) is not bool:
+            raise APIError('invalid mixed grating request')
+        designs = self.root / 'designs'
+        if not designs.resolve().is_relative_to(self.root):
+            raise APIError('design directory must stay inside the workspace')
+        synth = payload['synth']
+        designs.mkdir(exist_ok=True)
+        name = f'mixed-{secrets.token_hex(8)}.npy'
+        try:
+            with self.template_lock, tempfile.TemporaryDirectory(dir=designs) as stage:
+                target = Path(stage) / name
+                base = compose(payload['document'], target, synth=synth)
+                manifest = target.with_suffix('.mixed.json')
+                manifest.write_text(json.dumps(dict(base, synth=synth), ensure_ascii=False), encoding='utf-8')
+                destination = designs / name
+                target.replace(destination)
+                try:
+                    manifest.replace(destination.with_suffix('.mixed.json'))
+                except OSError:
+                    destination.unlink(missing_ok=True)
+                    raise
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise APIError(str(exc)) from exc
+        return dict(design_npy=f'designs/{name}', textures=base['textures'], grating_view=base['grating_view'])
+
     def save_design(self, packed: bytes) -> dict:
         """Keep a design the page drew (one bit per cell of 20, 10 or 5 µm, row by row, dark = 1) as image
         --design-npy reads it; its length says the cell size."""
@@ -1629,6 +1695,14 @@ class Backend:
                 shutil.rmtree(staging, ignore_errors=True)
             if code:
                 (job.folder / 'target.npz').unlink(missing_ok=True)
+        if code == 0 and (view := getattr(job, 'mixed_view', None)):
+            output = Path(local_path(self.root, job.args['output']))
+            try:
+                stat = output.stat()
+                record = dict(size=stat.st_size, mtime_ns=stat.st_mtime_ns, view=view)
+                output.with_suffix('.view.json').write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
+            except OSError as exc:
+                job_io.log_traceback(exc, job.output, root=self.root)
         with self.lock:
             # Even a failed write may have changed the disc. Invalidate before publishing
             # completion or interpreting reports, which can themselves be incomplete.
@@ -2687,6 +2761,40 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get_content_type() not in WEB_TYPES:
                     raise APIError("PNG, JPEG, WebP or BMP required", 415)
                 self._json(200, self.server.backend.grating_picture(self._body(WEB_BYTES)))
+                return
+            if urlsplit(self.path).path == "/api/grating-preview":
+                from .grating_preview_api import Cancelled, Expired
+                from PIL import Image
+                if self.headers.get_content_type() != "application/json":
+                    raise APIError("application/json required", 415)
+                payload = json.loads(self._body(COMPOSE_BYTES))
+                try:
+                    result = self.server.backend.grating_previews.handle(payload)
+                except Cancelled:
+                    raise APIError("Grating preview request was replaced.", 409, code="grating_preview_replaced")
+                except Expired:
+                    raise APIError("Open the grating preview again.", 409, code="grating_preview_expired")
+                except (ValueError, KeyError, TypeError, OSError, Image.DecompressionBombError) as exc:
+                    raise APIError(str(exc)) from exc
+                self._json(200, result)
+                return
+            if urlsplit(self.path).path == '/api/mixed-compose':
+                if self.headers.get_content_type() != 'application/json':
+                    raise APIError('application/json required', 415)
+                self._json(200, self.server.backend.compose_mixed(json.loads(self._body(COMPOSE_BYTES))))
+                return
+            if urlsplit(self.path).path == "/api/grating-compose":
+                from .grating_design import store_pictures
+                if self.headers.get_content_type() != "application/json":
+                    raise APIError("application/json required", 415)
+                document = json.loads(self._body(COMPOSE_BYTES))
+                backend = self.server.backend
+                try:
+                    with backend.template_lock:
+                        result = store_pictures(document, backend.root, GRATING_DIR)
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise APIError(str(exc)) from exc
+                self._json(200, result)
                 return
             if urlsplit(self.path).path == "/api/template-preview":
                 from .template_grid import PNG_LIMIT, preview_png

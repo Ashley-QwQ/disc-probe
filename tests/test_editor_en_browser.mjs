@@ -136,7 +136,7 @@ async function state(name, anchor) {
         if (value && cjk.test(layer(value))) text.add(value);
       }
     }
-    const overflow = [...document.querySelectorAll('.ws .col, .ws .ed-material-scroll, .ws .ed-options, .ws .fbar, .ws .grp-set .seg, .ws .ed-fill-choice, .ws .viewsw')]
+    const overflow = [...document.querySelectorAll('.ws .col, .ws .ed-material-scroll, .ws .ed-options, .ws .fbar, .ws .grating-tabs, .ws .ed-fill-choice, .ws .viewsw')]
       .filter(el => visible(el) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
       .map(el => [el.className, el.scrollWidth, el.clientWidth]);
     return {viewport:innerWidth, scroll:document.scrollingElement.scrollWidth, text:[...text], overflow};
@@ -245,12 +245,11 @@ async function walkthrough(w, h, language) {
   await press('.lay:nth-child(2) .nm', 2);
   await state('06-layers', '.grp-make');
   await press('.grp-make');
-  await press('[data-g="grating"]');
-  await press('.grp-about summary');
-  await state('07-grating', '.grp-set');
-  await press('[data-g="axis-y"]');
-  await enter('.grp-angle input', '-4.5');
-  await state('08-grating-tilt', '.grp-angle input');
+  await state('07-grating', '.grating-effects');
+  await press('[data-effect="flip"]');
+  await enter('[data-grating-angle]', '-4.5');
+  await state('08-grating-tilt', '[data-grating-angle]');
+  await mobilePanel('layers');
   await press('[data-g="ungroup"]');
   await press('.lay:nth-child(1) [data-a="more"]');
   await state('09-layer-actions', '.lay:nth-child(1)');

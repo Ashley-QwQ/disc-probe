@@ -33,6 +33,16 @@ const DIAL = 30, LEVER = 150;
 const yOfCm = cm => LEVER * (1 - (Math.log(cm) - Math.log(HEIGHT_RANGE_CM[0])) / (Math.log(HEIGHT_RANGE_CM[1]) - Math.log(HEIGHT_RANGE_CM[0])));
 const cmOfY = y => Math.exp(Math.log(HEIGHT_RANGE_CM[0]) + (1 - y / LEVER) * (Math.log(HEIGHT_RANGE_CM[1]) - Math.log(HEIGHT_RANGE_CM[0])));
 
+export const tiltAngle = angle => `${angle > 0 ? "+" : ""}${angle}°`;
+
+// The signed tilt uses the native slider's pointer and keyboard controls.
+export function bindDiscTilt(input, output, changed) {
+  const sync = () => { output.value = tiltAngle(input.valueAsNumber); };
+  input.addEventListener("input", () => { sync(); changed(input.valueAsNumber); });
+  sync();
+  return sync;
+}
+
 // host: { parent, state() -> the design state (its .lampLook is written), lang() -> "zh"|"en", changed() (redraw), z() -> the
 // pose's own lens height (mm) when state.lampLook.z is unset, mark(cm) -> true when it made that mark the work's height
 // (the colour panel's scene.rig; then state.lampLook.z goes back to null) }
