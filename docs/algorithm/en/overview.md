@@ -40,7 +40,7 @@ $$
 
 Equation (1) comes from a simple fact: when the track advances by one bit, it covers length $b$ along a circle of radius $r$, and the spiral grows by $p/2\pi$ per radian. Integrating gives (1); equation (2) is the same angle written in a numerically stable form.
 
-One detail matters later. Angles depend only on $u$ and $v$. If you scale the start radius, the pitch and the bit length all by the same factor, every angle stays the same. So the true bit length $b$ cannot be measured from angles; disc-probe uses the nominal value. That changes the drawing's size very slightly, not its alignment.
+One detail matters later. Angles depend only on $u$ and $v$. If you scale the start radius, the pitch and the bit length all by the same factor, every angle stays the same. So the true bit length $b$ cannot be measured from angles; disc-probe uses the nominal value. This does not affect alignment, only the drawing's size in millimetres: the size is off by the same fraction as the true bit length is off its nominal value. Without a per-batch tolerance for the bit length, that fraction has no stated bound.
 
 ---
 
@@ -80,7 +80,7 @@ $$
 u'=\sqrt{u^2-\frac{v\,d}{\pi}},\qquad \Theta(n-d;\,u)=\Theta(n;\,u')+\text{constant} . \tag{4}
 $$
 
-(You can check it: substitute $u'^2$ into equation (1), and the $d$ moves inside the square root.)
+(You can check it: substitute $u'^2$ into equation (1), and the $d$ moves inside the square root.) Sign convention in the code: a positive $L$ (positive $d$) means the model is looked up at $n-d$, so $u'$ gets smaller.
 
 So an address shift looks like "a slightly different spiral, slightly rotated". The timing fit happily absorbs it: $u$ moves a little and $c_t$ eats the rotation. **Timing data alone cannot tell the two apart.**
 
@@ -102,7 +102,7 @@ $$
 
 **The steps, briefly.**
 1. Find the disc: concentric-circle search, scale voting, outer ellipses → a camera mapping (homography).
-2. Refine that mapping on the pattern's rings. Rings are circles, so they do not depend on $L$ or rotation.
+2. Refine that mapping on the pattern's rings. Rings are circles, so they do not depend on rotation at all, and at this scale hardly on $L$ (an $L$ up to two ECC blocks moves the track radius by less than 1 µm).
 3. Unroll the photo into a radius × angle image and remove lighting effects.
 4. Search all candidate $L$ values with an FFT; refine with local votes; fit $L$ robustly.
 5. Stress-test: drop each sector and each radial zone in turn; $L$ must barely move.
@@ -133,7 +133,7 @@ The same map can instead be fitted into a DiscImageStudio preset (a cubic-pitch 
 - **Uncertainties are conditional.** The fit's covariance and the phase SEM describe random scatter under the model. They do not cover model error, a wrong whole-turn count or behaviour between sampled radii.
 - **Measured means measured.** Radii that were never sampled are interpolated under a smoothness assumption, and the output says so.
 - **$L$ belongs to one setup.** The software records which drive, disc and burn path it came from; transfer to other setups is not established.
-- **Checks are on bytes, not optics.** The written ISO is verified byte by byte. How the burned picture looks is not predicted.
+- **Checks are on bytes, not optics.** By default a sample of the written ISO's sectors is checked byte by byte (the whole-file SHA-256 only identifies the file). How the burned picture looks is not predicted.
 - **No hardware tests were run for this documentation.** All checks are algebraic or source-level ([self-checks](appendix/self-checks.md)).
 
 ---

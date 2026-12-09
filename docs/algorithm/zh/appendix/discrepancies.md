@@ -5,6 +5,7 @@
 本附录把所有已知不一致集中在一处，正文只引用这里。
 - **R**：本次审阅在原文档中发现的问题，以及做了哪些修改。
 - **A / B / P / D**：旧文字（文档、注释、提示信息）与固定提交代码之间的差异，按阶段分组。列为差异不等于已复现缺陷；所有行为描述以固定提交的代码为准。
+- **X**：外部审计确认、计划在 1.0.0 之后修复的实现问题。
 - **U**：源码无法证实的主张。
 - **N / T**：本次重写中符号与术语的改动。
 
@@ -100,6 +101,22 @@
 | D12 | CLI 在 frames 参数为 0 时警告非音轨 CD 未给沿轨常数。 | 原始 CLI 零值可与已通过自动照片偏移同时存在。警告和 after_disexport 引导未检查最终判定；不能由提示推断没有 L。 | [__main__.py · cmd_disexport · L1805–1807](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/__main__.py#L1805-L1807)<br>[__main__.py · cmd_disexport · L1840](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/__main__.py#L1840)<br>[disexport.py · export · L129–137](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/disexport.py#L129-L137) |
 | D13 | 角度法蓝光的普通导出和安装走不同的覆盖门槛。 | **已解决。** BD 安装现在把 24–58 mm 传给 `install_blocker`，`--install` 和普通导出走同一道角度标准差门槛。 | [__main__.py · cmd_disexport · L1742–1753](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/__main__.py#L1742-L1753)<br>[__main__.py · _export_gate · L1688–1708](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/__main__.py#L1688-L1708)<br>[__main__.py · _disexport_bd · L1561–1575](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/__main__.py#L1561-L1575)<br>[guide.py · install_blocker · L328–373](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/guide.py#L328-L373) |
 | D14 | DVD `checkdisc --correction` 的拒绝提示称 DVD 使用原布局。 | 显式选项仅限 CD。DVD 的实现会自动加载该次测量声明的修正。 | [checkdisc.py · command · L264–274](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/checkdisc.py#L264-L274)<br>[checkdisc.py · run · L216–232](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/checkdisc.py#L216-L232) |
+
+<a id="x"></a>
+
+## X. 外部审计确认的实现问题（2026-12-09）
+
+一次外部算法审计对照源码 `17a9a6b` 提出了以下问题；下列各项已逐条对照源码确认属实（所涉文件到 `448304b` 未变）。它们都不在默认流程的常见情况下静默出错，修复排在 1.0.0 之后，并按核心改动规矩过回归门槛。同次审计指出的文档措辞问题（§4.3 不确定度的含义、§6.3 扇区窗、§7.3 区间链、§7.5 应用契约范围与容差、导读 §1/§3/§4/§5/§6）已直接改正。
+
+| 编号 | 问题 | 触发条件 | 依据 | 计划 |
+|---|---|---|---|---|
+| X1 | 导出时先读取旧的手动 DVD $L$，再按 `--completion-sectors` 改 $u$，最后又应用旧 $L$，完成偏移被补偿两次 | 已保存手动 $L$，导出时又显式给出 `--completion-sectors`；导出不会自动从登记表取完成偏移 | [disexport.py · L129–173](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/disexport.py#L129-L173) | 完成约定改变时让旧手动 $L$ 失效并提示重新确认 |
+| X2 | 无先验的周期搜索只检查最高峰的 1/2…1/12，基频更低时会锁在谐波上，稳速检查仍可通过 | 转一圈超过约 36 ms（低于约 1670 rpm）；已记录的光驱周期都不超过约 30 ms | [analysis.py · L93–110](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/analysis.py#L93-L110) | 检查搜索范围内的全部约数候选 |
+| X3 | 照片留一扇区的子拟合不检查秩；子问题不可辨识时 `lstsq` 给最小范数解，jackknife 围绕这些解自己的均值计算，可接近零 | 内点只落在 3 个扇区（门槛允许最大空隙 120°） | [pcal.py · L768–779](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/pcal.py#L768-L779)<br>[pcal.py · L941–957](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/pcal.py#L941-L957) | 子拟合秩亏时判 `unstable_L`，并比较删一结果与完整拟合的偏差 |
+| X4 | 照明边缘检测对含 NaN 的灰度直接滑均，NaN 扩散后置零，可能漏检或误检边缘 | 照片部分区域无有效像素 | [pcal.py · L620–628](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/pcal.py#L620-L628) | 有效值与有效掩码分开滑均；作为读取器新版本候选规则，用实拍照片集评估 |
+| X5 | 默认 v1/v2 投票以红通道非零代替真实可用掩码（真实掩码是候选开关 `VOTE_COVERAGE_MASK`） | 红通道高通恰为零而绿蓝有信号；实拍几乎不出现 | [pcal.py · L720–739](https://github.com/Ashley-QwQ/disc-probe/blob/17a9a6bd5fd3791e0e4b37937495046ad5940c10/discprobe/pcal.py#L720-L739) | 与 X4 一起评估 |
+
+CD 细网格校验器（D3）同次被再次指出，状态不变。
 
 <a id="u"></a>
 
