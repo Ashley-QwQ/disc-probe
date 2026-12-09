@@ -584,11 +584,18 @@ class Store:
 
     def link(self, ident, iso, *, kind="iso", drive=None, speed=None, disc_code=None, result="completed", **details):
         path = Path(iso).resolve()
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(block)
-        record = dict(iso_path=str(path), iso_sha256=digest.hexdigest(), time=stamp(),
+        plan = path.with_name(path.name + ".stream.json")
+        if not path.exists() and plan.exists():
+            # A synthesized image burned straight from its stream plan has no ISO; the plan holds the stream's hash.
+            sha = json.loads(plan.read_text(encoding="utf-8"))["stream_sha256"]
+            details.setdefault("streamed", True)
+        else:
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(block)
+            sha = digest.hexdigest()
+        record = dict(iso_path=str(path), iso_sha256=sha, time=stamp(),
                       drive=drive, speed=speed, disc_code=disc_code, result=result, type=kind, **details)
         image_geo = None
         try:

@@ -154,6 +154,24 @@ setting (positive means later). A picture-eligible photo L can also include
 `suggested_completion_sectors`, the absolute setting for future measurements.
 Pictures continue to use the measured `L_mm` with the geometry of the original run.
 
+API 1.14 adds optional `holo-text` for experimental DVD 3D text.
+`GET /api/holo-text/coverage` returns the fixed rig angles, default fades, and a
+row-major grid of available-view counts in data-side millimetres. Zero also marks
+the reserved alignment and number areas. `POST /api/holo-text/solve` takes 16
+base64-encoded RGBA PNGs in `frames`, plus `centre_mm` (right and up), `size_mm`,
+`rotation_cw_deg`, `mode` (`white` or `free`), and `fade_views`. It returns the
+usual job ID. The job result contains a brightness and error report, and the
+16 PNGs are available at `/api/holo-text/JOB/prediction/0` through `/15`.
+A view is flagged below target when its median predicted-to-target luminance
+ratio in the model falls below 0.65 on pixels with requested luminance ≥ 0.05.
+`/api/run` action `holo-text-export` takes completed solve job IDs in `args.layers`
+in painting order, `args.geo`, `args.output` under `iso/`, an optional `work` ID,
+and `args.background: "flat"` to opt into a dark mixed background. The image is
+published after sector readback and an independent sample that finds grating
+frames with baseline frame-end absolute DSV at most 100. The result also reports
+the cross-encoder waveform comparisons and the period 7–15 amplitude check.
+The normal job cancel and image recovery routes apply.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

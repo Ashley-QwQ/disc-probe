@@ -596,3 +596,13 @@ def test_list_skips_a_folder_left_without_work_json(store):
     orphan = store.root / "w-20261119-000045-0b0c"
     (orphan / "assets").mkdir(parents=True)
     assert [w["id"] for w in store.list()] == [made["id"]]
+
+
+def test_streamed_burn_links_without_an_iso(store, tmp_path):
+    """A synth image burned from its stream plan has no ISO; the record takes the plan's hash."""
+    work = store.new("流式", raw=raw_design())
+    iso = tmp_path / "SYNTH-X.iso"
+    (tmp_path / "SYNTH-X.iso.stream.json").write_text(json.dumps({"stream_sha256": "ab" * 32}), encoding="utf-8")
+    store.link(work["id"], iso, kind="burn", drive="TEST:", speed=8, disc_code="5-18")
+    record = store.show(work["id"])["discs"][-1]
+    assert record["iso_sha256"] == "ab" * 32 and record["streamed"] is True and not iso.exists()

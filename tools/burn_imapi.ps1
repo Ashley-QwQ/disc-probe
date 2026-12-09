@@ -22,6 +22,11 @@ from the next writable address `info` prints), and refuses if the drive would wr
 -Overwrite (machine mode only) rewrites a formatted DVD+RW in place from LBA 0. Such a disc never
 reports blank again, even after an erase, so the caller must already have confirmed losing its data.
 
+
+-StreamBytes N (Machine mode only) reads the image from standard input instead of -Iso: exactly N bytes,
+generated while writing (`synth-image --stream`). The stream is forward-only; IMAPI may ask for its size by
+seeking to the end and back before the first read, which is allowed.
+
 -Reload closes the tray again after the eject (tray-loading drives such as the GH70N), so the
 burned disc can be read straight away. Without it, push the tray back in before measuring.
 
@@ -51,12 +56,14 @@ param(
     [string]$IdentityPatch,
     [long]$IdentityOffset = 43008,
     [ValidateSet('cd', 'dvd')][string]$ExpectedMedia,
-    [ValidatePattern('^ATIP [0-9]{2}:[0-9]{2}:[0-9]{2}$')][string]$ExpectedMid
+    [ValidatePattern('^ATIP [0-9]{2}:[0-9]{2}:[0-9]{2}$')][string]$ExpectedMid,
+    [long]$StreamBytes = 0
 )
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)  # disc-probe reads this output as UTF-8; Chinese Windows would send GBK
 if ($IdentityPatch -and -not $Machine) { throw "Identity patches require Machine mode" }
 if ($Overwrite -and -not $Machine) { throw "Overwrite requires Machine mode" }
+if ($StreamBytes -gt 0 -and (-not $Machine -or $IdentityPatch)) { throw "-StreamBytes requires Machine mode and no identity patch" }
 
 . (Join-Path $PSScriptRoot 'drive_lock.ps1')
 $driveLease = Open-DiscProbeDriveLock $Drive $(if ($Burn) {'burn'} else {'info'})
@@ -167,6 +174,60 @@ public sealed class IdentityStream : IStream, IDisposable {
     }
     public void Dispose() { source.Dispose(); }
 }
+// The image arrives on standard input while it is written. Forward-only: before the first read IMAPI may seek
+// to the end and back to learn the size (DiscImageStudio saw this); any other move is refused, never faked.
+[ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+public sealed class InputStream : IStream, IDisposable {
+    readonly System.IO.Stream source;
+    readonly long length;
+    long position;
+    bool started;
+    public InputStream(System.IO.Stream input, long bytes) {
+        if (bytes <= 0 || bytes % 2048 != 0) throw new ArgumentException("Stream length must be whole 2048-byte sectors.");
+        source = input; length = bytes;
+    }
+    public void Read(byte[] buffer, int count, IntPtr read) {
+        int total = 0;
+        while (total < count && position < length) {
+            int n = source.Read(buffer, total, (int)Math.Min(count - total, length - position));
+            if (n <= 0) throw new System.IO.EndOfStreamException("The stream ended at byte " + position + " of " + length + ".");
+            total += n; position += n;
+        }
+        started |= total > 0;
+        if (read != IntPtr.Zero) Marshal.WriteInt32(read, total);
+    }
+    public void Seek(long move, int origin, IntPtr where) {
+        long target = origin == 0 ? move : origin == 1 ? position + move : origin == 2 ? length + move : -1;
+        if (target != position && !(!started && (target == 0 || target == length)))
+            throw new COMException("The burn stream is forward-only.", unchecked((int)0x80030001));
+        position = target;
+        if (where != IntPtr.Zero) Marshal.WriteInt64(where, position);
+    }
+    public void Stat(out STATSTG stat, int flags) { stat = new STATSTG(); stat.type = 2; stat.cbSize = length; }
+    public void CopyTo(IStream target, long count, IntPtr read, IntPtr written) {
+        byte[] buffer = new byte[65536]; long total = 0;
+        IntPtr got = Marshal.AllocHGlobal(4), put = Marshal.AllocHGlobal(4);
+        try {
+            while (total < count) {
+                Read(buffer, (int)Math.Min(buffer.Length, count - total), got);
+                int n = Marshal.ReadInt32(got); if (n == 0) break;
+                target.Write(buffer, n, put);
+                if (Marshal.ReadInt32(put) != n) throw new System.IO.IOException("Short stream write.");
+                total += n;
+            }
+            if (read != IntPtr.Zero) Marshal.WriteInt64(read, total);
+            if (written != IntPtr.Zero) Marshal.WriteInt64(written, total);
+        } finally { Marshal.FreeHGlobal(got); Marshal.FreeHGlobal(put); }
+    }
+    public void Write(byte[] b, int n, IntPtr w) { throw new NotSupportedException(); }
+    public void SetSize(long n) { throw new NotSupportedException(); }
+    public void Commit(int flags) { }
+    public void Revert() { throw new NotSupportedException(); }
+    public void LockRegion(long o, long n, int t) { throw new NotSupportedException(); }
+    public void UnlockRegion(long o, long n, int t) { throw new NotSupportedException(); }
+    public void Clone(out IStream stream) { throw new COMException("The burn stream cannot be cloned.", unchecked((int)0x80004001)); }
+    public void Dispose() { source.Dispose(); }
+}
 public static class IsoStream {
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
     static extern void SHCreateStreamOnFileEx(string file, uint mode, uint attrs, bool create, IntPtr template, out IStream stream);
@@ -245,11 +306,11 @@ public static class MachineBurn {
             (format, handler) => ComEventsHelper.Remove(format, Events, 0x200, handler), keepOpen, append, expectStart, "", 43008, overwrite);
     }
     public static void RunPatched(string drive, string image, double speed, bool burn, string cancel, string patch, long offset,
-        bool keepOpen = false, bool append = false, long expectStart = -1, bool overwrite = false) {
+        bool keepOpen = false, bool append = false, long expectStart = -1, bool overwrite = false, long streamBytes = 0) {
         RunWithFactory(drive, image, speed, burn, cancel,
             name => Activator.CreateInstance(Type.GetTypeFromProgID(name)),
             (format, handler) => ComEventsHelper.Combine(format, Events, 0x200, handler),
-            (format, handler) => ComEventsHelper.Remove(format, Events, 0x200, handler), keepOpen, append, expectStart, patch, offset, overwrite);
+            (format, handler) => ComEventsHelper.Remove(format, Events, 0x200, handler), keepOpen, append, expectStart, patch, offset, overwrite, streamBytes);
     }
     public static void RunWithFactory(string drive, string image, double speed, bool burn, string cancel,
         Func<string, object> create, Action<object, UpdateHandler> subscribe, Action<object, UpdateHandler> unsubscribe,
@@ -260,7 +321,7 @@ public static class MachineBurn {
     public static void RunWithFactory(string drive, string image, double speed, bool burn, string cancel,
         Func<string, object> create, Action<object, UpdateHandler> subscribe, Action<object, UpdateHandler> unsubscribe,
         bool keepOpen = false, bool append = false, long expectStart = -1, string patch = "", long offset = 43008,
-        bool overwrite = false) {
+        bool overwrite = false, long streamBytes = 0) {
         object masterObject = null, recorderObject = null, formatObject = null;
         IStream stream = null;
         UpdateHandler handler = null;
@@ -335,7 +396,9 @@ public static class MachineBurn {
                 if (blank || closed || expectStart <= 0 || nwa != expectStart)
                     throw new InvalidOperationException("Append requires an open recorded DVD and matching NWA.");
             } else if (!blank) throw new InvalidOperationException("Disc is not physically blank; refusing write.");
-            long bytes = new System.IO.FileInfo(image).Length;
+            if (streamBytes > 0 && (keepOpen || append || !String.IsNullOrEmpty(patch)))
+                throw new InvalidOperationException("A streamed image is one closed session without patches.");
+            long bytes = streamBytes > 0 ? streamBytes : new System.IO.FileInfo(image).Length;
             if (bytes <= 0 || bytes % 2048 != 0 || bytes / 2048 > free)
                 throw new InvalidOperationException("Image size invalid or exceeds free sectors.");
             if (speeds.Count == 0) throw new InvalidOperationException("No supported write speeds.");
@@ -370,7 +433,8 @@ public static class MachineBurn {
             };
             subscribe(formatObject, handler);
             subscribed = true;
-            stream = String.IsNullOrEmpty(patch) ? IsoStream.Open(image) : new IdentityStream(image, patch, offset);
+            stream = streamBytes > 0 ? (IStream)new InputStream(Console.OpenStandardInput(), streamBytes)
+                   : String.IsNullOrEmpty(patch) ? IsoStream.Open(image) : new IdentityStream(image, patch, offset);
             if (!String.IsNullOrEmpty(cancel) && System.IO.File.Exists(cancel))
                 throw new OperationCanceledException("Cancelled before Write.");
             fmt.Write(stream); // exactly once; never retry a failed WRITE
@@ -395,7 +459,7 @@ public static class MachineBurn {
 if ($Machine) {
     if ($Verify -or $Reload) { throw "Machine mode does not accept legacy session options" }
     if ($ExpectedMedia -eq 'cd' -or $ExpectedMid) { throw "Machine mode supports DVD only" }
-    try { [MachineBurn]::RunPatched($Drive, $Iso, $Speed, [bool]$Burn, $CancelFile, $IdentityPatch, $IdentityOffset, [bool]$KeepOpen, [bool]$Append, $ExpectStart, [bool]$Overwrite) }
+    try { [MachineBurn]::RunPatched($Drive, $Iso, $Speed, [bool]$Burn, $CancelFile, $IdentityPatch, $IdentityOffset, [bool]$KeepOpen, [bool]$Append, $ExpectStart, [bool]$Overwrite, $StreamBytes) }
     catch { exit 1 }
     exit 0
 }
