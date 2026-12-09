@@ -3,7 +3,13 @@
 const photo = { stops: -1.45, power: 1 };
 const eye = { stops: -.75, power: 1.06 };
 
-export function lampTone(name = new URLSearchParams(globalThis.location?.search).get("lampTone")) {
+// The page's tone: eye by default; ?lampTone=photo, or ?lampTone=none for the model's own exposure.
+export function pageTone(search = globalThis.location?.search) {
+  const name = new URLSearchParams(search).get("lampTone");
+  return name === "none" || name === "photo" ? name : "eye";
+}
+
+export function lampTone(name = pageTone()) {
   return name === "photo" ? photo : name === "eye" ? eye : null;
 }
 

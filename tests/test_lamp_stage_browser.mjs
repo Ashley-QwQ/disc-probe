@@ -10,7 +10,8 @@ import {serveBrowserFixture} from './browser_fixtures.mjs';
 const fixture = await serveBrowserFixture(new Map([['/home/stage-test.html', ['text/html',
   `<body><script type="module">
   import {drawLampStage, lampStage} from './design/lamp-stage.mjs';
-  const expected = new URLSearchParams(location.search).get('lampStage');
+  const asked = new URLSearchParams(location.search).get('lampStage');
+  const expected = asked === 'none' ? null : asked === 'bench' ? 'bench' : 'studio';   // studio is the default
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d', {willReadFrequently:true});
   canvas.width = 407; canvas.height = 299;
   const dpr = 1.5, s = 2.43, squash = .88, cx = 113.6, cy = 82.3;
@@ -31,13 +32,13 @@ const fixture = await serveBrowserFixture(new Map([['/home/stage-test.html', ['t
     else changedElsewhere += changed;
   }
   document.body.textContent = art > 1000 && !changedArt &&
-    (expected === 'unknown' ? !lampStage && !changedElsewhere : expected === lampStage && changedElsewhere > 1000)
+    (expected === null ? !lampStage && !changedElsewhere : expected === lampStage && changedElsewhere > 1000)
     ? 'STAGE_PASS' : JSON.stringify({expected,lampStage,art,changedArt,changedElsewhere});
   </script></body>`]]]));
 const browser = selectBrowser();
 assert.ok(browser.shell);
 try {
-  for (const stage of ['unknown', 'bench', 'studio']) {
+  for (const stage of ['none', 'unknown', 'bench', 'studio']) {
     const folder = await mkdtemp(join(tmpdir(), 'stage-check-'));
     let child;
     try {

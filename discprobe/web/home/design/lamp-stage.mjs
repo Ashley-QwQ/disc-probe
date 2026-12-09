@@ -1,8 +1,9 @@
 // Portions adapted from Discratcher, Copyright (C) 2026 Yigu Wang, GPL-3.0-or-later
 // discRenderer.ts: adapt the moulded rings, reflected room and radial diffraction to a
 // Canvas 2D stage in disc millimetres. The protected annulus belongs to DP's renderer.
+// Default: the reflective studio. ?lampStage=bench is the darker table; ?lampStage=none, no stage.
 const requested = new URLSearchParams(globalThis.location?.search).get("lampStage");
-export const lampStage = ["bench", "studio"].includes(requested) ? requested : null;
+export const lampStage = requested === "none" ? null : requested === "bench" ? "bench" : "studio";
 
 const turn = 2 * Math.PI;
 

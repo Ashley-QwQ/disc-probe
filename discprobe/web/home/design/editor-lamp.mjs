@@ -4,6 +4,7 @@
 // hand; once it has stood still for `settle` ms, one fine frame at screen size replaces them. Only the newest request
 // counts: the worker drops a render that a newer one supersedes, and frames of an older revision are thrown away.
 // Until the first frame of a pose arrives the last frame stays up, so the disc never goes blank while dragging.
+import { pageTone } from "./lamp-tone.mjs";
 export const DRAG_SIZE = 384;            // px of a frame while the pose moves
 export const FINE_SAMPLES = 2000;        // samples across the disc a still frame averages (simulate.FINE_SAMPLES)
 export const MAX_SAMPLES = 6e6;          // per frame: about a third of a second in the worker
@@ -31,7 +32,7 @@ export class LampPreview {
   constructor({ onChange = () => {}, worker = () => new Worker(new URL("./lamp-worker.mjs", import.meta.url), { type: "module" }),
     bitmap = image => createImageBitmap(image), settle = LAMP_SETTLE_MS, now = () => performance.now(), gpu = lampGpuEnabled() } = {}) {
     Object.assign(this, { onChange, makeWorker: worker, bitmap, settle, now, gpu });
-    this.tone = new URLSearchParams(globalThis.location?.search).get("lampTone");
+    this.tone = pageTone();
     this.phase = "idle"; this.cache = new Map(); this.id = 0; this.shown = null; this.stats = [];
   }
   start() {

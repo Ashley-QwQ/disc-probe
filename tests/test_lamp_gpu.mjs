@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {LampPreview, lampGpuEnabled, target} from '../discprobe/web/home/design/editor-lamp.mjs';
 import {LampGpu, axisCells, opticsUniform, packCoverage, packMaterials, readExposure} from '../discprobe/web/home/design/lamp-gpu.mjs';
 import {loadTables} from '../discprobe/web/home/design/lamp-optics.mjs';
-import {lampTone, toneBytes} from '../discprobe/web/home/design/lamp-tone.mjs';
+import {lampTone, pageTone, toneBytes} from '../discprobe/web/home/design/lamp-tone.mjs';
 
 const dir = new URL('../discprobe/web/home/design/', import.meta.url);
 const T = loadTables(JSON.parse(readFileSync(new URL('lamp-a3v3.json', dir), 'utf8')),
@@ -36,6 +36,11 @@ assert.equal(lampGpuEnabled({search: '?lampGpu=0'}), false);
 assert.equal(lampTone('studio'), null);
 assert.equal(lampTone('constructor'), null);
 assert.equal(lampTone('photo').power, 1);
+assert.equal(pageTone(''), 'eye');
+assert.equal(pageTone('?lampTone=unknown'), 'eye');
+assert.equal(pageTone('?lampTone=photo'), 'photo');
+assert.equal(lampTone(pageTone('?lampTone=none')), null);
+assert.equal(lampTone(null), null);   // workers and the optics regression keep the model's own exposure
 assert.deepEqual(toneBytes(1, 0), Uint8ClampedArray.from({length: 256}, (_, i) => i));
 const eyeCurve = toneBytes(lampTone('eye').power, 0);
 assert(eyeCurve[128] < 128 && eyeCurve[0] === 0 && eyeCurve[255] === 255);
