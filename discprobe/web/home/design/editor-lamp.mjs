@@ -31,6 +31,7 @@ export class LampPreview {
   constructor({ onChange = () => {}, worker = () => new Worker(new URL("./lamp-worker.mjs", import.meta.url), { type: "module" }),
     bitmap = image => createImageBitmap(image), settle = LAMP_SETTLE_MS, now = () => performance.now(), gpu = lampGpuEnabled() } = {}) {
     Object.assign(this, { onChange, makeWorker: worker, bitmap, settle, now, gpu });
+    this.tone = new URLSearchParams(globalThis.location?.search).get("lampTone");
     this.phase = "idle"; this.cache = new Map(); this.id = 0; this.shown = null; this.stats = [];
   }
   start() {
@@ -62,7 +63,7 @@ export class LampPreview {
     if (done) { this.cache.delete(done.key); this.cache.set(done.key, done); this.shown = done; this.phase = "ready"; this.sentKey = null; return done.image; }
     if (key !== this.sentKey) {
       this.sentKey = key;
-      this.request({ type: "render", id: ++this.id, rev, pose, paper, exposure, ...t,
+      this.request({ type: "render", id: ++this.id, rev, pose, paper, exposure, tone: this.tone, ...t,
         fine: !quick || (this.gpu && t.k === still.k), ...(this.gpu && { gpu: true }) });
     }
     clearTimeout(this.timer);

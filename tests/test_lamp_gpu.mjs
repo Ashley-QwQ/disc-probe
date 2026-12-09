@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {LampPreview, lampGpuEnabled, target} from '../discprobe/web/home/design/editor-lamp.mjs';
 import {LampGpu, axisCells, opticsUniform, packCoverage, packMaterials, readExposure} from '../discprobe/web/home/design/lamp-gpu.mjs';
 import {loadTables} from '../discprobe/web/home/design/lamp-optics.mjs';
+import {lampTone, toneBytes} from '../discprobe/web/home/design/lamp-tone.mjs';
 
 const dir = new URL('../discprobe/web/home/design/', import.meta.url);
 const T = loadTables(JSON.parse(readFileSync(new URL('lamp-a3v3.json', dir), 'utf8')),
@@ -32,6 +33,12 @@ assert.equal(numbers[23], T.xyz.length);
 
 assert.equal(lampGpuEnabled({search: '?lampGpu=1'}), true);
 assert.equal(lampGpuEnabled({search: '?lampGpu=0'}), false);
+assert.equal(lampTone('studio'), null);
+assert.equal(lampTone('constructor'), null);
+assert.equal(lampTone('photo').power, 1);
+assert.deepEqual(toneBytes(1, 0), Uint8ClampedArray.from({length: 256}, (_, i) => i));
+const eyeCurve = toneBytes(lampTone('eye').power, 0);
+assert(eyeCurve[128] < 128 && eyeCurve[0] === 0 && eyeCurve[255] === 255);
 assert.deepEqual(target(792, true, true), {size: 792, k: 1, n: 1024});
 assert.equal(target(792, true, true).n, target(792, false).n);
 await assert.rejects(LampGpu.create(T, {requestAdapter: async () => null}), /adapter unavailable/);

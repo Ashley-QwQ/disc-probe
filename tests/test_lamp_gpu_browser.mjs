@@ -256,6 +256,9 @@ try {
             cases.push(await compare('dithered document', composed, doc.materials, rotated, {size, k, annulus: doc.annulus_mm}));
           }
         }
+        for (const tone of ['photo', 'eye']) {
+          cases.push(await compare(tone, blocks, mats, rotated, {size: 201, k: 3, tone, exposure: .5, annulus: [24, 58]}));
+        }
         cases.push(await compare('ring and grey artwork', ringCover, ring.materials, {...desk, rotate: 30}, {size: 256, k: 3, annulus: ring.annulus_mm}));
         const bw = burnDocument(ring, 'dvd', 'bw').doc;
         if (bw.materials.some(m => !['A5', 'B9'].includes(m.spec))) throw Error('Unexpected black-and-white material');

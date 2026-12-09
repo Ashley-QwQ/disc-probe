@@ -5,6 +5,8 @@
 // dithered grey is the dark texture's share, editor-ops.darkShare), where the core counts the burn cells.
 // Coordinates: mm, x right, y up (as simulate.py), disc centre at the origin. Prediction, not a photo.
 
+import { lampTone } from "./lamp-tone.mjs";
+
 export function loadTables(meta, buffer) {
   const xyz = new Float32Array(buffer);
   const { specs, delta, cmf } = meta;
@@ -85,14 +87,22 @@ export function exposureLevel(v) {
   return a * (1 - t) + b * t;
 }
 
-export function writeLampPixel(out, i, r, R, G, B, gain, hub, edge, fill) {
+const encodings = new Map([[1, SRGB]]);
+export function toneEncoding(power) {
+  if (!encodings.has(power)) {
+    encodings.set(power, Uint8Array.from(SRGB, (_, i) => Math.round(255 * srgb((i / 65536) ** power))));
+  }
+  return encodings.get(power);
+}
+
+export function writeLampPixel(out, i, r, R, G, B, gain, hub, edge, fill, encoding = SRGB) {
   const o = i * 4;
   if (r >= 60 || r < 7.5) { out[o + 3] = 0; return; }
   out[o + 3] = 255;
   if (r < hub || r >= edge) { out[o] = out[o + 1] = out[o + 2] = fill; return; }
-  out[o] = SRGB[Math.round(Math.min(1, Math.max(0, R * gain)) * 65536)];
-  out[o + 1] = SRGB[Math.round(Math.min(1, Math.max(0, G * gain)) * 65536)];
-  out[o + 2] = SRGB[Math.round(Math.min(1, Math.max(0, B * gain)) * 65536)];
+  out[o] = encoding[Math.round(Math.min(1, Math.max(0, R * gain)) * 65536)];
+  out[o + 1] = encoding[Math.round(Math.min(1, Math.max(0, G * gain)) * 65536)];
+  out[o + 2] = encoding[Math.round(Math.min(1, Math.max(0, B * gain)) * 65536)];
 }
 
 // One render: new LampFrame(...), rows(y0, y1) for every band (in any order), then finish() for RGBA bytes.
@@ -100,7 +110,8 @@ export function writeLampPixel(out, i, r, R, G, B, gain, hub, edge, fill) {
 // exposure (stops over the model's own) }.
 export class LampFrame {
   constructor(T, cov, materials, pose, { size = 400, k = 1, annulus = null, edge = null, paper = false, exposure = 0,
-    diffractionOnly = false, traceDelta = false, singlePixel = false } = {}) {
+    diffractionOnly = false, traceDelta = false, singlePixel = false, tone = null } = {}) {
+    this.tone = lampTone(tone);
     Object.assign(this, { T, cov, size, k, annulus, paper, exposure, diffractionOnly, edge: edge ?? T.c.EDGE_MM });
     this.delta = traceDelta ? new Float64Array((size * k) ** 2) : null;
     this.mats = materials.map(m => materialCurve(T, m));
@@ -223,9 +234,10 @@ export class LampFrame {
       for (let i = 0; i < size * size; i++) if (clear[i] && rs[i] > 24 && rs[i] < 58) v[j++] = (rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 3;
       level = exposureLevel(v);
     }
-    const gain = .85 / Math.max(level, 1e-6) * 2 ** (this.exposure || 0), fill = paper ? 255 : 0;   // exposure: stops
+    const gain = .85 / Math.max(level, 1e-6) * 2 ** ((this.exposure || 0) + (this.tone?.stops ?? 0));
+    const encoding = toneEncoding(this.tone?.power ?? 1), fill = paper ? 255 : 0;
     for (let i = 0; i < size * size; i++) {
-      writeLampPixel(out, i, rs[i], rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], gain, hub, edge, fill);
+      writeLampPixel(out, i, rs[i], rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], gain, hub, edge, fill, encoding);
     }
     this.level = level;
     return out;

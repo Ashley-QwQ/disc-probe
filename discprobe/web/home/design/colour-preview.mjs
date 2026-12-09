@@ -1,7 +1,10 @@
+import { lampTone, toneBytes } from "./lamp-tone.mjs";
+
 // Only the newest pending view goes to the core. An in-flight composition may finish and be cached there.
 export class ColourPreview {
   constructor(onChange) {
     this.onChange = onChange;
+    this.tone = lampTone();
     this.phase = 'idle';
   }
   view({rev, document, pose, view = 'lamp', screen, exposure = 0}) {
@@ -22,10 +25,25 @@ export class ColourPreview {
     this.next = null;
     this.running = true;
     try {
+      const tone = view === 'lamp' ? this.tone : null;
+      const stops = exposure + (tone?.stops ?? 0), coreStops = Math.max(-3, Math.min(3, stops));
       const response = await fetch('/api/editor-preview', {method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({document:document(), pose, view, size, exposure, quality:'draft'})});
+        body:JSON.stringify({document:document(), pose, view, size, exposure:coreStops, quality:'draft'})});
       if (!response.ok) throw Error((await response.json().catch(() => ({}))).error ?? response.statusText);
-      const image = await createImageBitmap(await response.blob());
+      let image = await createImageBitmap(await response.blob());
+      if (tone && (tone.power !== 1 || stops !== coreStops)) {
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        image.close();
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const lut = toneBytes(tone.power, stops - coreStops), bytes = pixels.data;
+        for (let i = 0; i < bytes.length; i += 4) {
+          bytes[i] = lut[bytes[i]]; bytes[i+1] = lut[bytes[i+1]]; bytes[i+2] = lut[bytes[i+2]];
+        }
+        ctx.putImageData(pixels, 0, 0);
+        image = canvas.transferToImageBitmap();
+      }
       if (key === this.key) {
         this.frame?.image.close();
         this.frame = {image, rev, view};

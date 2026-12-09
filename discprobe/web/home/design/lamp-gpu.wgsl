@@ -21,6 +21,7 @@ struct Tone {
   hub: f32,
   edge: f32,
   fill: u32,
+  power: f32,
 }
 
 struct Light {
@@ -179,7 +180,8 @@ fn sample_optics(@builtin(global_invocation_id) xy: vec3<u32>) {
 
 fn srgb(value: vec3<f32>) -> vec3<u32> {
   // Quantize linear light to the CPU renderer's 65,537-entry sRGB lookup grid.
-  let v = floor(clamp(value, vec3<f32>(0), vec3<f32>(1)) * 65536 + 0.5) / 65536;
+  var v = floor(clamp(value, vec3<f32>(0), vec3<f32>(1)) * 65536 + 0.5) / 65536;
+  if (tone.power != 1.0) { v = pow(v, vec3<f32>(tone.power)); }
   let encoded = select(1.055 * pow(v, vec3<f32>(1.0 / 2.4)) - 0.055, 12.92 * v, v <= vec3<f32>(0.0031308));
   return vec3<u32>(floor(encoded * 255 + 0.5));
 }

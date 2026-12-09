@@ -1,4 +1,5 @@
-import { LampFrame, exposureLevel, materialCurve, writeLampPixel } from "./lamp-optics.mjs";
+import { LampFrame, exposureLevel, materialCurve, toneEncoding, writeLampPixel } from "./lamp-optics.mjs";
+import { lampTone } from "./lamp-tone.mjs";
 
 export function packCoverage({ a, b, w }) {
   const packed = new Uint32Array(a.length);
@@ -221,18 +222,20 @@ export class LampGpu {
       const brightness = await this.dispatch(this.sample, group, frame, frame.brightness, range => new Float32Array(range.slice(0)));
       const patches = replayBoundaries(T, cov, materials, pose, opts, brightness);
       const level = readExposure(brightness);
-      const gain = .85 / Math.max(level, 1e-6) * 2 ** (opts.exposure || 0);
+      const profile = lampTone(opts.tone ?? null), power = profile?.power ?? 1;
+      const gain = .85 / Math.max(level, 1e-6) * 2 ** ((opts.exposure || 0) + (profile?.stops ?? 0));
       const hub = T.c.HUB_MM, edge = opts.edge ?? T.c.EDGE_MM, fill = opts.paper ? 255 : 0;
       const tone = new ArrayBuffer(32);
       new Uint32Array(tone)[0] = opts.size;
       new Float32Array(tone).set([gain, hub, edge], 1);
       new Uint32Array(tone)[4] = opts.paper ? 0xffffffff : 0xff000000;
+      new Float32Array(tone)[5] = power;
       device.queue.writeBuffer(this.toneUniform, 0, tone);
       const rgba = await this.dispatch(this.encode, frame.encodeGroup, frame, frame.rgba,
         range => new Uint8ClampedArray(range.slice(0)));
       for (const { i, r, R, G, B } of patches) {
         rgba.fill(0, i * 4, i * 4 + 4);
-        writeLampPixel(rgba, i, r, R, G, B, gain, hub, edge, fill);
+        writeLampPixel(rgba, i, r, R, G, B, gain, hub, edge, fill, toneEncoding(power));
       }
       return { rgba, level, unknown: input.unknown, corrected: patches.length };
     });

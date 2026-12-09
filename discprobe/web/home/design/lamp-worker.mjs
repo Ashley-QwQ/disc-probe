@@ -48,7 +48,7 @@ async function render(job) {
   if (!doc || job.rev !== doc.rev) return dropped(job);     // a newer work is on its way
   if (job.gpu && gpuFailed) return dropped(job);
   const t0 = performance.now(), d = doc.document;
-  const opts = { size: job.size, k: job.k, annulus: d.annulus_mm, paper: job.paper, exposure: job.exposure };
+  const opts = { size: job.size, k: job.k, annulus: d.annulus_mm, paper: job.paper, exposure: job.exposure, tone: job.tone };
   if (job.gpu) {
     let frame;
     try {
