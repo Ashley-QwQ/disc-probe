@@ -427,7 +427,7 @@
     "steps": {"zh": ["关托盘，确认盘在里面，等几秒后再运行命令。测量期间保持同一张盘。"], "en": ["Close the tray with the disc inserted, wait a few seconds and run the command again. Keep the same disc for the run."]},
     "commands": ["python -m discprobe info --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#准备", "en": "docs/MANUAL.en.md#preparation"},
-    "sources": [{"path": "discprobe/mmc.py", "line": 112, "keyword": "No disc in the drive"}, {"path": "discprobe/mmc.py", "line": 116, "keyword": "wait a few seconds"}, {"path": "discprobe/mmc.py", "line": 118, "keyword": "still be loading"}, {"path": "discprobe/mmc.py", "line": 119, "keyword": "can't be combined"}]
+    "sources": [{"path": "discprobe/mmc.py", "line": 117, "keyword": "No disc in the drive"}, {"path": "discprobe/mmc.py", "line": 121, "keyword": "wait a few seconds"}, {"path": "discprobe/mmc.py", "line": 123, "keyword": "still be loading"}, {"path": "discprobe/mmc.py", "line": 124, "keyword": "can't be combined"}]
   },
   {
     "id": "drive-missing",
