@@ -2957,10 +2957,16 @@ def _build_parser():
     sp.add_argument('--sectors', type=int, default=2295104, help="DVD mapping end in sectors; default is the random image length, not the blank's writable capacity")
     sp.set_defaults(func=cmd_label)
 
-    sp = sub.add_parser("checkdisc", help="write a DVD check disc or data CD photo target using measured geometry")
-    sp.add_argument("--media", choices=("dvd", "cd"), default="dvd", help="disc type (default: dvd)")
+    sp = sub.add_parser("checkdisc", help="write a DVD check disc, or a data CD or Blu-ray photo target, using measured geometry")
+    sp.add_argument("--media", choices=("dvd", "cd", "bd"), default="dvd", help="disc type (default: dvd)")
     sp.add_argument("--geo", required=True, help="geo run folder or summary.json")
     sp.add_argument("--output", help="ISO output (default: iso/check-<stamp>.iso or iso/cd-target-<stamp>.iso)")
+    spare = sp.add_mutually_exclusive_group()
+    spare.add_argument("--bd-re-spare", dest="bd_spare", action="store_const", const=True, default=None,
+                       help="Blu-ray formatted with spare areas (the usual BD-RE format): its sectors start "
+                            "after the inner spare area, and the scrambling follows them")
+    spare.add_argument("--bd-no-spare", dest="bd_spare", action="store_const", const=False,
+                       help="BD-RE formatted without spare areas")
     sp.add_argument("--sectors", type=int, help="image sectors (default: recorded sector count; on CD at most 359600, 359549 on Linux)")
     sp.add_argument("--correction", help="CD angle correction file (default: the correction saved by geo, if present)")
     sp.add_argument("--disc-code", dest="disc_id_code", help="disc code for the work ISO record")

@@ -288,7 +288,13 @@ TEXT = {
         "镜像扇区数（默认取已刻长度；CD 最多 359600，Linux 上 359549）",
     "CD angle correction file (default: the correction saved by geo, if present)":
         "CD 角度修正文件（默认用 geo 保存的修正，有的话）",
-    "write a DVD check disc or data CD photo target using measured geometry": "用实测几何生成 DVD 检查盘或数据 CD 拍照标靶",
+    "Blu-ray L is {units:+.3f} recording units. It is saved with the photos; nothing applies it yet.":
+        "蓝光 L 是 {units:+.3f} 个记录单元。已和照片一起保存，目前还没有地方用它。",
+    "write a DVD check disc, or a data CD or Blu-ray photo target, using measured geometry":
+        "用实测几何生成 DVD 检查盘，或数据 CD、蓝光的拍照标靶",
+    "Blu-ray formatted with spare areas (the usual BD-RE format): its sectors start after the inner spare area, "
+    "and the scrambling follows them": "格式化时带备用区的蓝光（BD-RE 通常这样格式化）：扇区从内圈备用区之后开始，扰码跟着变",
+    "BD-RE formatted without spare areas": "格式化时不带备用区的 BD-RE",
     "read textures in label order from a JSON manifest, such as compose's .textures.json":
         "从 JSON 清单按标签顺序读取纹理，例如 compose 生成的 .textures.json",
     "read and check a public disc identity record": "读取公开的光盘身份记录并校验哈希",

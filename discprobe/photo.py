@@ -75,10 +75,15 @@ def rings_arg(values):
     return values
 
 
+# A Blu-ray has no ECC-block completion point to search around, and a drive that counts from another recording unit
+# moves L by 71.7 mm, so the search is wider than the CD/DVD default (research/bd-1210/PLAN.md).
+BD_L_RANGE_MM = (-80.0, 80.0)
+
+
 def add_parser(sub):
     sp = sub.add_parser("photo", help="read the along-track residual from target photos (no drive access)")
     sp.add_argument("--run", required=True, help="calibration result directory")
-    sp.add_argument("--media", required=True, choices=("cd", "dvd"))
+    sp.add_argument("--media", required=True, choices=("cd", "dvd", "bd"))
     mode = sp.add_mutually_exclusive_group(required=True)
     mode.add_argument("--photos", nargs="+", help="image files")
     mode.add_argument("--manual-l", type=float, metavar="MM", help="save a manual along-track residual in mm")
@@ -524,8 +529,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     folder = Path(run_dir).resolve(strict=True)
-    if not folder.is_dir() or media not in ("cd", "dvd"):
-        raise ValueError("an existing run directory and cd or dvd media are required")
+    if not folder.is_dir() or media not in ("cd", "dvd", "bd"):
+        raise ValueError("an existing run directory and cd, dvd or bd media are required")
     summary = starter.run_file(folder)
     trial = summary.name == starter.FILE
     starter_evidence = None
@@ -548,6 +553,9 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     geo = json.loads(source) if source else {}
     # A starter preset has no local timing measurement to attribute to this drive.
     fit = geo.get("fit")
+    is_bd = isinstance(fit, dict) and (fit.get("model") == "clv" or fit.get("media") == "bd")
+    if (media == "bd") != is_bd:
+        raise ValueError("--media bd is for a Blu-ray geo run, and a Blu-ray geo run needs --media bd")
     bit = (fit.get("bit_nm_assumed") if media == "dvd" and not trial and isinstance(fit, dict)
            and fit.get("media", "dvd") == "dvd" and fit.get("model") != "clv" else None)
     dvd_bit_nm = bit if _finite(bit) and bit > 0 else None
@@ -582,7 +590,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
             # Copies of one shot cannot satisfy the frozen reader's two-photo requirement.
             reading = ({"status": "duplicate_photo"} if duplicate else
                        pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
-                                       log=lambda *p: log(" ".join(map(str, p)))))
+                                       log=lambda *p: log(" ".join(map(str, p))),
+                                       **({"L_range": BD_L_RANGE_MM} if media == "bd" else {})))
         reading["id"] = ident
         reading["name"] = Path(filename).name
         if Path(filename).resolve().parent == folder / "photos":
@@ -615,6 +624,12 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                   confidence=None, path=str(folder), outliers=agreement["outliers"])
     single = [p for p in readings if p.get("status") == "ok"]
     result["provisional_mm"] = single[0].get("L_mm") if len(single) == 1 else None
+    if media == "bd":
+        # The same L in recording units: a drive whose sector count starts a whole unit off shows as a whole number.
+        from .imagedisc import BD_RUB_BITS
+        unit_mm = BD_RUB_BITS * float(fit.get("bit_nm_assumed") or 74.5) * 1e-6
+        result["recording_unit_mm"] = unit_mm
+        result["L_units"] = None if offset is None else offset / unit_mm
     # No calibrated probability was established by the research; keep confidence unknown.
     reader_version = pcal.reader_version()
     reader_sha256 = READER_SHA256_BY_VERSION[reader_version.removesuffix("-candidate")]
@@ -659,6 +674,9 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                         "dvd_read_completion in presets/drives.json.").format(
                             n=abs(blocks), unit=unit, delta=abs(blocks) * BLOCK_SECTORS, direction=direction,
                             sectors=application["suggested_completion_sectors"]))
+    if media == "bd" and accepted:
+        log(i18n.tr("Blu-ray L is {units:+.3f} recording units. It is saved with the photos; nothing applies it yet.")
+            .format(units=result["L_units"]))
     if result["provisional_mm"] is not None:
         log(f"Provisional photo L: {result['provisional_mm']:+.6f} mm; take another pose before applying it.")
     for outlier in result["outliers"]:

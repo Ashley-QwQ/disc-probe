@@ -21,6 +21,15 @@ TEXTURES = (
 )
 RANDOM = ((24.6, 26.0), (57.85, 58.198))
 CD_TARGET_MM = (26.2, 57.2)
+BD_TARGET_MM = (26.2, 57.2)
+# Runs of mostly 3T and mostly 6T, the pair DiscImageStudio's Blu-ray pictures use. A Blu-ray drive inserts DC
+# control bits that keep marks and spaces near half and half whatever the byte, so a duty-cycle pair (the A5/B9
+# of calibdisc) has nothing to show; only run length, and the diffraction it causes, differs. Not yet seen in a
+# phone photo: the first burn is the test (docs: research/bd-1210/PLAN.md).
+BD_TEXTURES = ('AA', '44')
+# A Blu-ray recording unit is 32 sectors; a burner writes whole units.
+BD_UNIT_SECTORS = 32
+BD_GUARD_MM = 57.6
 DIS_PRESET_REFUSAL = ('导入的 DiscImageStudio 预设不能用来做检查盘：照片要对照 disc-probe 的 geo 测量来量，'
                       '结果也存进那次测量。请用这批盘的 geo 测量（在别的文件夹就把旧的 results 拷过来）。 / '
                       'A check disc cannot be made from an imported DiscImageStudio preset: the photos are '
@@ -61,23 +70,34 @@ def build_design() -> np.ndarray:
     return labels
 
 
-def build_cd_design():
-    """Use the reader's PN code at the same 20 um cell centres as the recorded trial."""
+def _pn_target(annulus, textures):
+    """The reader's PN code at the same 20 um cell centres as the recorded trial, inside `annulus`, with the
+    12 o'clock arrow; label 0 and 1 are textures[0] and textures[1], the arrow's MIX texture is appended."""
     from . import gratingcard, imagedisc, pcal
 
     target = pcal.design_burn()
     axis = (np.arange(imagedisc.SIZE) + .5) * imagedisc.CELL_MM - imagedisc.HALF_MM
     labels = np.empty((len(axis), len(axis)), np.uint8)
-    lo, hi = CD_TARGET_MM
+    lo, hi = annulus
     for row in range(0, len(axis), 256):
         x, y = axis[None, :], -axis[row:row + 256, None]
         r = np.hypot(x, y)
         labels[row:row + len(y)] = (target.value(r, np.arctan2(y, x)) > .5) & (r >= lo) & (r <= hi)
-    textures = ['AA', '0D']
-    # The CARDB arrow (r=43.51–52.77 mm) fits inside the measured CD annulus.
+    textures = list(textures)
+    # The CARDB arrow (r=43.51–52.77 mm) fits inside the measured annulus.
     # Its distinct MIX texture replaces the PN code only inside the arrow.
-    gratingcard.add_arrow(labels, textures, CD_TARGET_MM)
+    gratingcard.add_arrow(labels, textures, annulus)
     return target, labels, textures
+
+
+def build_cd_design():
+    """Use the reader's PN code at the same 20 um cell centres as the recorded trial."""
+    return _pn_target(CD_TARGET_MM, ['AA', '0D'])
+
+
+def build_bd_design():
+    """The CD photo target, laid out on a Blu-ray with BD_TEXTURES."""
+    return _pn_target(BD_TARGET_MM, BD_TEXTURES)
 
 
 def cd_target_sectors(document, requested):
@@ -157,6 +177,126 @@ def run_cd(args):
           '--photos <files> --disc-id <code>).')
 
 
+def bd_geometry(fit):
+    """(u, v, bit_nm) for imagedisc from either Blu-ray fit: the angle ladder measures u and v itself, the
+    constant-linear-speed fit measures r0 and the pitch, which are the same spiral (calibdisc.geometry)."""
+    from . import calibdisc
+
+    if fit.get('model') == 'clv':
+        bit = 74.5
+        u, v = calibdisc.geometry(float(fit['r0_mm']), float(fit['pitch_um']), bit)
+        return u, v, bit
+    return tuple(float(fit[k]) for k in ('u', 'v', 'bit_nm_assumed'))
+
+
+def bd_start_psn(setup, spare):
+    """The physical sector of LBA 0, which seeds the scrambling: None for the data zone's own start.
+
+    A BD-RE is usually formatted with spare areas (the drive's default format), which moves LBA 0 past the
+    inner spare area; the geo run cannot tell, so a BD-RE needs the user to say which."""
+    from . import imagedisc
+
+    name = str((setup or {}).get('profile_name') or '')
+    if spare is None:
+        if 'BD-RE' in name:
+            raise ValueError('This geometry was measured on a BD-RE. A BD-RE formatted with spare areas (the usual '
+                             'format) starts its sectors after the inner spare area, which changes the scrambling: '
+                             'add --bd-re-spare, or --bd-no-spare if it was formatted without spare areas.')
+        return None
+    return imagedisc.BD_SPARE_START_PSN if spare else None
+
+
+def run_bd(args):
+    """The CD photo target on a Blu-ray: same PN code, rings and arrow, every byte where the LDC puts it."""
+    from . import coverage, guide, image_output, imagedisc, job_io, tiledisc, ui
+    from .works_link import check_work, image_completed
+
+    path = Path(args.geo).resolve()
+    if path.is_dir():
+        path /= 'summary.json'
+    try:
+        document = json.loads(path.read_text(encoding='utf-8'))
+        fit = document['fit']
+        setup = document.get('setup') or {}
+        if not (fit.get('model') == 'clv' or fit.get('media') == 'bd'):
+            raise ValueError('This geometry was not measured on a Blu-ray; use --media dvd or --media cd.')
+        if fit.get('model') == 'dis_import':
+            raise ValueError(DIS_PRESET_REFUSAL)
+        u, v, bit = bd_geometry(fit)
+    except (KeyError, TypeError, AttributeError, json.JSONDecodeError):
+        raise ValueError('Use the geo run folder or its summary.json with a Blu-ray geometry fit.') from None
+    if not all(np.isfinite(x) and x > 0 for x in (u, v, bit)):
+        raise ValueError('The Blu-ray geometry fit must have positive finite radius, pitch and bit length.')
+    if warning := coverage.range_warning(fit, list(BD_TARGET_MM)):
+        raise ValueError('The measured geometry does not cover the photo target from 26.2 to 57.2 mm reliably; '
+                         'measure this batch again. ' + warning)
+    start_psn = bd_start_psn(setup, args.bd_spare)
+    total = args.sectors
+    if total is None:
+        last = setup.get('last_lba')
+        if type(last) is not int or last < 0:
+            raise ValueError('The geo run has no known sector count; give --sectors N.')
+        total = last + 1
+    if type(total) is not int or total <= 0:
+        raise ValueError('Give a positive sector count.')
+    total -= total % BD_UNIT_SECTORS
+    sector_bits = imagedisc.BD_RUB_BITS / BD_UNIT_SECTORS
+    if bit * 1e-6 * np.sqrt(u * u + v * total * sector_bits / np.pi) <= BD_GUARD_MM:
+        raise ValueError(f'The image needs room for the target rings and the outer guard at {BD_GUARD_MM} mm; '
+                         'give the sector count of the whole blank (info prints it).')
+    args.geo = str(path)
+    if not args.output:
+        args.output = 'iso/bd-check-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S') + '.iso'
+    check_work(args)
+    job_io.check_space(args.output, job_io.iso_size(total))
+    extras = dict(media='bd', start_psn=start_psn)
+    meta = dict(check_disc=True, design=None, geometry_from=str(path), experimental=True,
+                geometry_model=fit.get('model') or 'angle ladder')
+    if correction := _run_correction(fit, path):
+        extras['correction'], meta['correction'] = correction
+    target, design, textures = build_bd_design()
+    meta.update(design=target.name, rings_mm=[r for r, _, _ in target.rings])
+    print('Experimental Blu-ray photo check disc: the AA/44 textures have not been seen in a phone photo yet.')
+    with ui.writing(args.output, total) as log:
+        spec = imagedisc.write_iso(args.output, design, u, v, bit, total, textures=textures, lead_lba=0,
+                                   meta=meta, log=log, **extras)
+        problems = image_output.verify_generated(args.output, imagedisc.verify_iso, design, u, v, bit, total,
+                                                 textures=textures, lead_lba=0, samples=300, **extras)
+    if problems:
+        raise ValueError('Check-disc verification failed: ' + '; '.join(problems[:5]))
+    print(f'Verified: 300 sampled sectors match the design. Spec: {spec}')
+    tiledisc.preview(design, textures, str(Path(args.output).with_suffix('.preview.png')))
+    image_completed(args)
+    ui.iso_ready(args.output)
+    for line in guide.burn_steps(args.output, 'bd'):
+        print(line)
+    print('After burning, photograph it and read the photos with photo --media bd --run '
+          f'{guide.quote(str(path.parent))} --photos <files> --disc-id <code>.')
+
+
+def _run_correction(fit, path):
+    """The geo run's automatic angle correction and its path, or None."""
+    from . import imagedisc
+
+    if not fit.get('correction_file'):
+        return None
+    # Lay the target out as image will lay the picture out: with the run's automatic angle correction. Without
+    # it a bent disc keeps its bend on the check disc, the photos see an S rather than c + L/r and are refused
+    # (shape_not_1_over_r), and a milder bend would be counted twice, once in L and once in the correction
+    # (Disc Lab, S-shaped pitch 2 deg peak, 2026-12-05).
+    name = fit['correction_file']
+    if Path(name).name != name:
+        raise ValueError('invalid automatic correction filename')
+    if fit.get('completion_status') == 'correction_unvalidated':
+        raise ValueError('The angle correction of this geo run failed independent validation, so a check disc '
+                         'laid out with it would not test the geometry. Measure this batch again.')
+    source = path.parent / name
+    if not source.is_file():
+        raise ValueError('The automatic angle correction is missing; restore correction.json for this geo run.')
+    print(f'Using the automatic angle correction: {source}')
+    return imagedisc.load_correction(str(source)), str(source.resolve())
+
+
 def target_sectors(document, requested, trial):
     total = requested
     if trial:
@@ -212,23 +352,8 @@ def run(args):
     design = build_design()
     meta = dict(check_disc=True, design='pcal round2', geometry_from=str(path.resolve()), experimental=True)
     extras = {}
-    if not trial and fit.get('correction_file'):
-        # Lay the target out as image will lay the picture out: with the run's automatic angle correction. Without
-        # it a bent disc keeps its bend on the check disc, the photos see an S rather than c + L/r and are refused
-        # (shape_not_1_over_r), and a milder bend would be counted twice, once in L and once in the correction
-        # (Disc Lab, S-shaped pitch 2 deg peak, 2026-12-05).
-        name = fit['correction_file']
-        if Path(name).name != name:
-            raise ValueError('invalid automatic correction filename')
-        if fit.get('completion_status') == 'correction_unvalidated':
-            raise ValueError('The angle correction of this geo run failed independent validation, so a check disc '
-                             'laid out with it would not test the geometry. Measure this batch again.')
-        source = path.parent / name
-        if not source.is_file():
-            raise ValueError('The automatic angle correction is missing; restore correction.json for this geo run.')
-        extras['correction'] = imagedisc.load_correction(str(source))
-        meta['correction'] = str(source.resolve())
-        print(f'Using the automatic angle correction: {source}')
+    if not trial and (correction := _run_correction(fit, path)):
+        extras['correction'], meta['correction'] = correction
     if trial:
         from PIL import ImageDraw
         from .pcal_assist import arrow_polygon
@@ -262,8 +387,14 @@ def run(args):
 
 def command(args):
     try:
+        if getattr(args, 'bd_spare', None) is not None and args.media != 'bd':
+            raise ValueError('--bd-re-spare and --bd-no-spare are for --media bd.')
         if args.media == 'cd':
             run_cd(args)
+        elif args.media == 'bd':
+            if args.correction:
+                raise ValueError('--correction applies to the CD photo target; a Blu-ray uses its geo run\'s own.')
+            run_bd(args)
         elif args.correction:
             raise ValueError('--correction applies to the CD photo target. DVD check discs use the original layout.')
         else:
