@@ -65,8 +65,9 @@ GROUP_BITS = BYTE_BITS.reshape(-1, GROUP_BYTES).mean(axis=1)
 # needs that number, not DVD's 38 688, or it walks the spiral 28.7 % too fast and only figures that
 # are circles in the design survive the burn.
 SECTOR_BITS_BD = 30066.75
-# Blu-ray inserts its LDC parity between runs of 216 bytes rather than wrapping each byte, and the
-# sector is a slice of a 32-sector cluster, so a group is simply a slice of the sector's track.
+# Equal slices of a sector's share of a Blu-ray recording unit. That is not where its bytes are: the
+# LDC interleave spreads one sector over the whole unit, so a picture places its bytes with
+# imagedisc.bd_layout instead, and nothing draws with these offsets any more.
 GROUP_BITS_BD = ((np.arange(dvd.SECTOR_BYTES // GROUP_BYTES) + 0.5)
                  * (SECTOR_BITS_BD / (dvd.SECTOR_BYTES // GROUP_BYTES)))
 

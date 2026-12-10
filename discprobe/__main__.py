@@ -2019,7 +2019,7 @@ def cmd_calibdisc(args):
         with ui.writing(args.output, args.sectors) as log:
             out = calibdisc.write(args.output, sectors=args.sectors, r0_mm=args.r0_mm, pitch_um=args.pitch_um,
                                   rings=args.rings_list, line_deg=90.0, split=args.split, log=log,
-                                  preview=args.preview, **discid.options(args))
+                                  preview=args.preview, start_psn=args.start_psn, **discid.options(args))
     except ValueError as e:
         sys.exit(str(e))
     if args.split:
@@ -2972,6 +2972,10 @@ def _build_parser():
     sp.add_argument("--split", action="store_true",
                     help="half the disc dark and half light instead of rings and a line: the edge "
                          "survives a wrong preset as a handful of arms, where a thin line does not")
+    sp.add_argument("--bd-re-spare", dest="start_psn", action="store_const", const=0x120000, default=None,
+                    help="for a BD-RE (or BD-R) formatted with spare areas: its LBA 0 is physical sector "
+                         "0x120000, after the inner spare area, and the scrambling follows it. Leave it off "
+                         "for a BD-R or an unformatted BD-RE")
     sp.set_defaults(func=cmd_calibdisc)
 
     from . import web_instance

@@ -102,7 +102,8 @@ def geometry(r0_mm: float = NOMINAL_R0_MM, pitch_um: float = NOMINAL_PITCH_UM,
 def write(path: str, *, sectors: int = BURNABLE_SECTORS, r0_mm: float = NOMINAL_R0_MM,
           pitch_um: float = NOMINAL_PITCH_UM, bit_nm: float = 74.5, rings=(26.0, 40.0, 55.0),
           line_deg: float = 90.0, split: bool = False, dark: str = "A5", light: str = "B9",
-          log=print, preview: str | None = None, disc_id=False, disc_id_code=None) -> dict:
+          log=print, preview: str | None = None, disc_id=False, disc_id_code=None,
+          start_psn: int | None = None) -> dict:
     """Write the calibration picture as a burnable image and say what it is.
 
     With `preview`, the same picture is also saved as a PNG: a disc image bakes in one scrambling
@@ -123,11 +124,13 @@ def write(path: str, *, sectors: int = BURNABLE_SECTORS, r0_mm: float = NOMINAL_
                                    "identity_design": "split calibration" if split else "three-ring calibration"}
                                    if disc_id or disc_id_code is not None else {})},
                                media="bd", disc_id=disc_id, disc_id_code=disc_id_code,
-                               lead_lba=32 if split and (disc_id or disc_id_code is not None) else 0)
+                               lead_lba=32 if split and (disc_id or disc_id_code is not None) else 0,
+                               start_psn=start_psn)
     return {"path": os.path.abspath(path), "spec": os.path.abspath(spec), "u": u, "v": v,
             "textures": textures,
             "preview": os.path.abspath(preview) if preview else None,
             "r0_mm": r0_mm, "pitch_um": pitch_um, "sectors": int(sectors),
+            "start_psn": bd.DATA_START_PSN if start_psn is None else start_psn,
             "dark_fraction": float(pic.mean())}
 
 

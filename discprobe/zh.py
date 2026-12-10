@@ -1395,6 +1395,10 @@ TEXT = {
     "radii of the rings that make the radius scale readable, in mm": "几条同心环的半径，单位 mm，用来看半径刻度",
     "also save the picture as a PNG, for burning it with a picture disc tool instead":
         "同时导出一张 PNG，方便改用现成的画盘工具来刻",
+    "for a BD-RE (or BD-R) formatted with spare areas: its LBA 0 is physical sector 0x120000, after the "
+    "inner spare area, and the scrambling follows it. Leave it off for a BD-R or an unformatted BD-RE":
+        "给格式化过、带备用区的 BD-RE（或 BD-R）：它的 LBA 0 在内圈备用区之后的物理扇区 0x120000，扰码跟着变。"
+        "BD-R 和没格式化的 BD-RE 不要加",
     "the blank's capacity less the lead-out a burner needs to close the disc": "空白盘的容量减去刻录机收尾需要的 lead-out",
     "half the disc dark and half light instead of rings and a line: the edge survives a wrong preset "
     "as a handful of arms, where a thin line does not": "半黑半白，而不是圆环加细线：预设错了的时候这条边还在，变成几道能数清的臂，细线则直接消失",

@@ -40,7 +40,8 @@ def _check_texture_and_sampling_identity(textures, correction, media):
 def test_texture_and_sampling_identity():
     for textures, correction, media in product(
         [["B9", "A5", "92"], ["8B00", "A5", "4F92"], ["RND", "MIX:92,4F", "A5"]],
-        [None, I.Correction([.5, -.03, .1], 25, 55)], ["dvd", "bd"]
+        # Blu-ray places every byte through the LDC interleave: tests/test_bd_ldc.py.
+        [None, I.Correction([.5, -.03, .1], 25, 55)], ["dvd"]
     ):
         _check_texture_and_sampling_identity(textures, correction, media)
 
