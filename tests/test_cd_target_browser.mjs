@@ -15,6 +15,8 @@ const root = resolve(import.meta.dirname, '..');
 const base = await mkdtemp(join(tmpdir(), 'cd-target-browser-'));
 const lab = join(base, 'lab');
 const shots = process.env.CD_TARGET_SHOTS;
+// Opt-in network evidence: the server's connection events and Chrome's net log (cookies stripped).
+const netlog = process.env.CD_TARGET_NETLOG;
 const python = process.env.PYTHON ?? 'python';
 const env = {...process.env, TEMP:base, TMP:base, DISCLAB_BURN_TIME:'quick', DISCPROBE_WORKERS:'2',
   PYTHONDONTWRITEBYTECODE:'1', PYTHONIOENCODING:'utf-8'};
@@ -85,17 +87,20 @@ async function virtualBurn(path) {
 
 try {
   if (shots) await mkdir(shots, {recursive:true});
+  if (netlog) await mkdir(netlog, {recursive:true});
   await labCli('box', '--lab', lab, '--media', 'cd-r', '--count', '2', '--seed', '180');
   const box = JSON.parse(await readFile(join(lab, 'box.json'), 'utf8'));
   await labCli('tray', '--lab', lab, '--disc', box.discs[0]);
   const labEnv = {...env, DISC_PROBE_NO_DRIVES:'0', DISCPROBE_DISCLAB:lab, DISCLAB_ROOT:root,
-    DISCPROBE_HOME:lab, PYTHONPATH:[join(root, 'disclab/boot'), root].join(delimiter)};
+    DISCPROBE_HOME:lab, PYTHONPATH:[join(root, 'disclab/boot'), root].join(delimiter),
+    ...(netlog ? {DISCPROBE_CONNECTION_LOG:join(netlog, 'connections.jsonl')} : {})};
   server = spawn(python, ['-X', 'utf8', '-B', join(root, 'tests/reshoot_lab_fixture.py'), 'serve', lab, '0'],
     {cwd:root, env:labEnv, windowsHide:true, stdio:['ignore','pipe','pipe']});
   for (const stream of [server.stdout, server.stderr]) stream.on('data', data => { transcript += data; });
   port = await waitFor(async () => JSON.parse(await readFile(join(lab,'ready.json'), 'utf8').catch(() => '{}')).port,
     'Disc Lab WebUI did not start');
-  browser = launchBrowser(chosen, join(base, 'profile'), ['--mute-audio', '--remote-debugging-port=0', 'about:blank'],
+  const netArgs = netlog ? [`--log-net-log=${join(netlog, 'chrome-net.json')}`, '--net-log-capture-mode=Default'] : [];
+  browser = launchBrowser(chosen, join(base, 'profile'), ['--mute-audio', '--remote-debugging-port=0', ...netArgs, 'about:blank'],
     {disableGpu:true, stdio:'ignore'});
   const debugPort = await waitFor(async () => (await readFile(devToolsPortFile(browser), 'utf8').catch(() => '')).split(/\r?\n/)[0],
     'Browser did not start');
@@ -207,5 +212,6 @@ try {
     await exited;
   }
   if (shots) await writeFile(join(shots, 'cd-target-browser.log'), transcript);
+  if (netlog) await writeFile(join(netlog, 'transcript.log'), transcript);
   removeProfile(base, tmpdir());
 }

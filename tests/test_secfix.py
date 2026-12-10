@@ -173,6 +173,68 @@ def test_finding_4_partial_headers_expire_and_leave_room_for_a_normal_request(tm
                 connection.close()
 
 
+def _raw_get(server, request, *, timeout=15):
+    with closing(socket.create_connection(("127.0.0.1", server.server_port), timeout=timeout)) as connection:
+        connection.sendall(request)
+        reply = b""
+        while chunk := connection.recv(65536):
+            reply += chunk
+        return reply
+
+
+@pytest.mark.parametrize("stall", ["before_reading", "before_parsing"])
+def test_finding_4_a_stalled_server_still_answers_headers_that_arrived_in_time(tmp_path, monkeypatch, stall):
+    # The deadline judges the client. A complete request sent at once is answered even when this
+    # process only gets to it after the deadline (cd_target 12-10: a 5.8 s stall gave an empty reply).
+    pause = webui.HEADER_SECONDS + 1
+    if stall == "before_reading":
+        original = webui.Handler.handle
+        def handle(self):
+            time.sleep(pause)
+            original(self)
+        monkeypatch.setattr(webui.Handler, "handle", handle)
+    else:
+        original = webui.Handler.parse_request
+        def parse_request(self):
+            time.sleep(pause)
+            return original(self)
+        monkeypatch.setattr(webui.Handler, "parse_request", parse_request)
+    with serve(webui.Backend(tmp_path, drive_provider=lambda: [])) as server:
+        port = server.server_port
+        request = (f"GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                   f"X-Discprobe-Token: {server.lifecycle_token}\r\nConnection: close\r\n\r\n").encode()
+        before = time.monotonic()
+        reply = _raw_get(server, request)
+        assert time.monotonic() - before >= pause
+        assert reply.startswith(b"HTTP/1.0 200 "), reply[:200]
+
+
+def test_finding_4_a_client_trickling_header_bytes_is_still_cut(tmp_path, monkeypatch):
+    monkeypatch.setattr(webui, "HEADER_SECONDS", 1.25)
+    with serve(webui.Backend(tmp_path, drive_provider=lambda: [])) as server:
+        with closing(socket.create_connection(("127.0.0.1", server.server_port), timeout=5)) as connection:
+            connection.sendall(b"GET /api/ping HTTP/1.1\r\n")
+            before = time.monotonic()
+            reply = b""
+            # One byte every 0.2 s keeps any per-read timeout alive; only the wall-clock deadline ends it.
+            for byte in b"X-Slow: " + b"a" * 40:
+                try:
+                    connection.sendall(bytes([byte]))
+                except OSError:
+                    break
+                connection.settimeout(.2)
+                try:
+                    reply = connection.recv(65536)
+                    break
+                except TimeoutError:
+                    continue
+                except ConnectionError:
+                    # Windows resets a connection whose read side was shut when more bytes arrive.
+                    break
+            assert reply == b""
+            assert time.monotonic() - before < webui.HEADER_SECONDS + 1.5
+
+
 def test_finding_4_remote_slots_cannot_take_the_loopback_reserve(tmp_path, monkeypatch):
     monkeypatch.setattr(webui, "HEADER_CONNECTIONS", 4)
     monkeypatch.setattr(webui, "HEADER_LOCAL_RESERVE", 1)

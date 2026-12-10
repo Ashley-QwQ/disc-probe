@@ -9,6 +9,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 import hashlib
 import hmac
+import io
 import ipaddress
 import json
 import math
@@ -17,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -33,6 +35,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from . import api, burn_gate, disc_identity, guide, i18n, image_output, import_data, job_io, mmc, webui_catalog
 from .drive_lock import DriveBusy, drive_locks, require_available
 from .web_instance import DEFAULT_PORT, _task_text
+from .webui_connlog import ConnectionLog, redact as _redact_path
 
 
 def version():
@@ -2032,6 +2035,10 @@ class Server(ThreadingHTTPServer):
         self.header_lock = threading.Lock()
         self.header_pending = set()
         self.header_remote = set()
+        self.connlog = ConnectionLog.from_env()
+        if self.connlog:
+            self.connlog.watch_stalls()
+        self.conn_ids = {}
         self.import_gate = import_data.RequestGate()
         self.import_leases = ExitStack()
         roots = {backend.root}
@@ -2070,7 +2077,13 @@ class Server(ThreadingHTTPServer):
                 self.header_pending.add(request)
                 if not local:
                     self.header_remote.add(request)
+            pending = len(self.header_pending)
+        if self.connlog:
+            conn = self.conn_ids[request] = self.connlog.next_id()
+            self.connlog.write("accept", conn, admitted=admit, local=local, pending=pending,
+                               port=client_address[1])
         if not admit:
+            self.conn_ids.pop(request, None)
             self.shutdown_request(request)
             return
         try:
@@ -2084,6 +2097,12 @@ class Server(ThreadingHTTPServer):
             super().process_request_thread(request, client_address)
         finally:
             self.headers_done(request)
+            self.conn_ids.pop(request, None)
+
+    def handle_error(self, request, client_address):
+        if self.connlog:
+            self.connlog.write("handle_error", self.conn_ids.get(request), error=type(sys.exc_info()[1]).__name__)
+        super().handle_error(request, client_address)
 
     def headers_done(self, request):
         with self.header_lock:
@@ -2114,31 +2133,84 @@ h1{font-size:22px;margin:0 0 12px}p{margin:0 0 10px}.en{margin-top:24px;color:#5
 </body></html>""".encode("utf-8")
 
 
+class _HeaderEnd(io.RawIOBase):
+    """The socket as the request reader sees it, noting when the blank line ending the headers arrives."""
+
+    def __init__(self, raw):
+        self.raw = raw
+        self.seen = False
+        self._tail = b""
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        count = self.raw.readinto(buffer)
+        if count and not self.seen:
+            data = self._tail + bytes(memoryview(buffer)[:count])
+            self.seen = b"\r\n\r\n" in data or b"\n\n" in data
+            self._tail = data[-3:]
+        return count
+
+    def close(self):
+        if not self.closed:
+            self.raw.close()
+        super().close()
+
+
+def _headers_waiting(connection):
+    """Whether the end of the headers is already in the socket's receive buffer (read nothing)."""
+    try:
+        if not select.select([connection], [], [], 0)[0]:
+            return False
+        data = connection.recv(65536, socket.MSG_PEEK)
+    except (OSError, ValueError):
+        return False
+    return b"\r\n\r\n" in data or b"\n\n" in data
+
+
 class Handler(BaseHTTPRequestHandler):
+    # The buffered reader is built in setup() over _HeaderEnd.
+    rbufsize = 0
+
     def setup(self):
+        self._conn = self.server.conn_ids.get(self.request) if self.server.connlog else None
+        self._conn_started = time.monotonic()
+        self._conn_status = self._conn_request = None
         super().setup()
+        self._header_end = _HeaderEnd(self.rfile)
+        self.rfile = io.BufferedReader(self._header_end)
         self.connection.settimeout(HEADER_SECONDS)
-        self._header_deadline = time.monotonic() + HEADER_SECONDS
         self._header_lock = threading.Lock()
         self._header_complete = False
+        self._header_cut = False
         self._header_timer = threading.Timer(HEADER_SECONDS, self._end_header_read)
         self._header_timer.daemon = True
         self._header_timer.start()
 
     def _end_header_read(self):
-        # A wall-clock deadline also covers clients that periodically send a byte.
+        # A wall-clock deadline also covers clients that periodically send a byte. It judges the
+        # client, not this server: headers that have fully arrived are served even if this process
+        # was too busy to parse them in time.
         with self._header_lock:
-            if not self._header_complete:
-                try:
-                    self.connection.shutdown(socket.SHUT_RD)
-                except OSError:
-                    pass
+            if self._header_complete or self._header_end.seen or _headers_waiting(self.connection):
+                return
+            self._header_cut = True
+            self._connlog("header_deadline")
+            try:
+                self.connection.shutdown(socket.SHUT_RD)
+            except OSError:
+                pass
 
     def parse_request(self):
         try:
             parsed = super().parse_request()
-            # The HTTP parser can treat EOF as the end of the headers.
-            return parsed and time.monotonic() < self._header_deadline
+            # The HTTP parser treats EOF as the end of the headers: after a cut, only a real blank line counts.
+            cut = self._header_cut and not self._header_end.seen
+            if self._conn is not None:
+                self._conn_request = f"{self.command} {_redact_path(self.path or '')}"
+                self._connlog("request", request=self._conn_request, parsed=bool(parsed), cut=cut)
+            return parsed and not cut
         finally:
             with self._header_lock:
                 self._header_complete = True
@@ -2147,7 +2219,29 @@ class Handler(BaseHTTPRequestHandler):
 
     def finish(self):
         self._header_timer.cancel()
-        super().finish()
+        try:
+            super().finish()
+        finally:
+            self._connlog("end", request=self._conn_request, status=self._conn_status,
+                          seconds=round(time.monotonic() - self._conn_started, 4))
+
+    def _connlog(self, event, **fields):
+        if getattr(self, "_conn", None) is not None:
+            self.server.connlog.write(event, self._conn, **fields)
+
+    def handle(self):
+        try:
+            super().handle()
+        except BaseException as exc:
+            self._connlog("handle_raised", request=self._conn_request, error=type(exc).__name__)
+            raise
+
+    def log_request(self, code="-", size="-"):
+        self._conn_status = int(code) if str(code).isdigit() or hasattr(code, "value") else None
+
+    def log_error(self, format, *args):
+        # Only the fixed message (no arguments: they may echo a request line with a token).
+        self._connlog("log_error", message=format[:60])
 
     def _on_desktop(self):
         host = self.headers.get('Host', '').split(':', 1)[0].lower()
