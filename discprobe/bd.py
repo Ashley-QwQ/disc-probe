@@ -58,9 +58,9 @@ def _build_split_tables() -> tuple[np.ndarray, np.ndarray]:
 _LO_U64, _HI_U64 = _build_split_tables()
 
 
-def seed(lba: int) -> int:
+def seed(lba: int, start_psn: int = DATA_START_PSN) -> int:
     """The 16-bit register seed of the sector at this LBA, as the drive computes it."""
-    return (int(lba) + DATA_START_PSN) >> 5
+    return (int(lba) + int(start_psn)) >> 5
 
 
 def sequence(s: int) -> np.ndarray:
@@ -69,8 +69,9 @@ def sequence(s: int) -> np.ndarray:
     return (_LO_U64[s15 & 0xFF] ^ _HI_U64[s15 >> 8]).view(np.uint8)
 
 
-def masks(lbas: np.ndarray) -> np.ndarray:
+def masks(lbas: np.ndarray, start_psn: int = DATA_START_PSN) -> np.ndarray:
     """The (sectors x 2048) mask of a run of consecutive LBAs."""
+    start_psn = int(start_psn)
     if isinstance(lbas, memoryview):
         # A memoryview can describe buffers whose element iteration numpy cannot
         # do (for example a non-native endian format); let numpy see the buffer.
@@ -86,17 +87,17 @@ def masks(lbas: np.ndarray) -> np.ndarray:
             return np.empty((0, SECTOR_BYTES), dtype=np.uint8)
         if arr.dtype == object:
             seeds15 = np.fromiter(
-                (((int(x) + DATA_START_PSN) >> 5) & 0x7FFF for x in arr),
+                (((int(x) + start_psn) >> 5) & 0x7FFF for x in arr),
                 dtype=np.uint16,
                 count=n,
             )
         elif np.issubdtype(arr.dtype, np.integer):
             u = arr if arr.dtype == np.uint64 else arr.astype(np.uint64, copy=False)
-            seeds15 = (((u + np.uint64(DATA_START_PSN)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
+            seeds15 = (((u + np.uint64(start_psn)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
         else:
             # Float inputs were already inexact before they reached us; match the old cast.
             u = arr.astype(np.uint64)
-            seeds15 = (((u + np.uint64(DATA_START_PSN)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
+            seeds15 = (((u + np.uint64(start_psn)) >> np.uint64(5)) & np.uint64(0x7FFF)).astype(np.uint16)
     else:
         items = list(lbas)
         n = len(items)
@@ -105,7 +106,7 @@ def masks(lbas: np.ndarray) -> np.ndarray:
         # Python ints keep their low bits exactly; np.asarray would infer float64 for
         # values near 2**63 and round the seed away.
         seeds15 = np.fromiter(
-            (((int(x) + DATA_START_PSN) >> 5) & 0x7FFF for x in items),
+            (((int(x) + start_psn) >> 5) & 0x7FFF for x in items),
             dtype=np.uint16,
             count=n,
         )
@@ -120,14 +121,14 @@ def masks(lbas: np.ndarray) -> np.ndarray:
     return (_LO_U64[seeds15 & 0xFF] ^ _HI_U64[seeds15 >> 8]).view(np.uint8)
 
 
-def payload_for(q: int, lbas: np.ndarray) -> np.ndarray:
+def payload_for(q: int, lbas: np.ndarray, start_psn: int = DATA_START_PSN) -> np.ndarray:
     """User bytes whose recorded main data is all Q, for a run of consecutive sectors."""
-    return masks(lbas) ^ np.uint8(q)
+    return masks(lbas, start_psn=start_psn) ^ np.uint8(q)
 
 
-def recorded(payload: np.ndarray, lba: int) -> np.ndarray:
+def recorded(payload: np.ndarray, lba: int, start_psn: int = DATA_START_PSN) -> np.ndarray:
     """Recorded-domain bytes the drive will modulate for one sector's payload."""
-    return np.asarray(payload, dtype=np.uint8) ^ sequence(seed(lba))
+    return np.asarray(payload, dtype=np.uint8) ^ sequence(seed(lba, start_psn=start_psn))
 
 def texture_stats(value: str | int) -> dict:
     """What one recorded byte does to the channel: transitions and the digital sum it leaves.
@@ -141,6 +142,8 @@ def texture_stats(value: str | int) -> dict:
     the duty cycle still differs enough to be seen.
     """
     byte = int(value, 16) if isinstance(value, str) else int(value)
+    if not 0 <= byte <= 0xFF:
+        raise ValueError(f"BD texture byte must be in 0x00..0xFF, got {value!r}")
     bits = [(byte >> k) & 1 for k in range(7, -1, -1)]        # the byte leaves the host MSB first
     gaps = sum(1 for i in range(7) if bits[i] != bits[i + 1])
     return {"byte": f"{byte:02X}", "gaps_with_a_transition": gaps, "gaps": 7,
