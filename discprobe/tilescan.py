@@ -62,7 +62,10 @@ def destripe(rgb, cy, r_px):
     if hi - lo < 200:
         return rgb, False
     col = np.median(rgb[lo:hi], axis=0)                  # columns x channels
-    gain = col / np.median(col, axis=0, keepdims=True)
+    med = np.median(col, axis=0, keepdims=True)
+    if np.any(med <= 1e-6):
+        return rgb, False
+    gain = col / med
     return rgb / np.clip(gain, 0.5, 2.0)[None], True
 
 
@@ -160,7 +163,8 @@ def analyse(path: str, layout_path: str, out_dir: str, dpi: float = 600.0, log=p
     for mirrored in (False, True):
         total = np.fft.irfft((S * np.conj(_band(_label_rings(labels, textures, radii, mirrored)))).sum(0), n=N_THETA)
         j = int(np.argmax(np.abs(total)))
-        score = abs(total[j]) / np.std(total)
+        std = float(np.std(total))
+        score = float(abs(total[j]) / std) if std > 0 else 0.0
         if best is None or score > best[0]:
             best = (score, mirrored, j)
     score, mirrored, j0 = best
@@ -184,7 +188,8 @@ def analyse(path: str, layout_path: str, out_dir: str, dpi: float = 600.0, log=p
     use = [r for r in rows if r["id_ok"] and abs(r["contrast"]) >= MIN_CONTRAST]
     levels = {}
     for name in palette:
-        v = np.array([r[f"{name}_level"] for r in use], float)
+        v = np.array([r[f"{name}_level"] for r in use
+                      if isinstance(r[f"{name}_level"], (int, float)) and math.isfinite(r[f"{name}_level"])], float)
         levels[name] = {"median": round(float(np.median(v)), 3), "q25": round(float(np.percentile(v, 25)), 3),
                         "q75": round(float(np.percentile(v, 75)), 3)} if len(v) else None
     summary = {"scan": os.path.abspath(path), "destriped": destriped, "mirrored": bool(mirrored),

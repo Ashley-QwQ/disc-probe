@@ -588,10 +588,19 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
             reading = {"status": "unreadable_image"}
         else:
             # Copies of one shot cannot satisfy the frozen reader's two-photo requirement.
-            reading = ({"status": "duplicate_photo"} if duplicate else
-                       pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
-                                       log=lambda *p: log(" ".join(map(str, p))),
-                                       **({"L_range": BD_L_RANGE_MM} if media == "bd" else {})))
+            if duplicate:
+                reading = {"status": "duplicate_photo"}
+            else:
+                try:
+                    reading = pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
+                                              log=lambda *p: log(" ".join(map(str, p))),
+                                              **({"L_range": BD_L_RANGE_MM} if media == "bd" else {}))
+                except Exception as exc:
+                    if isinstance(exc, (ValueError, ZeroDivisionError, FloatingPointError)) or type(exc).__module__.startswith("cv2"):
+                        log(f"{Path(filename).name}: could not read this photo ({type(exc).__name__}: {exc})")
+                        reading = {"status": "unreadable_image"}
+                    else:
+                        raise
         reading["id"] = ident
         reading["name"] = Path(filename).name
         if Path(filename).resolve().parent == folder / "photos":
@@ -743,6 +752,10 @@ def _list_burns(run, burn_log):
 
 def lan_ips():
     """Discover a private interface without sending packets or contacting an Internet service."""
+    def _is_private_lan(addr):
+        return (addr.is_private and not (addr.is_loopback or addr.is_link_local
+                                          or addr.is_unspecified or addr.is_reserved or addr.is_multicast))
+
     try:
         candidates = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET, socket.SOCK_STREAM)
     except OSError:
@@ -753,8 +766,7 @@ def lan_ips():
             address = ipaddress.IPv4Address(item[4][0])
         except ValueError:
             continue
-        if address.is_private and not (address.is_loopback or address.is_link_local
-                                       or address.is_unspecified or address.is_reserved or address.is_multicast):
+        if _is_private_lan(address):
             addresses.add(address)
     # A virtual switch (Hyper-V / WSL, often 172.x) sorts before the Wi-Fi address and phones can't reach it.
     # Put first the address the default route leaves from: a UDP connect picks the route and sends nothing.
@@ -762,7 +774,11 @@ def lan_ips():
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.connect(("192.0.2.1", 9))           # TEST-NET-1, never contacted
-            first = ipaddress.IPv4Address(probe.getsockname()[0])
+            candidate = ipaddress.IPv4Address(probe.getsockname()[0])
+            if _is_private_lan(candidate):
+                first = candidate
+                if not addresses:
+                    addresses.add(candidate)
     except (OSError, ValueError):
         pass
     return [str(address) for address in sorted(addresses, key=lambda a: (a != first, a))]
@@ -806,26 +822,32 @@ class PhotoStore:
                 from .pcal_manual import AlignmentCache
                 self._alignment_cache = AlignmentCache()
         alignment = self._alignment_cache.get(folder, path, args["photo"])
-        if action == "prepare":
-            return alignment.overlay()
-        if action in guided:
+        with self.lock:
+            op_lock = getattr(alignment, "_op_lock", None)
+            if op_lock is None:
+                op_lock = threading.Lock()
+                alignment._op_lock = op_lock
+        with op_lock:
+            if action == "prepare":
+                return alignment.overlay()
+            if action in guided:
+                if args["token"] != alignment.token:
+                    raise ValueError("the registration changed; reopen manual alignment")
+                return self._guided(folder, alignment, action, args)
+            offset, angle = args["L_mm"], args["c_deg"]
             if args["token"] != alignment.token:
                 raise ValueError("the registration changed; reopen manual alignment")
-            return self._guided(folder, alignment, action, args)
-        offset, angle = args["L_mm"], args["c_deg"]
-        if args["token"] != alignment.token:
-            raise ValueError("the registration changed; reopen manual alignment")
-        if not _finite(offset) or not _finite(angle) or not 0 <= angle <= 360 or abs(offset) > alignment.limit_mm + 1e-9:
-            raise ValueError("manual sliders outside the permitted range")
-        score = alignment.score(offset, angle)
-        if action == "score":
-            return score
-        shot, record = alignment.shot, alignment.record
-        evidence = dict(photo_id=shot["id"], input_sha256=shot["input_sha256"], c_deg=angle % 360,
-                        reader_sha256=record.get("reader_sha256"), ring_locked=bool(shot.get("ring_locked")),
-                        score=score)
-        return save_manual_l(folder, record["media"], offset, evidence=evidence,
-                             expected_geo=record["source_geo"]["sha256"])
+            if not _finite(offset) or not _finite(angle) or not 0 <= angle <= 360 or abs(offset) > alignment.limit_mm + 1e-9:
+                raise ValueError("manual sliders outside the permitted range")
+            score = alignment.score(offset, angle)
+            if action == "score":
+                return score
+            shot, record = alignment.shot, alignment.record
+            evidence = dict(photo_id=shot["id"], input_sha256=shot["input_sha256"], c_deg=angle % 360,
+                            reader_sha256=record.get("reader_sha256"), ring_locked=bool(shot.get("ring_locked")),
+                            score=score)
+            return save_manual_l(folder, record["media"], offset, evidence=evidence,
+                                 expected_geo=record["source_geo"]["sha256"])
 
     def _guided(self, folder, alignment, action, args):
         def point(value):

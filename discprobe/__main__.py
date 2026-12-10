@@ -1945,7 +1945,9 @@ def cmd_tiles(args):
 
 def cmd_beacons(args):
     from . import beacondisc, image_output, imagedisc
-    fit = _geo_fit(args)
+    fit = _geo_fit(args, "dvd")
+    _require_fit_media(args, fit, tiles=True)
+    _refuse_audio_fit(fit)
     _warn_other_run(args, fit)
     u, v, bit = fit["u"], fit["v"], fit["bit_nm_assumed"]
     labels, textures, layout = beacondisc.design()

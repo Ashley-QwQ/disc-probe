@@ -192,7 +192,7 @@ class Renderer:
     def swatches(self,pose=None):
         pose=pose_options(pose)
         lib=texlib.library()
-        key=json.dumps([pose,simulate_a3.tables()['source_key']],sort_keys=True)
+        key=json.dumps([pose,simulate_a3.tables()['source_key'],lib['token'] if lib else None],sort_keys=True)
         with _RENDER_LOCK:
             if key not in self.palettes:
                 if lib:
