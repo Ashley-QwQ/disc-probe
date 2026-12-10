@@ -144,7 +144,7 @@ def test_spti_and_imapi_safety_guards_on_windows(monkeypatch):
         idev._no_data = lambda *args: -0x7FF8FB4C  # 0x800704B4 -> winerror 1204
         with pytest.raises(OSError) as oe:
             idev.execute(b"\x00" * 6, 0)
-        assert oe.value.winerror == 1204
+        assert oe.value.errno == 1204
 
         # An idle device cannot be closed from another thread: the COM
         # apartment, exclusive access and the transfer buffer must be released
@@ -251,7 +251,7 @@ def test_imapi_foreign_close_runs_after_inflight_io(monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Linux SG_IO test")
-def test_sg_symlink_eintr_and_no_sense_good_on_linux(monkeypatch):
+def test_sg_symlink_eintr_and_sense_on_linux(monkeypatch):
     from discprobe import sg
 
     opened = []
@@ -280,12 +280,10 @@ def test_sg_symlink_eintr_and_no_sense_good_on_linux(monkeypatch):
         if calls["n"] == 1:
             ctypes.set_errno(errno.EINTR)
             return -1
-        # Fill NO SENSE into _sense and status=0
-        dev._sense[0] = 0x70
-        dev._sense[2] = 0x00
+        # GOOD status, no sense bytes
         dev._hdr.status = 0
         dev._hdr.driver_status = 0
-        dev._hdr.sb_len_wr = 18
+        dev._hdr.sb_len_wr = 0
         dev._hdr.resid = 0
         return 0
 
@@ -299,6 +297,22 @@ def test_sg_symlink_eintr_and_no_sense_good_on_linux(monkeypatch):
     assert calls["n"] == 2
     assert res.status == 0
     assert res.ok
+
+    # Sense bytes with GOOD status still reach the caller as CHECK CONDITION,
+    # the same as SPTI reports it (kept from 3257e6ec).
+    def sense_ioctl(fd, req, hdr_ptr):
+        dev._sense[0] = 0x70
+        dev._sense[2] = 0x00
+        dev._hdr.status = 0
+        dev._hdr.driver_status = 0
+        dev._hdr.sb_len_wr = 18
+        dev._hdr.resid = 0
+        return 0
+
+    monkeypatch.setattr(sg._libc, "ioctl", sense_ioctl)
+    res = dev.execute(b"\x00" * 6, 0)
+    assert res.status == 0x02
+    assert not res.ok
 
     with pytest.raises(ValueError, match="negative"):
         dev.execute(b"\x00" * 6, -1)

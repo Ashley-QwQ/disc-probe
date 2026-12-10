@@ -225,16 +225,9 @@ class SgDevice:
         sense = None
         if hdr.status or hdr.driver_status & 0x08 or hdr.sb_len_wr:
             sense = parse_sense(ctypes.string_at(ctypes.addressof(self._sense), min(hdr.sb_len_wr, SENSE_BYTES)))
-        # Keep GOOD status for benign NO SENSE (0) and RECOVERED ERROR (1) sense replies
-        # unless the device returned a non-zero SCSI status or autosense CHECK flag.
-        if hdr.status:
-            status = hdr.status
-        elif hdr.driver_status & 0x08:
-            status = 0x02
-        elif sense is not None and sense.key not in (0, 1):
-            status = 0x02
-        else:
-            status = 0
+        # Like SPTI CHECK CONDITION, driver sense must reach callers as a failed
+        # result, so media-removal and not-ready handling cannot mistake it for success.
+        status = hdr.status or (0x02 if hdr.driver_status & 0x08 or sense is not None else 0)
         return ScsiResult(status, data, sense, t0, t1)
 
     def close(self) -> None:

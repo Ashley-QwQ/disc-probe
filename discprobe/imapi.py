@@ -401,7 +401,9 @@ class ImapiDevice:
                 raise TimeoutError(f"IDiscRecorder2Ex command 0x{cdb[0]:02X} timed out: {_hex(hr)}")
             if (u_hr & 0xFFFF0000) == 0x80070000:
                 win_err = u_hr & 0xFFFF
-                raise OSError(win_err, f"IDiscRecorder2Ex command 0x{cdb[0]:02X} failed: {_hex(hr)}", None, win_err)
+                # errno carries the Win32 code itself, as the errno == 5 (access denied) checks expect;
+                # the four-argument form would let Windows remap it (5 -> EACCES 13).
+                raise OSError(win_err, f"IDiscRecorder2Ex command 0x{cdb[0]:02X} failed: {_hex(hr)}")
             raise OSError(hr, f"IDiscRecorder2Ex command 0x{cdb[0]:02X} failed: {_hex(hr)}")
         has_sense = hr == S_IMAPI_COMMAND_HAS_SENSE_DATA
         n = min(self._fetched.value, data_len) if data_len else 0
