@@ -53,8 +53,22 @@ def recordable_capacity(report: dict) -> tuple[int, str] | None:
         # Random-access overwrite media expose the formatted logical address space,
         # unlike sequential -R/-RW where READ CAPACITY can end at a short recording.
         last = parsed('capacity').get('last_lba')
-        if type(last) is int and positive_sectors(last + 1):
+        # Zero is what an unformatted disc answers, not a one-sector disc.
+        if type(last) is int and last > 0 and positive_sectors(last + 1):
             return last + 1, 'formatted rewritable address space (READ CAPACITY)'
+    if profile == 0x43:
+        # A BD-RE that was never formatted: the format it gets by default (type 00h, with the default
+        # spare areas; typically 11826176 sectors on a 25 GB disc) is what a burn will have. The
+        # unformatted maximum (typically 12219392) is only the fallback, since a burner formats with
+        # spare areas unless told not to.
+        found = parsed('format_capacities')
+        default = [f['blocks'] for f in found.get('formats', []) if f.get('format_type') == 0]
+        if default and positive_sectors(default[0]):
+            return default[0], 'unformatted BD-RE, size after the default format (READ FORMAT CAPACITIES 00h)'
+        current = found.get('current') or {}
+        if current.get('type') == 'unformatted' and positive_sectors(current.get('blocks')):
+            return current['blocks'], ('unformatted BD-RE, maximum before formatting (READ FORMAT CAPACITIES); '
+                                       'formatting with spare areas leaves less')
     pre = parsed('dvd_prerecorded_0e')
     # Single-layer DVD-R/RW sequential. A finalized DVD-R reads back as DVD-ROM (0x10) on the GH70N, but still answers
     # format 0Eh with its MID, which a pressed DVD-ROM cannot.

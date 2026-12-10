@@ -178,6 +178,7 @@ def collect(dev) -> dict:
         r["track_last"] = _run(dev, "READ TRACK INFORMATION", mmc.read_track_information(last), 48,
                                mmc.parse_track_information)
     r["capacity"] = _run(dev, "READ CAPACITY", mmc.read_capacity(), 8, mmc.parse_capacity)
+    _unformatted_bd_re(dev, r)
     r["toc"] = _run(dev, "READ TOC", mmc.read_toc(0), 2048, mmc.parse_toc)
     r["atip"] = _run(dev, "READ ATIP", mmc.read_toc(4, msf=True), 2048, mmc.parse_atip)
     r["dvd_physical"] = _run(dev, "DVD physical format", mmc.read_disc_structure(0, 0x00), 2052,
@@ -208,6 +209,16 @@ def collect(dev) -> dict:
         r['capacity_check'] = capacity_check
     _collect_dvd_details(dev, r)
     return r
+
+
+def _unformatted_bd_re(dev, report: dict) -> None:
+    """A BD-RE that was never formatted answers READ CAPACITY with zero (or not at all), so its size comes from
+    READ FORMAT CAPACITIES. Only that disc is asked: nothing else sends a command it did not send before."""
+    profile = (report.get("configuration", {}).get("parsed") or {}).get("current_profile")
+    last = (report.get("capacity", {}).get("parsed") or {}).get("last_lba")
+    if profile == 0x43 and not (type(last) is int and last > 0):
+        report["format_capacities"] = _run(dev, "READ FORMAT CAPACITIES", mmc.read_format_capacities(), 252,
+                                           mmc.parse_format_capacities)
 
 
 def _collect_dvd_details(dev, report: dict) -> None:
@@ -258,6 +269,7 @@ def quick(dev) -> dict:
     r["track_1"] = _run(dev, "READ TRACK INFORMATION", mmc.read_track_information(1), 48,
                         mmc.parse_track_information)
     r["capacity"] = _run(dev, "READ CAPACITY", mmc.read_capacity(), 8, mmc.parse_capacity)
+    _unformatted_bd_re(dev, r)
     if family == "cd":
         r["atip"] = _run(dev, "READ ATIP", mmc.read_toc(4, msf=True), 2048, mmc.parse_atip)
     elif family == "dvd":
