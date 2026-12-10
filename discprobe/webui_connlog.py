@@ -11,6 +11,7 @@ import faulthandler
 import itertools
 import json
 import os
+import queue
 import threading
 import time
 
@@ -33,9 +34,35 @@ def redact(path):
 class ConnectionLog:
     def __init__(self, path):
         self.path = path
-        self.lock = threading.Lock()
         self.ids = itertools.count(1)
         self.start = time.monotonic()
+        # Request threads only queue a line; one writer thread touches the disk, so a slow disk
+        # never holds up the server it is meant to observe.
+        self.lines = queue.SimpleQueue()
+        self.writer = threading.Thread(target=self._writer, name="connlog-writer", daemon=True)
+        self.writer.start()
+
+    def _writer(self):
+        with open(self.path, "a", encoding="utf-8") as f:
+            while True:
+                line = self.lines.get()
+                if line is None:
+                    break
+                f.write(line)
+                while True:
+                    try:
+                        line = self.lines.get_nowait()
+                    except queue.Empty:
+                        break
+                    if line is None:
+                        f.flush()
+                        return
+                    f.write(line)
+                f.flush()
+
+    def close(self, timeout=5):
+        self.lines.put(None)
+        self.writer.join(timeout)
 
     @classmethod
     def from_env(cls):
@@ -50,10 +77,7 @@ class ConnectionLog:
         if conn is not None:
             row["conn"] = conn
         row.update(fields)
-        line = json.dumps(row, ensure_ascii=False) + "\n"
-        with self.lock:
-            with open(self.path, "a", encoding="utf-8") as f:
-                f.write(line)
+        self.lines.put(json.dumps(row, ensure_ascii=False) + "\n")
 
     def watch_stalls(self, beat=.25, dump_after=2.0):
         """Log pauses of this process. If no Python thread can run for dump_after seconds, faulthandler's

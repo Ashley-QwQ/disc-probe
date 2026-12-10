@@ -27,6 +27,7 @@ def test_writes_one_json_line_per_event(tmp_path, monkeypatch):
     conn = log.next_id()
     log.write("accept", conn, admitted=True)
     log.write("end", conn, status=200)
+    log.close()
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert [row["event"] for row in rows] == ["accept", "end"]
     assert all(row["conn"] == conn for row in rows)
