@@ -307,3 +307,20 @@ def test_catalogue_media_hint_is_optional_and_imported_bd_is_correct(tmp_path, s
     report = presets.import_file(json.dumps(specimen('bd')), 'bd.json', folder, media='bd')
     groups = webui_catalog.catalogue(tmp_path, tmp_path / 'results')
     assert len(groups['dvd']) == 1 and len(groups['bd']) == 1
+
+
+def test_listing_tells_same_named_exports_apart(tmp_path):
+    (tmp_path / 'presets').mkdir()
+    body = dict(preset=dict(id='discprobe-dvd', displayName='DVD (drive-timing calibration)'), fit={}, source={})
+    for stamp in ('1795392565333', '1795399721942'):
+        (tmp_path / 'presets' / f'calibration-{stamp}.json').write_text(json.dumps(body), encoding='utf-8')
+    (tmp_path / 'presets' / 'other.json').write_text(json.dumps(dict(preset=dict(id='x', displayName='Only one'))),
+                                                     encoding='utf-8')
+    (tmp_path / 'catalogue.json').write_text(json.dumps({'abc': dict(name='MCC 03RG20',
+                                             preset='presets/calibration-1795399721942.json')}), encoding='utf-8')
+    names = {item['path']: item['name'] for item in presetio_api.listing(tmp_path)['presets']}
+    assert len(set(names.values())) == 3
+    assert names['presets/other.json'] == 'Only one'
+    batched = names['presets/calibration-1795399721942.json']
+    assert batched.startswith('DVD (drive-timing calibration) · MCC 03RG20 · 2026-11-')
+    assert names['presets/calibration-1795392565333.json'].startswith('DVD (drive-timing calibration) · 2026-11-')
