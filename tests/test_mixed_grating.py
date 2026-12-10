@@ -5,6 +5,8 @@ import math
 
 import numpy as np
 from PIL import Image
+from pathlib import Path
+
 import pytest
 
 from discprobe.synth.holo_text import ANGLES, motion_views, recipe_path
@@ -48,9 +50,6 @@ def geometry(tmp_path):
 
 
 def export(backend, layers, **args):
-    if not recipe_path('DISCPROBE_SYNTH_DICTIONARY', 'presets/synth/dict-v1.npz',
-                       'D:/dp-overflow/synth/dict-v1.npz').is_file():
-        pytest.skip('requires the local DVD synthesis dictionary')
     return state(backend, backend.start(dict(action='holo-text-export', args=dict(layers=layers,
                  geo='summary.json', output='iso/sample.iso', **args))))
 
@@ -150,3 +149,22 @@ def test_motion_submit_expand_solve_predict_and_sample(tmp_path, monkeypatch):
     assert result['sectors'] == 64 and channels['design_frames'] > 0 and channels['baseline_dsv_max'] <= 100
     print(dict(states=len(frames), views=len(ANGLES), lit_pixels=solved['report']['lit_pixels'], channels=channels))
     (tmp_path / result['path']).unlink()
+
+
+def test_synthesis_recipes_ship_with_the_package(tmp_path, monkeypatch):
+    """A packaged install has no development drive: both recipes resolve inside discprobe/synth."""
+    import hashlib
+    import discprobe.synth.holo_text as holo
+    monkeypatch.delenv('DISCPROBE_SYNTH_DICTIONARY', raising=False)
+    monkeypatch.delenv('DISCPROBE_SYNTH_MIXES', raising=False)
+    monkeypatch.chdir(tmp_path)
+    expected = {'dict-v1.npz': '6f48a3606efda7a066192d090c8980a46ef18e56a2f3b683f1dcc92b2d154425',
+                'mixes.json': '5c54dc0b3bcb916914c94baaafd74c0f6b13edd765ef25c128c9097fa77e9ddf'}
+    for name, digest in expected.items():
+        path = recipe_path('X_UNSET', name)
+        assert path == Path(holo.__file__).with_name(name) and path.is_file()
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    override = tmp_path / 'presets' / 'synth' / 'mixes.json'
+    override.parent.mkdir(parents=True)
+    override.write_text('{}', encoding='utf-8')
+    assert recipe_path('X_UNSET', 'mixes.json') == override.resolve()

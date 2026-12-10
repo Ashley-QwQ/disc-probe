@@ -198,11 +198,12 @@ def solve_text(folder):
     ui.event('result', step='holo-text-solve', report=result.report)
 
 
-def recipe_path(env, local, development):
+def recipe_path(env, name):
+    """An explicit environment path, else a workspace copy in presets/synth/, else the copy shipped with the package."""
     if os.environ.get(env):
         return Path(os.environ[env]).resolve()
-    path = Path(local).resolve()
-    return path if path.is_file() else Path(development)
+    path = Path('presets/synth', name).resolve()
+    return path if path.is_file() else Path(__file__).with_name(name)
 
 
 def export_text(folder, config):
@@ -212,13 +213,11 @@ def export_text(folder, config):
     from .verify import load_encoder, verify
 
     output = Path(config['output'])
-    dictionary = recipe_path('DISCPROBE_SYNTH_DICTIONARY', 'presets/synth/dict-v1.npz',
-                             'D:/dp-overflow/synth/dict-v1.npz')
+    dictionary = recipe_path('DISCPROBE_SYNTH_DICTIONARY', 'dict-v1.npz')
     if not dictionary.is_file():
-        raise ValueError('缺少光栅段字典。 / Missing segment dictionary (presets/synth/dict-v1.npz).')
+        raise ValueError(f'缺少光栅段字典。 / Missing segment dictionary ({dictionary}).')
     background = config.get('background')
-    mixes = recipe_path('DISCPROBE_SYNTH_MIXES', 'presets/synth/mixes.json',
-                         'D:/dp-overflow/synth/t8/mixes.json') if background else None
+    mixes = recipe_path('DISCPROBE_SYNTH_MIXES', 'mixes.json') if background else None
     geo = Path(config['geo'])
     correction = geo.parent / 'correction.json'
     correction = correction if correction.is_file() else None
