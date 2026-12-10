@@ -150,6 +150,7 @@ def _save_owner(stream, owner):
     stream.seek(1)
     stream.write(json.dumps(owner).encode('utf-8'))
     stream.truncate()
+    stream.flush()
 
 
 def child_env(drive):

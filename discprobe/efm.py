@@ -44,7 +44,7 @@ def _choose(word, state, sync_next=False):
         stream = state.tail + merge + word
         if not _legal(stream):
             continue
-        if SYNC in stream and not (sync_next and stream.endswith(SYNC) and stream.count(SYNC) == 1):
+        if SYNC in (stream[:-1] if sync_next else stream):
             continue
         _, end = _advance(merge + word, state)
         candidates.append((abs(end.dsv), -merge.count("1"), merge))
