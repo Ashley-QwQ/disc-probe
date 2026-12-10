@@ -57,7 +57,7 @@ export async function job(payload, onEvent = () => {}) {
 export async function follow(id, onEvent = () => {}) {
   if (hasCapability('job-event-cursor')) {
     let cursor = 0, failure, lastLine;
-    const outage = {since: null};
+    const outage = {since: null}, started = Date.now();
     for (;;) {
       const snapshot = await poll(`/api/jobs/${id}?after=${cursor}`, outage);
       // The legacy stream remains available for old cores and GUI previews.
@@ -70,13 +70,16 @@ export async function follow(id, onEvent = () => {}) {
       cursor = snapshot.cursor;
       if (snapshot.more) continue;
       if (snapshot.exit !== null) return finish(snapshot, id, onEvent, failure, lastLine);
-      await pause();
+      await pause(pollDelay(started));
     }
   }
   return followLegacy(id, onEvent);
 }
 
-const pause = () => new Promise(resolve => setTimeout(resolve, 250));
+const pause = (ms = 250) => new Promise(resolve => setTimeout(resolve, ms));
+// Short jobs answer quickly; a long one is polled once a second, a quarter of the connections.
+export const FOLLOW_FAST_MS = 5000;
+export const pollDelay = started => Date.now() - started < FOLLOW_FAST_MS ? 250 : 1000;
 // A running job outlives a short network outage: keep polling for this long before giving up.
 const FOLLOW_OUTAGE_MS = 10000;
 async function poll(path, outage) {
@@ -113,7 +116,7 @@ async function followLegacy(id, onEvent) {
   const stop = events(deliver);
   try {
     // Snapshots recover fast completion and messages missed while SSE reconnects.
-    const outage = {since: null};
+    const outage = {since: null}, started = Date.now();
     for (;;) {
       const snapshot = await poll(`/api/jobs/${id}`, outage);
       snapshot.events.forEach(deliver);
@@ -122,7 +125,7 @@ async function followLegacy(id, onEvent) {
         const lastLine = snapshot.events.findLast(event => event.type === 'log' && event.text?.trim())?.text;
         return finish(snapshot, id, onEvent, failure, lastLine);
       }
-      await pause();
+      await pause(pollDelay(started));
     }
   } finally { stop(); }
 }

@@ -103,3 +103,17 @@ test('follow still fails at once on an HTTP error', async () => {
     assert.equal(calls.length, 1);
   } finally { restore(); }
 });
+
+test('follow polls a long job once a second after the first five seconds', async () => {
+  const delays = [];
+  globalThis.setTimeout = (fn, ms) => { delays.push(ms); clock += ms ?? 0; return realTimeout(fn, 0); };
+  Date.now = () => clock;
+  try {
+    const running = Array(30).fill(0).map((_, i) => snapshot(i + 1));
+    scripted([...running, snapshot(31, 0)]);
+    assert.deepEqual(await follow('j4'), {done:31});
+    assert.deepEqual(delays.slice(0, 20), Array(20).fill(250));
+    assert.ok(delays.slice(20).every(ms => ms === 1000), JSON.stringify(delays));
+    assert.equal(delays.length, 30);
+  } finally { restore(); }
+});

@@ -2158,12 +2158,13 @@ class _HeaderEnd(io.RawIOBase):
         super().close()
 
 
-def _headers_waiting(connection):
-    """Whether the end of the headers is already in the socket's receive buffer (read nothing)."""
+def _headers_waiting(connection, tail=b""):
+    """Whether the end of the headers is already in the socket's receive buffer (read nothing).
+    tail is the end of what was already read, as the blank line can straddle the two."""
     try:
         if not select.select([connection], [], [], 0)[0]:
             return False
-        data = connection.recv(65536, socket.MSG_PEEK)
+        data = tail + connection.recv(65536, socket.MSG_PEEK)
     except (OSError, ValueError):
         return False
     return b"\r\n\r\n" in data or b"\n\n" in data
@@ -2193,7 +2194,7 @@ class Handler(BaseHTTPRequestHandler):
         # client, not this server: headers that have fully arrived are served even if this process
         # was too busy to parse them in time.
         with self._header_lock:
-            if self._header_complete or self._header_end.seen or _headers_waiting(self.connection):
+            if self._header_complete or self._header_end.seen or _headers_waiting(self.connection, self._header_end._tail):
                 return
             self._header_cut = True
             self._connlog("header_deadline")
