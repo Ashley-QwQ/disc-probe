@@ -556,6 +556,11 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .grating-effects .fx-opt[aria-pressed="true"] { border-color:var(--copper); }
 .grating-effects .fx-opt span:last-child { grid-column:1 / -1; }
 .grating-stability { color:var(--ink-2); font-size:13px; }
+/* Effects not yet verified on a burned disc: a quiet outlined mark, never the accent colour. */
+.preview-tag { display:inline-block; margin-inline-start:4px; padding:0 5px; border:1px solid var(--rule); border-radius:3px;
+  font-size:11px; font-weight:500; line-height:16px; letter-spacing:.02em; color:var(--ink-3); vertical-align:1px; white-space:nowrap; }
+.preview-note { margin-top:8px; }
+.preview-note .preview-tag { margin-inline:0 4px; }
 .grating-frame-name { overflow-wrap:anywhere; }
 .grating-panel [data-grating-problem]:empty, .grating-panel [data-motion-status]:empty { display:none; }
 .grating-preview { min-width:0; }

@@ -3,6 +3,7 @@ import {runHoloJob} from './holo-panel.mjs';
 import {usable} from './holo-text.mjs';
 import {tiltAngle} from './lamp-controls.mjs';
 import {GratingPreview} from './grating-preview.mjs';
+import {previewNote, previewTag} from './preview-mark.mjs';
 
 const WORDS = {
   zh: {
@@ -149,21 +150,21 @@ export class GratingPanel {
 
   render() {
     const el = this.el, group = this.group, layers = this.h.members(group);
-    const w = gratingWords(this.h.lang()), model = this.holo.model;
+    const lang = this.h.lang(), w = gratingWords(lang), model = this.holo.model, tag = previewTag(lang);
     const index = Math.max(0, layers.indexOf(this.h.selected())), layer = layers[index];
     const effect = this.h.effect(group), moving = effect === 'motion', active = group.mode !== 'none';
     this.renderedMode = group.mode;
     const limit = moving && model ? Math.floor(model.angles.length / model.min_state_views) : effect === 'flip' ? 2 : 3;
     const options = ['flip', 'pages', ...(this.h.motionEnabled() ? ['motion'] : [])].map(key =>
       `<button type="button" class="fx-opt" data-effect="${key}" aria-pressed="${effect === key}">
-        <b>${w[key][0]}</b><span class="grating-stability">${key === 'pages' ? w.angleNeeded : w.steady}</span>
+        <b>${w[key][0]} ${tag}</b><span class="grating-stability">${key === 'pages' ? w.angleNeeded : w.steady}</span>
         <span>${w[key][1]}${key === 'motion' && model ? ` ${w.maxMotion(model.angles.length)}` : ''}</span></button>`).join('');
     el.innerHTML = `<div class="seg grating-tabs" role="group" aria-label="${w.title}">
       <button type="button" data-grating-view="edit" aria-pressed="${this.view === 'edit'}">${w.edit}</button>
       <button type="button" data-grating-view="preview" aria-pressed="${this.view === 'preview'}" ${active && (moving || this.h.opticalEnabled()) ? '' : 'disabled'}>${w.preview}</button></div>
       <div class="grating-edit" ${this.view === 'edit' ? '' : 'hidden'}>
-        <details class="grating-choices" ${active ? '' : 'open'}><summary>${active ? w[effect][0] : w.effects}</summary>
-        <div class="grating-effects">${options}</div></details>
+        <details class="grating-choices" ${active ? '' : 'open'}><summary>${active ? `${w[effect][0]} ${tag}` : w.effects}</summary>
+        <div class="grating-effects">${options}</div>${previewNote(lang)}</details>
         ${active ? `<div class="seg grating-frame-tabs" role="group" aria-label="${w.frames}">${layers.map((candidate, i) =>
           `<button type="button" data-frame="${i}" aria-pressed="${candidate === layer}">${moving && !i ? w.main : w.frame(i)}</button>`).join('')}</div>
           <p class="grating-frame-name"></p>

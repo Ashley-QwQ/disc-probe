@@ -1,5 +1,6 @@
 import {HOLO_DEFAULT, HOLO_FONTS, frame, targetView, textFace, textSettings, usable} from './holo-text.mjs';
 import {cancel as cancelJob, follow, request} from '../api.js';
+import {previewNote, previewTag} from './preview-mark.mjs';
 
 const words = {
   zh: {name:'立体字', add:'添加立体字', text:'文字', font:'字体', depth:'等效深度（mm）', parallax:'视差倍数',
@@ -96,7 +97,7 @@ export class HoloPanel {
   mountAdd(parent) {
     if (!parent) return;
     const t = this.t, plan = this.host.plan();
-    parent.innerHTML = `<button class="sbtn" type="button" data-holo-add>${t.add}</button>`;
+    parent.innerHTML = `<button class="sbtn" type="button" data-holo-add>${t.add} ${previewTag(this.host.lang())}</button>`;
     parent.firstElementChild.onclick = async () => {
       try {
         await this.load();
@@ -124,6 +125,7 @@ export class HoloPanel {
     el.innerHTML = `<div class="holo-actions"><button class="sbtn" type="button" data-holo-solve disabled>${t.solve}</button>
       <button class="sbtn" type="button" data-holo-cancel hidden>${t.cancel}</button>
       <button class="sbtn" type="button" data-holo-expand aria-haspopup="dialog" disabled>${t.expand}</button></div>
+      ${previewNote(this.host.lang())}
       <progress max="1" value="0" hidden></progress><p class="note" role="status" data-holo-status></p>
       ${this.comparisonHTML()}
       <p class="note" data-holo-area>${this.model ? t.area : t.loading}</p>
