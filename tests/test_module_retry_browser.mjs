@@ -79,13 +79,14 @@ async function exercise(lang, failures, module = 'design.js') {
     assert.ok(words.includes(lang === 'zh' ? '刷新一下页面。' : 'Refresh the page.'), words);
     await evaluate(`${notice}.querySelector('button').click()`);
     assert.equal(await evaluate(`${notice}.hidden`), true);
+    // The failure is not cached: the next click loads the file over a fresh URL and goes on.
     await next();
-    await waitFor(`!${notice}.hidden`);
-    await mode('newplan');
+    await mode('design');
+    assert.equal(await evaluate(`${notice}.hidden`), true);
   }
-  assert.equal(requests.length, 2, JSON.stringify(requests));
+  assert.equal(requests.length, failures + 1, JSON.stringify(requests));
   assert.equal(requests[0], '');
-  assert.match(requests[1], /^\?_dp_retry=\d+-\d+$/);
+  for (const retry of requests.slice(1)) assert.match(retry, /^\?_dp_retry=\d+-\d+$/);
   assert.deepEqual(await evaluate('window.scriptErrors'), []);
 }
 
@@ -127,7 +128,7 @@ try {
   await exercise('zh', 2);
   await exercise('en', 2);
   await exercise('en', 1, 'sfx.js');
-  console.log('PASS 4 module retry scenarios: startup, editor and preview recover, bilingual refresh notice after two failures.');
+  console.log('PASS 4 module retry scenarios: startup, editor and preview recover, bilingual refresh notice after two failures, next click retries.');
 } finally {
   await stopBrowser(browser, socket);
   await fixture.close();

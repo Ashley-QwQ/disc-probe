@@ -5,7 +5,24 @@ const query = new URLSearchParams(location.search);
 export const mock = query.has('mock') || query.has('demo') || query.has('newdisc');
 const token = query.get('token');
 export const escapeHTML = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Reads ride over a dropped connection: a GET is retried after these pauses. A POST is sent once,
+// because a command that reached the core before the connection dropped must not run twice.
+const GET_RETRY_MS = [200, 500, 1000];
+// fetch rejects with a TypeError only when no HTTP response arrived (or its body was cut off).
+export const isNetworkError = error => error instanceof TypeError && error.status === undefined;
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 export async function request(path, payload, {keepalive = false} = {}) {
+  const get = payload === undefined;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await send(path, payload, keepalive);
+    } catch (error) {
+      if (!get || attempt >= GET_RETRY_MS.length || !isNetworkError(error)) throw error;
+      await wait(GET_RETRY_MS[attempt]);
+    }
+  }
+}
+async function send(path, payload, keepalive) {
   const response = await fetch(path, {method: payload === undefined ? 'GET' : 'POST',
     headers: {...(token ? {'X-Discprobe-Token': token} : {}), ...(payload === undefined ? {} : {'Content-Type':'application/json'})},
     body: payload === undefined ? undefined : JSON.stringify(payload), keepalive});
@@ -40,8 +57,9 @@ export async function job(payload, onEvent = () => {}) {
 export async function follow(id, onEvent = () => {}) {
   if (hasCapability('job-event-cursor')) {
     let cursor = 0, failure, lastLine;
+    const outage = {since: null};
     for (;;) {
-      const snapshot = await request(`/api/jobs/${id}?after=${cursor}`);
+      const snapshot = await poll(`/api/jobs/${id}?after=${cursor}`, outage);
       // The legacy stream remains available for old cores and GUI previews.
       if (!Number.isInteger(snapshot.cursor)) break;
       for (const event of snapshot.events) {
@@ -59,6 +77,22 @@ export async function follow(id, onEvent = () => {}) {
 }
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 250));
+// A running job outlives a short network outage: keep polling for this long before giving up.
+const FOLLOW_OUTAGE_MS = 10000;
+async function poll(path, outage) {
+  for (;;) {
+    try {
+      const snapshot = await request(path);
+      outage.since = null;
+      return snapshot;
+    } catch (error) {
+      if (!isNetworkError(error)) throw error;
+      outage.since ??= Date.now();
+      if (Date.now() - outage.since >= FOLLOW_OUTAGE_MS) throw error;
+      await pause();
+    }
+  }
+}
 function finish(snapshot, id, onEvent, failure, lastLine) {
   if (failure?.code === 'drive_busy') throw Object.assign(new Error(failure.message), {status:409, code:failure.code});
   if (snapshot.diagnostics) onEvent({type:'diagnostics', job:id, ...snapshot.diagnostics});
@@ -79,8 +113,9 @@ async function followLegacy(id, onEvent) {
   const stop = events(deliver);
   try {
     // Snapshots recover fast completion and messages missed while SSE reconnects.
+    const outage = {since: null};
     for (;;) {
-      const snapshot = await request(`/api/jobs/${id}`);
+      const snapshot = await poll(`/api/jobs/${id}`, outage);
       snapshot.events.forEach(deliver);
       if (snapshot.exit !== null) {
         const failure = snapshot.events.findLast(event => event.type === 'error' && event.message);
