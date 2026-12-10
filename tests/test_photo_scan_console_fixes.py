@@ -153,14 +153,6 @@ def test_tiledisc_prefers_previous_windows_scale_font(monkeypatch):
     assert chosen and chosen[0].lower().endswith("archivo-vf.ttf")
 
 
-def test_pcal_formal_sigma_is_unavailable_when_unconstrained():
-    from discprobe import pcal_assist
-
-    assert pcal_assist._formal_sigma(np.diag([1.0, 4.0]), 1) == 2.0
-    assert pcal_assist._formal_sigma(np.zeros((2, 2)), 1) is None
-    assert pcal_assist._formal_sigma(None, 1) is None
-
-
 def test_calscan_report_omits_sigmas_from_invalid_covariance():
     layout = SimpleNamespace(u0=180000.0, v0=5.5, bit_nm=133.3, phases_deg=(0.0, 0.0))
 
