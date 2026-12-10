@@ -495,6 +495,8 @@ export function start(homeApi,context) {
   }if(task?.status==='success'||ctx.otherOnly){if(ctx.readBack&&!ctx.otherOnly)ctx.readBack();else{leave();(ctx.done||ctx.back)?.();}}});
   on(W.back,'click',e=>{e.preventDefault();e.stopImmediatePropagation();leave();ctx.back?.();});
   on(window,'resize',paint);
+  // The footer's hint depends on the layout breakpoint; repaint when it is crossed even if no resize event reaches us.
+  matchMedia('(max-width: 850px)').addEventListener('change',paint,{signal});
   // A hidden tab lets go of the drive (the tray watch holds its read lease); shown again, look once and watch again.
   on(document,'visibilitychange',()=>{
     if(!ctx.preflight||task)return;

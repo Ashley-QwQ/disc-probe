@@ -273,6 +273,8 @@ try {
   }
   await capture('09-confirmation-390', 390);
   await check('390px footer directs the user to scroll to the checkbox', async () => {
+    // The page repaints the hint on resize, which the browser dispatches after the viewport override returns.
+    await until(`/向下滚动.*勾选/.test(${sel('#next-why')}.textContent)`, 'scroll hint at 390px');
     assert.equal(await evaluate(`${sel('.burn-consent')}.getBoundingClientRect().bottom > ${sel('.burn-page')}.getBoundingClientRect().bottom`), true);
     assert.match(await text('#next-why'), /向下滚动.*勾选/);
     assert.equal(await evaluate(`${sel('#next')}.disabled`), true);
