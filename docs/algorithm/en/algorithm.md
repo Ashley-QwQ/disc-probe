@@ -551,7 +551,7 @@ $$
 
 The provisional bend fitted $y-m$; the final **picture** correction is base − observed. Contract: counter-clockwise degrees in picture coordinates; corrected track angle = base − $\pi\phi/180$. Only pairs with both repeats successful enter the spline.
 
-**Refinement noise.** For radius $r_i$ with repeats $A_i, B_i$ (deg) and within-block SDs $s_{Ai}, s_{Bi}$:
+**Refinement noise.** For radius $r_i$ with repeats $A_i, B_i$ (deg) and phase uncertainties $s_{Ai}, s_{Bi}$ (each target's `sigma_deg`: the standard error of the block's mean phase, floored at 0.2°; not the within-block SD `std_deg`):
 
 $$
 \bar\phi_i=\frac{A_i+B_i}2,\quad d^{\mathrm{rep}}_i=\frac{|A_i-B_i|}2,\quad
@@ -894,7 +894,7 @@ m_i=\operatorname{round}\!\left(\frac{p_i\bmod2\pi}{\Delta}\right),\qquad
 \delta_i=\operatorname{wrap}_{[-\pi,\pi)}(p_i-m_i\Delta).
 $$
 
-$G$ is rolled by $-m_i$ to remove the predicted shift. Each fixed image sector × radial target zone then computes a full-angle template correlation (RGB magnitude, rectangular sector window).
+$G$ is rolled by $-m_i$ to remove the predicted shift. Each image sector × radial target zone then computes a full-angle template correlation (RGB magnitude, rectangular sector window). The sector window is placed in the detwisted frame using the zone's mean radius $ar r_z$, so back in photo coordinates the window centre on row $r$ is off by about $L(1/r-1/ar r_z)$ rad; the approximation coarsens as $L$ grows.
 - A cell is rejected if < 50 % of its pixels are usable. Formal v1/v2 call a pixel usable if its rolled red value is non-zero; candidate mode uses the real mask when supplied.
 - Zone membership includes both radial bounds; $\bar r_z$ = mean of included sampled radii.
 - Local maximum within half-windows of 4°, 2°, 1° (three rounds); off-peak noise excludes lags within ±8°. Degree windows become samples via deg/360·$N_\vartheta$.
@@ -1019,7 +1019,7 @@ $$
 
 **Rules, in order.**
 1. Inputs: finite $L$, non-negative finite $s_i$, finite `c_deg`, valid lowercase 64-hex input hashes.
-2. A sweep over endpoints finds the largest sets sharing one point. Starts are inserted before ends are removed, so touching endpoints (and zero-width intervals) count. Chains that overlap pairwise but have no common point do not count.
+2. A sweep over endpoints finds the largest sets sharing one point. Starts are inserted before ends are removed, so touching endpoints (and zero-width intervals) count. A chain in which only neighbouring intervals overlap does not count (closed intervals that all intersect pairwise always share a point, so only such chains are excluded).
 3. If the largest membership < $\max(2,\lceil 2N/3\rceil)$ → `photos_disagree`.
 4. Only then: two different equally large memberships → `ambiguous_majority`, even if one broad interval bridges them. No tie-break by closeness to zero, input order, pose or hash.
 5. Inside the majority: ≥ 2 distinct hashes, and ≥ 1 pair with circular fitted-rotation separation ≥ 10° (compares `c_deg`, not EXIF orientation, tilt or timestamps).
@@ -1062,14 +1062,14 @@ $$
 - Switches are read at import. Any deviation from the base formal switches marks the reader candidate.
 - Frozen v1 SHA-256 `d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f`; v2 `7a097162b8d7cfa94bb05ea4c4deba9529abf1fc5f4679260f62f48fb33a6db5`. These identify frozen rule versions, not the current `pcal.py` file hash. Candidate records keep the base fingerprint, but their label makes `has_known_reader` refuse them.
 
-**Application contract** (`photo_l`). All must hold:
+**Application contract** (`photo_l`, automatic photo results). All must hold. A manually given $L$ (slider or CLI) takes a separate path with its own provenance check and does not need the consensus and reader conditions below:
 - matching CD/DVD media and a supported non-CLV angle map;
 - accepted consensus and consistent $L$ units;
 - exact run path and summary hash;
 - exact drive identity (machine, device, model);
 - non-empty burner / path / mode; matching physical disc IDs;
 - a recognized reader for the whole batch;
-- recomputed agreement equals the saved offset within absolute tolerance $10^{-9}$ mm.
+- recomputed agreement equals the saved offset (`math.isclose` with `abs_tol=1e-9` mm, keeping the default relative tolerance $10^{-9}$).
 
 Earlier accepted output is checked through its canonical provenance hash. A starter uses a separate receipt-binding path: requires `pn_burn`, re-runs single-photo verdicts and the same majority rule, and checks its burn evidence. These gates stop a plausible $L$ from migrating silently to another read/burn setup.
 

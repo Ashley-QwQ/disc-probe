@@ -1998,12 +1998,29 @@ class Backend:
             job.finished.wait(10)
 
 
+def _load_native_libraries():
+    """Import the compiled libraries that request handlers otherwise import on first use.
+
+    On Windows a first import inside a request thread loads DLLs under the loader lock, and the
+    accept loop cannot start the next request thread until that lock is free. Loading scipy's BLAS
+    this way stalled the whole service for over 40 s while a phone polled (2026-12-07), so load it
+    before the first request instead. About 0.6 s at startup.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        from . import pcal_manual  # noqa: F401  numpy, scipy, OpenCV and Pillow
+    except ImportError:
+        pass
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"
     request_queue_size = HEADER_CONNECTIONS
 
     def __init__(self, backend, port=DEFAULT_PORT, *, lan=False, gui=None):
+        _load_native_libraries()
         self.gui_root, self.gui_manifest = api.load_manifest(gui if gui is not None else api.BUNDLED_GUI)
         api.check_manifest(self.gui_manifest)
         if type(port) is not int or not 0 <= port <= 65535:

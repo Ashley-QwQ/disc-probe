@@ -73,8 +73,19 @@ def test_simulated_bad_bands_can_be_skipped_without_claiming_measured_coverage(m
     assert row['drawable_intervals_mm'] == [[row['measured_intervals_mm'][0][0], row['measured_intervals_mm'][-1][1]]]
 
 
+def identity_records(total, code):
+    """Sectors of the four copies of a disc identity record, as burned on a disc made with --disc-id."""
+    from discprobe import discid
+    record = discid.create(code=code, command='random')
+    slots = {}
+    for index, start in enumerate(discid.positions(total)):
+        raw = discid.encode_copy(record, index)
+        slots.update({start + i: raw[i * 2048:(i + 1) * 2048] for i in range(4)})
+    return slots
+
+
 @contextlib.contextmanager
-def lab_disc(tmp_path, *, with_gaps, sectors=2251920):
+def lab_disc(tmp_path, *, with_gaps, sectors=2251920, records=False):
     with tempfile.TemporaryDirectory(dir=tmp_path, prefix='geo-lab-') as folder:
         lab = Lab(folder)
         make_box(lab, 'dvd-r', 1, seed=178)
@@ -92,15 +103,20 @@ def lab_disc(tmp_path, *, with_gaps, sectors=2251920):
             state['burns'][disc] = dict(closed=True, sessions=[
                 dict(start_lba=0, sectors=sectors, mode='imapi', iso='unused.iso')])
 
+        slots = identity_records(sectors, 'LAB-DVD') if records else {}
+
         class Reader(LabDrive):
             def __init__(self):
                 super().__init__(lab, 'X:')
-                if with_gaps:
+                if records:
+                    self.identity_sectors = dict(slots)
+                elif with_gaps:
                     # The production metadata probe sees an old random-data disc.
                     self.identity_sectors[-1] = b''
 
             def _content(self, lba, count):
-                return b''.join(np.random.default_rng(lba + i).bytes(2048) for i in range(count))
+                return b''.join(slots.get(lba + i) or np.random.default_rng(lba + i).bytes(2048)
+                                for i in range(count))
 
         yield lab, Reader
 
@@ -215,8 +231,8 @@ def test_lab_disc_at_coverage_budget_keeps_unmeasured_bands(tmp_path, monkeypatc
 
 
 @contextlib.contextmanager
-def lab_cd(tmp_path, sectors=352646):
-    """A random-data CD-R burned without an identity record (a user's DH16AFSH, 2026-11-24)."""
+def lab_cd(tmp_path, sectors=352646, records=False):
+    """A random-data CD-R burned without an identity record (a user's DH16AFSH, 2026-11-24), or with one."""
     with tempfile.TemporaryDirectory(dir=tmp_path, prefix='geo-lab-cd-') as folder:
         lab = Lab(folder)
         make_box(lab, 'cd-r', 1, seed=178)
@@ -231,13 +247,19 @@ def lab_cd(tmp_path, sectors=352646):
             state['burns'][disc] = dict(closed=True, sessions=[
                 dict(start_lba=0, sectors=sectors, mode='imapi', iso='unused.iso')])
 
+        slots = identity_records(sectors, 'LAB-CD') if records else {}
+
         class Reader(LabDrive):
             def __init__(self):
                 super().__init__(lab, 'X:')
-                self.identity_sectors[-1] = b''   # the identity slots hold random data, not records
+                if records:
+                    self.identity_sectors = dict(slots)
+                else:
+                    self.identity_sectors[-1] = b''   # the identity slots hold random data, not records
 
             def _content(self, lba, count):
-                return b''.join(np.random.default_rng(lba + i).bytes(2048) for i in range(count))
+                return b''.join(slots.get(lba + i) or np.random.default_rng(lba + i).bytes(2048)
+                                for i in range(count))
 
         yield Reader
 
@@ -254,6 +276,63 @@ def test_repairs_absent_identity_slots_on_lab_cd(tmp_path):
     # the slots at a third and two thirds were measured through, not left as holes
     thirds = [c['lba'] for c in copies[1:3]]
     assert all(not any(a <= lba < z for a, z in ladder.tp.reserved_lba) for lba in thirds)
+
+
+def _check_identity_slots_bracketed(ladder, fit, media, hole_mm):
+    copies = ladder.tp.summary['disc_identity']['copies']
+    assert [c['status'] for c in copies] == ['ok'] * 4
+    assert fit['completion_status'] == 'target_reached'
+    cov = fit['coverage']
+    # The slots stay holes in what was measured; they are only bracketed by readings at both edges.
+    identity = cov['identity_intervals_mm']
+    assert len(identity) == 2 and len(cov['measured_intervals_mm']) == 3
+    assert all(lo < hi <= lo + hole_mm for lo, hi in identity)
+    assert len(assess_range(fit, default_range(media))['extrapolated_mm']) == 2
+    assert not coverage.calibration_gaps(fit, media)
+    joined = coverage.drawable_intervals(fit, cov['measured_intervals_mm'])
+    assert joined == [[cov['measured_intervals_mm'][0][0], cov['measured_intervals_mm'][-1][1]]]
+    assert range_warning(fit, list(default_range(media))) is None
+
+
+def test_identity_slots_on_cd_do_not_stop_the_measurement(tmp_path):
+    # A user's CD-RW burned with an identity record stopped as coverage_incomplete with holes of
+    # 38.96-39.55 and 49.50-49.97 mm: the guards around the slots are 0.3 mm a side on a CD (2026-12-08).
+    with lab_cd(tmp_path, records=True) as reader:
+        ladder, fit = read_ladder(reader, media='cd')
+    _check_identity_slots_bracketed(ladder, fit, 'cd', .7)
+
+
+def test_identity_slots_on_dvd_do_not_stop_the_measurement(tmp_path):
+    with lab_disc(tmp_path, with_gaps=True, records=True) as (_, reader):
+        ladder, fit = read_ladder(reader)
+    _check_identity_slots_bracketed(ladder, fit, 'dvd', .15)
+
+
+def test_saved_identity_slot_run_continues_on_the_same_cd(tmp_path, monkeypatch):
+    # The CD-RW's saved run stopped as coverage_incomplete; continuing it keeps every saved rung.
+    with lab_cd(tmp_path, records=True) as reader:
+        with monkeypatch.context() as patch:
+            patch.setattr(Ladder, '_identity_gaps', lambda self: [])     # the version that stopped
+            ladder, old = read_ladder(reader, media='cd')
+        assert old['completion_status'] == 'coverage_incomplete'
+        run = Path(tmp_path) / 'geo-X-20261208-171142'
+        write_outputs(ladder, str(run))
+        resumed, new = read_ladder(reader, media='cd', resume=resume_source(run, 'cd'),
+                                   ref_lba=old['reference_lba'])
+    assert new['completion_status'] == 'target_reached'
+    n = len(ladder.targets)
+    assert [r['lba'] for r in resumed.targets[:n]] == [r['lba'] for r in ladder.targets]
+    assert len(resumed.targets) - n <= 4, len(resumed.targets) - n
+    assert not coverage.calibration_gaps(new, 'cd')
+
+
+def test_identity_slot_needs_readings_at_both_edges():
+    fit = dict(coverage=dict(measured_intervals_mm=[[25.0, 38.98], [39.70, 57.0]],
+                             identity_intervals_mm=[[38.98, 39.57]]))
+    # The reading after the slot is 0.13 mm past its edge: that stretch was not measured.
+    assert coverage.calibration_gaps(fit, 'cd') == [[38.98, 39.70]]
+    fit['coverage']['measured_intervals_mm'][1][0] = 39.57
+    assert not coverage.calibration_gaps(fit, 'cd')
 
 
 def test_mini_cd_is_complete_at_its_own_edge(tmp_path, monkeypatch):

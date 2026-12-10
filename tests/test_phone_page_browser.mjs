@@ -319,7 +319,11 @@ try {
     await waitFor(() => js('document.querySelectorAll("#sent :is([data-stage=ok], [data-stage=retake], [data-stage=outlier])").length === 3'), 'phone gets three real read results', 120000);
     await shot(lang, '07-result');
     await language(lang);
-    const read = await api('/api/photos?' + query);
+    // Per-photo results reach the phone before the reading job exits; wait for the exit.
+    const read = await waitFor(async () => {
+      const photos = await api('/api/photos?' + query);
+      return photos.analysis.state !== 'reading' && photos;
+    }, 'desktop reading job finishes', 60000);
     assert.equal(read.analysis.state, 'done');
     console.log(`${lang}: ${read.adoption.state} (${read.photos.map(p => p.status).join(', ')})`);
 

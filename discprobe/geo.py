@@ -458,7 +458,7 @@ class Ladder:
         fit = {'coverage': coverage}
         assessment = assess_range(fit, (wanted_range if wanted else default_range)(
             self.media, span, coverage['readable_end_mm']))
-        if self.skipped_lbas:
+        if self.skipped_lbas or coverage.get('identity_intervals_mm'):
             missing = uncovered_gaps(fit, assessment)
             assessment.update(extrapolated_mm=missing, covered=not missing)
         return assessment
@@ -1431,6 +1431,8 @@ class Ladder:
         return dict(measured_intervals_mm=intervals, measured_lbas=good,
                     **({'skipped_intervals_mm': [[radius(a - self.block), radius(z)] for a, z in self.skipped_lbas]}
                        if self.skipped_lbas else {}),
+                    **({'identity_intervals_mm': [[radius(a - self.block), radius(z)] for a, z in identity]}
+                       if (identity := self._identity_gaps()) else {}),
                     failed=[{'lba': x, 'reason': 'no stable measurement'} for x in failed],
                     requested_intervals_mm=[[radius(a), radius(z - self.block)] for a, z in self.ranges],
                     edge_margins_mm=[radius(good[0]) - radius(min(a for a, z in self.ranges)),
@@ -1441,6 +1443,35 @@ class Ladder:
                     prediction_checks=self.prediction_checks,
                     independent_check_lbas=[p['lba'] for p in self.correction_checks],
                     readable_end_mm=self._readable_end_mm())
+
+    def _identity_gaps(self):
+        """Gaps between ranges left only by the guard around a disc identity slot that holds a record.
+
+        Every guard is at least 3000 sectors a side: a tenth of a millimetre on a DVD, but about 0.3 mm on
+        a CD, where the slots at a third and two thirds left holes of 0.6 mm and 0.5 mm. No reading can
+        go into them, so every CD or DVD measurement disc burned with an identity record stopped as
+        coverage_incomplete (a user's CD-RW, 2026-12-08). Like a skipped band, such a gap counts as
+        covered only when readings were taken at both of its edges (coverage.drawable_intervals)."""
+        tp = getattr(self, 'tp', None)
+        copies = ((getattr(tp, 'summary', None) or {}).get('disc_identity') or {}).get('copies') or []
+        # A slot with no record is read through instead (_free_empty_slots), as before.
+        slots = [s for s in getattr(tp, 'reserved_lba', None) or []
+                 if any(s[0] <= c.get('lba', -1) < s[1] and c.get('status') != 'missing' for c in copies)]
+        if not slots:
+            return []
+        from .reserved import exclude_ranges
+        guard = max(3000, tp.sectors + self.block + self.completion_sectors)   # as timing.safe_ranges
+        ranges = sorted(self.ranges)
+        gaps = []
+        for (_, start), (end, _) in zip(ranges, ranges[1:]):
+            inside = [s for s in slots if start <= s[0] and s[1] <= end]
+            # Nothing but the slots' own guards may lie in the gap: not a skipped band, a label or
+            # non-random data. Ranges are block-aligned and drop pieces of 64 sectors or less.
+            left = exclude_ranges([(start, end)], inside, self.block, guard)
+            if (inside and sum(z - a for a, z in left) <= 64 + self.block
+                    and not any(a < end and start < z for a, z in self.skipped_lbas)):
+                gaps.append((start, end))
+        return gaps
 
     def _readable_end_mm(self):
         """Radius of the outermost sector this disc lets the ladder read: the recorded end, less guards."""
