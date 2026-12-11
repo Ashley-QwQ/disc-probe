@@ -109,6 +109,8 @@ TEXT = {
     'Geometric total: {a} sectors (whole medium; unknown is not zero)': '几何总量：{a} 扇区（整张介质；未知不等于零）',
     'Writable capacity of this blank: {a} sectors (burn limit; unknown is not zero)': '这张空盘的可写容量：{a} 扇区（刻录上限；未知不等于零）',
     'Random-mirror length: not measured by info; random --sectors chooses the file length (DVD default 2295104).': '随机镜像长度：info 不测这个数；由 random --sectors 选择文件长度（DVD 默认 2295104）。',
+    'Random-mirror length: not measured by info; random --sectors chooses the file length.': '随机镜像长度：info 不测这个数；由 random --sectors 选择文件长度。',
+    'Writable capacity: {a} sectors (this BD-RE is formatted; a burn overwrites this whole space)': '可写容量：{a} 扇区（这张 BD-RE 已格式化，刻录会覆盖整个空间）',
     'disexport --sectors chooses the mapping total to match DiscImageStudio; timing / geo use the readable recorded area.': 'disexport --sectors 选择与 DiscImageStudio 一致的映射总量；timing / geo 使用已写入的可读区域。',
     'Random-mirror length: {a} sectors; random --sectors controls this file, not the geometric total or blank writable capacity.': '随机镜像长度：{a} 扇区；random --sectors 控制此文件长度，与几何总量、空盘可写容量分别记录。',
     'Diagnostics: {a}': '诊断包：{a}',

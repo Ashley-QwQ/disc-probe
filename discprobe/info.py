@@ -321,11 +321,21 @@ def summarize(r: dict) -> list[str]:
     words = capacity_words(r)
     geometric = words['geometric_total_sectors'] if words['geometric_total_sectors'] is not None else 'unknown'
     writable = words['blank_writable_sectors'] if words['blank_writable_sectors'] is not None else 'unknown'
-    lines += [f"Geometric total: {geometric} sectors (whole medium; unknown is not zero)",
-              f"Writable capacity of this blank: {writable} sectors (burn limit; unknown is not zero)",
-              'Random-mirror length: not measured by info; random --sectors chooses the file length (DVD default 2295104).',
+    profile = parsed('configuration').get('current_profile')
+    # The DVD numbers below (random default, DVD-R vs DVD+R) mean nothing on a CD or Blu-ray.
+    dvd_words = mmc.media_family(profile) not in ('cd', 'bd')
+    last_lba = parsed('capacity').get('last_lba')
+    lines.append(f"Geometric total: {geometric} sectors (whole medium; unknown is not zero)")
+    if profile == 0x43 and words['blank_writable_sectors'] is None and type(last_lba) is int and last_lba > 0:
+        # A formatted BD-RE is never "blank"; a burn overwrites the formatted address space READ CAPACITY reports.
+        lines.append(f"Writable capacity: {last_lba + 1} sectors (this BD-RE is formatted; a burn overwrites this whole space)")
+    else:
+        lines.append(f"Writable capacity of this blank: {writable} sectors (burn limit; unknown is not zero)")
+    lines += ['Random-mirror length: not measured by info; random --sectors chooses the file length'
+              + (' (DVD default 2295104).' if dvd_words else '.'),
               'disexport --sectors chooses the mapping total to match DiscImageStudio; timing / geo use the readable recorded area.']
-    lines.append('A blank DVD-R writable count such as 2297888 and a DVD+R random/preset length such as 2295104 can both be correct; they describe different limits.')
+    if dvd_words:
+        lines.append('A blank DVD-R writable count such as 2297888 and a DVD+R random/preset length such as 2295104 can both be correct; they describe different limits.')
     from .capacity import recordable_capacity
     recordable = recordable_capacity(r)
     if recordable:
