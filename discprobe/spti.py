@@ -3,6 +3,9 @@
 Timestamps are taken with time.perf_counter_ns() immediately around DeviceIoControl,
 so they include the OS storage stack and the SATA link but nothing from Python
 beyond the ctypes call itself.
+
+A call the driver never finishes (some USB bridges ignore TimeOutValue) is cancelled by
+io_watchdog from another thread; the call path itself is unchanged.
 """
 
 from __future__ import annotations
@@ -10,9 +13,11 @@ from __future__ import annotations
 import ctypes
 import errno
 import string
+import threading
 import time
 from ctypes import wintypes
 
+from . import io_watchdog
 from .scsi import DATA_IN, DATA_NONE, DATA_OUT, ScsiResult, check_allowed, parse_sense
 
 IOCTL_SCSI_PASS_THROUGH_DIRECT = 0x4D014
@@ -82,6 +87,9 @@ _VirtualAlloc.restype = ctypes.c_void_p
 _VirtualFree = _kernel32.VirtualFree
 _VirtualFree.argtypes = [ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD]
 
+_get_native_id = threading.get_native_id
+_monotonic = time.monotonic
+
 _GetDriveTypeW = _kernel32.GetDriveTypeW
 _GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
 
@@ -114,6 +122,10 @@ def raise_priority() -> bool:
 
 
 class SptiDevice:
+    # Defaults for devices built without __init__ (tests): never watched, never closed late.
+    _watch = io_watchdog.UNWATCHED
+    _close_pending = False
+
     def __init__(self, drive: str):
         letter = drive.rstrip(":\\/").upper()
         if len(letter) != 1 or letter not in string.ascii_uppercase:
@@ -137,6 +149,8 @@ class SptiDevice:
             raise MemoryError("VirtualAlloc failed")
         self._req = SPTD_WITH_SENSE()
         self._returned = wintypes.DWORD()
+        self._watch = io_watchdog.CommandWatch(handle)
+        io_watchdog.watchdog.register(self._watch)
 
     def execute(self, cdb: bytes, data_len: int = 0, direction: int = DATA_IN,
                 timeout_s: int = 30) -> ScsiResult:
@@ -169,10 +183,22 @@ class SptiDevice:
         for i, b in enumerate(cdb):
             sptd.Cdb[i] = b
         size = ctypes.sizeof(req)
-        t0 = time.perf_counter_ns()
-        ok = _DeviceIoControl(self._handle, IOCTL_SCSI_PASS_THROUGH_DIRECT, ctypes.byref(req), size,
-                              ctypes.byref(req), size, ctypes.byref(self._returned), None)
-        t1 = time.perf_counter_ns()
+        watch = self._watch
+        try:
+            # Arm the watchdog: attribute stores only, before t0. `deadline` goes last.
+            watch.tid = _get_native_id()
+            watch.name = name
+            watch.timeout_s = timeout_s
+            watch.fired = watch.stuck = False
+            watch.deadline = _monotonic() + timeout_s + io_watchdog.GRACE_S
+            t0 = time.perf_counter_ns()
+            ok = _DeviceIoControl(self._handle, IOCTL_SCSI_PASS_THROUGH_DIRECT, ctypes.byref(req), size,
+                                  ctypes.byref(req), size, ctypes.byref(self._returned), None)
+            t1 = time.perf_counter_ns()
+        finally:
+            watch.deadline = 0.0
+        if watch.fired or self._close_pending:
+            return self._finish_late(ok, name, timeout_s, xfer_len, t0, t1)
         if not ok:
             err = ctypes.get_last_error()
             raise OSError(err, f"{name}: DeviceIoControl failed (limit {timeout_s}s): {ctypes.FormatError(err).strip().rstrip('.')}. "
@@ -181,7 +207,33 @@ class SptiDevice:
         sense = parse_sense(bytes(req.sense)) if sptd.ScsiStatus else None
         return ScsiResult(sptd.ScsiStatus, data, sense, t0, t1)
 
+    def _finish_late(self, ok, name, timeout_s, xfer_len, t0, t1) -> ScsiResult:
+        """After a call the watchdog cancelled, or one another thread asked to close during."""
+        try:
+            if not ok:
+                err = ctypes.get_last_error()
+                if self._watch.fired:
+                    raise io_watchdog.CommandTimeout(name, timeout_s)
+                raise OSError(err, f"{name}: DeviceIoControl failed (limit {timeout_s}s): {ctypes.FormatError(err).strip().rstrip('.')}. "
+                              "Reload this same disc and retry; save diagnostics if it repeats.")
+            sptd = self._req.sptd
+            data = ctypes.string_at(self._buf, min(sptd.DataTransferLength, xfer_len)) if xfer_len else b""
+            sense = parse_sense(bytes(self._req.sense)) if sptd.ScsiStatus else None
+            return ScsiResult(sptd.ScsiStatus, data, sense, t0, t1)
+        finally:
+            if self._close_pending:
+                self._close_pending = False
+                self.close()
+
     def close(self) -> None:
+        if self._watch.deadline and self._watch.tid != _get_native_id():
+            # A command is still in the driver on another thread, perhaps one that ignored
+            # the cancel. Freeing the buffer now would let it land in freed memory, and
+            # CloseHandle on this synchronous handle would wait for the call anyway: the
+            # calling thread closes when the call returns, or the process exit does.
+            self._close_pending = True
+            return
+        io_watchdog.watchdog.unregister(self._watch)
         if self._buf:
             _VirtualFree(self._buf, 0, MEM_RELEASE)
             self._buf = None

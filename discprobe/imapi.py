@@ -21,6 +21,10 @@ IMAPI2 reports a CHECK CONDITION as the success code S_IMAPI_COMMAND_HAS_SENSE_D
 (0x00AA0200) with the sense bytes in the caller's buffer; that becomes a ScsiResult with
 status 0x02. A failing HRESULT means the command never ran and raises OSError, as a
 failing DeviceIoControl does in spti.py.
+
+imapi2.dll sends the command with a synchronous DeviceIoControl on the calling thread. If
+the driver never finishes it, io_watchdog cancels it with CancelSynchronousIo on that
+thread, as spti.py does; the call path itself is unchanged.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ import threading
 import time
 from ctypes import wintypes
 
+from . import io_watchdog
 from .scsi import DATA_IN, DATA_NONE, DATA_OUT, ScsiResult, check_allowed, parse_sense
 
 BUFFER_BYTES = 128 * 1024
@@ -293,7 +298,13 @@ def _recorders() -> tuple[list[tuple[str, list[str], _Dispatch]], list[str]]:
     return out, errors
 
 
+_get_native_id = threading.get_native_id
+_monotonic = time.monotonic
+
+
 class ImapiDevice:
+    _watch = io_watchdog.UNWATCHED       # for devices built without __init__ (tests)
+
     def label_session_state(self):
         """Read-only MMC NWA query over the non-admin IMAPI transport."""
         from .labelsession import disc_state
@@ -352,6 +363,8 @@ class ImapiDevice:
         self._cdb = (ctypes.c_ubyte * 16)()
         self._sense = (ctypes.c_ubyte * SENSE_BYTES)()
         self._fetched = ctypes.c_ulong()
+        self._watch = io_watchdog.CommandWatch()  # the handle is imapi2.dll's: cancel by thread
+        io_watchdog.watchdog.register(self._watch)
 
     def execute(self, cdb: bytes, data_len: int = 0, direction: int = DATA_IN,
                 timeout_s: int = 30) -> ScsiResult:
@@ -375,7 +388,7 @@ class ImapiDevice:
             raise ValueError(f"CDB length {len(cdb)} is outside 1..16")
         if data_len < 0:
             raise ValueError("transfer length must not be negative")
-        check_allowed(cdb)
+        name = check_allowed(cdb)
         if direction == DATA_OUT:
             raise PermissionError("data-out commands are not used by this probe")
         if data_len > BUFFER_BYTES:
@@ -386,15 +399,27 @@ class ImapiDevice:
         ctypes.memmove(self._cdb, cdb, len(cdb))
         ctypes.memset(self._sense, 0, SENSE_BYTES)
         self._fetched.value = 0
-        if data_len and direction != DATA_NONE:
-            t0 = time.perf_counter_ns()
-            hr = self._get_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s,
-                                self._buf, data_len, ctypes.byref(self._fetched))
-            t1 = time.perf_counter_ns()
-        else:
-            t0 = time.perf_counter_ns()
-            hr = self._no_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s)
-            t1 = time.perf_counter_ns()
+        watch = self._watch
+        try:
+            # Arm the watchdog: attribute stores only, before t0. `deadline` goes last.
+            watch.tid = _get_native_id()
+            watch.name = name
+            watch.timeout_s = timeout_s
+            watch.fired = watch.stuck = False
+            watch.deadline = _monotonic() + timeout_s + io_watchdog.GRACE_S
+            if data_len and direction != DATA_NONE:
+                t0 = time.perf_counter_ns()
+                hr = self._get_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s,
+                                    self._buf, data_len, ctypes.byref(self._fetched))
+                t1 = time.perf_counter_ns()
+            else:
+                t0 = time.perf_counter_ns()
+                hr = self._no_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s)
+                t1 = time.perf_counter_ns()
+        finally:
+            watch.deadline = 0.0
+        if hr < 0 and watch.fired:
+            raise io_watchdog.CommandTimeout(name, timeout_s)
         if hr < 0:
             u_hr = hr & 0xFFFFFFFF
             if u_hr in (0x80070079, 0x800705B4, 0xC0AA020D):
@@ -434,6 +459,7 @@ class ImapiDevice:
         if self._closed:
             return
         self._closed = True
+        io_watchdog.watchdog.unregister(self._watch)
         self._close_event.clear()
         rec = self._rec
         if rec is not None and rec.ptr:

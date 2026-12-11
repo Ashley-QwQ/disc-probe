@@ -127,9 +127,44 @@ def _lane(path, name):
 def _acquire(path, *, create=True):
     try:
         with file_lock(path, create=create) as stream:
-            yield stream
+            with _holding_lock:
+                _holding.add(stream)
+            try:
+                yield stream
+            finally:
+                with _holding_lock:
+                    _holding.discard(stream)
     except FileLocked:
         raise DriveBusy(_owner(path)) from None
+
+
+# Every drive lock this process holds, so that release_held() can drop them from any thread.
+_holding = set()
+_holding_lock = threading.Lock()
+
+
+def release_held():
+    """Unlock every drive lock this process holds, from any thread, leaving the descriptors open.
+
+    Only for a process about to exit while a thread is stuck inside the driver
+    (io_watchdog): Windows closes the handles only once that thread is gone, which can
+    take minutes or longer, and until then the drive would look busy to every other DP.
+    """
+    with _holding_lock:
+        streams = list(_holding)
+        _holding.clear()
+    for stream in streams:
+        try:
+            fd = stream.fileno()
+            if os.name == "nt":
+                import msvcrt
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        except (OSError, ValueError):
+            pass
 
 
 @contextmanager
