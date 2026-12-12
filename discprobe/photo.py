@@ -661,28 +661,46 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
         record["burn_record"] = burn_record
     if phi_out is not None:
         record["phi"] = pcal.combine_phi([p.get("phi") for p in readings])
-        try:
-            written = write_phi_correction(phi_out, record["phi"], folder=folder, fit=fit, base=phi_base,
-                                           applied_L_mm=offset, photos=[p.get("name") for p in readings])
-        except ValueError as exc:
-            record["phi"]["correction"] = result["phi_correction"] = None
-            record["phi"]["why"] = str(exc)
-            log(f"No angle correction written: {exc}")
-        else:
-            record["phi"]["correction"] = result["phi_correction"] = str(Path(phi_out).resolve())
-            log(f"Angle correction from the photos: {Path(phi_out).resolve()} "
-                f"({written['bins']} bands, {written['radius_valid_mm'][0]:.2f}-{written['radius_valid_mm'][1]:.2f} mm, "
-                f"bend {written['bend_rms_deg']:.3f} deg rms). Use it with image --correction.")
+        # Binds the file to this read; named before it exists and dropped below if none is written.
+        record["phi"]["read_id"] = secrets.token_hex(8)
+        record["phi"]["correction"] = result["phi_correction"] = str(Path(phi_out).resolve())
     if trial:
         del record['source_geo']
         record['source_starter'] = starter_evidence
     target = folder / "photo.json"
-    temporary = folder / (".photo-" + secrets.token_hex(8) + ".json")
-    try:
-        temporary.write_text(_photo_json(record), encoding="utf-8")
-        temporary.replace(target)
-    finally:
-        temporary.unlink(missing_ok=True)
+
+    def save():
+        temporary = folder / (".photo-" + secrets.token_hex(8) + ".json")
+        try:
+            temporary.write_text(_photo_json(record), encoding="utf-8")
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    save()
+    if phi_out is not None:
+        # Take out only the L a picture made now applies by itself (the photo_l gate), not this read's offset:
+        # a refused photo L (unknown drive, no burn details) leaves the whole of it in the file.
+        try:
+            decision = photo_l(summary)
+        except Exception:
+            decision = {}
+        applied = decision["L_mm"] if decision.get("written") and _finite(decision.get("L_mm")) else None
+        try:
+            written = write_phi_correction(phi_out, record["phi"], folder=folder, fit=fit, base=phi_base,
+                                           applied_L_mm=applied, photos=[p.get("name") for p in readings],
+                                           read_id=record["phi"]["read_id"])
+        except ValueError as exc:
+            record["phi"]["correction"] = result["phi_correction"] = None
+            record["phi"]["why"] = str(exc)
+            save()
+            log(f"No angle correction written: {exc}")
+        else:
+            taken = (f"photo L {applied:+.4f} mm taken out, as image applies it" if applied is not None
+                     else "no photo L taken out: image does not apply one for this run")
+            log(f"Angle correction from the photos: {Path(phi_out).resolve()} "
+                f"({written['bins']} bands, {written['radius_valid_mm'][0]:.2f}-{written['radius_valid_mm'][1]:.2f} mm, "
+                f"bend {written['bend_rms_deg']:.3f} deg rms; {taken}). Use it with image --correction.")
     if trial:
         application = starter.photo_decision(summary, target, media=media)
         result['starter'] = dict(written=application['written'], reason=application.get('reason'))
@@ -720,11 +738,11 @@ PHI_MEANING = ("a byte placed at model angle theta appears at theta + phi(r) (de
                "in data-side view); draw with the design sampled at theta + phi(r)")
 
 
-def write_phi_correction(path, combined, *, folder, fit, base=None, applied_L_mm=None, photos=()):
+def write_phi_correction(path, combined, *, folder, fit, base=None, applied_L_mm=None, photos=(), read_id=None):
     """The photos' phi(r) as an angle-correction file, added to the correction the target was burned with.
 
     The target was laid out with `base`, so the photos show only what it left: the file holds the sum. Any L that
-    the photo result applies by itself (photo.json) is taken out, so image does not count it twice. Linear between
+    image applies by itself (applied_L_mm, from photo_l) is taken out, so image does not count it twice. Linear between
     band centres, held constant outside the bands (as every correction file is)."""
     from . import pcal
     from .imagedisc import geometry_fit, load_correction
@@ -758,6 +776,8 @@ def write_phi_correction(path, combined, *, folder, fit, base=None, applied_L_mm
            "rms_between_photos_deg": combined.get("rms_between_photos_deg"),
            "bend_rms_deg": float(np.sqrt(np.mean((phi - A @ q) ** 2))),
            "applied_L_mm": applied_L_mm, "base": None if base is None else Path(base).name}
+    if read_id is not None:
+        out["read_id"] = read_id
     if (geo := geometry_fit(str(folder))) is not None:
         out["geo_fit"] = geo
     Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -778,9 +798,9 @@ PHI_FILE = "phi.json"
 def photo_phi(run_dir):
     """The angle correction the run's latest photo read wrote (PHI_FILE), while it still belongs to that read.
 
-    None when the latest read wrote none, or the file is not the one photo.json names. The file takes out the
-    photo L of that read (applied_L_mm), so a picture may use it only while the same L is applied; the
-    caller checks that against photo_l(). Reads files only."""
+    None when the latest read wrote none, or the file is not the one photo.json names (same path and read_id).
+    The file takes out the photo L image applied when it was written (applied_L_mm, None for none), so a picture
+    may use it only while the same L is applied; usable_photo_phi() checks that against photo_l(). Reads files only."""
     folder = Path(run_dir)
     path = folder / PHI_FILE
     if not path.is_file():
@@ -795,7 +815,7 @@ def photo_phi(run_dir):
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
         return None
-    if not isinstance(data, dict) or data.get("source") != "photo-phi" or data.get("applied_L_mm") != record.get("offset_mm"):
+    if not isinstance(data, dict) or data.get("source") != "photo-phi" or not isinstance(data.get("read_id"), str) or data["read_id"] != summary.get("read_id"):
         return None
     out = dict(path=str(path.resolve()), applied_L_mm=data.get("applied_L_mm"))
     for key in ("bend_rms_deg", "n_photos", "bins", "rms_between_photos_deg", "radius_valid_mm"):

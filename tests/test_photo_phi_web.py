@@ -2,6 +2,7 @@
 import json
 from unittest.mock import Mock
 
+import numpy as np
 from PIL import Image
 import pytest
 
@@ -117,3 +118,24 @@ def test_image_takes_the_photo_correction_only_while_it_fits(check, monkeypatch)
     (run / photo.PHI_FILE).unlink()
     with pytest.raises(webui.APIError, match="no longer fits"):
         webui.command(payload(photo_phi=True), root, [])
+
+
+def test_a_photo_l_that_image_will_not_apply_stays_in_the_file(check, monkeypatch):
+    """Unknown drive, missing burn details: photo_l refuses, so the correction keeps the whole L/r."""
+    root, run = check
+    read_with_burn_record(root, run, monkeypatch)
+    kept = json.loads((run / photo.PHI_FILE).read_text(encoding="utf-8"))
+    assert kept["applied_L_mm"] == 1.0
+    real = photo.photo_l
+    monkeypatch.setattr(photo, "photo_l", lambda *a, **k: dict(written=False, reason="unknown_drive"))
+    read_with_burn_record(root, run, monkeypatch)
+    whole = json.loads((run / photo.PHI_FILE).read_text(encoding="utf-8"))
+    record = json.loads((run / "photo.json").read_text(encoding="utf-8"))
+    assert whole["applied_L_mm"] is None and record["offset_mm"] == 1.0
+    assert whole["read_id"] == record["phi"]["read_id"] != kept["read_id"]
+    r = np.array(whole["spline"]["t"][1:-1])
+    assert np.allclose(np.array(whole["spline"]["c"]) - np.array(kept["spline"]["c"]), np.degrees(1.0 / r))
+    # A picture that applies no photo L may use it; one that applies the read's L may not.
+    assert photo.usable_photo_phi(run) is not None
+    monkeypatch.setattr(photo, "photo_l", real)
+    assert photo.photo_l(run)["written"] and photo.usable_photo_phi(run) is None
