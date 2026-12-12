@@ -779,6 +779,198 @@ def fit_votes(t, r, tau, w0=None):
     return q, e, cov, sc
 
 
+# ---------------------------------------------------------------- reader: phi(r) without the 1/r model
+
+PHI_BIN_MM = 0.75          # radial bin for phi(r): three polar rows
+PHI_MIN_SNR = 3.5
+PHI_MIN_VOTES = 3
+PHI_MIN_BINS = 6
+PHI_MIN_SPAN_MM = 15.0
+PHI_BEND_CHI2 = 4.0
+PHI_BEND_DEG = 0.15        # bins further than this (rms) from c + L/r: the pattern is bent, not just shifted
+
+
+def _phi_bins(radii, zones, energy, bin_mm=PHI_BIN_MM):
+    """Row indices of each radial bin, zone by zone; a short remainder joins the last bin of its zone.
+    Rows where the template is blank (a zone's exact edge) are left out: they would pull a bin's radius."""
+    bins = []
+    for lo, hi in zones:
+        idx = np.nonzero((radii >= lo) & (radii <= hi) & (energy > 0.25 * np.median(energy[energy > 0])))[0]
+        if len(idx) == 0:
+            continue
+        per = max(1, int(round(bin_mm / DR)))
+        groups = [idx[i:i + per] for i in range(0, len(idx), per)]
+        if len(groups) > 1 and len(groups[-1]) < per:
+            groups[-2] = np.concatenate([groups[-2], groups[-1]])
+            groups.pop()
+        bins.extend(groups)
+    return bins
+
+
+def _peak(seg):
+    j = int(seg.argmax())
+    if 0 < j < len(seg) - 1:
+        a, b, c_ = seg[j - 1], seg[j], seg[j + 1]
+        den = a - 2 * b + c_
+        return j, (0.5 * (a - c_) / den if den != 0 else 0.0)
+    return j, 0.0
+
+
+def phi_votes(G, Tf, usable, radii, bins, centre, nsec=12, half_win_deg=4.0):
+    """Each (sector, radial bin) cell finds its own tau within half_win_deg of centre[bin] (radians)."""
+    nt = G.shape[-1]
+    th = np.arange(nt) * 2 * np.pi / nt
+    w_half = max(2, int(half_win_deg / 360 * nt))
+    far = int(8.0 / 360 * nt)
+    lags = np.arange(-w_half, w_half + 1)
+    off_mask = np.ones(nt, bool)
+    off_mask[np.arange(-far, far + 1) % nt] = False
+    out = []
+    for b, rows in enumerate(bins):
+        if not np.isfinite(centre[b]):
+            continue
+        k = int(np.round((centre[b] % (2 * np.pi)) / (2 * np.pi) * nt))
+        frac = ((centre[b] - k * 2 * np.pi / nt) + np.pi) % (2 * np.pi) - np.pi
+        rm = float(radii[rows].mean())
+        Gd = np.roll(G[:, rows], -k, axis=-1)
+        ud = np.roll(usable[rows], -k, axis=-1)
+        for s in range(nsec):
+            a0 = 2 * np.pi * (s + 0.5) / nsec
+            # the sector is fixed in the photo; in the detwisted frame it sits at a0 - centre
+            d = (th + centre[b] - a0 + np.pi) % (2 * np.pi) - np.pi
+            w = (np.abs(d) < np.pi / nsec).astype(np.float32)
+            if float(ud[:, w > 0].mean()) < 0.5:
+                continue
+            X = np.zeros((3, nt // 2 + 1), complex)
+            for c in range(3):
+                X[c] = (np.fft.rfft(Gd[c] * w, axis=1) * np.conj(Tf[rows])).sum(0)
+            cc = np.fft.irfft(X, n=nt, axis=-1)
+            m = np.sqrt((cc * cc).sum(0))
+            seg = m[lags % nt]
+            j, sub = _peak(seg)
+            off = m[off_mask]
+            noise = 1.4826 * np.median(np.abs(off - np.median(off))) + 1e-9
+            snr = (seg[j] - np.median(off)) / noise
+            tau = centre[b] + (lags[j] + sub) * 2 * np.pi / nt - frac
+            out.append((a0, rm, tau, snr, j in (0, len(seg) - 1), b))
+    return np.array(out, float).reshape(-1, 6)
+
+
+def fit_phi(t, r, tau, b, nbin, w0=None):
+    """IRLS for tau = phi[b] + ty cos t / r - tx sin t / r + 2-theta terms. phi is free in every bin."""
+    used = np.unique(b.astype(int))
+    col = {k: i for i, k in enumerate(used)}
+    A = np.zeros((len(r), len(used) + 4))
+    A[np.arange(len(r)), [col[int(k)] for k in b]] = 1
+    A[:, -4:] = np.column_stack([np.cos(t) / r, np.sin(t) / r, np.cos(2 * t), np.sin(2 * t)])
+    w = np.ones(len(r)) if w0 is None else w0.copy()
+    for _ in range(10):
+        q, *_ = np.linalg.lstsq(A * w[:, None], tau * w, rcond=None)
+        e = tau - A @ q
+        sc = max(1.4826 * np.median(np.abs(e)), math.radians(0.05))
+        w = np.sqrt(np.minimum(1.0, 1.5 * sc / np.maximum(np.abs(e), 1e-9))) * (1.0 if w0 is None else w0)
+    AtA = (A * (w * w)[:, None]).T @ A
+    cov = np.linalg.pinv(AtA) * float(np.sum((w * e) ** 2) / max(len(r) - A.shape[1], 1))
+    phi, sig = np.full(nbin, np.nan), np.full(nbin, np.nan)
+    phi[used] = q[:len(used)]
+    sig[used] = np.sqrt(np.maximum(np.diag(cov)[:len(used)], 0))
+    return phi, sig, q[-4:], e, sc
+
+
+def phi_curve(G, good, T_hp, radii, zones, c0, L0, nsec=12):
+    """tau(r) bin by bin, without assuming c + L / r. Every zone's code is the same at all its radii, so each
+    radial bin can be read alone; a pattern bent like < or > inside a zone then shows instead of failing the
+    1 / r fit. Returns radii, tau (deg, includes the free rotation), its sigma and the bend from c + L / r."""
+    nt = T_hp.shape[1]
+    Tf = np.fft.rfft(T_hp, axis=1)
+    usable = good if good is not None else (G[0] != 0)
+    energy = (T_hp * T_hp).sum(1)
+    bins = _phi_bins(radii, zones, energy)
+    # Each row counts by its template energy, so the bin's radius is where its signal comes from.
+    rb = np.array([float(np.average(radii[rows], weights=energy[rows])) for rows in bins])
+    # Start every bin from the whole-photo reading; a bend of a few degrees is still inside the first window.
+    centre = c0 + L0 / rb
+    phi = sig = None
+    V = np.zeros((0, 6))
+    for half in (4.0, 2.0, 1.0):
+        v = phi_votes(G, Tf, usable, radii, bins, centre, nsec=nsec, half_win_deg=half)
+        V = v[(v[:, 3] >= PHI_MIN_SNR) & (v[:, 4] == 0)] if len(v) else v
+        if len(V) < 8:
+            break
+        phi, sig, pose, e, sc = fit_phi(V[:, 0], V[:, 1], V[:, 2], V[:, 5], len(bins))
+        # A bin with fewer than three votes has little check on itself: keep its old centre.
+        counts = np.bincount(V[:, 5].astype(int), minlength=len(bins))
+        ok = np.isfinite(phi) & (counts >= PHI_MIN_VOTES)
+        centre = np.where(ok, phi, centre)
+    out = dict(bin_mm=PHI_BIN_MM, radius_mm=rb.round(4).tolist(), n_votes=int(len(V)))
+    if phi is None or len(V) < 8:
+        return dict(out, status="too_few_votes", tau_deg=None, sigma_deg=None)
+    counts = np.bincount(V[:, 5].astype(int), minlength=len(bins))
+    ok = np.isfinite(phi) & (counts >= PHI_MIN_VOTES)
+    # No bin is surer than its votes' robust scatter allows, whatever the covariance says.
+    sig = np.maximum(sig, sc / np.sqrt(np.maximum(counts, 1)))
+    tau_deg = np.where(ok, np.degrees(phi), np.nan)
+    sig_deg = np.where(ok, np.degrees(sig), np.nan)
+    out.update(tau_deg=[None if not np.isfinite(x) else round(float(x), 5) for x in tau_deg],
+               sigma_deg=[None if not np.isfinite(x) else round(float(x), 5) for x in sig_deg],
+               votes_per_bin=counts.tolist(), n_bins=int(ok.sum()),
+               pose={"ty_mm": float(pose[0]), "tx_mm": float(-pose[1]), "c2": math.degrees(pose[2]),
+                     "s2": math.degrees(pose[3])})
+    if ok.sum() < PHI_MIN_BINS or rb[ok].max() - rb[ok].min() < PHI_MIN_SPAN_MM:
+        return dict(out, status="too_few_bins")
+    # How far the bins are from the best c + L / r: that is what a single L cannot take up.
+    A = np.column_stack([np.ones(ok.sum()), 1 / rb[ok]])
+    wts = 1 / np.maximum(sig_deg[ok], 0.02)
+    q, *_ = np.linalg.lstsq(A * wts[:, None], tau_deg[ok] * wts, rcond=None)
+    bend = tau_deg[ok] - A @ q
+    chi2 = float(np.mean((bend / sig_deg[ok]) ** 2))
+    out.update(L_mm=float(math.radians(q[1])), bend_rms_deg=float(np.sqrt(np.mean(bend ** 2))),
+               bend_max_deg=float(np.abs(bend).max()), bend_chi2=chi2,
+               r_span_mm=float(rb[ok].max() - rb[ok].min()))
+    # Bent only when the bend is both large and well above what the bins' own scatter would make.
+    out["status"] = "bent" if out["bend_rms_deg"] > PHI_BEND_DEG and chi2 > PHI_BEND_CHI2 else "ok"
+    return out
+
+
+def combine_phi(curves):
+    """One phi(r) from several photos of one disc: a common curve plus each photo's own rotation."""
+    use = [c for c in curves if c and c.get("status") in ("ok", "bent")]
+    if not use:
+        return {"status": "no_curve", "n_photos": 0}
+    rb = np.array(use[0]["radius_mm"])
+    if any(c["radius_mm"] != use[0]["radius_mm"] for c in use):
+        return {"status": "different_bins", "n_photos": len(use)}
+    nb, npho = len(rb), len(use)
+    rows, ys, ws = [], [], []
+    for p, c in enumerate(use):
+        for b, (t, s) in enumerate(zip(c["tau_deg"], c["sigma_deg"])):
+            if t is None:
+                continue
+            a = np.zeros(nb + npho)
+            a[b], a[nb + p] = 1, 1
+            rows.append(a), ys.append(t), ws.append(1 / max(s, 0.02))
+    A, y, w = np.array(rows), np.array(ys), np.array(ws)
+    # gauge: the curve's weighted mean is zero (the rotation is free)
+    have = np.unique(np.nonzero(A[:, :nb])[1])
+    g = np.zeros(nb + npho)
+    g[have] = 1
+    A2 = np.vstack([A * w[:, None], 1e3 * g])
+    y2 = np.r_[y * w, 0]
+    q, *_ = np.linalg.lstsq(A2, y2, rcond=None)
+    e = y - A @ q
+    phi = np.full(nb, np.nan)
+    phi[have] = q[have]
+    n = np.bincount(np.nonzero(A[:, :nb])[1], minlength=nb)
+    spread = np.full(nb, np.nan)
+    for b in have:
+        m = A[:, b] == 1
+        spread[b] = float(np.sqrt(np.mean(e[m] ** 2))) if m.sum() > 1 else np.nan
+    return {"status": "ok", "n_photos": npho, "radius_mm": rb.tolist(),
+            "phi_deg": [None if not np.isfinite(x) else round(float(x), 5) for x in phi],
+            "photos_per_bin": n.tolist(),
+            "spread_deg": [None if not np.isfinite(x) else round(float(x), 5) for x in spread],
+            "rms_between_photos_deg": float(np.sqrt(np.mean(e ** 2))) if len(e) > nb else None}
+
 # ---------------------------------------------------------------- reader: whole photo
 
 DEFAULT_L_RANGE = (-45.0, 45.0)
@@ -803,17 +995,18 @@ def dvd_completion_blocks(L_mm, bit_nm):
 
 
 def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda *_: None,
-               *, dvd_bit_nm=None):
+               *, dvd_bit_nm=None, phi=False):
     """Supply the measured DVD fit's bit length to search for ECC-block offsets.
 
     CD and DVD use the same target pattern. An unlabelled photo keeps its original search.
+    phi=True also reads tau(r) bin by bin (result key "phi"); without it the result is unchanged.
     """
     step = min(0.6, 0.5 * design.min_feature_mm)
     Ls = np.arange(L_range[0], L_range[1] + 1e-6, step)
     # The rim, ring and polar stages do not depend on L: a retry reuses them and only scans the new windows.
     # Redoing them doubled the time of a failing photo (20 s to 45 s on a Disc Lab photo, 2026-12-05).
     geometry = {}
-    first = _read_range(rgb8, design, focal_px, Ls, log, geometry)
+    first = _read_range(rgb8, design, focal_px, Ls, log, geometry, phi=phi)
     if first["status"] == "ok" and tuple(L_range) != DEFAULT_L_RANGE and dvd_bit_nm is not None:
         blocks = dvd_completion_blocks(first["L_mm"], dvd_bit_nm)
         if blocks is not None:
@@ -828,7 +1021,7 @@ def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda 
     indices = np.arange(len(Ls))
     offsets = [round(n * block / step) for n in (-2, -1, 0, 1, 2)]
     grid = L_range[0] + step * np.unique(np.concatenate([indices + k for k in offsets]))
-    wide = _read_range(rgb8, design, focal_px, grid, log, geometry)
+    wide = _read_range(rgb8, design, focal_px, grid, log, geometry, phi=phi)
     if wide["status"] == "ok" and not L_range[0] <= wide["L_scan_mm"] <= L_range[1]:
         blocks = dvd_completion_blocks(wide["L_mm"], dvd_bit_nm)
         if blocks is not None:
@@ -837,12 +1030,12 @@ def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda 
     return first
 
 
-def _read_range(rgb8, design, focal_px, Ls, log, geometry=None):
+def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
     """rgb8: uint8 H x W x 3. Returns a dict; 'status' is 'ok' or names why L should not be trusted.
 
     geometry, when given, keeps the L-independent stages for a second scan of the same photo."""
     if geometry:
-        return _scan_range(dict(geometry["base"]), geometry, design, Ls)
+        return _scan_range(dict(geometry["base"]), geometry, design, Ls, phi=phi)
     h, w = rgb8.shape[:2]
     if focal_px is None:
         focal_px = 26.0 / 36.0 * max(w, h)
@@ -880,10 +1073,10 @@ def _read_range(rgb8, design, focal_px, Ls, log, geometry=None):
     state = dict(base=dict(res), tried=tried, lg=lg_cache, polar={}, px_mm_of=px_mm_of, T_hp=None)
     if geometry is not None:
         geometry.update(state)
-    return _scan_range(res, state, design, Ls)
+    return _scan_range(res, state, design, Ls, phi=phi)
 
 
-def _scan_range(res, state, design, Ls):
+def _scan_range(res, state, design, Ls, phi=False):
     """Scan L over the located geometries, then vote; the second half of _read_range."""
     tried, lg_cache, polar, px_mm_of = state["tried"], state["lg"], state["polar"], state["px_mm_of"]
     T_hp = state["T_hp"]
@@ -915,6 +1108,9 @@ def _scan_range(res, state, design, Ls):
     L0, c0 = float(Ls[i]), float(cs[i])
     res["L_scan_mm"] = L0
     res["c_scan_rad"] = c0
+    if phi:
+        # Read before the votes: a bent pattern is exactly what can leave too few of them for L.
+        res["phi"] = phi_curve(G, good, T_hp, radii, design.zones, c0, L0)
     q, e_, cov, sc, V = None, None, None, None, None
     for it in range(3):
         V = None

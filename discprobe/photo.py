@@ -98,6 +98,12 @@ def add_parser(sub):
     sp.add_argument("--burn-path", help="target burn program/path, e.g. DIS or IMAPI (never inferred)")
     sp.add_argument("--burn-mode", help="target burn mode, including sector layout/interleave (never inferred)")
     sp.add_argument("--disc-id", help="physical target disc identifier shared by these photos")
+    sp.add_argument("--phi-correction", metavar="OUT.json",
+                    help="also read the angle error ring band by ring band and write it as an angle-correction "
+                         "file for image --correction; for a target bent like < or > that one L cannot fit")
+    sp.add_argument("--phi-base", metavar="PATH",
+                    help="with --phi-correction: the angle-correction the target was burned with "
+                         "(default: this geo run's automatic correction, if it has one)")
     sp.epilog = i18n.tr("For later photos, list burns first, then use --photos ... --burn-record ID. Supply --disc-id if the disc number is missing or differs from the number on the disc.")
     sp.set_defaults(func=run)
 
@@ -517,7 +523,7 @@ def image_photo_l(geo_summary, output, *, media, device_id=None, disabled=False,
 
 
 def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=None, burn_mode=None, disc_id=None,
-            burn_record=None):
+            burn_record=None, phi_out=None, phi_base=None):
     """Return and persist both the contract result and the original reader diagnostics.
 
     Geometry is inferred from rings by the frozen reader; geo's fit is not fed back into it.
@@ -547,6 +553,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                for key, value in (('burner', burner), ('path', burn_path), ('mode', burn_mode))):
             raise ValueError(starter.REFUSAL)
         burner, burn_path, burn_mode = (expected[k] for k in ('burner', 'path', 'mode'))
+    if phi_out is not None and trial:
+        raise ValueError(starter.REFUSAL)
     rings_mm = rings_arg(rings_mm)
     design = pcal.design_burn() if rings_mm is None else pcal.design_pn(rings=rings_mm)
     source = summary.read_bytes() if summary.is_file() else None
@@ -594,7 +602,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                 try:
                     reading = pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
                                               log=lambda *p: log(" ".join(map(str, p))),
-                                              **({"L_range": BD_L_RANGE_MM} if media == "bd" else {}))
+                                              **({"L_range": BD_L_RANGE_MM} if media == "bd" else {}),
+                                              **({"phi": True} if phi_out is not None else {}))
                 except Exception as exc:
                     if isinstance(exc, (ValueError, ZeroDivisionError, FloatingPointError)) or type(exc).__module__.startswith("cv2"):
                         log(f"{Path(filename).name}: could not read this photo ({type(exc).__name__}: {exc})")
@@ -650,6 +659,20 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                                   identity=geo.get("identity"), setup=geo.get("setup")))
     if burn_record is not None:
         record["burn_record"] = burn_record
+    if phi_out is not None:
+        record["phi"] = pcal.combine_phi([p.get("phi") for p in readings])
+        try:
+            written = write_phi_correction(phi_out, record["phi"], folder=folder, fit=fit, base=phi_base,
+                                           applied_L_mm=offset, photos=[p.get("name") for p in readings])
+        except ValueError as exc:
+            record["phi"]["correction"] = result["phi_correction"] = None
+            record["phi"]["why"] = str(exc)
+            log(f"No angle correction written: {exc}")
+        else:
+            record["phi"]["correction"] = result["phi_correction"] = str(Path(phi_out).resolve())
+            log(f"Angle correction from the photos: {Path(phi_out).resolve()} "
+                f"({written['bins']} bands, {written['radius_valid_mm'][0]:.2f}-{written['radius_valid_mm'][1]:.2f} mm, "
+                f"bend {written['bend_rms_deg']:.3f} deg rms). Use it with image --correction.")
     if trial:
         del record['source_geo']
         record['source_starter'] = starter_evidence
@@ -693,6 +716,61 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     return result
 
 
+PHI_MEANING = ("a byte placed at model angle theta appears at theta + phi(r) (degrees, counter-clockwise "
+               "in data-side view); draw with the design sampled at theta + phi(r)")
+
+
+def write_phi_correction(path, combined, *, folder, fit, base=None, applied_L_mm=None, photos=()):
+    """The photos' phi(r) as an angle-correction file, added to the correction the target was burned with.
+
+    The target was laid out with `base`, so the photos show only what it left: the file holds the sum. Any L that
+    the photo result applies by itself (photo.json) is taken out, so image does not count it twice. Linear between
+    band centres, held constant outside the bands (as every correction file is)."""
+    from . import pcal
+    from .imagedisc import geometry_fit, load_correction
+    import numpy as np
+
+    if combined.get("status") != "ok":
+        raise ValueError(f"no usable phi(r) in these photos ({combined.get('status')})")
+    r = np.array(combined["radius_mm"], float)
+    phi = np.array([np.nan if x is None else x for x in combined["phi_deg"]], float)
+    keep = np.isfinite(phi)
+    r, phi = r[keep], phi[keep]
+    if len(r) < pcal.PHI_MIN_BINS or r[-1] - r[0] < pcal.PHI_MIN_SPAN_MM:
+        raise ValueError(f"phi(r) covers {len(r)} bands over {r[-1] - r[0] if len(r) else 0:.1f} mm; "
+                         f"need {pcal.PHI_MIN_BINS} over {pcal.PHI_MIN_SPAN_MM:.0f} mm")
+    if applied_L_mm is not None:
+        phi = phi - np.degrees(applied_L_mm / r)
+    if base is None and isinstance(fit, dict) and fit.get("correction_file"):
+        name = fit["correction_file"]
+        if Path(name).name != name:
+            raise ValueError("invalid automatic correction filename")
+        if not (folder / name).is_file():
+            raise ValueError("the geo run's automatic correction is missing; give --phi-base")
+        base = folder / name
+    total = phi + (load_correction(str(base))(r) if base is not None else 0.0)
+    A = np.column_stack([np.ones_like(r), 1 / r])
+    q, *_ = np.linalg.lstsq(A, phi, rcond=None)
+    out = {"kind": "angle-correction", "meaning": PHI_MEANING, "source": "photo-phi",
+           "radius_valid_mm": [float(r[0]), float(r[-1])],
+           "spline": {"t": [float(r[0])] + r.tolist() + [float(r[-1])], "c": total.tolist(), "k": 1},
+           "photos": [p for p in photos if p], "n_photos": combined["n_photos"], "bins": int(len(r)),
+           "rms_between_photos_deg": combined.get("rms_between_photos_deg"),
+           "bend_rms_deg": float(np.sqrt(np.mean((phi - A @ q) ** 2))),
+           "applied_L_mm": applied_L_mm, "base": None if base is None else Path(base).name}
+    if (geo := geometry_fit(str(folder))) is not None:
+        out["geo_fit"] = geo
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(path).with_name("." + Path(path).name + "." + secrets.token_hex(4))
+    try:
+        temporary.write_text(json.dumps(out, indent=2), encoding="utf-8")
+        load_correction(str(temporary))
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return out
+
+
 def log(message):
     ui.event("log", text=message, level="info")
     print(message, flush=True)
@@ -725,9 +803,13 @@ def run(args):
             log(f"Manual along-track L: {args.manual_l:+.6f} mm ({decision['origin']})")
             ui.event("result", step="photo", path=str(Path(args.run).resolve()), photo_l=decision)
             return
+        if getattr(args, "phi_base", None) is not None and getattr(args, "phi_correction", None) is None:
+            raise ValueError("--phi-base goes with --phi-correction")
         analyze(args.run, args.media, [(Path(p).stem, p) for p in args.photos], args.rings_mm,
                 burner=args.burner, burn_path=args.burn_path, burn_mode=args.burn_mode,
-                disc_id=getattr(args, "disc_id", None))
+                disc_id=getattr(args, "disc_id", None),
+                **({"phi_out": args.phi_correction, "phi_base": args.phi_base}
+                   if getattr(args, "phi_correction", None) is not None else {}))
     except Exception as exc:
         ui.event("error", message=str(exc))
         raise

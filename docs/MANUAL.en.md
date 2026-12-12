@@ -749,6 +749,14 @@ about 43.5–52.8 mm, within the writable area. The ISO and its `.toc` use Mode 
 Form 1. After burning, run `photo --media cd --run RUN --photos one.jpg two.jpg
 three.jpg` with the actual `--disc-id`, `--burner`, `--burn-path` and `--burn-mode`.
 
+If the pattern on the target is bent inside a ring band (blocks shaped like `<` or `>` rather than
+straight slanted bars), one along-track L cannot describe it and the photos are refused however they are
+taken. Add `--phi-correction phi.json` to read the angle error band by band from the same photos. It writes
+an angle-correction file for `image --correction`, linear between band centres and held constant outside
+them. The target's own correction is added back: by default the geo run's automatic one, or give the file it
+was burned with in `--phi-base`. An L that the photos apply by themselves is taken out, so it is not counted
+twice. Without the option nothing changes.
+
 Scan the code with your phone on the same local network or choose
 **Add a photo from this computer**. Include the whole disc and its centre,
 avoid white glare, rotate it between shots, and start with

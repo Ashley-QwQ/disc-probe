@@ -76,6 +76,8 @@ TEXT = {
     "cell size of the drawing in um (default 20). At 10 / 5 um, DVD and BD are finer both along the track and radially; CD stays about 80 um along the track and is finer only radially. Coloured textures need broad areas: a single 5 um cell cannot show colour. With --design-npy it must match the array, which sets it anyway":
         "图案单元大小，单位 µm（默认 20）。10 / 5 µm 时 DVD、BD 的沿轨和径向都更细；CD 沿轨仍约 80 µm，只细化径向。彩色纹理需要足够宽的区域，单个 5 µm 单元不能显示颜色。配 --design-npy 时须与数组一致，由数组决定大小。",
     "physical target disc identifier shared by these photos": "这一组照片所属的实体标靶盘号",
+    "also read the angle error ring band by ring band and write it as an angle-correction file for image --correction; for a target bent like < or > that one L cannot fit": "另外逐个环带读出角度偏差，写成供 image --correction 使用的角度修正文件；用于图案弯成 < 或 > 形、一个 L 拟合不了的标靶",
+    "with --phi-correction: the angle-correction the target was burned with (default: this geo run's automatic correction, if it has one)": "与 --phi-correction 一起使用：刻标靶盘时用的角度修正（默认用这次 geo 测量的自动修正，没有就不加）",
     "list completed DVD check-disc burns for this geo run, newest first": "列出这次 geo 测量的已完成 DVD 检查盘刻录，按时间倒序",
     "with --photos, select the --list-burns ID matching the disc in your hand": "与 --photos 一起使用，选出 --list-burns 中与你手上这张盘对应的记录 ID",
     "check-disc .burn.jsonl when the ISO is outside the workspace's iso folder": "如果检查盘 ISO 在工作区的 iso 目录外，指定它的 .burn.jsonl",

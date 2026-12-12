@@ -651,6 +651,8 @@ DVD 在盘库点「刻检查盘 / 拍照校准」。数据 CD 测完后，点「
 
 稍后继续的话，在盘库选这批 CD，再点「拍照校准」。已有标靶盘时，可在这里点「标靶盘已刻好？去拍照」。命令行可用 `python -m discprobe checkdisc --media cd --geo RUN --output iso/cd-target.iso` 生成同样的标靶。它使用实测半径 26.2–57.2 mm 内的七个 PN 环和辐条。数据面的 12 点箭头沿用实刻标靶约 43.5–52.8 mm 的位置，位于可写区内。镜像和同名 `.toc` 使用 Mode 2 Form 1。刻录后用 `photo --media cd --run RUN --photos one.jpg two.jpg three.jpg` 读数，填写实际的 `--disc-id`、`--burner`、`--burn-path` 和 `--burn-mode`。
 
+如果标靶上的图案在一个环带里弯了（块的形状是 `<` 或 `>`，不是一根斜的直条），一个沿轨常数 L 描述不了，照片怎么拍都会被拒。加 `--phi-correction phi.json`，从同一组照片逐个环带读出角度偏差，写成供 `image --correction` 使用的角度修正文件：环带中心之间线性连接，范围以外取端点值。标靶本身用过的修正会加回去：默认是这次 geo 测量的自动修正，刻标靶时用的是别的文件就用 `--phi-base` 指定。照片自己会应用的 L 会先扣掉，不会算两次。不加这个参数时行为不变。
+
 用同一局域网的手机扫码拍照，或点「从电脑添加照片」。拍进整张盘和盘心，避开白色反光，换一张时转动盘，建议先拍三张。读数需要至少两张不同照片，组内至少两张的盘面角度相差 10°。在读得出数的照片里，至少三分之二须有共同的偏移范围，并且只有一组照片数最多。程序会指出应重拍的离群照片。未收齐一致的读数时可补拍，也能点「跳过，就用现在的结果」先保留计时几何。DVD 补拍可先用 `photo --media dvd --run RUN --list-burns` 找到原刻录，再用 `photo --media dvd --run RUN --photos one.jpg two.jpg three.jpg --burn-record ID`。若记录缺盘号或盘号与实物不同，加 `--disc-id` 填实物盘号。
 
 ## CD-R：纹理、计时与刻图
