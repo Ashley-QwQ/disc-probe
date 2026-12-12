@@ -15,7 +15,9 @@ const photoFixture = (await readFile(new URL('home/photocal-preview.html', web),
   .replace('measuredMm: snapshot?.measuredMm,', 'measuredMm: [25.809, 57.34],');
 const imported = {id: 'i53-1', name: 'I53-1', s: 'imported', imported: true, image_compatible: true,
   correction_required: true, geo: 'presets/i53-1.json', nominal_mm: [25.809, 57.34]};
-const measured = {id: 'ritek', name: 'RITEKF1', mid: 'RITEKF1', s: 'good', geo: 'results/run-one'};
+// its check disc photos also wrote an angle correction (photo --phi-correction): offered at the burn file, off by default
+const measured = {id: 'ritek', name: 'RITEKF1', mid: 'RITEKF1', s: 'good', geo: 'results/run-one',
+  photo_phi: {bend_rms_deg: 0.276, n_photos: 3, bins: 19, rms_between_photos_deg: 0.029}};
 const starter = {id: 'starter', name: 'Starter', s: 'good', starter: true, geo: 'results/starter-one/starter.json'};
 const bootstrap = `<base href="/home/"><script>
   localStorage.setItem('dp-lang', new URLSearchParams(location.search).get('lang'));
@@ -41,6 +43,9 @@ const bootstrap = `<base href="/home/"><script>
       if (window.holdLamp) await new Promise(resolve => { window.releaseLamp = resolve; });
       return new Response(window.previewArt, {headers: {'Content-Type': 'image/png'}});
     }
+    // the burn file: what /api/run is asked for, then stop there
+    if (path.pathname === '/api/design' || path.pathname === '/api/compose') return json({design_npy: 'designs/fixture.npy', textures_used: ['A5', 'B9']});
+    if (path.pathname === '/api/run') { (window.runBodies ??= []).push(JSON.parse(opts.body)); return new Response(JSON.stringify({error: 'fixture stop'}), {status: 500}); }
     if (path.pathname.startsWith('/api/')) throw Error('Unexpected core request: ' + path.pathname);
     return fetchNative(url, opts);
   };
@@ -165,6 +170,7 @@ try {
 
     await work('imported');
     await evaluate(`${$('.pv [data-v=design]')}.click()`);
+    assert.equal(await evaluate(`!!${$('.pv [data-a="photophi"]')}`), false);
     await shot(`12-imported-${lang}`);
     check(`12 preview ${lang}`, await text(previewRight), en ? /make the burn file directly.*check disc.*measure this batch with DP/is : /直接生成成品.*检查盘.*用 DP 实测这批/s);
     assert.equal(await evaluate(`!!${$('.pv [data-a=checkdisc]')}`), false);
@@ -176,6 +182,22 @@ try {
     await shot(`15-adopted-${lang}`);
     check(`15 adopted ${lang}`, await text('.pv-checkdisc'), en ? /Check complete.*along-track correction.*make another check disc/is : /检查完成.*沿轨修正.*重新生成检查盘/s);
     check(`15 same batch ${lang}`, (await evaluate('previewRequests')).join(','), /^run-one$/);
+    if (!en) {
+      // ticked, the burn file asks for the photos' correction; unticked, it does not
+      await until(() => evaluate(`!!${$('.pv [data-a="photophi"]')} && !${$('#next')}.disabled`), 'burn file can be made');
+      await evaluate(`${$('.pv [data-a="photophi"]')}.click()`);
+      await evaluate('window.runBodies = []');
+      await evaluate(`${$('#next')}.click()`);
+      await until(() => evaluate('window.runBodies.length === 1'), 'burn file asked for (ticked)');
+      assert.equal(await evaluate('window.runBodies[0].args.photo_phi'), true);
+      assert.equal(await evaluate('window.runBodies[0].args.geo'), 'results/run-one');
+      await until(() => evaluate(`${$('.pv [data-a="photophi"]')}?.disabled === false && !${$('#next')}.disabled`), 'burn file stopped');
+      await evaluate(`${$('.pv [data-a="photophi"]')}.click()`);
+      await until(() => evaluate(`${$('.pv [data-a="photophi"]')}?.checked === false`), 'unticked');
+      await evaluate(`${$('#next')}.click()`);
+      await until(() => evaluate('window.runBodies.length === 2'), 'burn file asked for (unticked)');
+      assert.equal(await evaluate('"photo_phi" in window.runBodies[1].args'), false);
+    }
     await work('starter');
     await until(() => evaluate(`!!${$('.pv-checkdisc h3')}`), 'starter check status appeared');
     check(`15 adopted starter ${lang}`, await text('.pv-checkdisc h3'), en ? /^Check complete$/ : /^检查完成$/);
@@ -184,11 +206,20 @@ try {
     await until(() => evaluate(`!!${$('.pv-checkdisc h3')}`), 'unchecked status appeared');
     check(`15 unchecked ${lang}`, await text('.pv-checkdisc h3'), en ? /Burn a check disc first/ : /先刻一张检查盘/);
     check(`13 monochrome ${lang}`, await text(previewRight), en ? /greys come from dithering/ : /灰度靠抖动/);
+    // the photos' angle correction: offered for this measurement, unticked; ticking it is kept for the burn file
+    check(`phi offered ${lang}`, await text('.pv-phi'), en ? /^Use the angle correction from the photos \(optional\)$/ : /^用照片读出的角度修正（可选）$/);
+    assert.equal(await evaluate(`${$('.pv [data-a="photophi"]')}.checked`), false);
+    await evaluate(`${$('.pv [data-a="photophi"]')}.click()`);
+    await until(() => evaluate(`${$('.pv [data-a="photophi"]')}?.checked === true`), 'photo correction ticked');
+    check(`phi details ${lang}`, await evaluate(`${$('.pv-phi + .pv-more .note')}.textContent`),
+      en ? /about 0\.28° rms.*already includes.*off by default/ : /约 0\.28° rms.*已经包含.*默认不用/);
+    await evaluate(`${$('.pv [data-a="photophi"]')}.click()`);
 
     await work('grating');
     await evaluate(`${$('.pv [data-v=design]')}.click()`);
     await shot(`13-grating-${lang}`);
     check(`13 grating ${lang}`, await text(previewRight), en ? /grating card.*2 viewing angles/i : /光栅卡.*2 个角度/);
+    assert.equal(await evaluate(`!!${$('.pv [data-a="photophi"]')}`), false);
 
     await work('colour');
     const note = words('.pv .cv-note');

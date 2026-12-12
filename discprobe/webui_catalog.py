@@ -284,6 +284,12 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None, runs_o
             evidence = [folder / name for name in ('photo.json', MANUAL_L_FILE)]
             known = all(path.resolve() == path for path in evidence) and any(path.is_file() for path in evidence)
             entry['along_track'] = dict(known=known and photo_l(folder, media='cd')['written'])
+        if source and run.kind == 'geo' and run.media in ('cd', 'dvd') and entry['s'] in ('good', 'usable'):
+            from .photo import usable_photo_phi
+            # the photos' angle correction (photo --phi-correction): offered at the burn file, never used by default
+            phi = usable_photo_phi(Path(run.path))
+            if phi is not None:
+                entry['photo_phi'] = {k: phi[k] for k in ('bend_rms_deg', 'n_photos', 'bins', 'rms_between_photos_deg')}
         presets = {_preset_path(root, saved.get('preset'))}
         presets.update(_preset_path(root, old) for old in (saved.get('earlier_presets') or []) if isinstance(old, str))
         presets.update(_preset_path(root, records[r.path].get('preset')) for r in related)

@@ -92,6 +92,33 @@ const flush=async()=>{for(let i=0;i<20;i++) await Promise.resolve();};
   assert.match(photowords.photoStage({...photo, status:'unstable_L', reject_stage:'consistency'}).why.en, /disagree/);
 }
 
+// photo --phi-correction found the pattern bent inside a ring band: a shape refusal is not a shooting problem then.
+{
+  const bent = {status:'bent', bend_rms_deg:.31};
+  for (const photo of [{verdict:'unsure', status:'shape_not_1_over_r', reject_stage:'consistency', phi:bent},
+                       {verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:bent},
+                       {verdict:'unsure', status:'shape_not_1_over_r', phi:bent}]) {
+    assert.equal(photowords.reasonOf(photo), photowords.bentRetake);
+    assert.match(photowords.photoReasonWords(photo).zh, /不是拍法问题.*重拍没用/);
+    assert.match(photowords.photoStage(photo).why.en, /like < or >.*retaking will not help/);
+  }
+  // not for a disc or pattern that was not seen, or one too faint, nor without a bent reading
+  for (const photo of [{verdict:'unsure', status:'rings_not_found', reject_stage:'geometry', phi:bent},
+                       {verdict:'unsure', status:'too_few_votes', reject_stage:'votes', phi:bent},
+                       {verdict:'unsure', status:'poor_angle_coverage', reject_stage:'visibility', phi:bent},
+                       {verdict:'unsure', status:'shape_not_1_over_r', reject_stage:'consistency', phi:{status:'too_few_bins'}},
+                       {verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:{status:'too_few_votes'}},
+                       {verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:{status:'ok'}}])
+    assert.notEqual(photowords.reasonOf(photo), photowords.bentRetake, JSON.stringify(photo));
+  assert.match(photowords.reasonOf({verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:{status:'too_few_bins'}}).why.zh, /没认出圆环/);
+  // a photo that passed keeps its verdict, with a light note on the bend left in
+  const kept = photowords.photoStage({verdict:'ok', status:'ok', phi:bent});
+  assert.equal(kept.stage, 'ok');
+  assert.match(kept.why.zh, /读出来了。有残余弯曲（约 0\.31°）/);
+  assert.match(kept.why.en, /Some bend is left \(about 0\.31°\)/);
+  assert.equal(photowords.photoStage({verdict:'ok', status:'ok', phi:{status:'ok'}}).why.zh, '这张照片读出来了。');
+}
+
 // Saving an assisted curve invalidates the cached preset; concurrent Next waits.
 {
   const x=fixture({verdict:'good'});x.geo.measurement.correction='correction.json';x.wire.paint();
@@ -195,6 +222,11 @@ for(const missing of ['/api/phone-link','/api/photos']) {
   // Adopted, then the core's own application gate: applied with its value, or why not.
   assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:true,L_mm:-2.12,frames:-12.98,disc_id:'T1'}}),/出图会用 L −2.120 mm · -12.98 frames（标靶盘 T1）/);
   assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:false,reason:'unknown_disc'}}),/<dd class="act">没填标靶盘号/);
+  // the photos' angle correction is named on the card only when it exists and a photo was bent
+  const bentOk = {id:'p1',verdict:'ok',status:'ok',phi:{status:'bent',bend_rms_deg:.28}};
+  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[bentOk],adoption:{state:'adopted'},phi:{status:'ok',correction:true}}),/角度修正.*用照片读出的角度修正.*默认不用/s);
+  assert.doesNotMatch(x.wire.photoStamp({verdict:'ok',per_photo:[bentOk],adoption:{state:'adopted'},phi:{status:'no_curve',correction:false}}),/角度修正/);
+  assert.doesNotMatch(x.wire.photoStamp({verdict:'ok',per_photo:[{...bentOk,phi:{status:'ok'}}],adoption:{state:'adopted'},phi:{status:'ok',correction:true}}),/角度修正/);
   // Majority: an adopted read names its outliers; a two-camp tie is held and names nobody.
   {
     const outliers=[{id:'p3',name:'IMG_7912.jpeg',L_mm:.3}];

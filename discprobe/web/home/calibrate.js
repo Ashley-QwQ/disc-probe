@@ -14,7 +14,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 
 import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
 import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
-import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, seconds as photoSeconds } from "./photowords.mjs";
+import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { cutaway } from "./drive-scene.js";
 import { floorLog } from "./floor-log.js";
@@ -2055,6 +2055,8 @@ function photoStamp(result, saved = null) {
     (held ? row('沿轨常数','Along-track constant', held.body[api.lang()], true) : '') +
     (majority ? row('沿轨常数','Along-track constant', majority.body[api.lang()], !!adoption.outliers?.length) : '') +
     (applied ? row('出图','Pictures', applied.words[api.lang()], !applied.applied) : '') +
+    // the photos also read the angle ring band by ring band and found a bend: offered at the burn file, off by default
+    (result.phi?.correction && (result.per_photo || []).some(isBent) ? row('角度修正','Angle correction', photoPhiWords[lang], false) : '') +
     row('现在','Now', saved ? photoSaveWords(saved)[api.lang()] : ok ? (value ? `${value} · ${liveText('已保留，尚未写入预设','retained, not yet written into the preset')}` : liveText('保存现有测量和照片结果。','Save the existing measurement and retain the photo result.')) : liveText('再拍一张，或跳过，就用现在的结果。','Take another photo, or skip and keep the current result.'), !ok) + '</dl>' +
     (details.size ? detailHTML({detail:[...details].join('\n')},lang) : '') + '</div>';
 }
@@ -2371,6 +2373,7 @@ function readFromListing(list, ids) {
   if ((list.disc_id || '') !== (photoDiscId(flow, photoUI?.run) || '')) return null;
   return {verdict:list.verdict, per_photo:(list.photos || []).filter(p => ids.includes(p.id)),
     adoption:list.adoption, application:list.application, group:list.group, provisional_mm:list.provisional_mm ?? null,
+    ...(list.phi ? {phi:list.phi} : {}),
     ...(flow?.starterCheck ? {starter:list.application} : {}),
     rings_mm:null, offset_mm:null, L_frames:null, confidence:null};
 }

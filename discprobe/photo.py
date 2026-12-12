@@ -771,6 +771,65 @@ def write_phi_correction(path, combined, *, folder, fit, base=None, applied_L_mm
     return out
 
 
+# Where the pages ask the photo read for its angle correction, inside the geo run's folder.
+PHI_FILE = "phi.json"
+
+
+def photo_phi(run_dir):
+    """The angle correction the run's latest photo read wrote (PHI_FILE), while it still belongs to that read.
+
+    None when the latest read wrote none, or the file is not the one photo.json names. The file takes out the
+    photo L of that read (applied_L_mm), so a picture may use it only while the same L is applied; the
+    caller checks that against photo_l(). Reads files only."""
+    folder = Path(run_dir)
+    path = folder / PHI_FILE
+    if not path.is_file():
+        return None
+    try:
+        record = json.loads((folder / "photo.json").read_text(encoding="utf-8"))
+        summary = record.get("phi") if isinstance(record, dict) else None
+        if not isinstance(summary, dict) or not isinstance(summary.get("correction"), str):
+            return None
+        if Path(summary["correction"]).resolve() != path.resolve():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return None
+    if not isinstance(data, dict) or data.get("source") != "photo-phi" or data.get("applied_L_mm") != record.get("offset_mm"):
+        return None
+    out = dict(path=str(path.resolve()), applied_L_mm=data.get("applied_L_mm"))
+    for key in ("bend_rms_deg", "n_photos", "bins", "rms_between_photos_deg", "radius_valid_mm"):
+        out[key] = data.get(key)
+    return out
+
+
+def usable_photo_phi(run_dir, *, device_id=None, no_photo_l=False):
+    """photo_phi() when a picture made now would apply the very photo L its file took out, else None."""
+    found = photo_phi(run_dir)
+    if found is None:
+        return None
+    from . import starter
+    if starter.run_file(Path(run_dir)).name == starter.FILE:
+        return None
+    applied = found["applied_L_mm"]
+    try:
+        decision = {"written": False} if no_photo_l else photo_l(Path(run_dir), device_id=device_id)
+    except Exception:
+        return None
+    if decision.get("written"):
+        same = isinstance(applied, (int, float)) and abs(float(decision.get("L_mm")) - applied) <= 1e-9
+    else:
+        same = applied is None
+    return found if same else None
+
+
+def phi_summary(combined):
+    """The pooled phi(r) as the pages show it: its status, how many photos, and whether a correction was written."""
+    return {"status": combined.get("status"), "n_photos": combined.get("n_photos"),
+            "rms_between_photos_deg": combined.get("rms_between_photos_deg"),
+            "correction": bool(combined.get("correction")), "why": combined.get("why")}
+
+
 def log(message):
     ui.event("log", text=message, level="info")
     print(message, flush=True)
@@ -781,6 +840,10 @@ def run(args):
         list_burns = getattr(args, "list_burns", False)
         selected = getattr(args, "burn_record", None)
         burn_log = getattr(args, "burn_log", None)
+        if getattr(args, "phi_base", None) is not None and getattr(args, "phi_correction", None) is None:
+            raise ValueError("--phi-base goes with --phi-correction")
+        phi = ({"phi_out": args.phi_correction, "phi_base": args.phi_base}
+               if getattr(args, "phi_correction", None) is not None else {})
         if list_burns or selected is not None or burn_log is not None:
             if (args.media != "dvd" or any(getattr(args, key, None) is not None
                     for key in ("burner", "burn_path", "burn_mode", "manual_l"))
@@ -791,7 +854,7 @@ def run(args):
                 _list_burns(args.run, burn_log)
             else:
                 evidence = photo_burns.select(Path.cwd(), args.run, selected, disc_id=args.disc_id, burn_log=burn_log)
-                result = analyze(args.run, args.media, [(Path(p).stem, p) for p in args.photos], args.rings_mm, **evidence)
+                result = analyze(args.run, args.media, [(Path(p).stem, p) for p in args.photos], args.rings_mm, **evidence, **phi)
                 log(i18n.tr("Next: generate the picture with this geo run." if result["verdict"] == "ok"
                             else "Next: take photos at different angles and read them again with this burn record."))
             return
@@ -803,13 +866,9 @@ def run(args):
             log(f"Manual along-track L: {args.manual_l:+.6f} mm ({decision['origin']})")
             ui.event("result", step="photo", path=str(Path(args.run).resolve()), photo_l=decision)
             return
-        if getattr(args, "phi_base", None) is not None and getattr(args, "phi_correction", None) is None:
-            raise ValueError("--phi-base goes with --phi-correction")
         analyze(args.run, args.media, [(Path(p).stem, p) for p in args.photos], args.rings_mm,
                 burner=args.burner, burn_path=args.burn_path, burn_mode=args.burn_mode,
-                disc_id=getattr(args, "disc_id", None),
-                **({"phi_out": args.phi_correction, "phi_base": args.phi_base}
-                   if getattr(args, "phi_correction", None) is not None else {}))
+                disc_id=getattr(args, "disc_id", None), **phi)
     except Exception as exc:
         ui.event("error", message=str(exc))
         raise
@@ -1097,15 +1156,21 @@ class PhotoStore:
                 if burn_record is not None and (record.get("burn_record") or {}).get("id") != burn_record:
                     record = {}
                 readings = {p["id"]: p for p in record.get("per_photo", [])}
+                curves = {p["id"]: p["phi"] for p in record.get("photos", [])
+                          if isinstance(p, dict) and isinstance(p.get("phi"), dict)}
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
-                record, readings = {}, {}
+                record, readings, curves = {}, {}, {}
             for row in rows:
                 reading = readings.get(row["id"], {})
                 row.update({key: reading.get(key) for key in ("verdict", "status", "reason")})
                 row.update({key: reading[key] for key in ("geometry_locked", "reject_stage", "completion_blocks") if key in reading})
+                if row["id"] in curves:
+                    row["phi"] = {k: curves[row["id"]].get(k) for k in ("status", "bend_rms_deg", "bend_max_deg")}
             result = dict(photos=sorted(rows, key=lambda p: (p["time"], p["id"])))
             if record.get("verdict"):
                 result["verdict"] = record["verdict"]
+            if isinstance(record.get("phi"), dict):
+                result["phi"] = phi_summary(record["phi"])
             result["outliers"] = record.get("outliers", [])
             return result
 
@@ -1163,6 +1228,10 @@ class PhotoStore:
             argv += ["--rings-mm", *map(str, rings)]
         if selected is not None:
             argv += ["--burn-record", selected]
+        from . import starter
+        if starter.run_file(folder).name != starter.FILE:
+            # phi(r) band by band too: a target bent like < or > is then named, not sent back for retakes
+            argv += ["--phi-correction", str(folder / PHI_FILE)]
         for key in ("burner", "burn_path", "burn_mode", "disc_id"):
             value = args.get(key)
             if value is not None:

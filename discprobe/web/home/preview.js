@@ -90,6 +90,8 @@ const STR = {
       fxExp: "按实验纹理刻：颜色是模型预测，网页这条路还没有实刻验证。",
       fxCd: "CD 刻不了颜色和特效：这些地方刻成深色。",
       fxTry: "改按实验纹理刻（只限 DVD，不保证颜色）",
+      phiTry: "用照片读出的角度修正（可选）",
+      phiMore: (d) => `检查盘的照片逐环读出了图案的弯曲${Number.isFinite(d) ? `（约 ${d.toFixed(2)}° rms）` : ""}，存成了角度修正。勾选后，刻录文件改用这份修正，它已经包含这批盘测量时的自动修正。还没在真实重刻上验证过，所以默认不用。`,
       fxMore: "研究盘只在 GH70N 光驱、RITEKF1 DVD-R、iPhone 17 Pro 的设计机位实刻看到过红、蓝、紫和流光、O/X、合环，那些盘不是用网页这条导出路径刻的。特效按默认机位（手机在盘上方 330 mm）挑纹理，不跟着灯下视图里改的机位走。",
       cell: (u) => `格子 ${u} µm`,
       inRange: "图都在可刻区内", outRange: "有一部分在可刻区外，会被裁掉", measured: (r) => `（这批盘实测到 ${r[0].toFixed(1)}–${r[1].toFixed(1)} mm，圈外没测过，位置不可信，所以不刻图）`, lv2: "刻成深浅两种纹理，灰度靠抖动", lv4: "灰阶是 4 级，只能预览",
@@ -137,6 +139,8 @@ const STR = {
       fxExp: "Burning the experimental textures: the colours are a model prediction; this web route hasn't been checked on a burned disc.",
       fxCd: "A CD can't burn colours or effects: those areas burn dark.",
       fxTry: "Burn the experimental textures instead (DVD only, colours not guaranteed)",
+      phiTry: "Use the angle correction from the photos (optional)",
+      phiMore: (d) => `The check disc photos read the pattern’s bend ring band by ring band${Number.isFinite(d) ? ` (about ${d.toFixed(2)}° rms)` : ""} and saved it as an angle correction. Ticked, the burn file uses it instead; it already includes this batch’s automatic correction from the measurement. It hasn’t been checked on a real re-burn yet, so it is off by default.`,
       fxMore: "Research discs showed red, blue, purple and the flowing band, O/X and ring effects only with a GH70N drive, RITEKF1 DVD-R and an iPhone 17 Pro at the design position, and they were not made through this web export. Effects pick textures for the default position (phone 330 mm above the disc), not the one moved in the lamp view.",
       cell: (u) => `${u} µm grid`,
       inRange: "The picture is inside the burnable range", outRange: "Part of it is outside the range and will be cut", measured: (r) => ` (this batch was measured from ${r[0].toFixed(1)} to ${r[1].toFixed(1)} mm; outside that the positions are a guess, so no picture goes there)`, lv2: "Burned as two textures; greys come from dithering", lv4: "4 grey levels: preview only",
@@ -243,6 +247,8 @@ function buildRight() {
     row(c.disc === "blank" ? true : c.disc === "none" ? null : false, c.disc === "blank" ? t.ck.blank(c.discName) : c.disc === "other" ? t.ck.other(c.discName) : c.disc === "none" ? t.ck.nodisc : t.ck[c.disc]) +
     `</ul>` + (effects && c.canExperiment ? `<label class="chk pv-exp"><input type="checkbox" data-a="experimental" ${effects === "experimental" ? "checked" : ""} ${busy ? "disabled" : ""}>${t.ck.fxTry}</label>` +
       `<details class="pv-more"><summary>${t.details}</summary><p class="note">${t.ck.fxMore}</p></details>` : "") +
+    (c.photoPhi && !grating ? `<label class="chk pv-phi"><input type="checkbox" data-a="photophi" ${ctx.photoPhi ? "checked" : ""} ${busy ? "disabled" : ""}>${t.ck.phiTry}</label>` +
+      `<details class="pv-more"><summary>${t.details}</summary><p class="note">${t.ck.phiMore(c.photoPhi.bend_rms_deg)}</p></details>` : "") +
     `<p class="note mono">${[ready ? `${t.ck.time(minutes)} · ${t.ck.size(fmtBytes(s.iso.bytes))}` : t.ck.timeLater, c.cellUm ? t.ck.cell(c.cellUm) : ""].filter(Boolean).join(" · ")}</p></details></section>`;
   const mac = api.platform?.() === "darwin";
   const checkDiscSec = !mac && !ctx.batchDeferred && ctx.exportCheck && c && c.geo !== "none" && !c.nominal && !busy && s.phase !== "restoring" && checkApplied !== null
@@ -643,6 +649,12 @@ function bind(signal) {
     if (a === "checkburn" && !ctx.batchDeferred) { const iso = state.checkIso; finish(ctx, state, { phase: "idle" }); leave(false); ctx.next?.(iso); }
   });
   on(W.right, "change", (e) => {
+    if (e.target.dataset.a === "photophi") {
+      if (state.phase === "making") return;
+      ctx.setPhotoPhi?.(e.target.checked);
+      if (state.phase !== "idle") state = ctx.state = { phase: "idle" };
+      buildRight(); return;
+    }
     if (e.target.dataset.a === "experimental") {
       if (state.phase === "making") return;
       ctx.setEffects?.(e.target.checked ? "experimental" : "bw");

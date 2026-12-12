@@ -359,7 +359,10 @@ def test_b15_photo_web_job_result_and_validation(tmp_path):
         assert job.finished.wait(45)
         assert job.exit == 0 and job.media == "dvd" and job.result["verdict"] == "unsure"
         assert set(job.result) == {"verdict", "per_photo", "rings_mm", "offset_mm", "L_frames", "confidence", "path", "provisional_mm",
-                                   "group", "adoption", "application", "seconds", "outliers"}
+                                   "group", "adoption", "application", "seconds", "outliers", "phi"}
+        # the pages ask for phi(r) too (photo --phi-correction); a photo without a disc gives no curve
+        assert "--phi-correction" in job.argv and job.result["phi"]["status"] == "no_curve"
+        assert job.result["phi"]["correction"] is False
         assert job.result["adoption"]["state"] == "none" and job.result["seconds"] >= 0
         assert job.result["outliers"] == []
         assert job.result["per_photo"][0]["id"] == row["id"]

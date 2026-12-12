@@ -40,7 +40,7 @@ import {photoPage} from '/photocal.js';
 import {curveEditor} from '/curve-edit.js';
 import {adviceHTML,budgetHTML,cdMeasurementBurnMinutes,cdPhoto,jobFailureText,measurementRecovery,recoveryKind,recoveryAction,recoveryCommands,remeasure,stopReason,photoSaveWords} from '/guidance.mjs';
 import {plannedSkipWords,skippedRadiiWords,skipRadiiRetry} from '/guidance.mjs';
-import {photoCountAdvice,photoReasonWords,adoptionWords,applicationWords,savedBurnWords,sliderWords,reasonOf,seconds as photoSeconds} from '/photowords.mjs';
+import {photoCountAdvice,photoReasonWords,adoptionWords,applicationWords,savedBurnWords,sliderWords,reasonOf,isBent,photoPhiWords,seconds as photoSeconds} from '/photowords.mjs';
 const hasCapability=name=>name==='cd-photo-target'?!!window.cdTargetEnabled:!!window.alignmentEnabled;
 let clockNow=Date.now(); Date.now=()=>clockNow;
 const realTimeout=window.setTimeout.bind(window);

@@ -2350,7 +2350,7 @@ export function isoStem(name) {
 // onProgress({ stage, fraction, composing, imageStage }) — fraction is null while unknown.
 // effects: "bw" (default) burns colours, colour patterns and effects as plain dark areas; "experimental" (DVD
 // only) burns the textures the model chose. Either way the result says which, and which geometry it used.
-export async function makeBurnFile(onProgress = () => {}, { signal, effects } = {}) {
+export async function makeBurnFile(onProgress = () => {}, { signal, effects, photoPhi = false } = {}) {
   const t = T().exp, t2 = T();
   const plan = S;
   if (plan.batchDeferred) throw new Error(t2.needBatch);
@@ -2367,6 +2367,8 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   const geo = planGeo(state), geoPath = geo.path;
   if (!geoPath) throw Object.assign(new Error(t.noGeo), { code: "nogeo" });
   useMeasured(geo);                                    // the burn file keeps the picture inside the measured ring
+  // the photos' angle correction only when asked for and this very measurement has one (the server checks again)
+  const usePhi = photoPhi === true && !!state?.catalogue?.[plan.media]?.find(x => x.geo === geoPath)?.photo_phi;
   const grating = gratingGroup(plan);
   const multi = multiviewLayers(plan);
   if (multi.length) return makeHoloFile(plan, multi, grating, geo, onProgress, {signal, stop, effects});
@@ -2426,7 +2428,7 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   }
   const run = await fetch("/api/run", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(grating ? {no_photo_l:true} : saved.textures ? {textures:saved.textures} : {}), ...fileArguments(files), output, r_max: rMax } }),
+    body: JSON.stringify({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(grating ? {no_photo_l:true} : saved.textures ? {textures:saved.textures} : {}), ...(usePhi && !grating ? {photo_phi:true} : {}), ...fileArguments(files), output, r_max: rMax } }),
   });
   const job = await run.json().catch(() => ({}));
   if (!run.ok) throw responseError(run, job);
@@ -3302,9 +3304,13 @@ async function openPreview() {
     // colours and effects burn in black and white unless the person asks for the experiment (DVD only)
     effects: hasColourPicture(P) && P.media === "dvd" ? "experimental" : "bw",
     setEffects(mode) { ctx.effects = mode === "experimental" && P.media === "dvd" ? "experimental" : "bw"; },
+    // the check disc photos' angle correction for this measurement (photo --phi-correction): offered, never the default,
+    // since the correction the target was burned with is assumed and not yet checked on a real re-burn
+    photoPhi: false,
+    setPhotoPhi(on) { ctx.photoPhi = !!on; },
     // the check disc for the phone photos: DVD only for now (checkdisc.py)
     exportCheck: P.media === "dvd" ? (onProgress, opts) => makeCheckFile(onProgress, opts) : null,
-    exportIso: (onProgress, opts) => makeBurnFile(onProgress, { ...opts, effects: burnMode() }),
+    exportIso: (onProgress, opts) => makeBurnFile(onProgress, { ...opts, effects: burnMode(), photoPhi: ctx.photoPhi }),
     // what the preview's checklist reads before burning; each answer is what is known now, never a guess
     checks: () => {
       const d = api.driveDisc?.();
@@ -3324,6 +3330,7 @@ async function openPreview() {
         cellUm: Math.round(P.cell * 1000),
         effects: !exp.any ? "none" : ctx.effects,
         canExperiment: P.media === "dvd",
+        photoPhi: gratingGroup(P) || !geo.path ? null : catalogue().find(x => x.geo === geo.path)?.photo_phi ?? null,
       };
     },
     back: () => start(api, { plan: P, fly: false }),           // the same work, not the shelf disc's own plan

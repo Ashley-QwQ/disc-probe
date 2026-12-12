@@ -737,7 +737,7 @@
     "steps": {"zh": ["使用标定页的刻标靶步骤可记录这些信息。"], "en": ["Use the calibration page to burn a target with those details recorded."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 262, "keyword": "Burn the target from this page"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 289, "keyword": "Burn the target from this page"}]
   },
   {
     "id": "photo-disagree",
@@ -747,7 +747,7 @@
     "steps": {"zh": ["在同一张标靶盘上转不同角度再拍几张，等有一致的读数。"], "en": ["Take more photos of the same target from different angles and look for agreeing readings."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 203, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 227, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 1222, "keyword": "L scans disagree"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 230, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 254, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 1222, "keyword": "L scans disagree"}]
   },
   {
     "id": "photo-duplicate",
@@ -777,7 +777,7 @@
     "steps": {"zh": ["再拍一张不同角度的照片，让条纹覆盖更完整。"], "en": ["Take another photo from a different angle with fuller pattern coverage."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 204, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 53, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1274, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1280, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1282, "keyword": "L moves when one photo is left out"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 231, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 53, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1274, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1280, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1282, "keyword": "L moves when one photo is left out"}]
   },
   {
     "id": "photo-large-residual",
@@ -797,7 +797,7 @@
     "steps": {"zh": ["回到当前测量的拍照步骤，用对应标靶盘取照片。电脑已换到另一次标定时，重新扫当前的码。"], "en": ["Open the photo step for the intended measurement and use its target disc. If the computer moved to another run, scan the new code."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 138, "keyword": "Scan its new code"}, {"path": "discprobe/web/home/photowords.mjs", "line": 261, "keyword": "different target discs"}, {"path": "discprobe/web/home/photowords.mjs", "line": 264, "keyword": "another drive"}, {"path": "discprobe/web/home/photowords.mjs", "line": 265, "keyword": "another measurement"}, {"path": "discprobe/web/home/photowords.mjs", "line": 266, "keyword": "different disc kinds"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 165, "keyword": "Scan its new code"}, {"path": "discprobe/web/home/photowords.mjs", "line": 288, "keyword": "different target discs"}, {"path": "discprobe/web/home/photowords.mjs", "line": 291, "keyword": "another drive"}, {"path": "discprobe/web/home/photowords.mjs", "line": 292, "keyword": "another measurement"}, {"path": "discprobe/web/home/photowords.mjs", "line": 293, "keyword": "different disc kinds"}]
   },
   {
     "id": "photo-no-adoption",
@@ -807,7 +807,7 @@
     "steps": {"zh": ["查看每张照片下的重拍提示。用同一张盘拍不同角度，等至少两张读数一致。"], "en": ["Follow the retake advice under each photo. Take shots of the same disc from distinct angles until at least two readings agree."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 248, "keyword": "Follow the advice under each photo"}, {"path": "discprobe/web/home/photowords.mjs", "line": 259, "keyword": "The photos are not adopted yet"}, {"path": "discprobe/web/home/photowords.mjs", "line": 281, "keyword": "No usable photos yet"}, {"path": "README.en.md", "line": 87, "keyword": "The program points out photos to retake"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 275, "keyword": "Follow the advice under each photo"}, {"path": "discprobe/web/home/photowords.mjs", "line": 286, "keyword": "The photos are not adopted yet"}, {"path": "discprobe/web/home/photowords.mjs", "line": 308, "keyword": "No usable photos yet"}, {"path": "README.en.md", "line": 87, "keyword": "The program points out photos to retake"}]
   },
   {
     "id": "photo-no-rim",
@@ -827,7 +827,7 @@
     "steps": {"zh": ["用同一张盘，转一下再拍不同角度的照片。"], "en": ["Turn the same disc and take another photo from a different angle."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 227, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 248, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1296, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 1218, "keyword": "fewer than two photos"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 254, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 275, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1296, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 1218, "keyword": "fewer than two photos"}]
   },
   {
     "id": "photo-pending",
@@ -837,7 +837,7 @@
     "steps": {"zh": ["回到电脑上本次标定的拍照步骤，等自动开始读取。"], "en": ["Return to this calibration’s photo step on the computer and wait for it to read the photos."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 142, "keyword": "Open the calibration’s photo step"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 169, "keyword": "Open the calibration’s photo step"}]
   },
   {
     "id": "photo-radius-coverage",
@@ -867,7 +867,7 @@
     "steps": {"zh": ["把同一张盘转大一点角度再拍一张。"], "en": ["Turn the same disc further and take another photo."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 198, "keyword": "盘面转角相差不到"}, {"path": "discprobe/web/home/photowords.mjs", "line": 199, "keyword": "a quarter turn and take another"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 225, "keyword": "盘面转角相差不到"}, {"path": "discprobe/web/home/photowords.mjs", "line": 226, "keyword": "a quarter turn and take another"}]
   },
   {
     "id": "photo-shape",
@@ -887,7 +887,7 @@
     "steps": {"zh": ["在拍照步骤填写这张标靶盘的编号，再读一次。"], "en": ["Enter this target disc’s number in the photo step and read again."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 260, "keyword": "Enter this target disc’s number"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 287, "keyword": "Enter this target disc’s number"}]
   },
   {
     "id": "photo-too-few-votes",
@@ -917,7 +917,7 @@
     "steps": {"zh": ["原图记录缺失时重新发送原图再读；范围或角度缺失时拍另一角度。"], "en": ["Resend the original and reread if its record is missing. If spread or angle is missing, take a new photo from another angle."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 201, "keyword": "再拍一张不同角度的"}, {"path": "discprobe/web/home/photowords.mjs", "line": 202, "keyword": "Send the original again"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 228, "keyword": "再拍一张不同角度的"}, {"path": "discprobe/web/home/photowords.mjs", "line": 229, "keyword": "Send the original again"}]
   },
   {
     "id": "photo-unreadable",
@@ -947,7 +947,7 @@
     "steps": {"zh": ["CD 实验 CLV 路径可换能得到 CAV 的光驱测几何，再精细标定。"], "en": ["For experimental CD CLV, try a drive that gives CAV and use fine calibration before burning a picture."]},
     "commands": ["python -m discprobe timing --media cd --drive <drive>"],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 267, "keyword": "CD and DVD only"}, {"path": "discprobe/web/home/photowords.mjs", "line": 268, "keyword": "no angle map to correct"}, {"path": "discprobe/guide.py", "line": 527, "keyword": "Use another drive for CAV"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 294, "keyword": "CD and DVD only"}, {"path": "discprobe/web/home/photowords.mjs", "line": 295, "keyword": "no angle map to correct"}, {"path": "discprobe/guide.py", "line": 527, "keyword": "Use another drive for CAV"}]
   },
   {
     "id": "photo-weak-peak",
@@ -1127,7 +1127,7 @@
     "steps": {"zh": ["用 info 确认盘种，网页引导选择相同类型。命令行对 CD 指定 --media cd，对 BD 指定 --media bd。照片校准支持 DVD 检查盘和数据 CD 标靶盘。"], "en": ["Use info to identify the disc and select the same family in the guide. Use --media cd or --media bd as appropriate in the CLI. Photo calibration supports DVD check discs and data CD targets."]},
     "commands": ["python -m discprobe info --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#准备", "en": "docs/MANUAL.en.md#preparation"},
-    "sources": [{"path": "README.en.md", "line": 161, "keyword": "disc type (CD/DVD/BD)"}, {"path": "README.en.md", "line": 425, "keyword": "CD and DVD"}, {"path": "README.en.md", "line": 462, "keyword": "--media bd"}, {"path": "discprobe/webui.py", "line": 212, "keyword": "The check disc supports DVD and data CD only"}, {"path": "discprobe/__main__.py", "line": 221, "keyword": "but the command has DVD settings"}]
+    "sources": [{"path": "README.en.md", "line": 161, "keyword": "disc type (CD/DVD/BD)"}, {"path": "README.en.md", "line": 425, "keyword": "CD and DVD"}, {"path": "README.en.md", "line": 462, "keyword": "--media bd"}, {"path": "discprobe/webui.py", "line": 214, "keyword": "The check disc supports DVD and data CD only"}, {"path": "discprobe/__main__.py", "line": 221, "keyword": "but the command has DVD settings"}]
   },
   {
     "id": "web-double-click",
@@ -1157,7 +1157,7 @@
     "steps": {"zh": ["在运行服务的电脑上打开它打印的本机地址。"], "en": ["Open the printed loopback address on the computer running the server."]},
     "commands": ["python -m discprobe webui --local-only"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2114, "keyword": "localhost:"}, {"path": "discprobe/webui.py", "line": 2327, "keyword": "invalid Host"}, {"path": "README.en.md", "line": 84, "keyword": "keep the service on this computer"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2148, "keyword": "localhost:"}, {"path": "discprobe/webui.py", "line": 2361, "keyword": "invalid Host"}, {"path": "README.en.md", "line": 84, "keyword": "keep the service on this computer"}]
   },
   {
     "id": "web-multiple-windows",
@@ -1207,7 +1207,7 @@
     "steps": {"zh": ["使用一个可用的端口，例如手册示例的 8765，打开服务打印的地址。"], "en": ["Use an available port, such as 8765 from the installation guide, and open the address printed by the server."]},
     "commands": ["python -m discprobe webui --port 8765"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2029, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 2030, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 3008, "keyword": "preferred HTTP port"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2063, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 2064, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 3008, "keyword": "preferred HTTP port"}]
   },
   {
     "id": "web-startup-error",
@@ -1227,7 +1227,7 @@
     "steps": {"zh": ["用 webui status 查看正在进行的任务和光驱锁。等任务结束后，再点退出或运行 webui stop。"], "en": ["Use webui status to see active tasks and drive locks, wait for the tasks to finish, then use Quit or run webui stop."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui stop"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 1982, "keyword": "Cannot force stop while disc writes are active or possible"}, {"path": "discprobe/webui.py", "line": 1986, "keyword": "Wait for the current tasks to finish"}, {"path": "discprobe/web_instance.py", "line": 285, "keyword": "\"/api/quit\""}, {"path": "README.en.md", "line": 83, "keyword": "use Quit in the lobby"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2016, "keyword": "Cannot force stop while disc writes are active or possible"}, {"path": "discprobe/webui.py", "line": 2020, "keyword": "Wait for the current tasks to finish"}, {"path": "discprobe/web_instance.py", "line": 285, "keyword": "\"/api/quit\""}, {"path": "README.en.md", "line": 83, "keyword": "use Quit in the lobby"}]
   },
   {
     "id": "windows-spti",

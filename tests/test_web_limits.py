@@ -76,7 +76,7 @@ def test_photo_batch_and_rim_limits(limits, tmp_path, monkeypatch):
     monkeypatch.setattr(store, "run_dir", lambda *_: tmp_path)
     monkeypatch.setattr(store, "get", lambda _, ident: (tmp_path / ident, None, {}))
     ids = [str(i) for i in range(limits.MAX_READ_PHOTOS)]
-    assert len(store.argv(dict(run="run", media="dvd", photos=ids))) == 5 + len(ids)
+    assert len(store.argv(dict(run="run", media="dvd", photos=ids))) == 7 + len(ids)   # + --phi-correction FILE
     with pytest.raises(ValueError, match="list of photo ids"):
         store.argv(dict(run="run", media="dvd", photos=ids + ["extra"]))
     alignment = SimpleNamespace(width=10, height=10, register=lambda points, hub: points)

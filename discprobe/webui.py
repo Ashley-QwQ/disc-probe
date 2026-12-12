@@ -64,7 +64,9 @@ OPTIONS = {
               "dark": "texture", "light": "texture", "textures": "texture_list",
               "no_photo_l": "flag", "reading_drive": "device_id",
               "files": "source_folder", "files_at": "files_at", "files_margin": "files_margin", "writable_sectors": "sectors",
-              "files_plan_sha256": "files_plan_sha256"},
+              "files_plan_sha256": "files_plan_sha256",
+              # the photos' angle correction of this geo run (photo.PHI_FILE): the server names the file
+              "photo_phi": "photo_phi"},
     "disexport": {"geo": "geo", "sectors": "sectors", "output": "path", "r_min": "radius", "r_max": "radius",
                   "photo": "path", "reading_drive": "device_id", "completion_sectors": "completion_sectors"},
     "cdprobe": {"sectors": "sectors", "output": "path", "size": "size"},
@@ -309,6 +311,12 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
                                    f"Invalid texture at entry {slot}: use RND or 1–128 hexadecimal bytes.",
                                    code="invalid_texture")
             # start() writes the validated list into the new job directory.
+            continue
+        if rule == "photo_phi":
+            if type(value) is not bool:
+                raise APIError("invalid " + name)
+            if value:
+                argv += ["--correction", photo_phi_file(root, args)]
             continue
         if rule == "flag":
             if type(value) is not bool:
@@ -761,6 +769,24 @@ def read_disc_child(root: Path, drive: str) -> dict:
         if line.startswith("{"):
             return json.loads(line)
     raise APIError("could not read the drive: " + (done.stderr or done.stdout).strip()[-300:], 502)
+
+
+def photo_phi_file(root, args):
+    """The geo run's photo angle correction for `image --correction`, only while it fits the photo L applied now."""
+    from .photo import usable_photo_phi
+    geo = args.get("geo")
+    if not isinstance(geo, str) or geo == "latest":
+        raise APIError("the photos' angle correction needs a chosen measurement")
+    path = Path(local_path(root, geo))
+    folder = path if path.is_dir() else path.parent
+    device = args.get("reading_drive")
+    found = usable_photo_phi(folder, device_id=device if isinstance(device, str) else None,
+                             no_photo_l=args.get("no_photo_l") is True)
+    if found is None:
+        raise APIError("照片的角度修正已不适用于这次测量，请重新读照片。 / "
+                       "The photos' angle correction no longer fits this measurement. Read the photos again.",
+                       code="photo_phi_stale")
+    return found["path"]
 
 
 PHOTO_REFUSALS = ("same_pose", "duplicate_photo", "unknown_spread_or_pose", "unknown_photo_input")
@@ -1784,6 +1810,14 @@ class Backend:
                     job.result["application"] = photo_application(done.get("path") or "")
                     job.result["seconds"] = round(job.finished_at - job.started_at, 1)
                     job.result["outliers"] = done.get("outliers", [])
+                    if isinstance(record, dict) and isinstance(record.get("phi"), dict):
+                        from .photo import phi_summary
+                        job.result["phi"] = phi_summary(record["phi"])
+                        curves = {p.get("id"): p["phi"] for p in record.get("photos") or []
+                                  if isinstance(p, dict) and isinstance(p.get("phi"), dict)}
+                        for row in job.result.get("per_photo") or []:
+                            if isinstance(row, dict) and row.get("id") in curves:
+                                row["phi"] = {k: curves[row["id"]].get(k) for k in ("status", "bend_rms_deg", "bend_max_deg")}
                     if 'starter' in done:
                         job.result['starter'] = done['starter']
             elif job.action == "calibrate":

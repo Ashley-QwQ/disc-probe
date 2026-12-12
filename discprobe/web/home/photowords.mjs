@@ -72,11 +72,38 @@ const angleRetake = {act: pair('转一下盘', 'Turn the disc'),
   why: pair('彩色条纹只有半边看得清。把盘转四分之一圈，或换个光源方向再拍。', 'The colour pattern is only clear on one side. Turn the disc a quarter turn or move the light, then retake.')};
 const radiusRetake = {act: pair('补内外圈', 'Cover inner and outer rings'),
   why: pair('内圈或外圈太暗。调一下倾斜角度，让内圈和外圈都出现彩色条纹。', 'The inner or outer rings are too dark. Change the tilt until both show the colour pattern.')};
+// The core read the pattern band by band (photo --phi-correction) and found it bent inside a ring band, like < or >:
+// one along-track constant cannot describe it, so the shape checks refuse it however the disc is photographed.
+export const bentRetake = {act: pair('不是拍法问题', 'Not a shooting problem'),
+  why: pair('条纹读到了，但图案在环带里弯了（像 < 或 >），一个沿轨常数描述不了。这不是拍法问题，重拍没用。',
+    'The pattern was read, but it bends inside the ring bands (like < or >), so one along-track constant cannot describe it. This is not a shooting problem; retaking will not help.')};
+// Refusals a bend explains: the pattern was found, but its shape did not fit. Not for a disc that was not found or
+// a pattern too faint or too small to see, where another photo can still help.
+const BENT_EXPLAINS = ['geometry', 'consistency'];
+const NOT_SEEN = ['no_rim', 'rings_not_found', 'unreadable_image', 'duplicate_photo'];
+export const isBent = photo => photo?.phi?.status === 'bent';
+const bendDeg = photo => Number.isFinite(photo?.phi?.bend_rms_deg) ? photo.phi.bend_rms_deg : null;
+// A photo that passed but whose pattern still bends a little: kept, with a light note.
+export function residualBendWords(photo = {}) {
+  const d = bendDeg(photo), size = d === null ? pair('', '') : pair(`（约 ${d.toFixed(2)}°）`, ` (about ${d.toFixed(2)}°)`);
+  return pair(`有残余弯曲${size.zh}：一个沿轨常数没把它全部修掉。`, `Some bend is left${size.en}: one along-track constant did not take all of it out.`);
+}
+// The photos' angle correction (photo --phi-correction), as the read's result card mentions it.
+export const photoPhiWords = pair('照片还逐环读出了图案的弯曲，存成了角度修正。做刻录文件时可以勾选“用照片读出的角度修正”；默认不用。',
+  'The photos also read the pattern’s bend ring band by ring band and saved it as an angle correction. When making the burn file you can tick “Use the angle correction from the photos”; it is off by default.');
 export function reasonOf(photo = {}) {
   const status = photo.status;
   const reason = Object.hasOwn(photoReasons, status) ? photoReasons[status] : null;
+  if (status !== 'ok' && isBent(photo) && !NOT_SEEN.includes(status)
+      && (photo.reject_stage ? BENT_EXPLAINS.includes(photo.reject_stage) : ['shape_not_1_over_r', 'large_residual', 'unstable_L'].includes(status))) {
+    return bentRetake;
+  }
   if (status === 'ok' && photo.completion_blocks) {
     return {act: reason.act, why: completionWords(photo.completion_blocks)};
+  }
+  if (status === 'ok' && isBent(photo)) {
+    const note = residualBendWords(photo);
+    return {act: reason.act, why: pair(`${reason.why.zh}${note.zh}`, `${reason.why.en} ${note.en}`)};
   }
   if (['ok', 'no_rim', 'unreadable_image', 'duplicate_photo'].includes(status)) return reason;
   switch (photo.reject_stage) {
