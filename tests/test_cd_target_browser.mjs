@@ -157,9 +157,12 @@ try {
   await capture('01-saved', async () => {
     await nextIs('刻标靶盘');
     assert.match(await text('#cal'), /另一张同批空白盘|换一张同批空白盘/);
+    // Straight after measuring, as from the library: a target burned outside the core can be photographed.
+    assert.equal(await text('#cal-cd-photo'), '标靶盘已刻好？去拍照');
   }, async () => {
     await nextIs('Burn the target disc');
     assert.match(await text('#cal'), /another blank from the same batch/);
+    assert.equal(await text('#cal-cd-photo'), 'Already burned a target disc? Take photos');
   });
 
   await click('#next');

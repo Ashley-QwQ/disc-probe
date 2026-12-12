@@ -361,7 +361,6 @@ export function cdTargetForBatch(homeApi, item, back) {
   flow.geo = {path:item.geo};
   flow.savedPath = item.preset || item.geo;
   flow.savedId = item.id; flow.savedBatch = item;
-  flow.canPhotographTarget = true;
   return open();
 }
 
@@ -1647,7 +1646,8 @@ function realPaint() {
       html += `<p>${liveText(`换一张同批空白盘，刻一张标靶盘，再用手机拍照。${photoCountAdvice.zh}程序会从照片读出沿轨方向的偏差。`,
         `Use another blank from the same batch to burn a target disc, then photograph it with your phone. ${photoCountAdvice.en} The photos show how far positions are off along the track.`)}</p>` +
         (flow.checkError ? note('error', [esc(flow.checkError), '']) : '') +
-        (!flow.checkMaking && flow.canPhotographTarget ? `<button type="button" class="pc-text-button" id="cal-cd-photo">${liveText('标靶盘已刻好？去拍照', 'Already burned a target disc? Take photos')}</button>` : '') +
+        // Also straight after measuring: the target may already be burned (outside the core, or earlier).
+        (!flow.checkMaking ? `<button type="button" class="pc-text-button" id="cal-cd-photo">${liveText('标靶盘已刻好？去拍照', 'Already burned a target disc? Take photos')}</button>` : '') +
         (flow.checkMaking ? '' : `<button type="button" class="pc-text-button" id="cal-check-later">${esc(liveText('先不刻，', 'Not now: ') + later)}</button>`);
       button = liveText('刻标靶盘', 'Burn the target disc');
       if (flow.checkMaking) disabled = true;
@@ -1806,7 +1806,7 @@ function realPaint() {
   $("cal-check-later")?.addEventListener("click", () => savedDone());
   $("cal-saved-back")?.addEventListener("click", () => savedDone());
   $("cal-continue-work")?.addEventListener("click", continueWithBatch);
-  $("cal-cd-photo")?.addEventListener("click", () => photograph(api, {item:flow.item, media:'cd', geo:flow.geo.path, returnTo}));
+  $("cal-cd-photo")?.addEventListener("click", () => photograph(api, {item:flow.savedBatch ?? flow.item, media:'cd', geo:flow.geo.path, returnTo}));
   $("cal-check-photo")?.addEventListener("click", () => {
     const from = flow, opener = returnTo;
     photographSaved(api, {item:from.item, geo:from.geo.path, returnTo:() => {
