@@ -88,6 +88,7 @@ const words = {
     local: '照片只在这台电脑的浏览器里打开，不会上传。', shoot: '这样拍',
     phoneAbove: '手机拍整张盘', lamp: '吸顶灯在身后', avoidLight: '盘上别有灯的白斑', disc: '盘朝你转 20–30°',
     drop: '没有手机，或者照片已经在电脑里：把文件拖到这里。', add: '从电脑添加照片', addMore: '再加一张照片',
+    removeOne: n => `删除第 ${n} 张`, removeAll: '全部删除', removeAllSure: n => `再点一次，删除这 ${n} 张`,
     photos: '照片', count: n => `${n} 张`, current: '正在对', alignment: '对齐', manual: '手动调整', manualSummary: '手动调整',
     rings: '圆环', ringCount: n => `${n} 条参考圆`, offset: '平均偏差', unknown: '尚未测量',
     unregistered: '参考圆预览 · 盘缘识别尚未接入', registered: '盘缘位置由程序提供',
@@ -118,6 +119,7 @@ const words = {
     local: 'Photos open only in this computer’s browser. Nothing is uploaded.', shoot: 'How to shoot',
     phoneAbove: 'Phone on the whole disc', lamp: 'Ceiling lamp behind you', avoidLight: 'No white lamp glare on the disc', disc: 'Disc tilted 20–30° to you',
     drop: 'No phone, or the photo is already on your computer? Drop the file here.', add: 'Add a photo from this computer', addMore: 'Add another photo',
+    removeOne: n => `Remove photo ${n}`, removeAll: 'Remove all', removeAllSure: n => `Click again to remove all ${n}`,
     photos: 'Photos', count: n => `${n} photo${n === 1 ? '' : 's'}`, current: 'Aligning', alignment: 'Alignment', manual: 'Manual adjustment', manualSummary: 'Adjust by hand',
     rings: 'Rings', ringCount: n => `${n} reference rings`, offset: 'Mean offset', unknown: 'Not measured',
     unregistered: 'Guide preview · rim detection not connected', registered: 'Disc rim supplied by the program',
@@ -208,7 +210,7 @@ export function photoPage(host, opts = {}) {
   const measured = Array.isArray(opts.measuredMm) && opts.measuredMm.length === 2 && opts.measuredMm.every(Number.isFinite)
     && opts.measuredMm[0] >= 24 && opts.measuredMm[1] <= 58 && opts.measuredMm[0] < opts.measuredMm[1] ? [...opts.measuredMm] : [24, 52];
   let destroyed = false, active = -1, photos = [], dragging = null, space = false, task = 0;
-  let pickedForRead = null, pickerCount = 0;
+  let pickedForRead = null, pickerCount = 0, removing = false, clearArmed = 0;
   let view = {cx: 0, cy: 0, pxPerMm: 1, zoom: 1, panX: 0, panY: 0};
   let focus = false, curves = true, enhance = false, tool = 'select', busy = false;
   let manual = null, scoreTimer, recognized = null, recognizeKey = 0;
@@ -882,11 +884,53 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
       b.setAttribute('aria-label', p.stage ? `${number}: ${p.stage.act[lang]}` : number);
       b.title = p.stage ? `${number} · ${p.stage.act[lang]}
 ${p.stage.why[lang]}` : number;
-      strip.append(b);
+      if (!removable()) { strip.append(b); return; }
+      // a button cannot hold another: the photo and its remove sit side by side in one wrapper
+      const wrap = doc.createElement('span'); wrap.className = 'pc-thumb-wrap';
+      const remove = doc.createElement('button'); remove.type = 'button'; remove.className = 'pc-thumb-remove';
+      remove.dataset.removePhoto = index; remove.textContent = '×'; remove.disabled = removing;
+      remove.title = t.removeOne(index + 1); remove.setAttribute('aria-label', t.removeOne(index + 1));
+      wrap.append(b, remove); strip.append(wrap);
     });
     strip.insertAdjacentHTML('beforeend',button('add',t.addMore,'plus','pc-thumb-add pc-icon-only'));
+    if (removable() && photos.length) {
+      strip.insertAdjacentHTML('beforeend',button('remove-all',clearArmed > Date.now() ? t.removeAllSure(photos.length) : t.removeAll,'','pc-strip-clear'));
+      strip.lastElementChild.disabled = removing;
+    }
     $('.pc-photo-count').textContent = t.count(photos.length);
     paintReadPicker();
+  }
+  function removable() { return typeof opts.onRemove === 'function'; }
+  // Removing deletes the photos where they are stored (the host's onRemove); only then do they leave the page.
+  async function removePhotos(list) {
+    list = list.filter(Boolean);
+    if (!list.length || removing || !removable()) return;
+    removing = true; clearArmed = 0; paintStrip();
+    try { await opts.onRemove(list.map(descriptor)); }
+    catch (error) { removing = false; if (!destroyed) { paintStrip(); message(explain(error,en ? 'en' : 'zh',{fallback:{text:t.callbackError}})); } return; }
+    removing = false;
+    if (destroyed) return;
+    message('');
+    const gone = new Set(list), shown = photos[active];
+    if (gone.has(shown)) { closeAlignment(); guidedClose(); cancelDrag(); }
+    for (const p of list) if (ownedUrls.has(p.src)) { win.URL.revokeObjectURL(p.src); ownedUrls.delete(p.src); }
+    photos = photos.filter(p => !gone.has(p));
+    if (pickedForRead) pickedForRead = new Set([...pickedForRead].filter(p => !gone.has(p)));
+    pickerCount = -1;
+    if (!gone.has(shown)) { active = photos.indexOf(shown); paintStrip(); nameChip(); }
+    else {
+      const next = photos.findLastIndex(p => p.image);
+      if (next >= 0) { active = -1; choose(next); }
+      else {
+        active = -1; recognized = null; task++; busy = false;
+        // back to the empty page: no photo, its rings and its sharp privacy copy go too
+        image.hidden = true; image.removeAttribute('src'); $('.pc-image-sharp').hidden = true; overlay.replaceChildren();
+        $('.pc-photo-name').hidden = true;
+        root.classList.remove('pc-has-photo', 'pc-recognized'); opts.paperHost?.classList.remove('pc-has-photo');
+        paintStrip(); syncButtons();
+      }
+    }
+    opts.onReadSelection?.();
   }
   function paintReadPicker() {
     const picker = $('.pc-read-picker');
@@ -1032,6 +1076,8 @@ ${p.stage.why[lang]}` : number;
     finally { if (!destroyed && using) { busy = false; syncButtons(); } }
   }
   on(root,'click',event => {
+    const removeButton = event.target.closest('[data-remove-photo]');
+    if (removeButton) { if (!removeButton.disabled) removePhotos([photos[+removeButton.dataset.removePhoto]]); return; }
     const photoButton = event.target.closest('[data-photo]'); if (photoButton) { choose(+photoButton.dataset.photo); return; }
     const b = event.target.closest('[data-pc]'); if (!b || b.disabled) return;
     switch (b.dataset.pc) {
@@ -1041,6 +1087,11 @@ ${p.stage.why[lang]}` : number;
       case 'use': if (manual) saveAlignment(); else if (selected()) callHost(opts.onUse,descriptor(selected()),[...selected().rings]); break;
       case 'align': toggleAlignment(); break;
       case 'read-latest': pickedForRead = null; paintReadPicker(); opts.onReadSelection?.(); break;
+      case 'remove-all':
+        // two clicks: the first only asks, and the question lapses after a few seconds
+        if (clearArmed > Date.now()) removePhotos([...photos]);
+        else { clearArmed = Date.now() + 4000; paintStrip(); win.setTimeout(() => { if (!destroyed && clearArmed && clearArmed <= Date.now()) { clearArmed = 0; paintStrip(); } }, 4100); }
+        break;
       case 'g-open': case 'g-ok': case 'g-click': case 'g-undo': case 'g-clear': case 'g-reset': case 'g-register': case 'g-find': case 'g-save': guidedAction(b.dataset.pc); break;
       case 'g-pick': guidedPick(+b.dataset.index); break;
       case 'focus': setFocus(true); break;

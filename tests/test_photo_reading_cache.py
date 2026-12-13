@@ -1,0 +1,276 @@
+"""Saved per-photo readings: a read with them gives exactly what a cold read gives, and adding a photo reads only it.
+
+Also: deleting photos, one photo read per run at a time, and the reader's banded log blur."""
+import json
+import math
+import re
+import shutil
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import cv2
+import numpy as np
+from PIL import Image, ImageOps
+import pytest
+
+from discprobe import pcal, photo, webui
+
+GREYS = (60, 120, 180, 220)
+
+
+def make_run(root, name="geo-test"):
+    folder = root / "results" / name
+    (folder / "photos").mkdir(parents=True)
+    (folder / "summary.json").write_text(json.dumps(dict(identity=dict(drive="test path"), fit=dict(u=1, v=2))),
+                                         encoding="utf-8")
+    return folder
+
+
+def shots(folder):
+    """Small, distinct photos stored as the web page stores them; their grey picks the synthetic pattern."""
+    out = []
+    for grey in GREYS:
+        image = folder / "photos" / f"{grey:032x}.png"
+        Image.new("RGB", (64, 48), (grey, grey - 20, grey - 40)).save(image)
+        image.with_suffix(".json").write_text(json.dumps(dict(id=image.stem, name=f"照片 {grey}.png")), encoding="utf-8")
+        out.append((image.stem, image))
+    return out
+
+
+def synthetic_polar(L, c, seed):
+    """The target as the reader sees it after its geometry stages (as in test_pcal_phi): the real L scan,
+    votes, leave-one-out and phi(r) then make a genuine reading, with every key and type a photo gives."""
+    design = pcal.design_burn()
+    radii = np.arange(pcal.R_MIN, pcal.R_MAX + 1e-6, pcal.DR)
+    T = pcal._template_f(design, radii)
+    nt = T.shape[1]
+    k = np.fft.rfftfreq(nt, 1 / nt)
+    G = np.zeros((3,) + T.shape, np.float32)
+    for i, r in enumerate(radii):
+        shift = (c + L / r) / (2 * math.pi) * nt
+        row = np.fft.irfft(np.fft.rfft(T[i]) * np.exp(-2j * math.pi * k * shift / nt), n=nt)
+        for ch, gain in enumerate((1.0, -0.6, 0.4)):
+            G[ch, i] = gain * row
+    G += np.random.default_rng(seed).normal(0, 0.6, G.shape).astype(np.float32)
+    return radii, G, np.ones(T.shape, bool)
+
+
+@pytest.fixture
+def reader(monkeypatch):
+    """The real reader from the L scan on; each photo's grey chooses its own L, rotation and noise."""
+    patterns = {g: synthetic_polar(-0.65 + 0.002 * i, 0.3 * i, seed=i) for i, g in enumerate(GREYS)}
+    monkeypatch.setattr(pcal, "initial_h", lambda *a, **k: ([np.eye(3)], {"hough": 1.0}))
+    monkeypatch.setattr(pcal, "refine_with_rings",
+                        lambda lg, H, d, log=None: (H, {"ring_points": 300, "ring_rms_mm": 0.05, "ring_frac": 0.9}))
+
+    def prepare(lg, H, design=None):
+        grey = min(GREYS, key=lambda g: abs(math.log(g + 2.0) - float(lg[..., 0].mean())))
+        return patterns[grey]
+    monkeypatch.setattr(pcal, "prepare_polar", prepare)
+    calls = []
+    real = pcal.read_photo
+
+    def counted(image, *a, **k):
+        calls.append(int(image[0, 0, 0]))
+        return real(image, *a, **k)
+    monkeypatch.setattr(pcal, "read_photo", counted)
+    return calls
+
+
+def saved(folder):
+    """photo.json and phi.json as text, without what differs between two folders or two reads by design."""
+    out = {}
+    for name in ("photo.json", "phi.json"):
+        path = folder / name
+        if path.exists():
+            text = path.read_text(encoding="utf-8")
+            for form in (str(folder), json.dumps(str(folder))[1:-1]):
+                text = text.replace(form, "<RUN>")
+            out[name] = re.sub(r'"read_id": "[0-9a-f]{16}"', '"read_id": "<ID>"', text)
+    return out
+
+
+def result_text(result, folder):
+    text = json.dumps(result, ensure_ascii=False)
+    for form in (str(folder), json.dumps(str(folder))[1:-1]):
+        text = text.replace(form, "<RUN>")
+    return text
+
+
+@pytest.mark.parametrize("phi", [False, True])
+def test_adding_a_photo_reads_only_it_and_matches_a_cold_read(tmp_path, monkeypatch, reader, phi):
+    warm = make_run(tmp_path / "warm")
+    cold = make_run(tmp_path / "cold")
+    inputs = shots(warm)
+    cold_inputs = shots(cold)
+    extra = lambda folder: dict(phi_out=str(folder / "phi.json")) if phi else {}
+
+    first = photo.analyze(warm, "dvd", inputs[:2], **extra(warm))
+    assert sorted(reader) == [60, 120] and (warm / photo.READING_CACHE).is_dir()
+    assert first["per_photo"][0]["status"] == "ok"
+    reader.clear()
+    grown = photo.analyze(warm, "dvd", inputs, **extra(warm))
+    assert sorted(reader) == [180, 220], "only the new photos are read"
+
+    reader.clear()
+    monkeypatch.setenv("DISCPROBE_PHOTO_CACHE", "0")
+    fresh = photo.analyze(cold, "dvd", cold_inputs, **extra(cold))
+    assert len(reader) == 4 and not (cold / photo.READING_CACHE).exists()
+    assert result_text(grown, warm) == result_text(fresh, cold)
+    assert saved(warm) == saved(cold)
+    assert grown["verdict"] == "ok" and len(grown["per_photo"]) == 4
+
+    # all of them saved: nothing is read, and still the same
+    monkeypatch.delenv("DISCPROBE_PHOTO_CACHE")
+    reader.clear()
+    again = photo.analyze(warm, "dvd", inputs, **extra(warm))
+    assert reader == [] and result_text(again, warm) == result_text(fresh, cold) and saved(warm) == saved(cold)
+
+
+def test_anything_the_reader_is_given_makes_a_new_reading(tmp_path, monkeypatch):
+    folder = make_run(tmp_path)
+    inputs = shots(folder)[:2]
+    reading = dict(status="ok", L_mm=-0.65, residual_curve=[(27.0, 0.01)], c_deg=1.0)
+    with patch.object(pcal, "read_photo", return_value=reading) as read:
+        photo.analyze(folder, "dvd", inputs)
+        assert read.call_count == 2
+        photo.analyze(folder, "dvd", inputs)
+        assert read.call_count == 2
+        photo.analyze(folder, "dvd", inputs, phi_out=str(folder / "phi.json"))     # phi(r) asked for too
+        assert read.call_count == 4
+        photo.analyze(folder, "cd", inputs)                                         # other media
+        assert read.call_count == 6
+        photo.analyze(folder, "dvd", inputs, rings_mm=[27.0, 31.0, 35.0, 39.0, 44.0, 50.5, 56.5])
+        assert read.call_count == 8
+        monkeypatch.setattr(pcal, "reader_version", lambda: "v1")                  # another reader
+        photo.analyze(folder, "dvd", inputs)
+        assert read.call_count == 10
+        monkeypatch.undo()
+        monkeypatch.setattr(photo, "_CODE_SHA", "0" * 64)                          # changed reader source
+        photo.analyze(folder, "dvd", inputs)
+        assert read.call_count == 12
+        monkeypatch.undo()
+        photo.analyze(folder, "dvd", inputs)                                        # nothing changed
+        assert read.call_count == 12
+        # a changed photo is another photo
+        Image.new("RGB", (64, 48), (1, 2, 3)).save(inputs[0][1])
+        photo.analyze(folder, "dvd", inputs)
+        assert read.call_count == 13
+
+
+def test_a_saved_reading_that_does_not_match_is_not_used(tmp_path):
+    folder = make_run(tmp_path)
+    inputs = shots(folder)[:1]
+    with patch.object(pcal, "read_photo", return_value=dict(status="ok", L_mm=-0.65)) as read:
+        photo.analyze(folder, "dvd", inputs)
+        [entry] = (folder / photo.READING_CACHE).glob("*.json")
+        data = json.loads(entry.read_bytes())
+        data["key"]["input_sha256"] = "0" * 64                    # copied in from another photo
+        entry.write_text(json.dumps(data), encoding="utf-8")
+        photo.analyze(folder, "dvd", inputs)
+        assert read.call_count == 2
+        entry.write_text("{not json", encoding="utf-8")            # cut short
+        photo.analyze(folder, "dvd", inputs)
+        assert read.call_count == 3
+        assert json.loads(entry.read_bytes())["key"]["input_sha256"] != "0" * 64
+
+
+def test_readings_json_cannot_give_back_are_not_saved(tmp_path):
+    folder = make_run(tmp_path)
+    inputs = shots(folder)[:1]
+    odd = dict(status="ok", L_mm=np.float64(-0.65))               # a numpy number: JSON would make it a float
+    with patch.object(pcal, "read_photo", return_value=odd) as read:
+        photo.analyze(folder, "dvd", inputs)
+        photo.analyze(folder, "dvd", inputs)
+    assert read.call_count == 2 and not list((folder / photo.READING_CACHE).glob("*.json"))
+
+
+def test_long_side_from_the_header_is_the_decoded_long_side(tmp_path):
+    """Saved readings are looked up before decoding: the focal length must come from the header alone."""
+    path = tmp_path / "turned.jpg"
+    exif = Image.Exif()
+    exif[0x0112] = 6                                                 # rotate 90 degrees on display
+    exif.get_ifd(0x8769)[0xA405] = 26
+    Image.new("RGB", (80, 50), (90, 100, 110)).save(path, exif=exif)
+    with Image.open(path) as original:
+        header = max(original.size)
+        decoded = photo._decode_rgb(original, ImageOps)
+    with Image.open(path) as original:
+        expected = np.asarray(ImageOps.exif_transpose(original).convert("RGB"))
+    assert decoded.shape == (80, 50, 3) and header == max(decoded.shape[:2])
+    assert np.array_equal(decoded, expected)
+    for mode in ("P", "RGBA", "L"):
+        other = tmp_path / f"{mode}.png"
+        Image.new("RGB", (30, 20), (10, 200, 30)).convert(mode).save(other)
+        with Image.open(other) as a, Image.open(other) as b:
+            assert np.array_equal(photo._decode_rgb(a, ImageOps), np.asarray(ImageOps.exif_transpose(b).convert("RGB")))
+
+
+@pytest.mark.parametrize("sigma", [0.5, 1.3, 3.7])
+@pytest.mark.parametrize("rows", [1, 7, 64, 512])
+def test_banded_log_blur_is_bit_identical(sigma, rows):
+    rgb8 = np.random.default_rng(5).integers(0, 256, (203, 151, 3), dtype=np.uint8)
+    whole = np.log(cv2.GaussianBlur(rgb8.astype(np.float32), (0, 0), sigma) + 2.0)
+    banded = pcal._log_blur(rgb8, sigma, rows=rows)
+    assert banded.dtype == np.float32 and np.array_equal(whole.view(np.uint32), banded.view(np.uint32))
+
+
+def test_log_cache_lets_go_of_blurs_no_geometry_needs():
+    cache = pcal._LogCache(np.zeros((20, 20, 3), np.uint8))
+    first = cache[0.5]
+    assert cache[0.5] is first and set(cache) == {0.5}
+    cache[1.0]
+    cache.keep({1.0})
+    assert set(cache) == {1.0}
+    assert np.array_equal(cache[0.5], first)                      # made again when asked, the same values
+
+
+# ---------------------------------------------------------------- removing photos, one read per run
+
+def backend_with_photos(tmp_path, n=3):
+    folder = make_run(tmp_path)
+    backend = webui.Backend(tmp_path, drive_provider=lambda: pytest.fail("photo work must not enumerate drives"))
+    rows = []
+    for i in range(n):
+        Image.new("RGB", (40, 30), (20 * i + 30, 40, 50)).save(path := tmp_path / f"p{i}.png")
+        rows.append(backend.photos.upload("geo-test", path.read_bytes(), "image/png", f"p{i}.png"))
+    return backend, folder, rows
+
+
+def test_delete_removes_the_photos_and_their_saved_readings_only(tmp_path):
+    backend, folder, rows = backend_with_photos(tmp_path)
+    inputs = [(r["id"], backend.photos.get("geo-test", r["id"])[0]) for r in rows]
+    with patch.object(pcal, "read_photo", return_value=dict(status="ok", L_mm=-0.6)):
+        photo.analyze(folder, "dvd", inputs)
+    assert len(list((folder / photo.READING_CACHE).glob("*.json"))) == 3
+    for bad in (["../x"], [rows[0]["id"], "f" * 32], [], "x", [1]):
+        with pytest.raises(webui.APIError):
+            backend.delete_photos(dict(run="geo-test", photos=bad))
+    assert len(backend.photos.listing("geo-test")["photos"]) == 3, "a refused removal removes nothing"
+    with pytest.raises(webui.APIError):
+        backend.delete_photos(dict(run="geo-other", photos=[rows[0]["id"]]))
+    assert backend.delete_photos(dict(run="geo-test", photos=[rows[0]["id"]])) == dict(removed=[rows[0]["id"]])
+    assert [p["id"] for p in backend.photos.listing("geo-test")["photos"]] == [r["id"] for r in rows[1:]]
+    assert not list((folder / "photos").glob(rows[0]["id"] + ".*"))
+    left = [json.loads(p.read_bytes())["key"]["input_sha256"] for p in (folder / photo.READING_CACHE).glob("*.json")]
+    assert sorted(left) == sorted(photo.hashlib.sha256(p.read_bytes()).hexdigest() for _, p in inputs[1:])
+    # clear all: the page sends every id it shows
+    backend.delete_photos(dict(run="geo-test", photos=[r["id"] for r in rows[1:]]))
+    assert backend.photos.listing("geo-test")["photos"] == []
+    assert not list((folder / photo.READING_CACHE).glob("*.json"))
+
+
+def test_one_photo_read_per_run_and_no_removal_during_it(tmp_path):
+    backend, folder, rows = backend_with_photos(tmp_path, 2)
+    (tmp_path / "results" / "geo-other").mkdir()
+    (tmp_path / "results" / "geo-other" / "summary.json").write_text("{}", encoding="utf-8")
+    backend.jobs["j-running"] = SimpleNamespace(action="photo", exit=None, args=dict(run="geo-test"), drive=None)
+    payload = dict(action="photo", args=dict(run="geo-test", media="dvd", photos=[rows[0]["id"]], rings_mm=None))
+    with pytest.raises(webui.APIError) as refused:
+        backend.start(payload)
+    assert refused.value.status == 409 and refused.value.code == "photo_read_running"
+    with pytest.raises(webui.APIError) as busy:
+        backend.delete_photos(dict(run="geo-test", photos=[rows[0]["id"]]))
+    assert busy.value.status == 409 and len(backend.photos.listing("geo-test")["photos"]) == 2
+    backend.jobs["j-running"].exit = 0
+    assert backend.delete_photos(dict(run="geo-test", photos=[rows[0]["id"]]))["removed"] == [rows[0]["id"]]

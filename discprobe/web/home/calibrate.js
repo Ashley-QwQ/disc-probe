@@ -2259,6 +2259,12 @@ function photoReadSelectionChanged(u) {
   queuePhotoRead(u);
   paintStatus(u);
 }
+// Remove deletes the photos from this run on the computer; the page then drops them and reads what is left.
+async function removePhotos(u, list) {
+  const ids = list.map(p => p.id).filter(Boolean);
+  if (ids.length) await api.backend.request('/api/photo-delete', {run:u.run, photos:ids});
+  for (const [file, id] of u.flow.photoUploads || []) if (ids.includes(id)) u.flow.photoUploads.delete(file);
+}
 function photoBurnArgs(f) {
   if (f.starterCheck) return {};  // The core retrieves the path from the verified burn receipt.
   const typed = f.savedBurn?.confirmed && !f.savedBurn.record && manualBurnReady(f.savedBurn) ? f.savedBurn.manual : null;
@@ -2338,7 +2344,11 @@ async function readPhoto(u) {
     if (earlier) { f.photoResult = earlier; f.photoReadKey = key; f.photoReadIds = readIds; showPhotoResult(u,earlier); return earlier; }
     let result;
     try { result = await realJob('photo', {run:u.run, media:f.detected.media, photos:ids, rings_mm:null, ...photoBurnArgs(f), ...(disc ? {disc_id:disc} : {})}); }
-    catch (error) { if (!error.result?.verdict) throw error; result = error.result; }
+    catch (error) {
+      // The core reads one run's photos one job at a time; another read of this run is on: wait for it.
+      if (error.code === 'photo_read_running') { u.readAgain = true; await new Promise(r => setTimeout(r, 3000)); return null; }
+      if (!error.result?.verdict) throw error; result = error.result;
+    }
     if (!['ok','unsure','rejected'].includes(result?.verdict)) throw new Error(liveText('照片服务没有返回判断。','The photo service returned no verdict.'));
     if (revision !== u.selectionRevision) return null;
     if (disc !== photoDiscId(f, u.run)) { u.readAgain = true; return null; }
@@ -2466,6 +2476,7 @@ function paintPhoto() {
         onAddress:address => choosePhoneAddress(u,address), automaticRead:true, onPhotos:() => queuePhotoRead(u),
         readSelection:u.flow.photoSnapshot?.readSelection, onReadSelection:() => photoReadSelectionChanged(u),
         onDisconnect:id => disconnectPhone(u, id),
+        ...(hasCapability('photo-delete') ? {onRemove:list => removePhotos(u, list)} : {}),
         onStateChange:state => { u.canUse = state.canUse; u.manual = state.manual; u.manualSaving = state.manualSaving; photoNavigation(u); },
         onBack:photoReview, onSkip:photoSkip,
         // "Auto-align" re-reads with the target's own rings (the core's default for this run). The page's ring

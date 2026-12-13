@@ -1330,6 +1330,9 @@ class Backend:
                 drive_available(drive)
             if drive and (drive in self.reading or any(j.drive == drive and j.exit is None for j in self.jobs.values())):
                 raise APIError("drive busy", 409)
+            # Photo reads have no drive. Two at once for one run read the same photos twice, with twice the memory.
+            if is_photo and self._photo_read_running(args.get("run")):
+                raise APIError("这次的照片正在读 / The photos of this run are being read", 409, code="photo_read_running")
             if writes:
                 if self.drive_changes.get(drive, 0) != generation:
                     raise APIError("burn token does not match the current medium", 403)
@@ -1483,6 +1486,23 @@ class Backend:
     def photo_burn_listing(self, run):
         from .photo_burns import listing
         return listing(self.root, self.photos.run_dir(run))
+
+    def _photo_read_running(self, run):
+        return any(j.action == "photo" and j.exit is None and j.args.get("run") == run for j in self.jobs.values())
+
+    def delete_photos(self, payload):
+        """Remove photos of a run for good: the photo page's remove and clear-all. Never during a read of that run."""
+        if not isinstance(payload, dict) or set(payload) != {"run", "photos"}:
+            raise APIError("invalid photo removal")
+        with self.lock:
+            if self._photo_read_running(payload["run"]):
+                raise APIError("照片正在读，读完再删 / The photos are being read; remove them when it has finished", 409,
+                               code="photo_read_running")
+            try:
+                removed = self.photos.delete(payload["run"], payload["photos"])
+            except (OSError, ValueError) as exc:
+                raise APIError(str(exc)) from exc
+        return dict(removed=removed)
 
     def photo_listing(self, run, *, desk, burn_record=None):
         """The run's photos, plus what happened to them: the last read and the one running now, with times.
@@ -2996,6 +3016,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, result)
                 return
             backend = self.server.backend
+            if path == "/api/photo-delete":
+                self._json(200, backend.delete_photos(payload))
+                return
             if path == "/api/photo-alignment":
                 try:
                     self._json(200, backend.photos.manual_alignment(payload))

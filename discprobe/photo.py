@@ -5,6 +5,7 @@ import hashlib
 import ipaddress
 import json
 import math
+import os
 from pathlib import Path
 import re
 import secrets
@@ -318,6 +319,101 @@ def _photo_json(record):
     return json.dumps(record, ensure_ascii=False, allow_nan=False, indent=2)
 
 
+# Each photo's reading is kept under the run, keyed by everything the reader is given, so adding a photo reads
+# only that photo (a Linux user's 19 photos were all read again for every one added, 2026-12-12).
+READING_CACHE = ".photo-readings"
+_CODE_SHA = None
+
+
+def _reader_code_sha():
+    """The reader's own source and the libraries that decode and filter: any change makes every reading stale."""
+    global _CODE_SHA
+    if _CODE_SHA is None:
+        import cv2
+        import numpy
+        import PIL
+        import scipy
+        from . import pcal, tilephoto
+        digest = hashlib.sha256()
+        for module in (pcal, tilephoto):
+            digest.update(Path(module.__file__).read_bytes())
+        for version in (numpy.__version__, cv2.__version__, scipy.__version__, PIL.__version__):
+            digest.update(version.encode() + b"\0")
+        _CODE_SHA = digest.hexdigest()
+    return _CODE_SHA
+
+
+def _reading_key(digest, design, **inputs):
+    from . import pcal
+    return dict(format=1, input_sha256=digest, reader_version=pcal.reader_version(), code_sha256=_reader_code_sha(),
+                design=design.name, rings=[[float(v) for v in ring] for ring in design.rings], **inputs)
+
+
+def _plain(value):
+    """True when JSON gives this value back as it is (tuples come back as lists, which read the same)."""
+    kind = type(value)
+    if kind is dict:
+        return all(type(k) is str and _plain(v) for k, v in value.items())
+    if kind in (list, tuple):
+        return all(_plain(v) for v in value)
+    return kind in (str, int, float, bool, type(None))
+
+
+def _reading_file(folder, key):
+    name = hashlib.sha256(json.dumps(key, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return folder / READING_CACHE / (name + ".json")
+
+
+def _cached_reading(folder, key):
+    try:
+        saved = json.loads(_reading_file(folder, key).read_bytes())
+        if isinstance(saved, dict) and saved.get("key") == key and isinstance(saved.get("reading"), dict):
+            return saved["reading"]
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _cache_reading(folder, key, reading):
+    """Save a fresh reading; return it as the cache gives it back, so a later read gets exactly these values."""
+    if not _plain(reading):
+        return reading
+    text = json.dumps(dict(key=key, reading=reading))   # key order kept: photo.json lists them as read
+    path = _reading_file(folder, key)
+    temporary = path.with_name(".new-" + secrets.token_hex(8) + ".json")
+    try:
+        path.parent.mkdir(exist_ok=True)
+        temporary.write_text(text, encoding="utf-8")
+        temporary.replace(path)
+    except OSError:
+        pass
+    finally:
+        temporary.unlink(missing_ok=True)
+    return json.loads(text)["reading"]
+
+
+def _decode_rgb(original, ImageOps):
+    """np.asarray(ImageOps.exif_transpose(original).convert("RGB")) with two fewer full-size copies in between:
+    the turn is done in place and an RGB image is not converted to itself. The pixels are the same."""
+    import numpy as np
+    ImageOps.exif_transpose(original, in_place=True)
+    return np.asarray(original if original.mode == "RGB" else original.convert("RGB"))
+
+
+def forget_readings(folder, digests):
+    """Drop the saved readings of photos with these contents."""
+    digests = set(digests)
+    cache = Path(folder) / READING_CACHE
+    if not digests or not cache.is_dir():
+        return
+    for path in cache.glob("*.json"):
+        try:
+            if json.loads(path.read_bytes())["key"]["input_sha256"] in digests:
+                path.unlink()
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+
+
 def _manual_decision(summary, raw, fit, media, device_id, provenance):
     def refused(reason):
         return dict(written=False, reason=reason)
@@ -571,6 +667,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     if not inputs:
         raise ValueError("at least one photo is required")
     readings, per_photo, seen = [], [], set()
+    cache = os.environ.get("DISCPROBE_PHOTO_CACHE", "1") != "0"
     for i, (ident, filename) in enumerate(inputs, 1):
         digest = None
         stage = f"reading photo {i}/{len(inputs)}"
@@ -584,20 +681,31 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                 digest = checksum.hexdigest()
             duplicate = digest in seen
             seen.add(digest)
+            image = saved = None
             with Image.open(filename) as original:
                 f35 = None
                 try:
                     f35 = original.getexif().get_ifd(0x8769).get(0xA405)
                 except (AttributeError, ValueError, TypeError, KeyError):
                     pass
-                image = np.asarray(ImageOps.exif_transpose(original).convert("RGB"))
-            focal = float(f35) / 36 * max(image.shape[:2]) if f35 else None
+                # Turning the image swaps width and height, so the long side is known before it is decoded.
+                focal = float(f35) / 36 * max(original.size) if f35 else None
+                key = _reading_key(digest, design, focal_px=focal, media=media, dvd_bit_nm=dvd_bit_nm,
+                                   L_range=list(BD_L_RANGE_MM if media == "bd" else pcal.DEFAULT_L_RANGE),
+                                   phi=phi_out is not None)
+                if not duplicate and cache:
+                    saved = _cached_reading(folder, key)
+                if saved is None:
+                    image = _decode_rgb(original, ImageOps)
         except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
             reading = {"status": "unreadable_image"}
         else:
             # Copies of one shot cannot satisfy the frozen reader's two-photo requirement.
             if duplicate:
                 reading = {"status": "duplicate_photo"}
+            elif saved is not None:
+                reading = saved
+                log(f"{Path(filename).name}: read before with the same reader; that reading is used")
             else:
                 try:
                     reading = pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
@@ -610,6 +718,11 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                         reading = {"status": "unreadable_image"}
                     else:
                         raise
+                else:
+                    if cache:
+                        reading = _cache_reading(folder, key, reading)
+                finally:
+                    image = None
         reading["id"] = ident
         reading["name"] = Path(filename).name
         if Path(filename).resolve().parent == folder / "photos":
@@ -1193,6 +1306,30 @@ class PhotoStore:
                 result["phi"] = phi_summary(record["phi"])
             result["outliers"] = record.get("outliers", [])
             return result
+
+    def delete(self, run_id, ids):
+        """Remove these photos of the run (image and its metadata) and the readings saved for them.
+
+        Every id is checked before anything is removed. Returns the removed ids."""
+        if not isinstance(ids, list) or not 1 <= len(ids) <= 1000 or any(not isinstance(i, str) for i in ids):
+            raise ValueError("photos must be a nonempty list of photo ids")
+        with self.lock:
+            folder = self._folder(run_id)
+            found = [self.get(run_id, ident) for ident in dict.fromkeys(ids)]
+            gone = set()
+            for path, _, row in found:
+                gone.add(hashlib.sha256(path.read_bytes()).hexdigest())
+                # The metadata first: a photo without it is no longer listed, even if its image stays behind.
+                (folder / (row["id"] + ".json")).unlink()
+                path.unlink(missing_ok=True)
+            kept = set()
+            for meta in folder.glob("*.json"):
+                try:
+                    kept.add(hashlib.sha256(self.get(run_id, meta.stem)[0].read_bytes()).hexdigest())
+                except (OSError, ValueError):
+                    continue
+            forget_readings(folder.parent, gone - kept)
+            return [row["id"] for _, _, row in found]
 
     def upload(self, run_id, data, kind, name, *, token=None, device_id=None, burn_record=None):
         if kind not in PHOTO_TYPES:

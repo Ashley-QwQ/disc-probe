@@ -1030,6 +1030,42 @@ def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda 
     return first
 
 
+LOG_BLUR_ROWS = 512
+
+
+def _log_blur(rgb8, sigma, rows=LOG_BLUR_ROWS):
+    """log(GaussianBlur(rgb8 as float32) + 2), the same numbers as in one call, made a band of rows at a time.
+
+    One call held the whole photo as float32 two or three times over (0.32 GiB for a 12 MP photo, 1.15 GiB for
+    49 MP); in bands only the result is full size. Each band is blurred with margins wider than the kernel
+    (OpenCV's radius is about 4 sigma for float images), so no row kept sees a band edge: bit-identical."""
+    h = rgb8.shape[0]
+    out = np.empty(rgb8.shape, np.float32)
+    margin = int(math.ceil(4 * sigma)) + 8
+    for y0 in range(0, h, rows):
+        y1 = min(h, y0 + rows)
+        a, b = max(0, y0 - margin), min(h, y1 + margin)
+        out[y0:y1] = cv2.GaussianBlur(rgb8[a:b].astype(np.float32), (0, 0), sigma)[y0 - a:y1 - a]
+    out += 2.0
+    np.log(out, out=out)
+    return out
+
+
+class _LogCache(dict):
+    """Blurred log images by sigma, made on first use; keep() lets go of the ones no geometry still needs."""
+    def __init__(self, rgb8):
+        super().__init__()
+        self.rgb8 = rgb8
+
+    def __missing__(self, sigma):
+        value = self[sigma] = _log_blur(self.rgb8, sigma)
+        return value
+
+    def keep(self, sigmas):
+        for sigma in [s for s in self if s not in sigmas]:
+            del self[sigma]
+
+
 def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
     """rgb8: uint8 H x W x 3. Returns a dict; 'status' is 'ok' or names why L should not be trusted.
 
@@ -1056,13 +1092,13 @@ def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
 
     # A wrong scale leaves ring residuals like noise in the last search window (0.17 mm rms for +-0.3 mm);
     # the right one falls well below that. So the fit itself picks the scale.
-    lg_cache = {}
+    lg_cache = _LogCache(rgb8)
     tried = []
     for H0s_ in H0s:
         H0 = S @ H0s_
         sig = round(max(0.5, 0.08 * px_mm_of(H0)), 1)
-        if sig not in lg_cache:
-            lg_cache[sig] = np.log(cv2.GaussianBlur(rgb8.astype(np.float32), (0, 0), sig) + 2.0)
+        # Only the best three geometries are scanned: a blur none of them uses is let go before another is made.
+        lg_cache.keep({t[3] for t in sorted(tried, key=lambda t: -t[0])[:3]} | {sig})
         H1, info = refine_with_rings(lg_cache[sig], H0, design)
         rms = info["ring_rms_mm"] if info["ring_rms_mm"] is not None else 1.0
         lock = info["ring_frac"] * max(0.0, 0.17 - rms)
@@ -1070,6 +1106,7 @@ def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
         if rms < 0.09 and info["ring_frac"] > 0.3:
             break
     tried = sorted(tried, key=lambda t: -t[0])[:3]
+    lg_cache.keep({t[3] for t in tried})
     state = dict(base=dict(res), tried=tried, lg=lg_cache, polar={}, px_mm_of=px_mm_of, T_hp=None)
     if geometry is not None:
         geometry.update(state)

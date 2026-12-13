@@ -274,6 +274,7 @@ The progress line has a small turning disc, and a rainbow highlight sweeps over 
 | `CI=1` | No animation |
 | `DISCPROBE_GEO_REFINE=slope` | `geo` adds dense points by the older slope rule instead of the default leave-one-out rule (slower on bent discs). For comparison only |
 | `DISCPROBE_PCAL_READER=v1` or `v2` | Selects the photo reader. The default is `v2` (since 1.0.0), which corrects the sub-sample sign; `v1` keeps the earlier sign. Saved readings from either version remain eligible. Reread a mixed batch with one reader version |
+| `DISCPROBE_PHOTO_CACHE=0` | `photo` reads every photo from scratch each time. By default each photo's reading is kept in the run's `.photo-readings` folder, so a later read reads only the photos that were added; a changed photo, reader, media or setting is read again, and the result is the same as reading from scratch |
 | `DISCPROBE_WORKERS` | Worker processes for image generation and similar tasks. A positive integer overrides automatic selection, and `1` runs in the current process |
 | `DISCPROBE_HOME` | Workspace root for works and related data |
 | `DISCPROBE_TEXLIB` | Optional read-only texture library directory. `--texlib` overrides it |
