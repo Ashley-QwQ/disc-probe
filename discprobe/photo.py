@@ -375,7 +375,9 @@ def _cached_reading(folder, key):
 
 
 def _cache_reading(folder, key, reading):
-    """Save a fresh reading; return it as the cache gives it back, so a later read gets exactly these values."""
+    """Save a fresh reading and give it the values the cache gives back, so a later read gets exactly these.
+
+    The same dict is refilled, not replaced: whoever holds the reader's result still sees what analyze adds to it."""
     if not _plain(reading):
         return reading
     text = json.dumps(dict(key=key, reading=reading))   # key order kept: photo.json lists them as read
@@ -389,7 +391,10 @@ def _cache_reading(folder, key, reading):
         pass
     finally:
         temporary.unlink(missing_ok=True)
-    return json.loads(text)["reading"]
+    back = json.loads(text)["reading"]
+    reading.clear()
+    reading.update(back)
+    return reading
 
 
 def _decode_rgb(original, ImageOps):
