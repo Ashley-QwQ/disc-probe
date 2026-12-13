@@ -215,14 +215,14 @@ def test_banded_log_blur_is_bit_identical(sigma, rows):
     assert banded.dtype == np.float32 and np.array_equal(whole.view(np.uint32), banded.view(np.uint32))
 
 
-def test_log_cache_lets_go_of_blurs_no_geometry_needs():
-    cache = pcal._LogCache(np.zeros((20, 20, 3), np.uint8))
+def test_log_cache_holds_one_blur_at_a_time():
+    rgb8 = np.random.default_rng(3).integers(0, 256, (40, 30, 3), dtype=np.uint8)
+    cache = pcal._LogCache(rgb8)
     first = cache[0.5]
     assert cache[0.5] is first and set(cache) == {0.5}
     cache[1.0]
-    cache.keep({1.0})
     assert set(cache) == {1.0}
-    assert np.array_equal(cache[0.5], first)                      # made again when asked, the same values
+    assert np.array_equal(cache[0.5], first) and set(cache) == {0.5}    # made again when asked: the same values
 
 
 # ---------------------------------------------------------------- removing photos, one read per run
@@ -235,6 +235,36 @@ def backend_with_photos(tmp_path, n=3):
         Image.new("RGB", (40, 30), (20 * i + 30, 40, 50)).save(path := tmp_path / f"p{i}.png")
         rows.append(backend.photos.upload("geo-test", path.read_bytes(), "image/png", f"p{i}.png"))
     return backend, folder, rows
+
+
+@pytest.mark.parametrize("cores, env, asked, expected", [
+    (2, None, None, 1), (4, None, None, 2), (12, None, None, 4), (64, None, None, 4), (None, None, None, 1),
+    (2, "3", None, 3), (12, "x", None, 4), (12, "0", None, 4), (12, "2", 6, 6)])
+def test_photo_threads_leave_room_and_can_be_set(monkeypatch, cores, env, asked, expected):
+    monkeypatch.setattr(photo.os, "cpu_count", lambda: cores)
+    if env is None:
+        monkeypatch.delenv("DISCPROBE_PHOTO_THREADS", raising=False)
+    else:
+        monkeypatch.setenv("DISCPROBE_PHOTO_THREADS", env)
+    assert photo.photo_threads(asked) == expected
+
+
+def test_reader_runs_with_the_thread_budget_and_gives_back_opencv_s_own(tmp_path, monkeypatch, reader):
+    folder = make_run(tmp_path)
+    inputs = shots(folder)
+    seen = []
+    real = pcal.read_photo
+    monkeypatch.setattr(pcal, "read_photo", lambda *a, **k: (seen.append(cv2.getNumThreads()), real(*a, **k))[1])
+    before = cv2.getNumThreads()
+    monkeypatch.setenv("DISCPROBE_PHOTO_THREADS", "1")
+    photo.analyze(folder, "dvd", inputs[:2])
+    assert seen == [1, 1] and cv2.getNumThreads() == before
+    photo.run(SimpleNamespace(run=str(folder), media="dvd", photos=[str(p) for _, p in inputs[2:]], rings_mm=None,
+                              burner=None, burn_path=None, burn_mode=None, disc_id=None, threads=2))
+    assert seen == [1, 1, 2, 2] and cv2.getNumThreads() == before
+    with pytest.raises(ValueError):
+        photo.run(SimpleNamespace(run=str(folder), media="dvd", photos=[str(inputs[0][1])], rings_mm=None,
+                                  burner=None, burn_path=None, burn_mode=None, disc_id=None, threads=0))
 
 
 def test_delete_removes_the_photos_and_their_saved_readings_only(tmp_path):

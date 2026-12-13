@@ -1052,18 +1052,19 @@ def _log_blur(rgb8, sigma, rows=LOG_BLUR_ROWS):
 
 
 class _LogCache(dict):
-    """Blurred log images by sigma, made on first use; keep() lets go of the ones no geometry still needs."""
+    """The blurred log image for one sigma at a time, made when asked for; asking for another lets the last go.
+
+    A photo whose rings do not lock tries about 34 candidate geometries. Keeping every sigma among them held 14 to
+    24 full-size float32 images at once on real 12 MP photos (1.9-3.3 GiB; four times that at 48 MP: the 8 GB
+    laptop of 2026-12-12 ran out). Making a blur again costs about 2% of such a read and gives the same numbers."""
     def __init__(self, rgb8):
         super().__init__()
         self.rgb8 = rgb8
 
     def __missing__(self, sigma):
+        self.clear()
         value = self[sigma] = _log_blur(self.rgb8, sigma)
         return value
-
-    def keep(self, sigmas):
-        for sigma in [s for s in self if s not in sigmas]:
-            del self[sigma]
 
 
 def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
@@ -1097,8 +1098,6 @@ def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
     for H0s_ in H0s:
         H0 = S @ H0s_
         sig = round(max(0.5, 0.08 * px_mm_of(H0)), 1)
-        # Only the best three geometries are scanned: a blur none of them uses is let go before another is made.
-        lg_cache.keep({t[3] for t in sorted(tried, key=lambda t: -t[0])[:3]} | {sig})
         H1, info = refine_with_rings(lg_cache[sig], H0, design)
         rms = info["ring_rms_mm"] if info["ring_rms_mm"] is not None else 1.0
         lock = info["ring_frac"] * max(0.0, 0.17 - rms)
@@ -1106,7 +1105,6 @@ def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
         if rms < 0.09 and info["ring_frac"] > 0.3:
             break
     tried = sorted(tried, key=lambda t: -t[0])[:3]
-    lg_cache.keep({t[3] for t in tried})
     state = dict(base=dict(res), tried=tried, lg=lg_cache, polar={}, px_mm_of=px_mm_of, T_hp=None)
     if geometry is not None:
         geometry.update(state)

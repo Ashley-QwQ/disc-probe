@@ -269,6 +269,7 @@ python -m discprobe --lang zh guide
 | `DISCPROBE_GEO_REFINE=slope` | `geo` 加密测点改回旧的坡度判据，不用默认的留一法（弯曲盘上更慢），只供对照 |
 | `DISCPROBE_PCAL_READER=v1` 或 `v2` | 选择照片读取器。默认 `v2`（1.0.0 起），它修正下采样的符号；`v1` 保留原来的符号。两版的已存读数均可套用，混合版本的照片须用同一版整批重读 |
 | `DISCPROBE_PHOTO_CACHE=0` | `photo` 每次都从头读每一张照片。默认把每张照片的读数存在这次测量的 `.photo-readings` 文件夹里，再读时只读新加的照片；照片内容、读取器、盘种或参数一变就重读，结果和从头读一样 |
+| `DISCPROBE_PHOTO_THREADS` | `photo` 读照片时最多用几个线程（也可用 `photo --threads N`）。默认是逻辑核数的一半、最多 4 个，双线程的笔记本只用 1 个，桌面和浏览器还有一个核可用；线程多少不改变读数 |
 | `DISCPROBE_WORKERS` | 生成镜像等任务的工作进程数，正整数覆盖自动选择，`1` 在当前进程运行 |
 | `DISCPROBE_HOME` | 指定存放作品等数据的工作区根目录 |
 | `DISCPROBE_TEXLIB` | 可选的只读纹理库目录，可由 `--texlib` 覆盖 |

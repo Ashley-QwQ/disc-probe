@@ -1,6 +1,7 @@
 """Read target photographs without accessing a drive; run-scoped photo storage for webui."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import ipaddress
 import json
@@ -105,6 +106,9 @@ def add_parser(sub):
     sp.add_argument("--phi-base", metavar="PATH",
                     help="with --phi-correction: the angle-correction the target was burned with "
                          "(default: this geo run's automatic correction, if it has one)")
+    sp.add_argument("--threads", type=int, metavar="N",
+                    help="threads the photo reader may use (default: DISCPROBE_PHOTO_THREADS, else half the "
+                         "logical cores, at most 4, so a 2-thread laptop keeps one for the desktop)")
     sp.epilog = i18n.tr("For later photos, list burns first, then use --photos ... --burn-record ID. Supply --disc-id if the disc number is missing or differs from the number on the disc.")
     sp.set_defaults(func=run)
 
@@ -397,6 +401,30 @@ def _cache_reading(folder, key, reading):
     return reading
 
 
+def photo_threads(threads=None):
+    """Threads for reading photos: the number asked for, else DISCPROBE_PHOTO_THREADS, else half the logical cores
+    up to 4. Only OpenCV's blurs and remaps use more than one; on a 12-thread machine a photo whose rings would not
+    lock took 26.2 s with OpenCV's own 12 threads and 29.0 s with one, and BLAS threads made no difference. A
+    2-thread laptop read with both kept busy, so the desktop and the browser had none."""
+    if threads is None:
+        try:
+            threads = int(os.environ.get("DISCPROBE_PHOTO_THREADS", "0"))
+        except ValueError:
+            threads = 0
+    return threads if threads > 0 else max(1, min(4, (os.cpu_count() or 2) // 2))
+
+
+@contextlib.contextmanager
+def _reader_threads(threads):
+    import cv2
+    before = cv2.getNumThreads()
+    cv2.setNumThreads(threads)
+    try:
+        yield
+    finally:
+        cv2.setNumThreads(before)
+
+
 def _decode_rgb(original, ImageOps):
     """np.asarray(ImageOps.exif_transpose(original).convert("RGB")) with two fewer full-size copies in between:
     the turn is done in place and an RGB image is not converted to itself. The pixels are the same."""
@@ -624,7 +652,7 @@ def image_photo_l(geo_summary, output, *, media, device_id=None, disabled=False,
 
 
 def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=None, burn_mode=None, disc_id=None,
-            burn_record=None, phi_out=None, phi_base=None):
+            burn_record=None, phi_out=None, phi_base=None, threads=None):
     """Return and persist both the contract result and the original reader diagnostics.
 
     Geometry is inferred from rings by the frozen reader; geo's fit is not fed back into it.
@@ -673,6 +701,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
         raise ValueError("at least one photo is required")
     readings, per_photo, seen = [], [], set()
     cache = os.environ.get("DISCPROBE_PHOTO_CACHE", "1") != "0"
+    threads = photo_threads(threads)
     for i, (ident, filename) in enumerate(inputs, 1):
         digest = None
         stage = f"reading photo {i}/{len(inputs)}"
@@ -713,10 +742,11 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                 log(f"{Path(filename).name}: read before with the same reader; that reading is used")
             else:
                 try:
-                    reading = pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
-                                              log=lambda *p: log(" ".join(map(str, p))),
-                                              **({"L_range": BD_L_RANGE_MM} if media == "bd" else {}),
-                                              **({"phi": True} if phi_out is not None else {}))
+                    with _reader_threads(threads):
+                        reading = pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
+                                                  log=lambda *p: log(" ".join(map(str, p))),
+                                                  **({"L_range": BD_L_RANGE_MM} if media == "bd" else {}),
+                                                  **({"phi": True} if phi_out is not None else {}))
                 except Exception as exc:
                     if isinstance(exc, (ValueError, ZeroDivisionError, FloatingPointError)) or type(exc).__module__.startswith("cv2"):
                         log(f"{Path(filename).name}: could not read this photo ({type(exc).__name__}: {exc})")
@@ -980,8 +1010,12 @@ def run(args):
         burn_log = getattr(args, "burn_log", None)
         if getattr(args, "phi_base", None) is not None and getattr(args, "phi_correction", None) is None:
             raise ValueError("--phi-base goes with --phi-correction")
-        phi = ({"phi_out": args.phi_correction, "phi_base": args.phi_base}
+        options = ({"phi_out": args.phi_correction, "phi_base": args.phi_base}
                if getattr(args, "phi_correction", None) is not None else {})
+        threads = getattr(args, "threads", None)
+        if threads is not None and threads < 1:
+            raise ValueError("--threads needs a positive number")
+        options["threads"] = threads
         if list_burns or selected is not None or burn_log is not None:
             if (args.media != "dvd" or any(getattr(args, key, None) is not None
                     for key in ("burner", "burn_path", "burn_mode", "manual_l"))
@@ -992,7 +1026,7 @@ def run(args):
                 _list_burns(args.run, burn_log)
             else:
                 evidence = photo_burns.select(Path.cwd(), args.run, selected, disc_id=args.disc_id, burn_log=burn_log)
-                result = analyze(args.run, args.media, [(Path(p).stem, p) for p in args.photos], args.rings_mm, **evidence, **phi)
+                result = analyze(args.run, args.media, [(Path(p).stem, p) for p in args.photos], args.rings_mm, **evidence, **options)
                 log(i18n.tr("Next: generate the picture with this geo run." if result["verdict"] == "ok"
                             else "Next: take photos at different angles and read them again with this burn record."))
             return
@@ -1006,7 +1040,7 @@ def run(args):
             return
         analyze(args.run, args.media, [(Path(p).stem, p) for p in args.photos], args.rings_mm,
                 burner=args.burner, burn_path=args.burn_path, burn_mode=args.burn_mode,
-                disc_id=getattr(args, "disc_id", None), **phi)
+                disc_id=getattr(args, "disc_id", None), **options)
     except Exception as exc:
         ui.event("error", message=str(exc))
         raise
