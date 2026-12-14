@@ -59,6 +59,7 @@ export const controls={
       const active=k==='shape'?['rectangleShape','ellipse','polygon','line'].includes(this.tool):this.tool===k;
       return `<button class="tb" type="button" data-ed-tool="${k}" title="${this.toolHint(k)} (${key.toUpperCase()})" aria-label="${this.toolName(k)}" aria-keyshortcuts="${key.toUpperCase()}" aria-pressed="${active}">${icon(k)}<span class="ed-tip">${this.toolHint(k)} <kbd>${key.toUpperCase()}</kbd></span></button>`;}).join('');
     w.tools.onclick=e=>{const a=e.target.closest('[data-history]')?.dataset.history;if(a){this.h[a]();return;}this.click(e);};
+    floatTips(w.tools);
   },
   optionsBar(){const w=this.h.dom(),t=this.t;if(!w)return;
     let bar=w.cv.querySelector('.ed-options');if(!bar){bar=document.createElement('div');bar.className='ed-options';bar.setAttribute('role','toolbar');w.cv.append(bar);bar.addEventListener('input',e=>this.input(e));bar.addEventListener('change',e=>{if(e.target.tagName==='SELECT')this.input(e);});bar.addEventListener('click',e=>this.optionClick(e));}
@@ -363,3 +364,30 @@ export const controls={
     }
   }
 };
+
+// A tool's hint floats beside the rail, outside it: a short window makes the rail scroll, and a scroller clips
+// what hangs out of it. One hint at a time, set from the button's own words; it goes on leave, blur or scroll.
+function floatTips(rail){
+  if(rail.dataset.tips)return; rail.dataset.tips='1';
+  let tip=null,on=null;
+  const hide=()=>{if(tip)tip.hidden=true;on?.removeAttribute('aria-describedby');on=null;};
+  const show=b=>{
+    const words=b?.querySelector('.ed-tip');if(!words){hide();return;}
+    if(!tip){tip=document.createElement('div');tip.className='ed-float-tip';tip.id='ed-float-tip';tip.setAttribute('role','tooltip');document.body.append(tip);}
+    if(on&&on!==b)on.removeAttribute('aria-describedby');
+    on=b;tip.innerHTML=words.innerHTML;tip.hidden=false;b.setAttribute('aria-describedby',tip.id);
+    const r=b.getBoundingClientRect(),room=innerWidth-r.right-14;
+    tip.style.maxWidth=`${Math.max(120,Math.min(room,32*14))}px`;
+    const h=tip.offsetHeight;
+    tip.style.left=`${Math.round(r.right+6)}px`;
+    tip.style.top=`${Math.round(Math.min(Math.max(8,r.top+r.height/2-h/2),innerHeight-h-8))}px`;
+  };
+  rail.addEventListener('pointerover',e=>{const b=e.target.closest('.tb');if(b&&b!==on)show(b);});
+  rail.addEventListener('pointerleave',()=>{if(!rail.contains(document.activeElement)||!document.activeElement.matches(':focus-visible'))hide();});
+  rail.addEventListener('focusin',e=>{const b=e.target.closest('.tb');if(b?.matches(':focus-visible'))show(b);});
+  rail.addEventListener('focusout',e=>{if(!rail.contains(e.relatedTarget))hide();});
+  rail.addEventListener('scroll',hide,{passive:true});
+  rail.addEventListener('click',()=>{if(on&&on.isConnected)show(on);else hide();});
+  addEventListener('resize',hide);
+  new MutationObserver(()=>{if(on&&!on.isConnected)hide();if(!rail.isConnected||rail.closest('[hidden]'))hide();}).observe(rail,{childList:true});
+}

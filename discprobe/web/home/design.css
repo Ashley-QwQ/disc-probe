@@ -260,9 +260,11 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .ws .ed-rig-opt[aria-checked="true"]:hover:not(:disabled) {
   background:color-mix(in srgb, var(--ink) 12%, var(--paper));
 }
-.ws .ed-tip { pointer-events:none; position:absolute; z-index:6; left:46px; padding:5px 8px; border-radius:4px; background:var(--paper); color:var(--ink); box-shadow:var(--glass-near,var(--glass-drive)); white-space:nowrap; font:14px var(--font); opacity:0; }
-.ws .tb:hover .ed-tip,.ws .tb:focus-visible .ed-tip { opacity:1; }
-.ws .ed-tip kbd { margin-left:8px; color:var(--ink-2); font:12px var(--mono); }
+/* the hint's words live in the button; editor-controls.mjs floatTips shows them in one layer beside the rail */
+.ws .ed-tip { display:none; }
+.ed-float-tip { pointer-events:none; position:fixed; z-index:40; padding:5px 8px; border-radius:4px; background:var(--paper); color:var(--ink); box-shadow:var(--glass-near,var(--glass-drive)); font:14px/1.4 var(--font); overflow-wrap:anywhere; }
+.ed-float-tip[hidden] { display:none; }
+.ed-float-tip kbd { margin-left:8px; color:var(--ink-2); font:12px var(--mono); white-space:nowrap; }
 .ws .lay { grid-template-columns:32px minmax(0,1fr) 44px 44px; gap:3px; min-height:44px; padding:4px; }
 .ws .lay canvas,.ws .lay .fxmark { width:32px;height:32px;filter:grayscale(1); }
 .ws .lay .ib { width:44px;height:44px; }

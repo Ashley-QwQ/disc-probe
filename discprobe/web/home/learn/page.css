@@ -38,5 +38,8 @@ summary { font-weight: 600; cursor: pointer; }
 .learn-table { overflow-x: auto; }
 table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 td, th { border-bottom: 1px solid var(--rule); padding: .5em .7em; text-align: left; vertical-align: top; }
+/* a step's short name stays whole on one line; long commands break at spaces and slashes instead */
+:is(td, th):first-child { white-space: nowrap; min-width: 3em; }
+td code { overflow-wrap: anywhere; }
 .learn-diagram :is(.sg-beamg, .sg-raysg, .sg-eyeg, .sg-pic) { opacity: 1; }
 .learn-diagram .sg-ray:not([data-i="3"]) { opacity: .25; }

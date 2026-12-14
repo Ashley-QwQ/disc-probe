@@ -123,7 +123,7 @@ async function state(name, anchor) {
     while (walker.nextNode()) {
       const node = walker.currentNode, parent = node.parentElement;
       if (parent.closest('#lang') && node.data.trim() === '中文') continue;
-      if (parent.closest('.ed-tip') && !parent.closest('button').matches(':hover, :focus-visible')) continue;
+      if (parent.closest('.ed-float-tip[hidden]')) continue;
       if (parent.closest('svg title') || !visible(parent) || !cjk.test(layer(node.data))) continue;
       const range = new Range();
       range.selectNodeContents(node);
@@ -218,12 +218,14 @@ async function walkthrough(w, h, language) {
   await state('03-undo');
   if (lang === 'en' && !audit) {
     const tipLayout = await pageCall(() => {
-      const tip = document.querySelector('[data-history="undo"] .ed-tip'), rail = tip.closest('.tools-v');
-      const box = tip.getBoundingClientRect();
-      const clip = getComputedStyle(rail).overflowX !== 'visible';
-      return {right:box.right, edge:clip ? rail.getBoundingClientRect().right : innerWidth};
+      // the hint is one layer outside the (possibly scrolling) rail: whole in the window, beside the button
+      const tip = document.querySelector('.ed-float-tip'), undo = document.querySelector('[data-history="undo"]');
+      const box = tip?.getBoundingClientRect(), b = undo.getBoundingClientRect();
+      return {shown: !!tip && !tip.hidden && tip.textContent.includes('Undo'), left: box?.left, right: box?.right, edge: innerWidth, button: b.right,
+        described: undo.getAttribute('aria-describedby') === tip?.id};
     });
-    assert.ok(tipLayout.right <= tipLayout.edge, `Undo hint fits beside the tools: ${JSON.stringify(tipLayout)}`);
+    assert.ok(tipLayout.shown && tipLayout.described && tipLayout.left >= tipLayout.button && tipLayout.right <= tipLayout.edge,
+      `Undo hint fits beside the tools: ${JSON.stringify(tipLayout)}`);
   }
   await press('[data-history="undo"]');
   await ready('edit.state().assignments.length === 0');

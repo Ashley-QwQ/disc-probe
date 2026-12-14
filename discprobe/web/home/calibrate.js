@@ -500,6 +500,9 @@ function build() {
   $("back").addEventListener("click", back);
   $("job-cancel").addEventListener("click", cancelJob);
   addEventListener("dp-lang", () => { if (isCal()) paint(); if (flow?.job) paintJob(); });
+  // a drive appearing or going changes what the first step can ask for
+  let hadDrive = null;
+  addEventListener("dp-drive-state", () => { const has = !!api.selectedDrive?.(); if (has !== hadDrive) { hadDrive = has; if (isCal() && flow?.realPhase === "inspect" && !flow.job) paint(); } });
   // Esc is keys.js's (the Back button); in the mock, Shift+S steps through the states
   addEventListener("keydown", (e) => {
     if (isCal() && api.backend.mock && e.key === "S" && e.shiftKey) cycleState();
@@ -1451,6 +1454,11 @@ function realPaint() {
       text = liveText('Mac 暂不支持接光驱。可以导入测量结果，继续编辑和出图。',
         'Optical drives are not supported on macOS yet. Import a measurement to edit and make images.');
       disabled = true;
+    } else if (!api.selectedDrive?.()) {
+      // no drive to check with: the first step is getting one (or importing), not inserting a disc
+      text = liveText('还没有发现光驱。接上光驱、等电脑认出它，这里会换成放盘的说明。没有光驱也可以导入已有的测量结果。',
+        'No drive found yet. Connect one and wait for the computer to see it; this step then asks for the disc. Without a drive you can import a measurement instead.');
+      disabled = true;
     }
     if (flow.starterFailure) html = note('warn', [esc(flow.starterFailure), '']);
   } else if (phase === "capacityBlank") {
@@ -1732,7 +1740,8 @@ function realPaint() {
   // what is not known yet and what to do next, for the phase on screen (an error panel has its own words)
   const burnNotice=phase==='burn'&&!cdHere()&&(!flow.burnInspection||flow.burnInspection.gate||flow.burnInspection.error||flow.eraseRequested);
   const cd = flow.detected?.media === 'cd';
-  const advice = flow.error || badBurn || burnNotice || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: savedPhotoConfirmed(flow), cd,
+  const noDrive = phase === "inspect" && !api.selectedDrive?.();   // the step's words say what to do; "after checking" cannot happen yet
+  const advice = flow.error || badBurn || burnNotice || noDrive || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: savedPhotoConfirmed(flow), cd,
     onward: phase === "saved" && !checkDiscOffered() && !!(flow.savedBatch || (returnTo && flow.fromWork)),
     external: phase === "burn" && cdHere() });
   $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;

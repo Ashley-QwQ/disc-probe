@@ -604,6 +604,7 @@ export async function init(entry, fetcher = fetch) {
     finish(); drag = null; sheet.hidden = true;
     paintDesk();
     delete document.documentElement.dataset.presetio;
+    covered.forEach(n => n.inert = false); covered = [];
     document.documentElement.dataset.mode = modeBefore;
     if (back) back.hidden = backWasHidden;
     const onClose = callbacks.onClose; callbacks = {};
@@ -638,7 +639,7 @@ export async function init(entry, fetcher = fetch) {
   }, {capture: true});
   $('[data-close]').addEventListener('click', close);
   sheet.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); close(); } });
-  let opener = entry;
+  let opener = entry, covered = [];
   function open(from = entry, options = {}) {
     if (!sheet.hidden) return;
     callbacks = options; closing = false;
@@ -661,6 +662,9 @@ export async function init(entry, fetcher = fetch) {
     // data-mode); the mode it came from comes back on close
     modeBefore = document.documentElement.dataset.mode || ''; document.documentElement.dataset.mode = 'presets';
     if (back) { backWasHidden = back.hidden; back.hidden = false; }
+    // what the page covers (the desk, the footer's drive and Next) is out of reach; the header stays usable
+    covered = [...document.body.children].filter(n => n !== sheet && !n.contains(sheet) && !n.matches('.top, script, style, link') && !n.inert);
+    covered.forEach(n => n.inert = true);
     layout(); $('#presetio-title').focus();
     if (entrance) {
       const push = entrance.lobby ? pushLobby(entrance.lobby) : null;

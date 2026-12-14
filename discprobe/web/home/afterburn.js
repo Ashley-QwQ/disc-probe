@@ -47,7 +47,7 @@ export async function fromBurn(homeApi,context) {
   const matches=list.flatMap(work=>(work.discs??[]).filter(r=>r.type==='burn' && (String(r.iso_path).replaceAll('\\','/')===path || String(r.iso_path).replaceAll('\\','/').endsWith('/'+path))).map(record=>({work,record})));
   const jobId=context.iso.burnResult?.job;
   const found=(jobId && matches.find(x=>x.record.job_id===jobId)) || matches.sort((a,b)=>Date.parse(b.record.time)-Date.parse(a.record.time))[0];
-  if (!found) throw Error(homeApi.lang()==='en'?'No saved burn record was found. Keep the burn log and save the work before leaving.':'没有找到已保存的刻录记录。请保留刻录日志，存好作品后再离开。');
+  if (!found) throw Object.assign(Error(homeApi.lang()==='en'?'No saved burn record was found. Keep the burn log and save the work before leaving.':'没有找到已保存的刻录记录。请保留刻录日志，存好作品后再离开。'),{code:'burn_record_missing'});
   // Load before stepping aside so an I/O error leaves the existing result accessible.
   await c.afterBurn(found.work.id,found.record.burn_id);
   const setup=context.iso.grating_view?{grating:context.iso.grating_view}:context.iso.colourGuide??null;

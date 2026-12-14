@@ -63,11 +63,13 @@ const X = v => `${+(+v).toFixed(1)}×`;   // a write speed as people say it (IMA
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls)e.className=cls; if(text)e.textContent=text; return e; };
 const time = s => Number.isFinite(s) ? `${Math.floor(Math.max(0,s)/60)}:${String(Math.floor(Math.max(0,s)%60)).padStart(2,'0')}` : T().unknown;
 const ring = cls => { const n=el('span', `burn-ring live ${cls||''}`); n.innerHTML='<span></span>'; n.style.setProperty('--progress','0%'); return n; };
+// The hint points where the unticked box is now, at any width: below the page's visible part, above it, or in view.
 function consentHint(t, lang) {
-  if (!matchMedia('(max-width: 850px)').matches) return t.whyConsent;
   const box = (W.consent.checked ? W.batchConsent : W.consent).closest('label');
-  if (box.getBoundingClientRect().bottom > W.page.getBoundingClientRect().bottom)
+  const r = box.getBoundingClientRect(), view = W.page.getBoundingClientRect();
+  if (r.bottom > view.bottom)
     return lang==='en'?'Scroll down to tick the confirmation':'向下滚动勾选确认';
+  if (r.top < view.top) return t.whyConsent;
   return lang==='en'?'Tick the confirmation, then slide':'勾选确认后再滑动';
 }
 function build() {
@@ -98,9 +100,11 @@ function facts() {
   const add=(label,value,cls)=>{list.append(el('dt','',label),el('dd',cls,value));};
   add(t.disc,ctx.item?.name||ctx.item?.title||`${(ctx.media||'').toUpperCase()}-R`);
   add(t.file,ctx.iso?.path?.split(/[\\/]/).pop()||'—');
+  // DESIGN.md: the disc, the sector count and the speed are on show before the confirmation (not in the details)
+  if(Number.isFinite(ctx.iso?.sectors))add(api.lang()==='en'?'Sectors':'扇区数',ctx.iso.sectors.toLocaleString(api.lang()),'burn-data');
   add(t.drive,ctx.drive?.name||'—');
   add(t.estimate,valid()?time(ctx.iso.bytes / ((ctx.media==='cd'?176400:ctx.media==='bd'?4500000:1385000)*speed)+90):t.unknown,'burn-data');
-  if(Number.isFinite(ctx.iso?.bytes)&&Number.isFinite(ctx.iso?.sectors)) {const dd=el('dd','burn-file-details'),d=el('details'),s=el('summary','',t.details);d.append(s,el('p','burn-data',`${(ctx.iso.bytes/1048576).toLocaleString(api.lang(),{maximumFractionDigits:1})} MiB · ${ctx.iso.sectors.toLocaleString(api.lang())} ${t.sectors}`));dd.append(d);list.append(dd);}
+  if(Number.isFinite(ctx.iso?.bytes)&&Number.isFinite(ctx.iso?.sectors)) {const dd=el('dd','burn-file-details'),d=el('details'),s=el('summary','',t.details);d.append(s,el('p','burn-data',`${(ctx.iso.bytes/1048576).toLocaleString(api.lang(),{maximumFractionDigits:1})} MiB · ${ctx.iso.path}`));dd.append(d);list.append(dd);}
 }
 function words() {
   if(!W||!ctx)return; const t=T(),q=W.q;
@@ -367,6 +371,15 @@ async function beginBurn() {
     setTimeout(()=>{if(task===current&&current.status==='burning'&&visible){sc.cut.update(current.progress,current.remaining);sc.cut.show(true);}},900);
   } catch (error) {current.status='failed';current.errorInfo=error;current.notStarted=true;paint();}
 }
+// written, but this burn's record is not among the works: the disc is fine and nothing is to be burned again;
+// only what is seen on it cannot be kept yet (the burn check's wording would send the person back before the write)
+function recordMissing(error, lang) {
+  return lang==='en'
+    ? {text:'Written. This burn\'s record was not found, so what you see on the disc cannot be saved yet.',
+      next:'Save the work, then press Next again to look for the record. The disc does not need burning again.', detail:error.message}
+    : {text:'已经写入，但找不到这次的刻录记录，看到的结果暂时存不下来。',
+      next:'先存好作品，再按“下一步”重新查找记录。这张盘不用重刻。', detail:error.message};
+}
 function toast(message) {
   W.toast.classList.add('on');
   clearTimeout(toastTimer);
@@ -493,7 +506,7 @@ export function start(homeApi,context) {
   on(W.next,'click',async e=>{e.preventDefault();e.stopImmediatePropagation();if(task?.status==='success'&&!ctx.iso?.target){
     W.next.disabled=true;
     try { const review=await loadModule('./afterburn.js', import.meta.url); await review.fromBurn(api,ctx); }
-    catch(e){toast(explainBurnFailure(e,api.lang()));paint();}
+    catch(e){toast(e?.code==='burn_record_missing'?recordMissing(e,api.lang()):explainBurnFailure(e,api.lang()));paint();}
     return;
   }if(task?.status==='success'||ctx.otherOnly){if(ctx.readBack&&!ctx.otherOnly)ctx.readBack();else{leave();(ctx.done||ctx.back)?.();}}});
   on(W.back,'click',e=>{e.preventDefault();e.stopImmediatePropagation();leave();ctx.back?.();});
