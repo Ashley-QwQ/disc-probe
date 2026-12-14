@@ -2681,7 +2681,7 @@ function paintRuler() {
   }
   const live = isCal() && !api.backend.mock && flow;
   nav.hidden = !live;
-  if (!live) return;
+  if (!live) { delete nav.dataset.placed; return; }
   let at = RULER_AT[flow.realPhase] ?? 0;
   // a measurement disc burned before: the first step is done already; a usable result: the geometry too
   if (at === 0 && flow.realPhase === "prepare" && flow.detected?.blank === false) at = 1;
@@ -2712,6 +2712,51 @@ function paintRuler() {
     const fill = `${Math.round(100 * Math.max(0, Math.min(1, flow.job?.p || 0)))}%`;
     if (rulerFill.style.width !== fill) rulerFill.style.width = fill;
   }
+  if (!rulerWatch) {
+    // the wordmark folds and the tools change with the language: place the ruler again whenever either moves
+    rulerWatch = new ResizeObserver(() => settleRuler(nav));
+    for (const el of document.querySelectorAll('.top > .back, .top > .wordmark, .top .tools')) rulerWatch.observe(el);
+    addEventListener('resize', () => fitRuler(nav));
+  }
+  if (nav.dataset.placed !== key) { nav.dataset.placed = key; settleRuler(nav); }
+}
+// the wordmark folds by animation (no layout events at its end): place now, and again when the running ones end
+function settleRuler(nav) {
+  fitRuler(nav);
+  const running = document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime));
+  if (running.length) Promise.allSettled(running.map(a => a.finished)).then(() => fitRuler(nav));
+}
+// The ruler sits in the header's free middle and never under the wordmark or the tools: centred on the window
+// when it fits there, else centred in the gap between them (16 px from each), else on a second row over the
+// left column, which the staged page keeps free (--cal-top).
+let rulerWatch;
+const textWidth = el => { const range = document.createRange(); range.selectNodeContents(el); return Math.ceil(range.getBoundingClientRect().width) + 2; };
+function fitRuler(nav) {
+  if (nav.hidden || !nav.children.length) return;
+  const box = el => el?.getClientRects().length ? el.getBoundingClientRect() : null;
+  const top = document.querySelector('.top'), page = box(top);
+  if (!page) return;
+  const left = Math.max(page.left, ...[...top.querySelectorAll(':scope > .back, :scope > .wordmark, .wm-ver')]
+    .map(box).filter(b => b?.width).map(b => b.right)) + 16;
+  const right = (box(top.querySelector('.tools'))?.left ?? page.right) - 16;
+  const gap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+  // each step at least as wide as its own words (the time under it too), so no name is ever cut
+  let need = gap * (nav.children.length - 1);
+  for (const step of nav.children) {
+    const own = Math.max(...[...step.querySelectorAll('.name, .len')].map(textWidth));
+    step.style.minWidth = `${own}px`; need += own;
+  }
+  const want = Math.max(need, Math.min(620, innerWidth * .44));
+  let x, width, second = false;
+  if (innerWidth / 2 - want / 2 >= left && innerWidth / 2 + want / 2 <= right) { width = want; x = innerWidth / 2 - want / 2; }
+  else if (right - left >= need) { width = Math.min(want, right - left); x = left + (right - left - width) / 2; }
+  else {
+    second = true; x = page.left;
+    const sheet = box(document.getElementById('cal'));
+    width = Math.min(620, Math.max(need, (sheet && sheet.left > x ? sheet.left - 16 : page.right) - x));
+  }
+  nav.toggleAttribute('data-row2', second);
+  nav.style.left = `${Math.round(x)}px`; nav.style.width = `${Math.round(width)}px`;
 }
 // the core's steps (calibrate.py) as this page's phases
 const STEP_PHASE = { burn: "burning", check: "checking", timing: "timing", geo: "geo", preset: "saving" };

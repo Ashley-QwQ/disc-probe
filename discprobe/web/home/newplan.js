@@ -396,6 +396,7 @@ function build() {
     if (option) pickBatch(state.matches[Number(option.dataset.match)]);
   });
   W.batchMenu.addEventListener("wheel", (e) => e.stopPropagation());
+  addEventListener("resize", placeMatches);
   pullable();
   q(".np-cal-go").addEventListener("click", calibrateFirst);
   W.sheet.addEventListener("submit", (e) => { e.preventDefault(); next(); });
@@ -495,6 +496,25 @@ function expandMatches(expanded) {
   W.batchMenu.hidden = !expanded;
   W.batch.setAttribute("aria-expanded", String(expanded));
   W.batchToggle.setAttribute("aria-expanded", String(expanded));
+  if (expanded) placeMatches();
+}
+// The list never runs under the "next" button or off the window: it opens downward while three rows fit
+// above that button, else upward when there is more room there, and scrolls inside the room it has.
+function placeMatches() {
+  const box = W?.batchMenu, field = W?.batch?.closest(".np-input");
+  if (!box) return;
+  if (box.hidden || !field) return;
+  box.style.maxHeight = ""; box.removeAttribute("data-up");
+  const rect = field.getBoundingClientRect(), scale = rect.width / (field.offsetWidth || rect.width) || 1;
+  const next = document.getElementById("next")?.getBoundingClientRect();
+  const floor = (next?.height && next.left < rect.right ? next.top : innerHeight) - 12;
+  const ceiling = (document.querySelector(".top")?.getBoundingClientRect().bottom ?? 0) + 12;
+  const gap = rect.height * .1, row = 44 * scale;
+  const below = floor - rect.bottom - gap, above = rect.top - gap - ceiling;
+  const up = below < 3 * row && above > below;
+  box.toggleAttribute("data-up", up);
+  const cap = parseFloat(getComputedStyle(box).maxHeight) || Infinity;
+  box.style.maxHeight = `${Math.floor(Math.max(row, Math.min(cap * scale, up ? above : below)) / scale)}px`;
 }
 function hideMatches() {
   expandMatches(false);

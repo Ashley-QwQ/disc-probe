@@ -107,6 +107,9 @@
   body { background: var(--paper); color: var(--ink); font: 400 16px/1.55 var(--font); overflow: hidden; transition: background-color var(--t) var(--ease), color var(--t) var(--ease); }
   ::selection { background: #d6cfc3; }
   :root[data-theme="dark"] ::selection { background: #303e44; }
+  /* night: the lamp-lit papers keep dark ink, so a selection there is a light wash under that ink (not the night's) */
+  :root[data-theme="dark"]:is(.cal-staged) .cal ::selection, :root[data-theme="dark"] :is(.ab-sheet, .presetio[data-compact="true"] .presetio-document) ::selection {
+    color: var(--lit-ink); background: color-mix(in srgb, var(--lit-ink) 18%, transparent); }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   button { font: inherit; color: inherit; }
 
@@ -431,8 +434,10 @@
   .cal-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; }
   .cal[hidden] { display: none; }
   /* the step ruler in the header's middle (calibrate.js paintRuler): segment length = how long the step takes */
-  .cal-ruler { position: fixed; z-index: 3; top: var(--edge); left: 50%; translate: -50% 0; width: min(620px, 44vw); height: var(--row);
+  /* calibrate.js fitRuler sets left and width from the wordmark and the tools; these are the first frame's */
+  .cal-ruler { position: fixed; z-index: 3; top: var(--edge); left: calc(50% - min(310px, 22vw)); width: min(620px, 44vw); height: var(--row);
     display: flex; gap: 10px; align-items: stretch; pointer-events: none; }
+  .cal-ruler[data-row2] { top: calc(var(--edge) + var(--row)); }
   .cal-ruler[hidden] { display: none; }
   .cal-ruler .step { min-width: 5.2em; display: grid; grid-template-rows: 1fr auto auto; gap: 4px; }   /* a short step still has room for its name */
   .cal-ruler .name { align-self: end; font-size: 15px; font-weight: 600; font-stretch: 110%; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }

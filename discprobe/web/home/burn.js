@@ -248,6 +248,9 @@ function paint() {
   // burned with a command: what to do and the command come first, under the title; nothing to hold here
   if(ctx.otherOnly)q('h1').after(q('.burn-result'),q('.burn-other'),checks,advice);
   else if(status==='success')q('h1').after(q('.burn-result'),checks,advice);
+  // the write has just finished: its answer (the title, then written / closed / read back) is read first, wherever
+  // the page had been scrolled to for the confirmation; later answers (the closed disc) only fill their rows
+  if(status==='success'&&task&&!task.resultShown){task.resultShown=true;W.page.scrollTop=0;}
   else W.consent.closest('label').after(q('.burn-result'),checks,advice);
   const p=Math.round((task?.progress||0)*100);W.progress.style.setProperty('--progress',`${p}%`);W.miniRing.style.setProperty('--progress',`${p}%`);
   const caption=active?`${p}% · ${t.percent}`:status==='success'?t.done:t[key];q('.burn-scene-caption').textContent=caption;W.mini.lastChild.textContent=active?`${p}%`:t[key];

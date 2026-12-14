@@ -1,6 +1,7 @@
 .presetio-entry[hidden], .presetio[hidden] { display: none; }
 .presetio-entry { position: fixed; top: calc(var(--edge) + var(--row) + 8px); right: var(--edge); }
-:root:not([data-home="library"]) .presetio-entry { display: none; }
+/* the library's own tool: gone once a mode (calibrating a batch from the library, say) takes the page */
+:root:not([data-home="library"]) .presetio-entry, :root[data-mode]:not([data-mode=""]) .presetio-entry { display: none; }
 .presetio { position: fixed; inset: 0; z-index: 90; overflow: hidden; color: var(--ink); background: var(--paper);
   font: 30px / 1.5 var(--font); scrollbar-color: var(--rule-strong) transparent; }
 .presetio *, .presetio *::before, .presetio *::after { box-sizing: border-box; }
