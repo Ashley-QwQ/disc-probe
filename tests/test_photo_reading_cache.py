@@ -273,13 +273,14 @@ def test_delete_removes_the_photos_and_their_saved_readings_only(tmp_path):
     with patch.object(pcal, "read_photo", return_value=dict(status="ok", L_mm=-0.6)):
         photo.analyze(folder, "dvd", inputs)
     assert len(list((folder / photo.READING_CACHE).glob("*.json"))) == 3
-    for bad in (["../x"], [rows[0]["id"], "f" * 32], [], "x", [1]):
+    for bad in (["../x"], [rows[0]["id"], "../x"], [], "x", [1], ["F" * 32]):
         with pytest.raises(webui.APIError):
             backend.delete_photos(dict(run="geo-test", photos=bad))
     assert len(backend.photos.listing("geo-test")["photos"]) == 3, "a refused removal removes nothing"
     with pytest.raises(webui.APIError):
         backend.delete_photos(dict(run="geo-other", photos=[rows[0]["id"]]))
-    assert backend.delete_photos(dict(run="geo-test", photos=[rows[0]["id"]])) == dict(removed=[rows[0]["id"]])
+    assert backend.delete_photos(dict(run="geo-test", photos=[rows[0]["id"]])) == dict(
+        removed=[rows[0]["id"]], already_gone=[], cancelled=[])
     assert [p["id"] for p in backend.photos.listing("geo-test")["photos"]] == [r["id"] for r in rows[1:]]
     assert not list((folder / "photos").glob(rows[0]["id"] + ".*"))
     left = [json.loads(p.read_bytes())["key"]["input_sha256"] for p in (folder / photo.READING_CACHE).glob("*.json")]
@@ -288,6 +289,51 @@ def test_delete_removes_the_photos_and_their_saved_readings_only(tmp_path):
     backend.delete_photos(dict(run="geo-test", photos=[r["id"] for r in rows[1:]]))
     assert backend.photos.listing("geo-test")["photos"] == []
     assert not list((folder / photo.READING_CACHE).glob("*.json"))
+
+
+def test_removing_a_photo_already_gone_removes_the_rest(tmp_path):
+    """Removed in another tab first: the page could not clear it, because one missing id refused the request."""
+    backend, folder, rows = backend_with_photos(tmp_path)
+    backend.delete_photos(dict(run="geo-test", photos=[rows[1]["id"]]))
+    done = backend.delete_photos(dict(run="geo-test", photos=[r["id"] for r in rows] + ["f" * 32]))
+    assert done == dict(removed=[rows[0]["id"], rows[2]["id"]], already_gone=[rows[1]["id"], "f" * 32], cancelled=[])
+    assert backend.photos.listing("geo-test")["photos"] == [] and not list((folder / "photos").iterdir())
+    again = backend.delete_photos(dict(run="geo-test", photos=[rows[0]["id"]]))
+    assert again == dict(removed=[], already_gone=[rows[0]["id"]], cancelled=[])
+
+
+def test_a_photo_removed_while_uploading_is_not_kept(tmp_path):
+    backend, folder, rows = backend_with_photos(tmp_path, 1)
+    image = (tmp_path / "p0.png").read_bytes()
+    before = sorted(p.name for p in (folder / "photos").iterdir())
+    # removed before its upload arrives: the upload stores nothing
+    key = "a" * 32
+    assert backend.delete_photos(dict(run="geo-test", uploads=[key])) == dict(removed=[], already_gone=[], cancelled=[key])
+    with pytest.raises(photo.PhotoRemoved):
+        backend.photos.upload("geo-test", image, "image/png", "late.png", key=key)
+    assert sorted(p.name for p in (folder / "photos").iterdir()) == before
+    # arrived already (the page has not heard back yet): removed like any photo
+    key = "b" * 32
+    row = backend.photos.upload("geo-test", image, "image/png", "landed.png", key=key)
+    assert set(row) == {"id", "name", "url", "time"}, "a finished upload looks the same"
+    assert backend.delete_photos(dict(run="geo-test", photos=[], uploads=[key])) == dict(
+        removed=[row["id"]], already_gone=[], cancelled=[])
+    assert sorted(p.name for p in (folder / "photos").iterdir()) == before
+    # a key belongs to its run, and only the page's own keys are accepted
+    other = make_run(tmp_path, "geo-other")
+    backend.photos.upload("geo-other", image, "image/png", "other.png", key="a" * 32)
+    assert len(list((other / "photos").glob("*.json"))) == 1
+    for bad in (dict(run="geo-test", uploads=["../x"]), dict(run="geo-test", uploads="a" * 32),
+                dict(run="geo-test"), dict(run="geo-test", photos=[], uploads=[]), dict(run="geo-test", extra=[], photos=[])):
+        with pytest.raises(webui.APIError):
+            backend.delete_photos(bad)
+    with pytest.raises(ValueError):
+        backend.photos.upload("geo-test", image, "image/png", "x.png", key="not a key")
+    # bounded: the oldest keys are let go
+    for n in range(photo.UPLOAD_KEYS + 5):
+        backend.photos.cancelled[("geo-test", f"{n:032x}")] = True
+    backend.delete_photos(dict(run="geo-test", uploads=["c" * 32]))
+    assert len(backend.photos.cancelled) == photo.UPLOAD_KEYS and ("geo-test", "c" * 32) in backend.photos.cancelled
 
 
 def test_one_photo_read_per_run_and_no_removal_during_it(tmp_path):

@@ -178,6 +178,21 @@ def test_upload_list_serve_roundtrip_and_local_phone_link(tmp_path):
         assert request(s, "GET", "/api/photos/geo-test/..%2Fsummary.json")[0] == 404
 
 
+def test_upload_removed_before_it_arrives_is_refused_over_http(tmp_path):
+    with serving(tmp_path) as s:
+        key = "d" * 32
+        code, done = json_request(s, "POST", "/api/photo-delete", json.dumps(dict(run="geo-test", uploads=[key])).encode(),
+                                  {"Content-Type": "application/json"})
+        assert code == 200 and done["cancelled"] == [key]
+        headers = {"Content-Type": "image/png", "X-Filename": "late.png", "X-Photo-Upload": key}
+        code, refused = json_request(s, "POST", "/api/photos?run=geo-test", png(), headers)
+        assert code == 410 and refused["code"] == "photo_removed"
+        assert photos_of(json_request(s, "GET", "/api/photos?run=geo-test")[1]) == []
+        code, row = json_request(s, "POST", "/api/photos?run=geo-test", png(), dict(headers, **{"X-Photo-Upload": "e" * 32}))
+        assert code == 200 and set(row) == {"id", "name", "url", "time"}
+        assert json_request(s, "POST", "/api/photos?run=geo-test", png(130), dict(headers, **{"X-Photo-Upload": "bad"}))[0] == 400
+
+
 def test_local_page_with_launch_token_is_not_a_phone(tmp_path):
     """Novice walk #10: the local page sends its launch link's token; photos must treat it as the computer."""
     with serving(tmp_path) as s:
