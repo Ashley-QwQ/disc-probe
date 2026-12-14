@@ -238,7 +238,7 @@ async function openTerminal() {
   const term = await loadModule("./terminal.js", import.meta.url);
   if (term.isOpen()) return;
   lightScreen(true);
-  await new Promise((r) => setTimeout(r, api.reduce ? 0 : 320));
+  await new Promise((r) => setTimeout(r, api.reduce ? 0 : 80));   // the screen is lit; the window follows at once
   term.open(api, { closed: () => lightScreen(false) });
 }
 function lightScreen(on) {

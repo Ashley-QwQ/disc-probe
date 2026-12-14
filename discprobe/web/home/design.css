@@ -217,7 +217,7 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .fbar input.short { width: 64px; }
 .fbar .sep { width: 1px; align-self: stretch; background: var(--rule); }
 .fbar .sbtn { min-height: 32px; padding: 0 10px; font-size: 14px; }
-.fbar .ib { width: 32px; height: 32px; }
+.fbar .ib { width: 32px; height: 32px; flex: 0 0 32px; }   /* a full target even when the bar is short of room (it scrolls instead) */
 .fbar input[type="range"].rng { width: 110px; height: 24px; }
 .fbar .k { color: var(--ink-3); font-size: 13px; }
 

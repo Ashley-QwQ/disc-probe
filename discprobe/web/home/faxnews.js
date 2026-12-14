@@ -259,7 +259,7 @@ export async function start(homeApi, { from: origin = null } = {}) {
   from = origin;
   const fly = !!origin?.getBoundingClientRect?.().width && !motionOff();
   const push = fly ? pushLobby(pushFor(origin)) : null;
-  if (push) await new Promise((r) => setTimeout(r, 300));
+  if (push) await new Promise((r) => setTimeout(r, 120));   // the push is under way; the page follows it closely
   root.dataset.mode = "faxnews";
   $("back").hidden = false;
   resetStage();

@@ -896,7 +896,7 @@
   </div>
   <div class="job" id="job" hidden>
     <button class="job-name" id="job-name" type="button" disabled></button>
-    <span class="job-bar"><span class="job-fill" id="job-fill"></span></span>
+    <span class="job-bar" role="progressbar" aria-labelledby="job-name" aria-valuemin="0" aria-valuemax="100"><span class="job-fill" id="job-fill"></span></span>
     <span class="job-time" id="job-time"></span>
     <button class="btn btn-icon job-cancel" id="job-cancel" type="button"><svg class="icon"><use href="#i-x"/></svg></button>
   </div>
@@ -1908,6 +1908,7 @@
       bar.style.setProperty("--p", f.toFixed(4));
       if (pct > (Number(bar.dataset.pct) || 0)) { bar.classList.remove("grew"); void bar.offsetWidth; bar.classList.add("grew"); }
       bar.dataset.pct = String(pct);
+      bar.setAttribute("aria-valuenow", String(pct));   // what the bar shows, for a screen reader too
     },
     placeDisc(v) { wakeScene(); trayDisc = v; burnerLayer.classList.toggle("has-disc", v); },
     focusDisc: () => discs.find((d) => d.classList.contains("is-on")),

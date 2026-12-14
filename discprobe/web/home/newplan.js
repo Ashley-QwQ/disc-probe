@@ -27,7 +27,7 @@ const [{driveTarget, prepareLobby, pushLobby}, presets] = await Promise.all([
 const STR = {
   zh: {
     title: "新作品", name: "作品名", nameHelp: "这件作品叫什么", tab: "Tab 采用",
-    disc: "盘类型 / Disc type", discHelp: "例如：Verbatim DVD-R 16x", noBatch: "没选盘：画好后要刻时再选",
+    disc: "盘类型", discHelp: "例如：Verbatim DVD-R 16x", noBatch: "没选盘：画好后要刻时再选",
     left: (l, o) => `还剩 ${l} / ${o} 张`, newPack: "新开一包 · 登记", kinds: "盘的种类", subs: "盘的类型",
     next: "下一步：放进图片", library: "去盘库看这批盘",
     calOk: (d) => `已标定 · ${d}`, calNone: "这批还没有参数：可以先画；要刻之前标定一次，或者带上已有参数", calGo: "标定这批",
@@ -533,11 +533,14 @@ function showMatches(text = "") {
     const row = document.createElement("div"); row.id = `np-match-${i}`; row.dataset.match = i;
     row.setAttribute("role", "option"); row.setAttribute("aria-selected", "false");
     const name = document.createElement("span"); name.textContent = it?.name ?? t.later; row.append(name);
-    const details = [it?.mid, calibrated(it) ? t.calOk((it.last || "—").slice(0, 10)) : null].filter(Boolean);
-    if (details.length) {
+    // the code is data (mono); "calibrated" is words, with only its date in figures
+    if (it?.mid || calibrated(it)) {
       const info = document.createElement("small");
-      for (const detail of details) {
-        const line = document.createElement("span"); line.textContent = detail; info.append(line);
+      if (it.mid) { const mid = document.createElement("span"); mid.className = "np-mid"; mid.textContent = it.mid; info.append(mid); }
+      if (calibrated(it)) {
+        const [word, date] = t.calOk("\u0000").split("\u0000"), line = document.createElement("span"), day = document.createElement("time");
+        line.className = "np-cal-state"; day.textContent = (it.last || "—").slice(0, 10);
+        line.append(word, day, date); info.append(line);
       }
       row.append(info);
     }

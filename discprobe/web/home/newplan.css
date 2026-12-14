@@ -88,8 +88,10 @@
 .np-matches [role="option"] { display: flex; align-items: center; justify-content: space-between; gap: .7em;
   min-height: 44px; padding: .45em .7em; cursor: pointer; }
 .np-matches [role="option"] span { min-width: 0; overflow-wrap: anywhere; }
-.np-matches small { flex: 0 1 auto; max-inline-size: 55%; color: var(--soft-f); font: .75em var(--mono); text-align: end; }
+.np-matches small { flex: 0 1 auto; max-inline-size: 55%; color: var(--soft-f); font: .8em var(--font); text-align: end; }
 .np-matches small span { display: block; }
+.np-matches small .np-mid { font: .94em var(--mono); }
+.np-matches small time { font-variant-numeric: tabular-nums; }
 .np-matches [role="option"]:is(:hover, [aria-selected="true"]) { background: var(--well-f); outline: 1px solid var(--line-f); outline-offset: -1px; }
 .np-library { justify-self: end; padding: .25em 0; border: 0; background: none; color: var(--soft-f); font: inherit; font-size: .85em; text-decoration: underline; text-underline-offset: .3em; cursor: pointer; }
 .np-library:hover { color: var(--ink-f); }

@@ -18,7 +18,7 @@ const STR = {
     summary: count => `${count} 个扇区`, pitch: '轨距',
     approximation: (angle, radius) => `近似：角度 ≤ ${angle}°，半径 ≤ ${radius} mm`,
     review: '核对参数并勾选要导入的预设。', emptyFile: '文件中没有预设',
-    edited: '参数已修改，请重新核对。', choose: '选择文件或预设。', saved: '已保存 DIS 预设',
+    edited: '参数已修改，请重新核对。', choose: '选择文件或预设。', chooseFile: '还没有可导出的预设：先在“导入”这边选一个文件。', saved: '已保存 DIS 预设',
     imported: (written, duplicates) => `已导入：${written}；重复项保留：${duplicates}`,
     installed: ({path, backup}) => `已写入，请重启 DIS。\n${path}\n备份：${backup || '—'}`,
     invalidIssue: '预设参数无效。', warning: '请核对该预设的参数。',
@@ -39,7 +39,7 @@ const STR = {
     summary: count => `${count} sectors`, pitch: 'pitch',
     approximation: (angle, radius) => `Approximation: angle ≤ ${angle}°, radius ≤ ${radius} mm`,
     review: 'Review the values and select presets to import.', emptyFile: 'No presets in this file',
-    edited: 'Values changed. Preview again.', choose: 'Choose a file or preset.', saved: 'Saved DIS preset',
+    edited: 'Values changed. Preview again.', choose: 'Choose a file or preset.', chooseFile: 'No presets to export yet: choose a file on the Import side first.', saved: 'Saved DIS preset',
     imported: (written, duplicates) => `Imported: ${written}. Duplicates kept: ${duplicates}`,
     installed: ({path, backup}) => `Written. Restart DIS.\n${path}\nBackup: ${backup || '—'}`,
   },
@@ -674,7 +674,7 @@ export async function init(entry, fetcher = fetch) {
       watchPageFlight(pageFlight, () => { if (!closing) endPageFlight(); });
     }
     if (options.manual) $('.presetio-manual').scrollIntoView({block: 'start'});
-    run(async () => { renderCatalogue(await request(fetcher)); message('choose'); });
+    run(async () => { renderCatalogue(await request(fetcher)); message(catalogue.presets.length ? 'choose' : 'chooseFile'); });   // nothing saved: the one step that can be taken
   }
   entry.addEventListener('click', () => open(entry));
   renderCatalogue(catalogue);
