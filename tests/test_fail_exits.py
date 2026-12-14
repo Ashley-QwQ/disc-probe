@@ -156,6 +156,29 @@ def test_geo_ctrl_c_before_first_fit_keeps_original_interrupt(tmp_path, monkeypa
     run = next(tmp_path.iterdir())
     assert json.loads((run / 'summary.json').read_text())['stopped'] == 'interrupted'
     assert (run / 'diagnostics.zip').is_file()
+    failure = json.loads((run / 'failure.json').read_text())
+    assert failure['reason'] == 'stopped with Ctrl+C'
+    assert 'No new burn is needed' in failure['next_step'] and 'last resort' not in failure['next_step']
+
+
+def test_bd_geo_ctrl_c_says_the_user_stopped_it(tmp_path, monkeypatch, capsys):
+    """Ctrl+C on a Blu-ray CLV run read like a drive failure: the generic 'close other drive software ...
+    a new burn is a last resort' advice and the speed notice a second time (LTVA, 12-14)."""
+    from discprobe import __main__ as cli, clv
+    monkeypatch.setattr(cli, '_identity', lambda *args: {})
+    def interrupt(ladder):
+        raise KeyboardInterrupt()
+    monkeypatch.setattr(clv.ClvLadder, 'run', interrupt)
+    args = cli._build_parser()[0].parse_args(['geo', '--sim', 'clv', '--media', 'bd', '--out', str(tmp_path)])
+    with pytest.raises(KeyboardInterrupt):
+        cli.cmd_geo(args)
+    run = next(tmp_path.iterdir())
+    assert json.loads((run / 'summary.json').read_text())['stopped'] == 'interrupted'
+    failure = json.loads((run / 'failure.json').read_text())
+    assert failure['reason'] == 'stopped with Ctrl+C'
+    assert 'last resort' not in failure['next_step']
+    out = capsys.readouterr().out
+    assert 'Close other drive software' not in out
 
 
 def test_preflight_timeout_saves_a_run(tmp_path, monkeypatch):

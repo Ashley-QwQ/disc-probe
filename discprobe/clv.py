@@ -518,6 +518,8 @@ class ClvLadder:
         shape = classify_from_zones(self.tp.summary.get("period", {}).get("zones") or [])
         self.summary["rotation_measured"] = shape
         self.log(f"Rotation by two zones: {shape['mode']}" + (f" ({shape['reason']})" if "reason" in shape else ""))
+        if shape["mode"] == "CLV":
+            self.log(f"Constant linear speed is what this measurement uses: timing all {len(self.zones)} zones next.")
         if shape["mode"] == "CAV":
             if self.media == "cd":
                 raise ConstantAngularVelocity("The CD is CAV: use geo --media cd without --cd-clv for the angular ladder.")

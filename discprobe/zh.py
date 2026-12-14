@@ -610,6 +610,9 @@ TEXT = {
     "The read-ahead cache holds at least {n} following sectors. Read strategy is {s}.": "检测到光驱预读，至少缓存 {n} 个后续扇区。读取方式为 {s}。",
     "The drive keeps answering LBA {lba} from its read-ahead cache. These reads cannot measure a disc angle. Try the same disc in another drive.": "光驱反复从预读缓存返回扇区 {lba}，这样的读数测不出盘面角度。请用另一台光驱测量同一张盘。",
     "Spindle steady: T = {t} ms ({r} rpm)": "转速已稳定：转一圈 {t} ms（{r} 转/分）",
+    "Constant linear speed is what this measurement uses: timing all {n} zones next.":
+        "恒定线速度正是这项测量要用的：接下来测全部 {n} 个位置。",
+    "stopped with Ctrl+C": "已按 Ctrl+C 停止",
     "Spindle did not reach a steady speed; expect noisy results": "转速一直没稳定，结果可能噪声较大",
     "Zone {f} (LBA {l}): T = {t} ms ({r} rpm), jitter {u} us = {d} deg, coherence {c}":
         "位置 {f}（扇区号 {l}）：转一圈 {t} ms（{r} 转/分），抖动 {u} µs = {d}°，周期清晰度 {c}",

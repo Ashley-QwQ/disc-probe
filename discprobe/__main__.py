@@ -359,20 +359,21 @@ def _geo_clv(args):
         log(f"stopped: {e}")
         stopped = str(e)
     finally:
+        user_stop = sys.exc_info()[0] is KeyboardInterrupt
         if progress:
             progress.close()
         dev.close() if hasattr(dev, "close") else None
         if (ladder.summary or {}).get("period") and hand_off is None:
             write_outputs(ladder, out, None if res else stopped or "interrupted")
         if hand_off is None and (not res or args.media == 'cd'):
-            from .diagnostics import save_failure
+            from .diagnostics import save_failure, USER_STOP
             if not os.path.isfile(os.path.join(out, 'summary.json')):
                 _write_json(os.path.join(out, 'summary.json'), dict(ladder.summary or {},
                             stopped=stopped or 'interrupted',
                             args={k: v for k, v in vars(args).items() if k != 'func'},
                             **geo_speed.annotations(ladder.tp, args.media, zones=[])))
-            save_failure(out, (stopped or 'interrupted') if not res else guide.CD_CLV_LIMIT, args)
-        if hand_off is None:
+            save_failure(out, (USER_STOP if user_stop else stopped or 'interrupted') if not res else guide.CD_CLV_LIMIT, args)
+        if hand_off is None and not user_stop:   # Ctrl+C: the notice was already printed at the start
             geo_speed.print_notice(speed_check)
     if hand_off is not None:
         print(i18n.tr("This disc turns at a constant angular velocity, so its period carries no radius. "
@@ -711,6 +712,7 @@ def cmd_timing(args):
     except (timing.NoReadableDisc, OSError) as e:
         stopped = str(e)
     finally:
+        user_stop = sys.exc_info()[0] is KeyboardInterrupt
         if progress:
             progress.close()
         dev.close() if hasattr(dev, "close") else None
@@ -731,8 +733,8 @@ def cmd_timing(args):
         print(f"\nRaw events and summary: {os.path.abspath(out)}")
         rotation = ((summary.get('period') or {}).get('rotation') or {}).get('mode')
         if not finished or rotation not in (None, 'CAV'):
-            from .diagnostics import save_failure
-            save_failure(out, summary.get('stopped') or f'rotation is {rotation}, not CAV', args)
+            from .diagnostics import save_failure, USER_STOP
+            save_failure(out, USER_STOP if user_stop else summary.get('stopped') or f'rotation is {rotation}, not CAV', args)
     if stopped:
         _next(guide.after_timing_stop(args, stopped))
         _fail(stopped)
@@ -1022,6 +1024,7 @@ def cmd_geo(args, *, speed_check=None):
         log(f"stopped: {e}")
         stopped = str(e)
     finally:
+        user_stop = sys.exc_info()[0] is KeyboardInterrupt
         if progress:
             progress.close()
         dev.close() if hasattr(dev, "close") else None
@@ -1035,9 +1038,10 @@ def cmd_geo(args, *, speed_check=None):
             geo_checkpoint.write_json(Path(out) / 'summary.json', summary)
             ladder.checkpoint.finish()
         if not res or res.get('completion_status') != 'target_reached':
-            from .diagnostics import save_failure
-            save_failure(out, stopped or (res or {}).get('completion_status', 'interrupted'), args)
-        geo_speed.print_notice(speed_check)
+            from .diagnostics import save_failure, USER_STOP
+            save_failure(out, USER_STOP if user_stop else stopped or (res or {}).get('completion_status', 'interrupted'), args)
+        if not user_stop:   # Ctrl+C: the notice was already printed at the start
+            geo_speed.print_notice(speed_check)
     # A whole-turn count that goes wrong from one reference point can come out right from another (Disc
     # Studio, MyMedia DVD-R): measure again from there, unless the reference point was asked for.
     from .geo import TURN_RETRY_FRACTIONS

@@ -184,6 +184,8 @@ def test_cli_geo_media_bd_on_the_simulated_drive():
         assert fit["zones_used"] == 9
         # Both the claim and the measurement are recorded; on a real BD-RE they can disagree.
         assert summary["rotation_measured"]["mode"] == "CLV"
+        # CLV is the case this measurement is for: say so, so it does not read as a failure (LTVA, 12-14).
+        assert "Constant linear speed is what this measurement uses: timing all 9 zones next." in proc.stdout + proc.stderr
         assert os.path.exists(os.path.join(folder, "zones.csv"))
         assert not os.path.exists(os.path.join(folder, "targets.csv"))
 
