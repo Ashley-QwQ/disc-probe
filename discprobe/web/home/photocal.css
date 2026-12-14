@@ -133,7 +133,10 @@
   display: grid; place-items: center; font: 700 14px/1 var(--font); color: var(--ink); background: var(--paper);
   box-shadow: 0 0 0 1px var(--ink-2); cursor: pointer; }
 .pc-thumb-remove:hover:not(:disabled), .pc-thumb-remove:focus-visible { color: var(--paper); background: var(--ink); }
-.pc-strip-clear { align-self: center; flex: none; box-shadow: none; font-size: 13px; }
+.pc-photo-tools { display: flex; align-items: baseline; gap: 14px; }
+.pc-strip-clear { min-height: 0; padding: 0; font-size: 13px !important; color: var(--ink-2); }
+.pc-strip-clear:hover:not(:disabled), .pc-strip-clear:focus-visible { color: var(--ink); }
+.pc-strip-clear[data-armed] { color: var(--copper, #a5622c); }   /* the second press removes: say it in the warning colour */
 .pc-add-section > .pc-button { margin-top: 12px; }
 .pc-add-section .pc-phone-offline { color: var(--ink-2); font-size: 14px; }
 .pc-add-section .pc-text-button { display: none; }

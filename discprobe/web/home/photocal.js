@@ -88,7 +88,8 @@ const words = {
     local: '照片只在这台电脑的浏览器里打开，不会上传。', shoot: '这样拍',
     phoneAbove: '手机拍整张盘', lamp: '吸顶灯在身后', avoidLight: '盘上别有灯的白斑', disc: '盘朝你转 20–30°',
     drop: '没有手机，或者照片已经在电脑里：把文件拖到这里。', add: '从电脑添加照片', addMore: '再加一张照片',
-    removeOne: n => `删除第 ${n} 张`, removeAll: '全部删除', removeAllSure: n => `再点一次，删除这 ${n} 张`,
+    removeOne: n => `删除第 ${n} 张`, removeAll: '全部删除', removeAllSure: '确认',
+    removeBusy: '照片正在读，读完再删。',
     photos: '照片', count: n => `${n} 张`, current: '正在对', alignment: '对齐', manual: '手动调整', manualSummary: '手动调整',
     rings: '圆环', ringCount: n => `${n} 条参考圆`, offset: '平均偏差', unknown: '尚未测量',
     unregistered: '参考圆预览 · 盘缘识别尚未接入', registered: '盘缘位置由程序提供',
@@ -119,7 +120,8 @@ const words = {
     local: 'Photos open only in this computer’s browser. Nothing is uploaded.', shoot: 'How to shoot',
     phoneAbove: 'Phone on the whole disc', lamp: 'Ceiling lamp behind you', avoidLight: 'No white lamp glare on the disc', disc: 'Disc tilted 20–30° to you',
     drop: 'No phone, or the photo is already on your computer? Drop the file here.', add: 'Add a photo from this computer', addMore: 'Add another photo',
-    removeOne: n => `Remove photo ${n}`, removeAll: 'Remove all', removeAllSure: n => `Click again to remove all ${n}`,
+    removeOne: n => `Remove photo ${n}`, removeAll: 'Remove all', removeAllSure: 'Confirm',
+    removeBusy: 'The photos are being read. Remove them when the read has finished.',
     photos: 'Photos', count: n => `${n} photo${n === 1 ? '' : 's'}`, current: 'Aligning', alignment: 'Alignment', manual: 'Manual adjustment', manualSummary: 'Adjust by hand',
     rings: 'Rings', ringCount: n => `${n} reference rings`, offset: 'Mean offset', unknown: 'Not measured',
     unregistered: 'Guide preview · rim detection not connected', registered: 'Disc rim supplied by the program',
@@ -259,7 +261,7 @@ export function photoPage(host, opts = {}) {
         <p class="pc-range-key">${t.measured}　 ${t.narrow}</p>
         <div class="pc-before"><section><h2>${t.after}</h2><p>${t.afterBody}</p><p>${t.reader}</p></section><section><h2>${t.skipTitle}</h2><p>${t.skipBody}</p></section></div>
         <div class="pc-after">
-        <section><div class="pc-section-title"><h2>${t.photos}</h2><span class="pc-photo-count"></span></div><div class="pc-strip"></div>
+        <section><div class="pc-section-title"><h2>${t.photos}</h2><span class="pc-photo-tools"><span class="pc-photo-count"></span><button type="button" data-pc="remove-all" class="pc-text-button pc-strip-clear" hidden></button></span></div><div class="pc-strip"></div>
         ${opts.automaticRead ? `<p class="pc-read-limit">${en ? `Automatic read limit: ${MAX_READ_PHOTOS} photos.` : `自动读取每次最多 ${MAX_READ_PHOTOS} 张。`}</p>
           <details class="pc-read-picker" hidden><summary>${en ? 'Choose photos for this read' : '选择这次要读的照片'}</summary>
             <p class="pc-read-count" role="status"></p>
@@ -893,10 +895,14 @@ ${p.stage.why[lang]}` : number;
       wrap.append(b, remove); strip.append(wrap);
     });
     strip.insertAdjacentHTML('beforeend',button('add',t.addMore,'plus','pc-thumb-add pc-icon-only'));
-    if (removable() && photos.length) {
-      strip.insertAdjacentHTML('beforeend',button('remove-all',clearArmed > Date.now() ? t.removeAllSure(photos.length) : t.removeAll,'','pc-strip-clear'));
-      strip.lastElementChild.disabled = removing;
-    }
+    // "remove all" sits by the count, outside the strip: it stays in view however many photos scroll, and keeps
+    // its keyboard focus when the strip is painted again (its second press must find it)
+    const clear = $('.pc-strip-clear');
+    clear.hidden = !removable() || !photos.length; clear.disabled = removing;
+    clear.toggleAttribute('data-armed', clearArmed > Date.now());
+    clear.textContent = clear.hasAttribute('data-armed') ? t.removeAllSure : t.removeAll;
+    // the short "Confirm" alone would not say what it confirms to a screen reader
+    clear.setAttribute('aria-label', clear.hasAttribute('data-armed') ? `${t.removeAll} · ${t.removeAllSure}` : t.removeAll);
     $('.pc-photo-count').textContent = t.count(photos.length);
     paintReadPicker();
   }
@@ -905,9 +911,22 @@ ${p.stage.why[lang]}` : number;
   async function removePhotos(list) {
     list = list.filter(Boolean);
     if (!list.length || removing || !removable()) return;
+    // where keyboard focus goes after: the remove button now at the first removed place, else "add" (read before
+    // the strip is painted again, which drops the focused button)
+    const at = Math.min(...list.map(p => photos.indexOf(p)).filter(i => i >= 0));
+    const refocus = doc.activeElement?.matches?.('[data-remove-photo], [data-pc="remove-all"]');
     removing = true; clearArmed = 0; paintStrip();
     try { await opts.onRemove(list.map(descriptor)); }
-    catch (error) { removing = false; if (!destroyed) { paintStrip(); message(explain(error,en ? 'en' : 'zh',{fallback:{text:t.callbackError}})); } return; }
+    catch (error) {
+      removing = false;
+      if (!destroyed) {
+        paintStrip();
+        if (refocus) (list.length > 1 ? $('.pc-strip-clear') : $(`[data-remove-photo="${at}"]`))?.focus();
+        // a read of these photos is running on the computer (409): nothing was removed; say so plainly
+        message(error?.code === 'photo_read_running' ? t.removeBusy : explain(error,en ? 'en' : 'zh',{fallback:{text:t.callbackError}}));
+      }
+      return;
+    }
     removing = false;
     if (destroyed) return;
     message('');
@@ -930,6 +949,7 @@ ${p.stage.why[lang]}` : number;
         paintStrip(); syncButtons();
       }
     }
+    if (refocus) ($(`[data-remove-photo="${Math.min(at, photos.length - 1)}"]`) || $('.pc-thumb-add'))?.focus();
     opts.onReadSelection?.();
   }
   function paintReadPicker() {
