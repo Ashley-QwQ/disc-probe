@@ -1057,7 +1057,7 @@ class Ladder:
 
     def dense_correction(self):
         """Independent repeated, radius-spaced probes followed by local refinement."""
-        from .varpitch import MIN_PROBE_GAP_MM, repeated_spline
+        from .varpitch import MIN_PROBE_GAP_MM, repeated_spline, robust_choice
         from scipy.interpolate import BSpline
         start = time.monotonic()
         deadline = start + MAX_DENSE_SECONDS
@@ -1189,6 +1189,34 @@ class Ladder:
             expected = base - float(curve(r))
             error = (m['phase_deg'] - expected + 180) % 360 - 180
             self.correction_checks.append(dict(m, radius_mm=r, error_deg=error))
+        # Probes that scatter more than their stated noise: let the checks choose a smoother curve (varpitch).
+        # Otherwise nothing changes, byte for byte. A failure here must not lose the measurement: keep the current curve.
+        try:
+            choice = robust_choice(radii, [p['first']['phi_deg'] for p in pts], [p['again']['phi_deg'] for p in pts],
+                                   [max(p['first']['sigma_deg'], p['again']['sigma_deg']) for p in pts], spline,
+                                   [(m['radius_mm'], m['error_deg'], m['sigma_deg']) for m in self.correction_checks])
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError) as exc:
+            self.log(f'Robust correction check failed ({exc}); kept the current curve.')
+            choice = None
+        if choice is not None:
+            record = choice['record']
+            if choice['spline'] is not spline:
+                chosen = BSpline(choice['spline']['t'], choice['spline']['c'], choice['spline']['k'])
+                for m in self.correction_checks:   # errors stay relative to the saved curve
+                    at = m['radius_mm']
+                    m['error_deg'] = (m['error_deg'] - float(curve(at)) + float(chosen(at)) + 180) % 360 - 180
+                mean = np.array([(p['first']['phi_deg'] + p['again']['phi_deg']) / 2 for p in pts])
+                record.update(current_residual_rms_deg=stats['residual_rms_deg'],
+                              current_peak_to_peak_deg=stats['peak_to_peak_deg'])
+                spline, curve = choice['spline'], chosen
+                stats.update(residual_rms_deg=float(np.sqrt(np.mean((mean - curve(radii)) ** 2))),
+                             residual_max_deg=float(np.max(abs(mean - curve(radii)))),
+                             peak_to_peak_deg=float(np.ptp(curve(np.linspace(radii[0], radii[-1], 1000)))))
+            stats['robust_choice'] = record
+            self.log(f"Probe noise is above its stated {record['stated_sem_deg']:.3f} deg (neighbours "
+                     f"{record['neighbour_sem_deg']:.3f}, repeats {record['repeat_sem_deg']:.3f}); "
+                     + (f"kept the current curve: {record['reason']}." if 'reason' in record else
+                        f"independent checks chose the {record['chosen']} curve."))
         errors = [m['error_deg'] for m in self.correction_checks]
         stats['independent_checks'] = len(errors)
         stats['independent_rms_deg'] = float(np.sqrt(np.mean(np.square(errors)))) if errors else None
