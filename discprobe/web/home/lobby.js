@@ -187,14 +187,19 @@ export function driveTarget(from) {
   return { x: r0.left + r0.width / 2 - 63.5 * k, y: r0.top + r0.height / 2 + 31.5 * k, diameter: 250 * k };
 }
 // Shared by the drive and letter-tray entrances. The origin is measured before anything moves.
-export function pushLobby(p, reverse = false) {
+// duration: the drive's entrance pushes in shorter, its top view taking over on the same timeline (newplan.js).
+// The labels printed on the objects fade in the first half, so the old page's words never sit under the new.
+export function pushLobby(p, reverse = false, { duration = 560 } = {}) {
   const lobby = document.getElementById("lobby"), art = document.getElementById("lobby-art"), greet = lobby.querySelector(".lobby-greet");
   lobby.classList.add("leaving"); art.style.transformOrigin = p.origin;
   paintTheme();
   const frames = [{ transform: "none" }, { transform: p.to }], fade = [{ opacity: 1 }, { opacity: 0 }];
-  const a = art.animate(reverse ? frames.reverse() : frames, { duration: 560, easing: reverse ? "cubic-bezier(.2, .8, .2, 1)" : "cubic-bezier(.5, 0, .6, 1)", fill: "forwards" });
-  const g = greet?.animate(reverse ? fade.reverse() : fade, { duration: reverse ? 400 : 200, fill: "forwards" });
-  const anims = [a, g].filter(Boolean);
+  const a = art.animate(reverse ? frames.reverse() : frames, { duration, easing: reverse ? "cubic-bezier(.2, .8, .2, 1)" : "cubic-bezier(.5, 0, .6, 1)", fill: "forwards" });
+  const g = greet?.animate(reverse ? fade.reverse() : fade, { duration: Math.min(reverse ? 400 : 200, duration), fill: "forwards" });
+  const words = [{ opacity: 1 }, { opacity: 0, offset: .5 }, { opacity: 0 }];
+  const labels = [...lobby.querySelectorAll(".lb-label:not(.lb-rug-greeting)")]
+    .map(n => n.animate(reverse ? [...words].reverse() : words, { duration, fill: "forwards" }));
+  const anims = [a, g, ...labels].filter(Boolean);
   return { anims, finished: a.finished, done() { anims.forEach(anim => anim.cancel()); art.style.transformOrigin = ""; lobby.classList.remove("leaving"); } };
 }
 function act(key) {

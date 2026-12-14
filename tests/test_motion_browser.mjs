@@ -116,7 +116,7 @@ try {
   // 18: keep the previous page's words until the push/pan reaches its destination.
   const lobbyNext=await evaluate('return document.getElementById("next-text").textContent');
   await newWork(true);
-  for (const t of [0,380,759]) {
+  for (const t of [0,170,339]) {     // the top view's part of the 620 ms flight: 90 ms cross-fade, 250 ms settle
     await evaluate(`flights.filter(f=>f.el.classList.contains('np')).forEach(f=>f.a.currentTime=${t});`);
     assert.equal(await evaluate('return document.getElementById("next-text").textContent'),lobbyNext,'18: lobby label until push arrives at '+t);
   }
@@ -242,7 +242,8 @@ try {
   // 2, 7: halfway opacity and exact-frame reversal; the second Esc cannot add or restart anything.
   await newWork(true);
   await evaluate(`window.push=flights.filter(f=>f.el.id==='lobby-art'||f.el.classList.contains('lobby-greet')||f.el.classList.contains('np'));
-    push.forEach(f=>{f.a.pause();f.a.currentTime=f.options.duration/2;});
+    // the top view's cross-fade is the first 90 ms of its 340 (newplan.js FLY_FADE): sample inside it
+    push.forEach(f=>{f.a.pause();f.a.currentTime=f.el.classList.contains('np')?45:f.options.duration/2;});
     window.before={transform:getComputedStyle(document.querySelector('.np')).transform,opacity:getComputedStyle(document.querySelector('.np')).opacity,
       origin:document.getElementById('lobby-art').style.transformOrigin,count:flights.length};`);
   await check('+before.opacity>.3 && +before.opacity<.9','7: opacity halfway through push has a real fade');

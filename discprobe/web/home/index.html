@@ -1280,9 +1280,15 @@
     const on = c === "on" || (c === "auto" && !sysReduce());
     root.dataset.motion = on ? "on" : "off";
     reduce = !on;
-    if (reduce) stopCopyMotion();
+    if (reduce) {
+      stopCopyMotion();
+      // everything moving now jumps to where it was going (a looping one is left to the CSS, which stills it)
+      for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) try { a.finish(); } catch {}
+    }
     paintSettings();
   }
+  // the system's setting changed while the page is open: following it takes effect now, not at the next load
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => { if (motionChoice() === "auto") setMotion("auto"); });
   function showSettings(open) {
     $("set-menu").hidden = !open; $("settings").setAttribute("aria-expanded", String(open));
     if (open) { paintSettings(); $("set-menu").querySelector('[aria-checked="true"]')?.focus(); }
@@ -1318,7 +1324,7 @@
   };
   let swaps = 0;
   $("theme").addEventListener("click", () => {
-    if (!document.startViewTransition) { swapTheme(); return; }
+    if (!document.startViewTransition || reduce) { swapTheme(); return; }     // less motion: the new theme at once
     const n = ++swaps;                                           // a second click mid-fade starts a new fade
     root.dataset.themeTo = root.dataset.theme === "dark" ? "light" : "dark";
     root.classList.add("theme-swap");

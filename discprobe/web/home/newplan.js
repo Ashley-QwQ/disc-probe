@@ -241,6 +241,7 @@ function build() {
     document.head.append(css);
     // the page's own back and next buttons (top left, bottom right) belong to this page while it is up
     $("back").addEventListener("click", (e) => {
+      if (entering && root.dataset.mode !== "newplan") { e.stopImmediatePropagation(); cancelEntry(); return; }
       if (!isOn()) return;
       if (bagFlight) { e.stopImmediatePropagation(); bagFlight.cancel(); return; }
       if (going) return;
@@ -981,10 +982,15 @@ export function prepare(homeApi) {
   return ready;
 }
 export async function start(homeApi, { from = null, file = null, resume = null, batch = null } = {}) {
+  if (entering) return;                                  // already flying in (a second click on the drive)
   api = homeApi; $ = api.$;
+  // from the click on, Back (Esc) turns the entrance round, also while the page is still loading
+  const entry = entering = from ? { from } : null;
+  if (entry) $("back").hidden = false;
   await Promise.race([prepare(homeApi), wait(600)]);     // pictures still loading after 0.6 s come in late
   if (!W) build();
   await cssReady;
+  if (entry && entering !== entry) return;
   nextPending = !!from && !motionOff();
   const [col, item] = api.lastBatch({ preferDrive: false });
   let saved = [];
@@ -1015,25 +1021,33 @@ export async function start(homeApi, { from = null, file = null, resume = null, 
   const fly = from?.getBoundingClientRect?.().width > 0 && !motionOff();
   leavingBack = false;
   pushOrigin = fly ? pushTransform(from) : null;       // measure before the lobby acquires a transform
-  const push = fly ? pushLobby(pushOrigin) : null;
+  // One 620 ms flight: the lobby pushes in (280 ms) until its tray disc is where, and as large as, the top view's
+  // disc will be; the top view takes over by a short cross-fade with the two discs on top of each other (90 ms),
+  // then settles, the disc moving left and the sheet coming in (250 ms). Back (Esc) works from the first frame.
+  const push = fly ? pushLobby(pushOrigin, false, { duration: FLY_PUSH }) : null;
   pushFlight = push;
-  if (push) await wait(300);
+  if (push) {
+    await Promise.race([push.finished.catch(() => {}), wait(FLY_PUSH + 60)]);
+    if (entering !== entry) return;                   // backed out of the push: the lobby is already back
+  }
+  entering = null;
   root.dataset.mode = "newplan";
   sceneScale();
   $("back").hidden = false; $("next").disabled = false;
   W.hidden = false;
   if (!motionOff()) prepareEnvelope();
-  if (!push) { nextPending = false; $("next-text").textContent = T().next; }
+  if (!push) { nextPending = false; $("next-text").textContent = T().next; }   // flying: the lobby's words until arrival
   if (!resume || state.reading || batch) readDrive();
   W.classList.remove("leaving", "filing");
   if (push) {
-    const [tx, ty] = discPoint();
+    const [tx, ty] = discPoint(), hold = FLY_FADE / (FLY_FADE + FLY_SETTLE);
     W.style.transformOrigin = `${tx}px ${ty}px`;
-    const transform = W.animate([{ transform: topStart() }, { transform: "none" }],
-      { duration: 760, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "both" });
-    const opacity = W.animate([{ opacity: 0 }, { opacity: 1, offset: .65 }, { opacity: 1 }],
-      { duration: 760, easing: "linear", fill: "both" });
-    push.anims.push(transform, opacity);
+    const timing = { duration: FLY_FADE + FLY_SETTLE, fill: "both" };
+    const transform = W.animate([{ transform: topStart() }, { transform: topStart(), offset: hold, easing: "cubic-bezier(.2, .8, .2, 1)" }, { transform: "none" }], timing);
+    const opacity = W.animate([{ opacity: 0 }, { opacity: 1, offset: hold }, { opacity: 1 }], { ...timing, easing: "linear" });
+    // the form comes in with the move, after the hand-over: never words over the old drive
+    const form = W.sheet?.animate([{ opacity: 0 }, { opacity: 0, offset: hold }, { opacity: 1 }], timing);
+    push.anims.push(transform, opacity, ...(form ? [form] : []));
     if (push.resized) push.anims.forEach(a => a.finish());
     Promise.all(push.anims.map((a) => a.finished)).catch(() => {}).then(() => {
       if (pushFlight !== push || leavingBack) return;
@@ -1071,6 +1085,20 @@ const pushTransform = (from) => {
 const topStart = () => { const [tx, ty] = discPoint(), [cx, cy] = mid(); return `translate(${cx - tx}px, ${cy - ty}px) scale(${TOP_START})`; };
 // the lobby flying in (or, reversed, back out); it stays drawn under this page until done() (lobby.css .leaving)
 let pushFlight = null, pushOrigin = null, leavingBack = false;
+// entering: set while the lobby is still pushing in, before this page is shown (Back then turns the push round)
+let entering = null;
+const FLY_PUSH = 280, FLY_FADE = 90, FLY_SETTLE = 250;
+async function cancelEntry() {
+  const push = pushFlight, from = entering?.from;
+  entering = null; pushFlight = null; nextPending = false;
+  if (push) {
+    push.anims.forEach((a) => a.reverse());
+    await Promise.all(push.anims.map((a) => a.finished)).catch(() => {});
+    push.done();
+  }
+  api.toLobby();
+  if (!document.activeElement || document.activeElement === document.body) from?.focus?.({ preventScroll: true });   // back where it began
+}
 addEventListener("resize", () => {
   pushOrigin = null;
   if (!pushFlight) return;
@@ -1096,7 +1124,7 @@ export async function back() {
     await Promise.all(push.anims.map((a) => a.finished)).catch(() => {});
     leave(); api.toLobby(); push.done(); pushFlight = null;
     W.style.transformOrigin = "";
-    parkForm();
+    parkForm(); focusDrive();
     return;
   }
   await Promise.race([prepareLobby(), wait(600)]);
@@ -1110,7 +1138,12 @@ export async function back() {
   leave(); api.toLobby();
   transform.cancel(); opacity.cancel(); W.style.transformOrigin = "";
   pull.done();
-  parkForm();
+  parkForm(); focusDrive();
+}
+// the page left by Back: focus goes back to the drive it was opened from (when the page's own focus was dropped)
+function focusDrive() {
+  const active = document.activeElement;
+  if (!active || active === document.body || W?.contains(active)) $("lobby-new")?.focus({ preventScroll: true });
 }
 // Where the envelope stops and how the sheet goes in, measured from the page as it is laid out.
 // Envelope picture (envelope.json): 1600 x 2494, pocket top 16.9 % down, its front ends 3.4 % above the
