@@ -66,6 +66,7 @@ const ring = cls => { const n=el('span', `burn-ring live ${cls||''}`); n.innerHT
 // The hint points where the unticked box is now, at any width: below the page's visible part, above it, or in view.
 function consentHint(t, lang) {
   const box = (W.consent.checked ? W.batchConsent : W.consent).closest('label');
+  if (!box?.getBoundingClientRect) return t.whyConsent;   // no layout (a test's bare DOM)
   const r = box.getBoundingClientRect(), view = W.page.getBoundingClientRect();
   if (r.bottom > view.bottom)
     return lang==='en'?'Scroll down to tick the confirmation':'向下滚动勾选确认';
