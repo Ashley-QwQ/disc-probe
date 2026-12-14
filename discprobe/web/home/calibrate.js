@@ -2712,6 +2712,7 @@ function paintRuler() {
     const fill = `${Math.round(100 * Math.max(0, Math.min(1, flow.job?.p || 0)))}%`;
     if (rulerFill.style.width !== fill) rulerFill.style.width = fill;
   }
+  if (typeof ResizeObserver !== 'function') return;   // no layout to fit the ruler into (a test's bare DOM)
   if (!rulerWatch) {
     // the wordmark folds and the tools change with the language: place the ruler again whenever either moves
     rulerWatch = new ResizeObserver(() => settleRuler(nav));
