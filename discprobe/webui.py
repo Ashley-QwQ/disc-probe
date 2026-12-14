@@ -1491,18 +1491,20 @@ class Backend:
         return any(j.action == "photo" and j.exit is None and j.args.get("run") == run for j in self.jobs.values())
 
     def delete_photos(self, payload):
-        """Remove photos of a run for good: the photo page's remove and clear-all. Never during a read of that run."""
-        if not isinstance(payload, dict) or set(payload) != {"run", "photos"}:
+        """Remove photos of a run for good: the photo page's remove and clear-all. Never during a read of that run.
+
+        ``uploads`` names photos still uploading from this page, by the key each upload was sent with."""
+        if not isinstance(payload, dict) or "run" not in payload or not set(payload) <= {"run", "photos", "uploads"} \
+                or not {"photos", "uploads"} & set(payload):
             raise APIError("invalid photo removal")
         with self.lock:
             if self._photo_read_running(payload["run"]):
                 raise APIError("照片正在读，读完再删 / The photos are being read; remove them when it has finished", 409,
                                code="photo_read_running")
             try:
-                removed = self.photos.delete(payload["run"], payload["photos"])
+                return self.photos.delete(payload["run"], payload.get("photos", []), payload.get("uploads", []))
             except (OSError, ValueError) as exc:
                 raise APIError(str(exc)) from exc
-        return dict(removed=removed)
 
     def photo_listing(self, run, *, desk, burn_record=None):
         """The run's photos, plus what happened to them: the last read and the one running now, with times.
@@ -2893,10 +2895,14 @@ class Handler(BaseHTTPRequestHandler):
                     result = self.server.backend.photos.upload(run, data, kind,
                                                               self.headers.get("X-Filename", "photo"),
                                                               token=self._photo_token, device_id=self._photo_device,
-                                                              burn_record=selected)
+                                                              burn_record=selected,
+                                                              key=self.headers.get("X-Photo-Upload") or None)
                 except ValueError as exc:
                     if isinstance(exc, APIError):
                         raise
+                    from .photo import PhotoRemoved
+                    if isinstance(exc, PhotoRemoved):
+                        raise APIError(str(exc), 410, code="photo_removed") from exc
                     raise APIError(str(exc)) from exc
                 self._json(200, result)
                 return

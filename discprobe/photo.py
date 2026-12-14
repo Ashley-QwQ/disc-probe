@@ -1,6 +1,7 @@
 """Read target photographs without accessing a drive; run-scoped photo storage for webui."""
 from __future__ import annotations
 
+import collections
 import contextlib
 import hashlib
 import ipaddress
@@ -1101,6 +1102,19 @@ def lan_ip():
     return next(iter(lan_ips()), None)
 
 
+UPLOAD_KEYS = 4096
+
+
+class PhotoRemoved(ValueError):
+    """The upload's photo was removed from the page before the upload arrived; nothing is stored."""
+
+
+def upload_key(key):
+    if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key):
+        raise ValueError("invalid upload key")
+    return key
+
+
 class PhotoStore:
     """One server lifetime, one unguessable capability per existing calibration run.
 
@@ -1113,6 +1127,11 @@ class PhotoStore:
         self.devices = {}
         self.lock = threading.RLock()
         self._alignment_cache = None
+        # The computer's page names each upload with a key of its own before it has an id: a photo removed while
+        # it is still uploading is removed by that key. Finished uploads by key, and keys removed before their
+        # upload arrived; both only for this server's lifetime, the last UPLOAD_KEYS of each.
+        self.uploaded = collections.OrderedDict()
+        self.cancelled = collections.OrderedDict()
 
     def manual_alignment(self, args):
         if not isinstance(args, dict):
@@ -1346,15 +1365,37 @@ class PhotoStore:
             result["outliers"] = record.get("outliers", [])
             return result
 
-    def delete(self, run_id, ids):
-        """Remove these photos of the run (image and its metadata) and the readings saved for them.
+    def delete(self, run_id, ids, uploads=()):
+        """Remove these photos of the run (image and its metadata) and the readings saved for them, and the
+        photos still uploading under these upload keys: one that has arrived is removed like the others, one
+        that has not is refused when it arrives.
 
-        Every id is checked before anything is removed. Returns the removed ids."""
-        if not isinstance(ids, list) or not 1 <= len(ids) <= 1000 or any(not isinstance(i, str) for i in ids):
+        Every id is checked before anything is removed. A photo already removed (from another tab, say) is
+        not an error: removing is done when it is gone. Returns the removed ids, the ids that were already
+        gone, and the upload keys whose upload will be refused."""
+        if not isinstance(ids, list) or not isinstance(uploads, (list, tuple)) or not 1 <= len(ids) + len(uploads) \
+                or len(ids) > 1000 or len(uploads) > 1000 or any(not isinstance(i, str) for i in ids):
             raise ValueError("photos must be a nonempty list of photo ids")
+        for key in uploads:
+            upload_key(key)
+        for ident in ids:
+            if not re.fullmatch(r"[0-9a-f]{32}", ident):
+                raise ValueError("invalid photo id")
         with self.lock:
             folder = self._folder(run_id)
-            found = [self.get(run_id, ident) for ident in dict.fromkeys(ids)]
+            run = folder.parent.name
+            pending = []
+            for key in dict.fromkeys(uploads):
+                if (run, key) in self.uploaded:
+                    ids = [*ids, self.uploaded[(run, key)]]
+                else:
+                    pending.append(key)
+            found, already = [], []
+            for ident in dict.fromkeys(ids):
+                if (folder / (ident + ".json")).is_symlink() or (folder / (ident + ".json")).exists():
+                    found.append(self.get(run_id, ident))
+                else:
+                    already.append(ident)
             gone = set()
             for path, _, row in found:
                 gone.add(hashlib.sha256(path.read_bytes()).hexdigest())
@@ -1368,17 +1409,26 @@ class PhotoStore:
                 except (OSError, ValueError):
                     continue
             forget_readings(folder.parent, gone - kept)
-            return [row["id"] for _, _, row in found]
+            for key in pending:
+                self.cancelled[(run, key)] = True
+                self.cancelled.move_to_end((run, key))
+                while len(self.cancelled) > UPLOAD_KEYS:
+                    self.cancelled.popitem(last=False)
+            return dict(removed=[row["id"] for _, _, row in found], already_gone=already, cancelled=pending)
 
-    def upload(self, run_id, data, kind, name, *, token=None, device_id=None, burn_record=None):
+    def upload(self, run_id, data, kind, name, *, token=None, device_id=None, burn_record=None, key=None):
         if kind not in PHOTO_TYPES:
             raise ValueError("JPEG, PNG, HEIC or WebP required")
+        if key is not None:
+            upload_key(key)
         with self.lock:
             if token is not None and self.token_run(token) != run_id:
                 raise ValueError('photo token belongs to another run')
             if token is not None:
                 burn_record = self.token_burn(token)
             folder = self._folder(run_id)
+            if key is not None and (folder.parent.name, key) in self.cancelled:
+                raise PhotoRemoved("this photo was removed before it finished uploading")
             folder.mkdir(exist_ok=True)
             ident = secrets.token_hex(16)
             name = unquote(name or "photo").replace("\\", "/").rsplit("/", 1)[-1]
@@ -1393,6 +1443,10 @@ class PhotoStore:
             except Exception:
                 image.unlink(missing_ok=True)
                 raise
+            if key is not None:
+                self.uploaded[(folder.parent.name, key)] = ident
+                while len(self.uploaded) > UPLOAD_KEYS:
+                    self.uploaded.popitem(last=False)
             device = self.devices.get(device_id)
             if device and device['token'] == token:
                 device['photos_sent'] += 1

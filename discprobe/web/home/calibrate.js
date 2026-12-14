@@ -2260,9 +2260,12 @@ function photoReadSelectionChanged(u) {
   paintStatus(u);
 }
 // Remove deletes the photos from this run on the computer; the page then drops them and reads what is left.
+// A photo still uploading has no id yet: it goes by the key its upload was sent with, so it is not stored when
+// it arrives (or is removed if it already has).
 async function removePhotos(u, list) {
   const ids = list.map(p => p.id).filter(Boolean);
-  if (ids.length) await api.backend.request('/api/photo-delete', {run:u.run, photos:ids});
+  const uploads = list.filter(p => !p.id && p.file && u.flow.uploadKeys?.has(p.file)).map(p => u.flow.uploadKeys.get(p.file));
+  if (ids.length || uploads.length) await api.backend.request('/api/photo-delete', {run:u.run, photos:ids, ...(uploads.length ? {uploads} : {})});
   for (const [file, id] of u.flow.photoUploads || []) if (ids.includes(id)) u.flow.photoUploads.delete(file);
 }
 function photoBurnArgs(f) {
@@ -2315,9 +2318,16 @@ async function readPhoto(u) {
         f.photoUploads ??= new Map(); id = f.photoUploads.get(photo.file);
         if (!id) {
           const token = new URLSearchParams(location.search).get('token');
-          const response = await fetch(`/api/photos?${photoQuery(u)}`, {method:'POST', headers:{'Content-Type':photo.file.type || 'image/jpeg', 'X-Filename':encodeURIComponent(photo.name), ...(token ? {'X-Discprobe-Token':token} : {})}, body:photo.file});
+          let key = null;
+          if (hasCapability('photo-upload-cancel')) {
+            f.uploadKeys ??= new WeakMap(); key = f.uploadKeys.get(photo.file);
+            if (!key) { key = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2,'0')).join(''); f.uploadKeys.set(photo.file,key); }
+          }
+          const response = await fetch(`/api/photos?${photoQuery(u)}`, {method:'POST', headers:{'Content-Type':photo.file.type || 'image/jpeg', 'X-Filename':encodeURIComponent(photo.name), ...(token ? {'X-Discprobe-Token':token} : {}), ...(key ? {'X-Photo-Upload':key} : {})}, body:photo.file});
           if (!response.ok) {
             const failure = await response.json().catch(() => ({}));
+            // removed from the strip while it uploaded: the computer did not keep it, and this read is redone
+            if (failure.code === 'photo_removed') continue;
             throw Object.assign(new Error(failure.error || response.statusText), {
               status:response.status, code:failure.code || (response.status === 409 ? 'duplicate_photo' : undefined),
             });
