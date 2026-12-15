@@ -171,6 +171,9 @@
   .layer.burner .shadows img { position: absolute; }
   .layer.burner .shadows .tray { mix-blend-mode: darken; transform: translate(var(--slide)); transition: transform 900ms cubic-bezier(.45, 0, .2, 1); }
   .layer.burner.open .shadows .tray { transform: translate(var(--open, 0, 0)); }
+  /* closed, the tray is inside the body and its own shadow would only stick out past the body's rear corner */
+  .layer.burner:not(.open) .shadows .tray { opacity: 0; }
+  .layer.burner .shadows .tray { transition: transform 900ms cubic-bezier(.45, 0, .2, 1), opacity 900ms cubic-bezier(.45, 0, .2, 1); }
   .layer.burner .slot img { position: absolute; inset: 0; width: 100%; height: 100%; transform: translate(var(--slide)); transition: transform 900ms cubic-bezier(.45, 0, .2, 1); }
   .layer.burner.open .slot img { transform: translate(var(--open, 0, 0)); }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .layer.burner .rig { container-type: inline-size; }
@@ -1208,7 +1211,7 @@
       const sh = burner.shadows, pad = sh?.pad_px ?? 0;
       const shadowBox = sh ? `style="left:${(-pad / bw * 100).toFixed(3)}%;top:${(-pad / bh * 100).toFixed(3)}%;` +
         `width:${((bw + 2 * pad) / bw * 100).toFixed(3)}%;height:${((bh + 2 * pad) / bh * 100).toFixed(3)}%"` : "";
-      rig.innerHTML = (sh ? `<div class="shadows"><img class="floor" alt="" decoding="async" ${shadowBox} ${src}="burner_shadow_${t}.webp">` +
+      rig.innerHTML = (sh ? `<div class="shadows"><img class="ground" alt="" decoding="async" ${shadowBox} ${src}="burner_shadow_${t}.webp">` +
         `<img class="tray empty" alt="" decoding="async" ${shadowBox} ${src}="burner_trayshadow_${t}.webp">` +
         `<img class="tray full" alt="" decoding="async" ${shadowBox} ${src}="burner_traydiscshadow_${t}.webp"></div>` : "") +
         `<img class="body" alt="" decoding="async" ${src}="burner_body_${t}.webp">` +
