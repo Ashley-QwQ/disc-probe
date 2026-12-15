@@ -757,7 +757,7 @@
     "steps": {"zh": ["在同一张标靶盘上转不同角度再拍几张，等有一致的读数。"], "en": ["Take more photos of the same target from different angles and look for agreeing readings."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 230, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 254, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 1257, "keyword": "L scans disagree"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 230, "keyword": "no majority"}, {"path": "discprobe/web/home/photowords.mjs", "line": 254, "keyword": "Same disc, no new burn"}, {"path": "discprobe/pcal.py", "line": 1320, "keyword": "L scans disagree"}]
   },
   {
     "id": "photo-duplicate",
@@ -787,7 +787,7 @@
     "steps": {"zh": ["再拍一张不同角度的照片，让条纹覆盖更完整。"], "en": ["Take another photo from a different angle with fuller pattern coverage."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 231, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 53, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1309, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1315, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1317, "keyword": "L moves when one photo is left out"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 231, "keyword": "reader’s group check"}, {"path": "discprobe/web/home/photowords.mjs", "line": 53, "keyword": "reaches further round"}, {"path": "discprobe/pcal.py", "line": 1372, "keyword": "few consistent cells"}, {"path": "discprobe/pcal.py", "line": 1378, "keyword": "cannot check by leaving one out"}, {"path": "discprobe/pcal.py", "line": 1380, "keyword": "L moves when one photo is left out"}]
   },
   {
     "id": "photo-large-residual",
@@ -837,7 +837,7 @@
     "steps": {"zh": ["用同一张盘，转一下再拍不同角度的照片。"], "en": ["Turn the same disc and take another photo from a different angle."]},
     "commands": [],
     "manual": {"zh": "README.md#第-6-步看盘和拍照", "en": "README.en.md#step-6-look-at-the-disc-and-photograph-it"},
-    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 254, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 275, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1331, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 1253, "keyword": "fewer than two photos"}]
+    "sources": [{"path": "discprobe/web/home/photowords.mjs", "line": 254, "keyword": "Only one photo was read"}, {"path": "discprobe/web/home/photowords.mjs", "line": 275, "keyword": "At least two photos from different angles"}, {"path": "discprobe/pcal.py", "line": 1394, "keyword": "only one photo passed"}, {"path": "discprobe/pcal.py", "line": 1316, "keyword": "fewer than two photos"}]
   },
   {
     "id": "photo-pending",
@@ -1137,7 +1137,7 @@
     "steps": {"zh": ["用 info 确认盘种，网页引导选择相同类型。命令行对 CD 指定 --media cd，对 BD 指定 --media bd。照片校准支持 DVD 检查盘和数据 CD 标靶盘。"], "en": ["Use info to identify the disc and select the same family in the guide. Use --media cd or --media bd as appropriate in the CLI. Photo calibration supports DVD check discs and data CD targets."]},
     "commands": ["python -m discprobe info --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#准备", "en": "docs/MANUAL.en.md#preparation"},
-    "sources": [{"path": "README.en.md", "line": 161, "keyword": "disc type (CD/DVD/BD)"}, {"path": "README.en.md", "line": 425, "keyword": "CD and DVD"}, {"path": "README.en.md", "line": 462, "keyword": "--media bd"}, {"path": "discprobe/webui.py", "line": 214, "keyword": "The check disc supports DVD and data CD only"}, {"path": "discprobe/__main__.py", "line": 221, "keyword": "but the command has DVD settings"}]
+    "sources": [{"path": "README.en.md", "line": 161, "keyword": "disc type (CD/DVD/BD)"}, {"path": "README.en.md", "line": 425, "keyword": "CD and DVD"}, {"path": "README.en.md", "line": 462, "keyword": "--media bd"}, {"path": "discprobe/webui.py", "line": 217, "keyword": "The check disc supports DVD and data CD only"}, {"path": "discprobe/__main__.py", "line": 221, "keyword": "but the command has DVD settings"}]
   },
   {
     "id": "web-double-click",
@@ -1167,7 +1167,7 @@
     "steps": {"zh": ["在运行服务的电脑上打开它打印的本机地址。"], "en": ["Open the printed loopback address on the computer running the server."]},
     "commands": ["python -m discprobe webui --local-only"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2170, "keyword": "localhost:"}, {"path": "discprobe/webui.py", "line": 2408, "keyword": "invalid Host"}, {"path": "README.en.md", "line": 84, "keyword": "keep the service on this computer"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2175, "keyword": "localhost:"}, {"path": "discprobe/webui.py", "line": 2413, "keyword": "invalid Host"}, {"path": "README.en.md", "line": 84, "keyword": "keep the service on this computer"}]
   },
   {
     "id": "web-multiple-windows",
@@ -1217,7 +1217,7 @@
     "steps": {"zh": ["使用一个可用的端口，例如手册示例的 8765，打开服务打印的地址。"], "en": ["Use an available port, such as 8765 from the installation guide, and open the address printed by the server."]},
     "commands": ["python -m discprobe webui --port 8765"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2085, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 2086, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 3053, "keyword": "preferred HTTP port"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2090, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 2091, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 3053, "keyword": "preferred HTTP port"}]
   },
   {
     "id": "web-startup-error",
@@ -1237,7 +1237,7 @@
     "steps": {"zh": ["用 webui status 查看正在进行的任务和光驱锁。等任务结束后，再点退出或运行 webui stop。"], "en": ["Use webui status to see active tasks and drive locks, wait for the tasks to finish, then use Quit or run webui stop."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui stop"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2038, "keyword": "Cannot force stop while disc writes are active or possible"}, {"path": "discprobe/webui.py", "line": 2042, "keyword": "Wait for the current tasks to finish"}, {"path": "discprobe/web_instance.py", "line": 285, "keyword": "\"/api/quit\""}, {"path": "README.en.md", "line": 83, "keyword": "use Quit in the lobby"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2043, "keyword": "Cannot force stop while disc writes are active or possible"}, {"path": "discprobe/webui.py", "line": 2047, "keyword": "Wait for the current tasks to finish"}, {"path": "discprobe/web_instance.py", "line": 285, "keyword": "\"/api/quit\""}, {"path": "README.en.md", "line": 83, "keyword": "use Quit in the lobby"}]
   },
   {
     "id": "windows-spti",

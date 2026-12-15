@@ -24,6 +24,8 @@ def test_handshake_smoke():
     assert not api.check_manifest(manifest)
     assert not api.api_matches('2.0', manifest['required_api'])
     assert api.version_payload()['core_version'] == __version__
+    cores = api.version_payload()['job_cores']
+    assert 1 <= cores['photo'] <= 4 and 1 <= cores['image'] <= 6 and cores['max'] >= max(cores['photo'], cores['image'])
 
 
 class HandshakeTests(unittest.TestCase):

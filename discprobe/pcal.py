@@ -519,6 +519,8 @@ def polar_sample(lg, H, radii, nt=NT, thetas=None):
     w = H[2, 0] * x + H[2, 1] * y + H[2, 2]
     u = ((H[0, 0] * x + H[0, 1] * y + H[0, 2]) / w).astype(np.float32)
     v = ((H[1, 0] * x + H[1, 1] * y + H[1, 2]) / w).astype(np.float32)
+    if isinstance(lg, _LogImage):
+        lg, u, v = lg.part(u, v)
     out = cv2.remap(lg, u, v, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(-1e3, -1e3, -1e3))
     bad = (out[..., 0] < -100) | (out.max(-1) > math.log(250.0))
     out = out.astype(np.float32)
@@ -1033,37 +1035,97 @@ def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda 
 LOG_BLUR_ROWS = 512
 
 
-def _log_blur(rgb8, sigma, rows=LOG_BLUR_ROWS):
+def _log_blur(rgb8, sigma, rows=LOG_BLUR_ROWS, box=None):
     """log(GaussianBlur(rgb8 as float32) + 2), the same numbers as in one call, made a band of rows at a time.
 
     One call held the whole photo as float32 two or three times over (0.32 GiB for a 12 MP photo, 1.15 GiB for
     49 MP); in bands only the result is full size. Each band is blurred with margins wider than the kernel
-    (OpenCV's radius is about 4 sigma for float images), so no row kept sees a band edge: bit-identical."""
-    h = rgb8.shape[0]
-    out = np.empty(rgb8.shape, np.float32)
+    (OpenCV's radius is about 4 sigma for float images), so no row kept sees a band edge: bit-identical.
+    box = (x0, y0, x1, y1) makes only that part, with the same numbers it has in the whole photo."""
+    h, w = rgb8.shape[:2]
+    x0, top, x1, bottom = box or (0, 0, w, h)
+    out = np.empty((bottom - top, x1 - x0, 3), np.float32)
     margin = int(math.ceil(4 * sigma)) + 8
-    for y0 in range(0, h, rows):
-        y1 = min(h, y0 + rows)
+    # A left edge on a multiple of 32 keeps every pixel in the same vector lane as in the whole photo.
+    left, right = max(0, x0 - margin) // 32 * 32, min(w, x1 + margin)
+    for y0 in range(top, bottom, rows):
+        y1 = min(bottom, y0 + rows)
         a, b = max(0, y0 - margin), min(h, y1 + margin)
-        out[y0:y1] = cv2.GaussianBlur(rgb8[a:b].astype(np.float32), (0, 0), sigma)[y0 - a:y1 - a]
+        band = cv2.GaussianBlur(rgb8[a:b, left:right].astype(np.float32), (0, 0), sigma)
+        out[y0 - top:y1 - top] = band[y0 - a:y1 - a, x0 - left:x1 - left]
     out += 2.0
     np.log(out, out=out)
     return out
 
 
+class _LogImage:
+    """The blurred log photo for one sigma, made only where a candidate geometry looks.
+
+    Each candidate says where the disc is, so the table around it is never blurred or kept, and no rim has to be
+    found first: a wrong candidate looks in the wrong place and costs the others nothing. On real photos the
+    disc's box is 57-76% of the frame. shrink > 1: rgb8 is the photo made that many times smaller, and positions
+    are still asked for in the photo's own pixels."""
+    def __init__(self, rgb8, sigma, shrink=1):
+        self.rgb8, self.sigma, self.shrink, self.box, self.image = rgb8, sigma, shrink, None, None
+
+    def part(self, u, v):
+        """The image part holding every in-frame sample at (u, v), and the positions within it."""
+        if self.shrink > 1:
+            u, v = (np.float32((p + 0.5) / self.shrink - 0.5) for p in (u, v))
+        h, w = self.rgb8.shape[:2]
+        need = []
+        for p, size in ((u, w), (v, h)):
+            inside = p[np.isfinite(p)]
+            lo, hi = (float(inside.min()), float(inside.max())) if inside.size else (0.0, 0.0)
+            need.append((int(np.clip(math.floor(lo) - 1, 0, size - 1)), int(np.clip(math.ceil(hi) + 2, 1, size))))
+        (x0, x1), (y0, y1) = need
+        b = self.box
+        if b is None or x0 < b[0] or y0 < b[1] or x1 > b[2] or y1 > b[3]:
+            # The ring fit moves the edge by up to 2.6 of 60 mm, so leave room for it and blur only once.
+            gx, gy = (x1 - x0) // 32 + 8, (y1 - y0) // 32 + 8
+            new = [max(0, x0 - gx), max(0, y0 - gy), min(w, x1 + gx), min(h, y1 + gy)]
+            if b is not None:
+                new = [min(new[0], b[0]), min(new[1], b[1]), max(new[2], b[2]), max(new[3], b[3])]
+            self.image = None                      # let the old one go before the new one is made
+            self.box = tuple(new)
+            self.image = _log_blur(self.rgb8, self.sigma, box=self.box)
+        # Whole pixels, so the sub-pixel part and the result stay the same.
+        return self.image, u - np.float32(self.box[0]), v - np.float32(self.box[1])
+
+
+SHRINK_PIXELS = 20e6      # photos up to this size are read as they are
+SHRINK_PX_MM = 20.0       # and a larger one keeps at least this many pixels per mm
+
+
+def _shrink(px_mm, pixels):
+    """How many times smaller to make the photo for a candidate geometry that has px_mm pixels per mm.
+
+    The reader blurs by 0.08 mm before it looks, so pixels much finer than that are work and memory for nothing.
+    12 MP photos that read have 21-27 pixels per mm; a 48 MP one has twice that."""
+    k = 1
+    while pixels > SHRINK_PIXELS and k < 8 and px_mm / (2 * k) >= SHRINK_PX_MM:
+        k *= 2
+    return k
+
+
 class _LogCache(dict):
-    """The blurred log image for one sigma at a time, made when asked for; asking for another lets the last go.
+    """The blurred log image for one (sigma, shrink) at a time, made when asked for; asking for another lets the last go.
 
     A photo whose rings do not lock tries about 34 candidate geometries. Keeping every sigma among them held 14 to
     24 full-size float32 images at once on real 12 MP photos (1.9-3.3 GiB; four times that at 48 MP: the 8 GB
     laptop of 2026-12-12 ran out). Making a blur again costs about 2% of such a read and gives the same numbers."""
     def __init__(self, rgb8):
         super().__init__()
-        self.rgb8 = rgb8
+        self.sizes = {1: rgb8}
 
-    def __missing__(self, sigma):
+    def __missing__(self, key):
         self.clear()
-        value = self[sigma] = _log_blur(self.rgb8, sigma)
+        sigma, k = key
+        if k not in self.sizes:
+            full = self.sizes[1]
+            h, w = (n // k for n in full.shape[:2])
+            self.sizes[k] = cv2.resize(full[:h * k, :w * k], (w, h), interpolation=cv2.INTER_AREA)
+        value = self[key] = _LogImage(self.sizes[k], sigma / k, k)
         return value
 
 
@@ -1097,7 +1159,8 @@ def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
     tried = []
     for H0s_ in H0s:
         H0 = S @ H0s_
-        sig = round(max(0.5, 0.08 * px_mm_of(H0)), 1)
+        px_mm = px_mm_of(H0)
+        sig = round(max(0.5, 0.08 * px_mm), 1), _shrink(px_mm, h * w)
         H1, info = refine_with_rings(lg_cache[sig], H0, design)
         rms = info["ring_rms_mm"] if info["ring_rms_mm"] is not None else 1.0
         lock = info["ring_frac"] * max(0.0, 0.17 - rms)

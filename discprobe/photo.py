@@ -108,8 +108,8 @@ def add_parser(sub):
                     help="with --phi-correction: the angle-correction the target was burned with "
                          "(default: this geo run's automatic correction, if it has one)")
     sp.add_argument("--threads", type=int, metavar="N",
-                    help="threads the photo reader may use (default: DISCPROBE_PHOTO_THREADS, else half the "
-                         "logical cores, at most 4, so a 2-thread laptop keeps one for the desktop)")
+                    help="how many cores to use; several photos are read at once, one on each, as far as free memory "
+                         "allows (default: DISCPROBE_PHOTO_THREADS, else half the logical cores, at most 4)")
     sp.epilog = i18n.tr("For later photos, list burns first, then use --photos ... --burn-record ID. Supply --disc-id if the disc number is missing or differs from the number on the disc.")
     sp.set_defaults(func=run)
 
@@ -403,16 +403,102 @@ def _cache_reading(folder, key, reading):
 
 
 def photo_threads(threads=None):
-    """Threads for reading photos: the number asked for, else DISCPROBE_PHOTO_THREADS, else half the logical cores
-    up to 4. Only OpenCV's blurs and remaps use more than one; on a 12-thread machine a photo whose rings would not
-    lock took 26.2 s with OpenCV's own 12 threads and 29.0 s with one, and BLAS threads made no difference. A
-    2-thread laptop read with both kept busy, so the desktop and the browser had none."""
+    """Cores for reading photos: the number asked for, else DISCPROBE_PHOTO_THREADS, else half the logical cores
+    up to 4. One photo gains little from more than one (only OpenCV's blurs and remaps use them: 26.2 s with 12
+    threads, 29.0 s with one), so several photos are read at once instead; 12 photos on a 12-thread machine took
+    318 s one at a time, 127 s four at once and 119 s six at once. A 2-thread laptop reads one at a time: with both
+    kept busy the desktop and the browser had none."""
     if threads is None:
         try:
             threads = int(os.environ.get("DISCPROBE_PHOTO_THREADS", "0"))
         except ValueError:
             threads = 0
     return threads if threads > 0 else max(1, min(4, (os.cpu_count() or 2) // 2))
+
+
+def _free_memory():
+    """Bytes of memory free to use now, or None where the system does not say."""
+    if os.name == "nt":
+        import ctypes
+
+        class Status(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                (name, ctypes.c_ulonglong) for name in ("total", "free", "page_total", "page_free",
+                                                        "virtual_total", "virtual_free", "extended")]
+        status = Status(length=ctypes.sizeof(Status))
+        return status.free if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def photo_workers(threads, pixels, free=None):
+    """How many photos of these sizes (in pixels) to read at once with this many threads.
+
+    A reading process takes about 0.25 GiB and 17 bytes a pixel. Half of the free memory stays free: two photos too
+    many made an 8 GB laptop swap until it froze (2026-12-12)."""
+    count = min(threads, len(pixels))
+    if free is None:
+        free = _free_memory()
+    if count > 1 and free is not None:
+        count = min(count, int(free / 2 // (2 ** 28 + 17 * max(pixels))))
+    return max(1, count)
+
+
+def _target(rings_mm):
+    from . import pcal
+    return pcal.design_burn() if rings_mm is None else pcal.design_pn(rings=rings_mm)
+
+
+def _read_one(filename, rings_mm, options, threads):
+    """In a worker process: one photo's reading and what the reader logged. (A design cannot be sent to a process.)"""
+    from PIL import Image, ImageOps
+    from . import pcal
+    lines = []
+    with Image.open(filename) as original:
+        image = _decode_rgb(original, ImageOps)
+    with _reader_threads(threads):
+        return pcal.read_photo(image, _target(rings_mm), log=lambda *p: lines.append(" ".join(map(str, p))),
+                               **options), lines
+
+
+PARALLEL_MIN_PIXELS = 2_000_000     # reading smaller pictures takes less time than starting a process
+
+
+def _read_together(jobs, rings_mm, threads, begin, done):
+    """Read several photos at once, each in a process of its own, and call done(digest, reading, lines) for each.
+
+    jobs: digest -> (filename, pixels, reader options). A photo whose reading fails here is left out, and so are the
+    rest if a process dies (out of memory, say): the caller reads those one at a time and reports them as before."""
+    jobs = {k: v for k, v in jobs.items() if v[1] >= PARALLEL_MIN_PIXELS}
+    count = photo_workers(threads, [v[1] for v in jobs.values()]) if len(jobs) > 1 else 1
+    if count < 2:
+        return
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    from concurrent.futures.process import BrokenProcessPool
+    from .qos import keep_full_speed
+    log(f"Reading {len(jobs)} photos, {count} at a time")
+    begin()
+    try:
+        with ProcessPoolExecutor(max_workers=count, initializer=keep_full_speed) as pool:
+            waiting = {pool.submit(_read_one, str(name), rings_mm, options, max(1, threads // count)): digest
+                       for digest, (name, _, options) in jobs.items()}
+            for future in as_completed(waiting):
+                try:
+                    reading, lines = future.result()
+                except BrokenProcessPool:
+                    raise
+                except Exception as exc:
+                    log(f"{Path(jobs[waiting[future]][0]).name}: not read in its own process "
+                        f"({type(exc).__name__}: {exc}); trying again here")
+                    continue
+                done(waiting[future], reading, lines)
+    except BrokenProcessPool:
+        log("A reading process stopped; reading the remaining photos one at a time")
 
 
 @contextlib.contextmanager
@@ -686,7 +772,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     if phi_out is not None and trial:
         raise ValueError(starter.REFUSAL)
     rings_mm = rings_arg(rings_mm)
-    design = pcal.design_burn() if rings_mm is None else pcal.design_pn(rings=rings_mm)
+    design = _target(rings_mm)
     source = summary.read_bytes() if summary.is_file() else None
     geo = json.loads(source) if source else {}
     # A starter preset has no local timing measurement to attribute to this drive.
@@ -703,32 +789,76 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     readings, per_photo, seen = [], [], set()
     cache = os.environ.get("DISCPROBE_PHOTO_CACHE", "1") != "0"
     threads = photo_threads(threads)
+
+    def photo_digest(filename):
+        with open(filename, "rb") as stream:
+            checksum = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1 << 20), b""):
+                checksum.update(chunk)
+            return checksum.hexdigest()
+
+    def reader_inputs(original, digest):
+        """What the reader is told about an opened photo, and the key its reading is saved under."""
+        f35 = None
+        try:
+            f35 = original.getexif().get_ifd(0x8769).get(0xA405)
+        except (AttributeError, ValueError, TypeError, KeyError):
+            pass
+        # Turning the image swaps width and height, so the long side is known before it is decoded.
+        focal = float(f35) / 36 * max(original.size) if f35 else None
+        key = _reading_key(digest, design, focal_px=focal, media=media, dvd_bit_nm=dvd_bit_nm,
+                           L_range=list(BD_L_RANGE_MM if media == "bd" else pcal.DEFAULT_L_RANGE),
+                           phi=phi_out is not None)
+        options = dict(focal_px=focal, dvd_bit_nm=dvd_bit_nm,
+                       **({"L_range": BD_L_RANGE_MM} if media == "bd" else {}),
+                       **({"phi": True} if phi_out is not None else {}))
+        return key, options
+
+    reached = -1
+
+    def progress(count):
+        nonlocal reached
+        if count <= reached:       # photos read at once are counted before the loop gets to them
+            return
+        reached = count
+        stage = f"reading photo {min(count + 1, len(inputs))}/{len(inputs)}"
+        ui.event("progress", stage=stage, fraction=count / len(inputs))
+        print(stage, flush=True)
+
+    # With more than one new photo, read them at once first; the loop below then only puts them in order.
+    ready, jobs = {}, {}
+    if threads > 1 and len(inputs) > 1:
+        for _, filename in inputs:
+            try:
+                digest = photo_digest(filename)
+                with Image.open(filename) as original:
+                    key, options = reader_inputs(original, digest)
+                    if digest not in jobs and not (cache and _cached_reading(folder, key)):
+                        jobs[digest] = (filename, math.prod(original.size), options, key)
+            except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+                continue       # reported by the loop below
+
+        def done(digest, reading, lines):
+            for line in lines:
+                log(line)
+            ready[digest] = _cache_reading(folder, jobs[digest][3], reading) if cache else reading
+            progress(len(inputs) - len(jobs) + len(ready))
+
+        _read_together({digest: job[:3] for digest, job in jobs.items()}, rings_mm, threads,
+                       lambda: progress(len(inputs) - len(jobs)), done)
     for i, (ident, filename) in enumerate(inputs, 1):
         digest = None
-        stage = f"reading photo {i}/{len(inputs)}"
-        ui.event("progress", stage=stage, fraction=(i - 1) / len(inputs))
-        print(stage, flush=True)
+        progress(i - 1)
         try:
-            with open(filename, "rb") as stream:
-                checksum = hashlib.sha256()
-                for chunk in iter(lambda: stream.read(1 << 20), b""):
-                    checksum.update(chunk)
-                digest = checksum.hexdigest()
+            digest = photo_digest(filename)
             duplicate = digest in seen
             seen.add(digest)
-            image = saved = None
+            image = None
+            saved = ready.get(digest)
+            together = saved is not None
             with Image.open(filename) as original:
-                f35 = None
-                try:
-                    f35 = original.getexif().get_ifd(0x8769).get(0xA405)
-                except (AttributeError, ValueError, TypeError, KeyError):
-                    pass
-                # Turning the image swaps width and height, so the long side is known before it is decoded.
-                focal = float(f35) / 36 * max(original.size) if f35 else None
-                key = _reading_key(digest, design, focal_px=focal, media=media, dvd_bit_nm=dvd_bit_nm,
-                                   L_range=list(BD_L_RANGE_MM if media == "bd" else pcal.DEFAULT_L_RANGE),
-                                   phi=phi_out is not None)
-                if not duplicate and cache:
+                key, options = reader_inputs(original, digest)
+                if not duplicate and cache and not together:
                     saved = _cached_reading(folder, key)
                 if saved is None:
                     image = _decode_rgb(original, ImageOps)
@@ -740,14 +870,12 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                 reading = {"status": "duplicate_photo"}
             elif saved is not None:
                 reading = saved
-                log(f"{Path(filename).name}: read before with the same reader; that reading is used")
+                if not together:
+                    log(f"{Path(filename).name}: read before with the same reader; that reading is used")
             else:
                 try:
                     with _reader_threads(threads):
-                        reading = pcal.read_photo(image, design, focal_px=focal, dvd_bit_nm=dvd_bit_nm,
-                                                  log=lambda *p: log(" ".join(map(str, p))),
-                                                  **({"L_range": BD_L_RANGE_MM} if media == "bd" else {}),
-                                                  **({"phi": True} if phi_out is not None else {}))
+                        reading = pcal.read_photo(image, design, log=lambda *p: log(" ".join(map(str, p))), **options)
                 except Exception as exc:
                     if isinstance(exc, (ValueError, ZeroDivisionError, FloatingPointError)) or type(exc).__module__.startswith("cv2"):
                         log(f"{Path(filename).name}: could not read this photo ({type(exc).__name__}: {exc})")
