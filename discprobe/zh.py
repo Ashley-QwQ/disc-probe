@@ -1704,6 +1704,20 @@ TEXT = {
     "The design supplies the pictures, titles, axis and placement.": "作品已经指定图片、图名、倾轴和摆放位置。",
     "saved editor work containing one DVD grating group": "保存的作品文件，内含一个 DVD 光栅组",
     "measured DVD geometry JSON or run folder (with --design, defaults to the saved workspace geometry)": "DVD 几何 JSON 或量测目录（用 --design 时默认从工作区取作品所存的几何）",
+    "Put a chosen layer on the disc surface (default 0). Use positive depth behind the layer "
+    "that stays put across the renders and negative depth in front. Try the depth of a face "
+    "to sharpen it, or a depth near the middle to share blur across the picture.":
+        "把指定深度的那层移到盘面（默认 0）。以原图切换视角时位置不变的那层为起点，后方填正数，前方填负数。"
+        "想看清脸就填脸的深度，想兼顾前后就试试中间的深度。",
+    "Enter a finite depth in millimetres.": "请输入有限的深度数值，单位为毫米。",
+    "To move a layer onto the disc, use camera angles between −90° and +90°.":
+        "要把一层移到盘面，相机角度必须在 −90° 到 +90° 之间。",
+    "The depth is too large. Enter a smaller depth in millimetres.": "深度过大，请输入绝对值更小的毫米数。",
+    "View {view} would lose {percent} of its picture (limit {limit}). Add transparent space on both sides of every "
+    "render and use a wider canvas.":
+        "第 {view} 个视角会裁掉 {percent} 的画面（上限 {limit}）。请在每张渲染图两侧留出透明空白，并加宽画布。",
+    "Shifting the views cropped up to {percent} of the picture (view {view}).":
+        "平移后，第 {view} 个视角裁掉的画面最多，占 {percent}。",
 }
 
 BLOCKS = {

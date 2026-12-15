@@ -14,6 +14,10 @@ def add_parsers(subparsers):
     solve.add_argument("--centre-mm", nargs=2, type=float, metavar=("X", "Y"),
                        help="盘面上的画面中心，右和上为正 / picture centre, right and up positive")
     solve.add_argument("--size-mm", nargs=2, type=float, metavar=("W", "H"), help="画面宽高 / picture width and height")
+    solve.add_argument("--surface-depth-mm", type=float, default=0.0, metavar="MM",
+                       help="Put a chosen layer on the disc surface (default 0). Use positive depth behind the layer "
+                            "that stays put across the renders and negative depth in front. Try the depth of a face "
+                            "to sharpen it, or a depth near the middle to share blur across the picture.")
     solve.add_argument("--mode", choices=("white", "colour", "free"), default="white",
                        help="白色参考、渲染色度或仅亮度 / reference white, rendered chroma or luminance only")
     solve.add_argument("--fade-views", nargs="+", type=float, help="每个视角的亮度倍率（0–1） / per-view fade multipliers")
@@ -57,6 +61,7 @@ def _distinct_outputs(outputs, inputs):
 
 
 def solve_command(args):
+    from ..i18n import tr
     from .multiview import CALIBRATION, PIXEL_MM, solve
 
     try:
@@ -79,13 +84,19 @@ def solve_command(args):
                        pose_delta=poses.get("pose_delta"), centre_mm=centre, size_mm=size, mode=args.mode,
                        crop=crop, bottom_fade=args.bottom_fade if args.bottom_fade is not None else params.get("bottom_fade", 0),
                        fade_views=args.fade_views if args.fade_views is not None else params.get("fade_views"),
-                       patch=args.patch, calibration=args.calibration or CALIBRATION, workers=args.workers)
+                       patch=args.patch, calibration=args.calibration or CALIBRATION, workers=args.workers,
+                       surface_depth_mm=args.surface_depth_mm)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         report.parent.mkdir(parents=True, exist_ok=True)
         result.save(args.output, name=args.name, rotation_cw_deg=args.rotate_cw)
         report.write_text(json.dumps(result.report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     except (OSError, KeyError, ValueError, RuntimeError) as exc:
-        sys.exit(f"多视角求解中止 / Multiview solve stopped. {exc}")
+        detail = tr(str(exc)) if args.surface_depth_mm else str(exc)
+        sys.exit(f"多视角求解中止 / Multiview solve stopped. {detail}")
+    if args.surface_depth_mm:
+        clipped = result.report["surface_clipped_fraction"]
+        worst = max(range(len(clipped)), key=clipped.__getitem__)
+        print(tr(f"Shifting the views cropped up to {clipped[worst]:.2%} of the picture (view {worst + 1})."))
     print(f"图层 / Layer {args.output}\n报告 / Report {report}")
 
 
