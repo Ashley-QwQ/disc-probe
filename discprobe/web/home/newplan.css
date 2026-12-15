@@ -24,8 +24,10 @@
 .np { --sw: max(100vw, 177.78vh); }
 .np-title { position: absolute; margin: 0; left: max(var(--edge), calc(50vw - var(--sw) / 2 + var(--sw) * .0903)); width: calc(var(--sw) * .2195);
   top: calc(50vh - var(--sw) * .28125 + var(--sw) * .5625 * .705); text-align: center; white-space: nowrap;
-  font-weight: 800; font-stretch: 112%; font-size: min(calc(var(--sw) * .05), calc(var(--sw) * .2195 * .86 / var(--title-em, 3.15))); line-height: 1; letter-spacing: .04em;
+  font-size: min(calc(var(--sw) * .05), calc(var(--sw) * .2195 * .86 / var(--title-em, 3.15))); line-height: 1;
   color: color-mix(in srgb, var(--ink) 30%, transparent); pointer-events: none; }
+.np-title-type { font-family: var(--font); font-weight: 800; font-stretch: 112%; letter-spacing: .04em; white-space: nowrap; }
+.np-title-probe { position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none; font-size: 100px; line-height: 1; }   /* newplan.js fitTitle */
 :root[data-mode="newplan"] #drivebar { visibility: hidden; }   /* the bottom-left status line would lie on the drive body */
 
 /* the sheet: the baked paper (and its shadow, away from the lamp), large, running on under the footer

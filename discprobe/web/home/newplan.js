@@ -250,6 +250,7 @@ function build() {
     }, { capture: true });
     $("next").addEventListener("click", (e) => { if (!isOn()) return; e.stopImmediatePropagation(); next(); }, { capture: true });
     addEventListener("dp-lang", () => { if (isOn()) { paintDial(); fillBatches(); words_(); } });
+    document.fonts?.addEventListener?.("loadingdone", fitTitle);
     addEventListener("dp-theme", () => {
       if (isOn() && !motionOff()) {
         if (W.classList.contains("filing")) void showEnvelopeArt();
@@ -261,7 +262,7 @@ function build() {
   W.className = "np"; W.hidden = true;
   W.innerHTML = `
     <div class="np-desk" aria-hidden="true"><div class="np-scene"></div></div>
-    <h1 class="np-title"></h1>
+    <h1 class="np-title np-title-type"></h1>
     <div class="np-env-back" aria-hidden="true"></div>
     <form class="np-sheet" autocomplete="off" novalidate>
       <div class="np-head"></div>
@@ -399,6 +400,7 @@ function build() {
   });
   W.batchMenu.addEventListener("wheel", (e) => e.stopPropagation());
   addEventListener("resize", placeMatches);
+  document.fonts?.ready.then(fitTitle);
   pullable();
   q(".np-cal-go").addEventListener("click", calibrateFirst);
   W.sheet.addEventListener("submit", (e) => { e.preventDefault(); next(); });
@@ -407,11 +409,23 @@ function toast(text) {
   W.toast.textContent = text; W.toast.classList.add("on");
   clearTimeout(W.toastT); W.toastT = setTimeout(() => W.toast.classList.remove("on"), 2400);
 }
+// Printed on the drive's face, the words take at most 86% of it (newplan.css). How wide they really are, in em,
+// is measured on a hidden line in the same face, stretch and spacing: an estimate per letter let "New work" run
+// over the body's edges. In em the number holds for any window size; it is taken again when a font arrives.
+function fitTitle() {
+  if (!W) return;                                   // a font may arrive after the page is put away
+  const title = W.q(".np-title"), probe = document.createElement("span");
+  probe.className = "np-title-type np-title-probe"; probe.textContent = title.textContent;
+  probe.setAttribute("aria-hidden", "true");
+  document.body.append(probe);
+  const em = probe.getBoundingClientRect().width / 100;   // the line is set at 100 px
+  probe.remove();
+  if (em > 0) title.style.setProperty("--title-em", em.toFixed(3));
+}
 function words_() {
   const t = T(), q = W.q;
   q(".np-title").textContent = t.title;
-  // printed on the drive's face: the size fits the face whatever the language (CJK ~1.05 em a glyph, Latin ~.62)
-  q(".np-title").style.setProperty("--title-em", [...t.title].reduce((n, c) => n + (/[⺀-鿿]/.test(c) ? 1.05 : .62), 0).toFixed(2));
+  fitTitle();
   q(".np-name-label").textContent = t.name;
   nameIssue(W.name.getAttribute("aria-invalid") === "true" ? workNameError(W.name.value, api.lang()) : "");
   q(".np-disc-label").textContent = t.disc;

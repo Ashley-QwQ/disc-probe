@@ -133,6 +133,15 @@ async function runScene(scenario, verify) {
     await evaluate('document.getElementById("next").click()');
     await until(`document.documentElement.dataset.mode === "newplan" &&
       ${scenario.words}.test(document.querySelector(".np-disc-help")?.textContent)`, key + ': drive status missing');
+    // the title printed on the drive keeps within 86% of its face, in either language and at any size (review 20)
+    const face = `(() => { const t = document.querySelector('.np-title'), r = document.createRange(); r.selectNodeContents(t);
+      return r.getBoundingClientRect().width / (Math.max(innerWidth, innerHeight * 16 / 9) * 562 / 2560); })()`;
+    await evaluate('document.fonts.ready.then(() => 0)');
+    for (const step of ['', `document.getElementById('lang').click()`, `document.getElementById('lang').click()`]) {
+      if (step) await evaluate(step);
+      const share = await evaluate(face);
+      assert.ok(share > .5 && share <= .865, `${key}: the title takes ${share} of the drive's face`);
+    }
     const final = await fetch(new URL('/api/state', url)).then(r => r.json());
     const holder = final.drives.find(drive => drive.id === (scenario.drive ?? 'X:'));
     for (const [field, value] of Object.entries(scenario.disc)) assert.equal(holder.disc[field], value, key);
