@@ -105,6 +105,10 @@ def test_built_metadata_and_public_payload(tmp_path, monkeypatch, public, canoni
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('', encoding='utf-8')
     (tmp_path / 'discprobe/version.py').write_text('__version__ = "old"\n', encoding='utf-8')
+    # The isolated API reports defaults from both workers. The small wheel
+    # fixture needs their entry points without the image and photo dependencies.
+    for name, function in (('imagedisc', 'workers'), ('photo', 'photo_threads')):
+        (tmp_path / 'discprobe' / f'{name}.py').write_text(f'def {function}():\n    return 1\n', encoding='utf-8')
     load(ROOT / 'tools/release.py').set_version(tmp_path, public)
     assets = tmp_path / 'candidates'
     wheel = assets / backend.build_wheel(assets)
@@ -126,7 +130,9 @@ def test_built_metadata_and_public_payload(tmp_path, monkeypatch, public, canoni
             'print(json.dumps(p))')
     result = subprocess.run([sys.executable, '-I', '-B', '-c', code, str(installed)],
                             cwd=tmp_path, capture_output=True, text=True, check=True)
-    assert json.loads(result.stdout)['core_version'] == public
+    payload = json.loads(result.stdout)
+    assert payload['core_version'] == public
+    assert 'iso-recipes' in payload['capabilities']
     # API versions retain their separate major.minor grammar.
     from discprobe import api
     assert api._VERSION.fullmatch('1.0')

@@ -198,12 +198,16 @@ def test_dense_limits_keep_existing_reads(monkeypatch, limit):
         monkeypatch.setattr(geo, 'MAX_DENSE_POINTS', 30)
     else:
         retry_after = 49 * 2 * ladder.reps
-        deadline = retry_after + 5
+        deadline = retry_after * 4
         measure = ladder.measure
 
         def retry_at_deadline(lba, reps=None):
+            nonlocal elapsed
             result = measure(lba, reps)
-            return None if elapsed == retry_after else result
+            if elapsed == retry_after:
+                elapsed = deadline - 5  # a sudden stall during a read, then a settle retry
+                return None
+            return result
 
         monkeypatch.setattr(ladder, 'measure', retry_at_deadline)
         monkeypatch.setattr(geo, 'MAX_DENSE_SECONDS', deadline)
@@ -219,6 +223,38 @@ def test_dense_limits_keep_existing_reads(monkeypatch, limit):
         assert elapsed == deadline
         assert ladder.T is not None and ladder._dense_deadline is None
         assert not ladder.correction_checks
+
+
+@pytest.mark.parametrize('seconds', [49.5, 125., 20.])
+def test_dense_time_reserves_checks_and_outer_edge(monkeypatch, seconds):
+    from discprobe import geo
+
+    ladder = Ladder(None, media='cd', log=lambda *_: None)
+    ladder.audio = True
+    ladder.ranges = [(4498, 356244)]
+    ladder.ref, ladder.T = 180371, .0317
+    ladder.n_ref = ladder._n_end(ladder.ref)
+    ladder.completion_status = 'target_reached'
+    elapsed = 0.
+
+    def read(lba):
+        nonlocal elapsed
+        cost = seconds
+        if seconds == 20. and len(ladder.probes) >= 35:
+            cost = 68.  # sustained slowdown
+        elapsed += cost / 2
+        n = ladder._n_end(lba)
+        return dict(lba=lba, n=n, phase_deg=math.degrees(ladder._predict(n)) % 360, sigma_deg=.2)
+
+    monkeypatch.setattr(geo, 'time', SimpleNamespace(monotonic=lambda: elapsed))
+    monkeypatch.setattr(ladder, '_measure_retry', read)
+    ladder.dense_correction()
+    assert elapsed <= geo.MAX_DENSE_SECONDS
+    assert ladder.correction['radius_valid_mm'] == [ladder._fit_radius(ladder._n_end(l)) for l in (4498, 356243)]
+    stats = ladder.correction['validation']
+    assert stats['checks_planned'] == stats['independent_checks'] > 0
+    assert stats['checks_not_read'] == 0
+    assert ladder.completion_status == ('correction_unvalidated' if seconds == 125. else 'target_reached')
 
 
 def test_partial_run_has_task_scoped_trust():

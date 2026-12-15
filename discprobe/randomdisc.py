@@ -24,7 +24,7 @@ CHUNK_SECTORS = 8192
 
 
 def write_iso(path: str, sectors: int = DEFAULT_SECTORS, seed: int = 1, log=print, media="dvd", label=None, geo=None,
-              *, disc_id=False, disc_id_code=None) -> None:
+              *, disc_id=False, disc_id_code=None, iso_time=None) -> None:
     # Validate before opening/truncating any output. With no label the old byte stream is unchanged.
     overlay = None
     spec = None
@@ -63,12 +63,16 @@ def write_iso(path: str, sectors: int = DEFAULT_SECTORS, seed: int = 1, log=prin
             raise ValueError(f"{sectors:,} sectors do not fit on a single-layer Blu-ray "
                              f"({BD_SECTORS_PER_LAYER:,}); lower --sectors")
     with ui._whole_or_gone(path):
-        problems = _write_checked(path, sectors, seed, log, media, overlay, spec, identity)
+        problems = _write_checked(path, sectors, seed, log, media, overlay, spec, identity, iso_time)
+        if not problems:
+            from .iso_recipes import capture
+            capture(path, "random" if spec is None and identity is None else None,
+                    params=dict(sectors=sectors, seed=seed, media=media))
     if problems:
         raise ValueError('随机镜像未通过自检。 / Random image failed verification: ' + '; '.join(problems[:5]))
 
 
-def _write_checked(path, sectors, seed, log, media, overlay, spec, identity):
+def _write_checked(path, sectors, seed, log, media, overlay, spec, identity, iso_time):
     from . import discid
     from .randomlabel import PENDING_LBA, marker
 
@@ -96,7 +100,7 @@ def _write_checked(path, sectors, seed, log, media, overlay, spec, identity):
             if done / sectors >= next_report - 1e-9:   # (steps of 0.01 add up to a hair over 1)
                 log(f"  {100 * done / sectors:5.1f} %")
                 next_report += getattr(log, "every", 0.2)
-    iso9660.add(path, sectors, "DISCPROBE_RANDOM", identity)
+    iso9660.add(path, sectors, "DISCPROBE_RANDOM", identity, when=iso_time)
     with open(os.path.splitext(path)[0] + '.capacity.json', 'w', encoding='utf-8') as f:
         json.dump(dict(random_mirror_sectors=sectors, geometric_total_sectors=None,
                        blank_writable_sectors=None,

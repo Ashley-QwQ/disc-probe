@@ -1035,7 +1035,7 @@ def cmd_geo(args, *, speed_check=None):
         if progress:
             progress.close()
         dev.close() if hasattr(dev, "close") else None
-        if ladder.targets and ladder.cov is not None:
+        if (ladder.targets and ladder.cov is not None) or ladder._saved_fit:
             write_outputs(ladder, out, None if res else stopped or "interrupted")   # also for Ctrl+C or a drive that vanished
         elif not ladder.targets:
             summary = dict(ladder.tp.summary, stopped=stopped or 'interrupted')
@@ -1086,7 +1086,7 @@ def cmd_geo(args, *, speed_check=None):
     if res and res["chi2_per_dof"] > 2 and not at_terminal and not res.get('correction_file'):
         print(f"The constant-pitch fit leaves more than noise. See whether a varying pitch fits better: "
               f"python tools/geo_polyfit.py {out}")
-    if ladder.targets and ladder.cov is not None:
+    if (ladder.targets and ladder.cov is not None) or ladder._saved_fit:
         print(f"targets.csv, summary.json, events.csv: {os.path.abspath(out)}")
         if not res:
             print("It stopped early, so `--geo latest` won't use these. Don't burn from them.")
@@ -1508,6 +1508,10 @@ def cmd_image(args, *, show_next=True):
             with ui.busy("Checking what was written..."):
                 problems = image_output.verify_generated(args.output, writer.verify_iso, design, u, v, bit, total,
                     args.dark, args.light, correction=corr, textures=args.textures, **extra)
+            if not problems:
+                from .iso_recipes import capture_picture
+                capture_picture(args.output, spec, design, corr,
+                                sources=(args.design_npy, args.picture, args.design))
     except ValueError as e:
         sys.exit(str(e))
     print("Verified: sampled sectors match the design" if not problems else "VERIFY FAILED: " + "; ".join(problems[:5]))
@@ -2305,7 +2309,7 @@ COMMAND_GROUPS = (
     ("Start here", ("menu", "guide", "troubleshoot", "app", "webui", "version", "tutorial", "selftest", "list")),
     ("Measure a disc", ("info", "checkburn", "whois", "timing", "geo", "results", "diagnose")),
     ("Make a disc image", ("random", "label", "compose", "colour-design", "gratingcard", "textures", "files-layout", "edit", "image", "simulate", "tiles", "beacons", "rings", "calib", "spokes",
-                           "calibdisc", "checkdisc", "stamp-preview")),
+                           "calibdisc", "checkdisc", "stamp-preview", "iso-regenerate")),
     ("Read scans of burned discs", ("photo", "gridscan", "correction", "tilescan", "ringscan", "calscan", "scan")),
     ("Use elsewhere", ("template", "disexport", "cdprobe", "works")),
 )
@@ -2512,6 +2516,8 @@ def _build_parser():
     # Works library adapters are separate to keep this shared parser easy to merge.
     from . import works_cli
     works_cli.add_parser(sub)
+    from . import iso_recipes
+    iso_recipes.add_parser(sub)
     from . import import_data
     import_data.add_parser(sub)
     from . import library
@@ -2699,7 +2705,7 @@ def _build_parser():
     from .read_completion import HELP as completion_help, REFIT_HELP, argument as completion_argument
     sp.add_argument('--completion-sectors', type=completion_argument, help=completion_help)
     sp.add_argument('--reapply', dest='refit', metavar='GEO', help=REFIT_HELP)
-    sp.add_argument('--resume', metavar='GEO', help='read missing radii on the same disc using a saved geometry run')
+    sp.add_argument('--resume', metavar='GEO', help='use the same disc and drive to finish missing radii or angle correction checks')
     sp.add_argument('--json', dest='json_events', action='store_true',
                     help='write live geometry and progress events as JSON lines to stdout')
     sp.add_argument("--speed", type=_speed, default=5540,
@@ -2824,7 +2830,7 @@ def _build_parser():
     sp.add_argument("--reading-drive", help="check the photo against this specific drive identity (no drive access)")
     sp.add_argument("--geo", required=True, help="summary.json of a geo run, its folder, latest, or pick to choose")
     sp.add_argument("--output", default="iso/grid.iso")
-    sp.add_argument("--picture", help="greyscale picture to threshold instead of the grid test")
+    sp.add_argument("--picture", help="centre a flat greyscale picture on the disc without wrapping it into a ring. Set its long side with --diameter-mm")
     sp.add_argument("--design", help="a design file saved by edit, instead of --picture")
     sp.add_argument("--design-npy", help="prepared boolean design (True = dark), data-side view, spanning the 120 mm disc: "
                     "6000 x 6000 (20 um cells), 12000 x 12000 (10 um) or 24000 x 24000 (5 um)")
@@ -3163,6 +3169,9 @@ def _main(argv=None):
         from .phone_placement import offset_argv
         parse_args = offset_argv(raw_args)
     args = p.parse_args(parse_args)
+    if (getattr(args, 'func', None) is cmd_image and getattr(args, 'picture', None) and not args.design_npy
+            and any(a.split('=')[0] == '--r-max' for a in raw_args)):
+        print(i18n.tr("--r-max limits the disc area written. To resize the picture, use --diameter-mm."), file=sys.stderr)
     if getattr(args, "cd_clv", False):
         args.cd_clv_pitch_explicit = any("--pitch-um".startswith(a.split("=")[0])
                                         for a in raw_args if a.startswith("--"))
@@ -3239,7 +3248,7 @@ def _main(argv=None):
 
 _DATA_WRITERS = {
     "beacons", "burn", "calib", "calibdisc", "calibrate", "cdprobe", "checkburn", "checkdisc",
-    "community", "curve-edit", "disexport", "geo", "image", "info", "label", "library",
+    "community", "curve-edit", "disexport", "geo", "image", "info", "iso-regenerate", "label", "library",
     "photo", "presets", "random", "reread", "rings", "starter", "tiles", "timing", "works",
 }
 

@@ -7,6 +7,19 @@ Developer output (selftest) stays English on purpose.
 """
 
 TEXT = {
+    "rebuild a saved disc image and compare its SHA-256": "重做已保存的光盘镜像并对照 SHA-256",
+    "saved work ID": "已保存的作品编号",
+    "web job ID from the saved image": "生成这份镜像的网页任务编号",
+    "disc record number, starting at zero": "作品里的光盘记录序号，从 0 开始",
+    "A saved image recipe or one of its files is missing or has changed.": "镜像配方或它需要的文件缺失或已改变。",
+    "The ISO file is missing. Rebuild it before reading the disc again.": "ISO 文件已不在。请先重做镜像，再回读光盘。",
+    "The ISO was cleared. Rebuild it to use it again.": "ISO 文件已清理。再次使用前请先重做镜像。",
+    "Choose an image path inside the workspace ISO folder.": "请选择工作区 iso 文件夹里的镜像路径。",
+    "An image already exists at that path.": "这个位置已经有一份镜像。",
+    "Choose a saved image record.": "请选择一条已保存的镜像记录。",
+    "Rebuild saved images on the computer running disc-probe.": "请在运行 disc-probe 的电脑上重做镜像。",
+    "The image matches the saved SHA-256.": "重做的镜像与原来的 SHA-256 一致。",
+    "The image differs from the saved SHA-256. Review the design before creating another image.": "重做的镜像与原来的 SHA-256 不一致。请检查设计，再决定是否另做一份镜像。",
     "This drive reports read completion about {n} {unit} ({delta} sectors) {direction} than assumed. "
     "The photos include this offset. You can generate the picture now. "
     "For future measurements use --completion-sectors {sectors} or record it under dvd_read_completion in presets/drives.json.":
@@ -234,8 +247,7 @@ TEXT = {
     "invalid disc code": "光盘代号无效",
     "work record could not be saved: {a}": "无法保存作品记录：{a}",
     # calibrate, photo and presets help
-    "read only missing radii on the same measurement disc": "只补测同一张测量盘上缺失的半径",
-    "read missing radii on the same disc using a saved geometry run": "用已保存的几何测量，在同一张盘上补测缺失的半径",
+    "use the same disc and drive to finish missing radii or angle correction checks": "用原来的测量盘和光驱，补测缺失的半径或完成角度修正检查",
     "write live geometry and progress events as JSON lines to stdout": "把即时几何测量和进度事件以 JSON 行输出到标准输出",
     "save a manual along-track residual in mm": "保存手动对齐的沿轨残差（毫米）",
     "check a recorded disc without writing": "只读排查已刻录的盘",
@@ -491,6 +503,8 @@ TEXT = {
     "candidates_exhausted": "候选耗尽，仅部分完成",
     "partial_readable": "仅部分区域可读",
     "correction_unvalidated": "修正未通过独立检查",
+    "The saved angle measurements are incomplete or invalid.": "保存的角度测量数据不完整或有误。",
+    "The angle correction did not pass. Use the same disc and drive to finish the checks.": "角度修正未通过检查。请用原来的盘和光驱续测，完成检查。",
     "correction_incomplete": "修正数据不足",
     "unwrap_ambiguous": "整圈计数存在歧义",
     "EXTRAPOLATION: requested radii {requested} mm extend outside measured intervals {measured} mm; extrapolated radii {extra} mm. Local angle sigma does not validate this range.": "外推警告：使用半径 {requested} 毫米超出实测区间 {measured} 毫米；外推半径为 {extra} 毫米。局部角度误差小，不能证明此范围可用。",
@@ -656,6 +670,11 @@ TEXT = {
     "no rung is within the safe 25-degree prediction limit; the whole-turn count is ambiguous; retry with lower noise": "没有一个测量点的预测误差在安全的 25° 以内，整圈数无法确定；降低噪声后再试",
     "Full-capacity mapping difference: max {a} deg; outside fit range: max {b} deg.": "整张盘范围内的映射差：最大 {a}°；拟合范围以外：最大 {b}°。",
     "Warning: the preset differs from the input mapping outside the fitted region; check the full-capacity difference before use.": "警告：在拟合范围以外，预设和输入的映射不一致；使用前先看上面整张盘范围的差值。",
+    "--geo latest: the newest measurement, {a}, has an angle correction that did not pass its independent checks, so it is not used by itself. The one before it, {b}, does not have that correction, and a picture drawn from it can come out bent. Measure again, or name the run you want with --geo.": "--geo latest：最新的测量 {a} 的角度修正没有通过独立检查，所以不会自动使用。它之前的 {b} 没有这份修正，用它画的图可能是弯的。请重新测量，或者用 --geo 指明要用哪一次。",
+    "--geo latest: the newest measurement, {a}, has an angle correction that did not pass its independent checks, so it is not used by itself. Measure again, or name the run you want with --geo.": "--geo latest：最新的测量 {a} 的角度修正没有通过独立检查，所以不会自动使用。请重新测量，或者用 --geo 指明要用哪一次。",
+    "the radius range was measured, but the time for the angle correction ran out before any of its independent checks, so nothing shows that the correction is right. Measure again before installing a preset.": "半径范围已经测完，但角度修正的时间用完了，一个独立检查点都没来得及测，没法确认修正是对的。请重新测量，再安装预设。",
+    "the radius range was measured, but the angle correction did not pass its independent checks. Measure again before installing a preset.": "半径范围已经测完，但角度修正没有通过独立检查。请重新测量，再安装预设。",
+    "the radius range was measured, but too few repeated points were read for the angle correction this disc needs. Measure again before installing a preset.": "半径范围已经测完，但这张盘需要的角度修正读到的重复测点太少。请重新测量，再安装预设。",
     "this run exhausted its candidates before reaching the target; measure again before installing a preset.": "这次测量在测完目标范围之前就没有可测的位置了；请重新测量，再安装预设。",
     "outside {lo}-{hi} mm the preset would be {a} deg away from the measured mapping, and a DiscImageStudio preset can't follow it there; {way}. No preset written.": "在 {lo}–{hi} mm 以外，预设会和测得的映射相差 {a}°，DiscImageStudio 的预设在那里跟不上它；{way}。没有写入预设。",
     "export without --correction, or measure a wider range": "去掉 --correction 再导出，或者测更大的范围",
@@ -1553,6 +1572,8 @@ TEXT = {
     "CD audio track only: where this drive's READ CD completes, in bytes before the end of the sector in the burned audio stream (HP BU20N 0, PLDS DU-8A5LH -603)": "仅用于 CD 音轨：这台光驱的 READ CD 在扇区末尾之前多少字节完成，以刻进去的音轨字节流计（HP BU20N 为 0，PLDS DU-8A5LH 为 -603）",
     "summary.json of a geo run, its folder, latest, or pick to choose": "geo 结果的 summary.json、它所在的文件夹、latest（最新一次可靠的结果），或 pick（手动选）",
     "greyscale picture to threshold instead of the grid test": "用这张灰度图代替网格测试图",
+    "centre a flat greyscale picture on the disc without wrapping it into a ring. Set its long side with --diameter-mm": "灰度图平铺在盘面中央，不会卷成环带。用 --diameter-mm 设置图片长边",
+    "--r-max limits the disc area written. To resize the picture, use --diameter-mm.": "--r-max 限制写入范围。要调整图片大小，请用 --diameter-mm。",
     "prepared boolean design (True = dark), 6000 x 6000 cells of 0.02 mm, data-side view": "准备好的布尔图案（True 为深色），6000 x 6000 格，每格 0.02 mm，从数据面看",
     "prepared boolean design (True = dark), data-side view, spanning the 120 mm disc: 6000 x 6000 (20 um cells), 12000 x 12000 (10 um) or 24000 x 24000 (5 um)":
         "准备好的布尔图案（True 为深色），从数据面看，铺满 120 mm 的盘：6000 x 6000（每格 20 µm）、12000 x 12000（10 µm）或 24000 x 24000（5 µm）",

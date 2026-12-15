@@ -609,10 +609,18 @@ class Store:
             details.setdefault("streamed", True)
         else:
             digest = hashlib.sha256()
-            with path.open("rb") as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b""):
-                    digest.update(block)
-            sha = digest.hexdigest()
+            try:
+                with path.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(block)
+                sha = digest.hexdigest()
+            except FileNotFoundError:
+                # A CLI burn releases the ISO lock before filing its completed record.
+                from .iso_recipes import removed
+                saved = removed(Path.cwd().resolve(), path) if kind == "burn" else None
+                if not saved:
+                    raise
+                sha = saved["sha256"]
         record = dict(iso_path=str(path), iso_sha256=sha, time=stamp(),
                       drive=drive, speed=speed, disc_code=disc_code, result=result, type=kind, **details)
         image_geo = None

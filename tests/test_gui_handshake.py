@@ -64,7 +64,8 @@ class HandshakeTests(unittest.TestCase):
     def test_payload_http_and_cli_are_identical(self):
         payload = api.version_payload()
         self.assertEqual(payload['core_version'], __version__)
-        self.assertEqual(payload['api_version'], '1.16')
+        self.assertEqual(payload['api_version'], '1.17')
+        self.assertIn('iso-recipes', payload['capabilities'])
         self.assertIn('import-photo-warnings', payload['capabilities'])
         self.assertIn('image-job-recovery', payload['capabilities'])
         self.assertIn('job-io-errors', payload['capabilities'])

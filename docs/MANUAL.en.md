@@ -586,8 +586,9 @@ python -m discprobe geo --drive H:
   leave-one-out check: it sets each point aside in turn and compares the
   curve's prediction with that reading. Use `DISCPROBE_GEO_REFINE=slope`
   to compare with the older slope rule.
-- Keep the same measurement disc in the same drive to continue a constant-pitch
-  ladder. Use **Measure missing radii** in the calibration result or
+- Keep the same measurement disc in the same drive to continue a measurement.
+  If the angle correction failed validation, resuming fills missing radii and
+  checks, keeping all previous checks. Use **Measure missing radii** in the calibration result or
   **Resume measurement** after an interruption, or run
   `geo --drive H: --resume results/geo-H-...`. It checks saved points before
   combining the old and new measurements and writes a new result folder.
@@ -696,6 +697,7 @@ how to view the disc.
 Once the geometry has been measured from timing, it can be used directly to generate a burnable ISO (Windows Disc Image Burner can burn it), without taking photos or tracing points. Photos of the finished discs are in [`showcase/`](showcase/README.md).
 
 **Burning pictures (`image`):**
+- `--picture` centres the picture flat on the disc without wrapping it into a ring. Use `--diameter-mm` to resize it. `--r-max` limits the area written, so the edges may be cut off.
 - Generates a test grid by default. `--picture` thresholds a greyscale image, keeps its proportions and makes its longer side span `--diameter-mm` (116 mm by default). `--design-npy` accepts an array spanning the 120 mm disc, viewed from the data side with y upwards. Array sizes 6000 × 6000, 12000 × 12000 and 24000 × 24000 give 20, 10 and 5 µm cells respectively. The size determines the pitch. If you pass `--cell-um`, it must match the array size.
 - Boolean designs use the two textures `--dark` and `--light` (`A5` and `92` are recommended). uint8 label designs use `--textures`, giving each texture in label order: a single byte (`A5`), a repeated sequence with its phase set by the data-frame column (`8B00`), random data (`RND`) or a random mix (`MIX:92,4F`).
 - Example:

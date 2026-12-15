@@ -471,7 +471,8 @@ def _geometry(geo, correction, output, target):
             "data_side_angle_deg": np.mod(angle, 360).tolist()}
 
 
-def write_iso(output, target_path, dict_path, geo, correction):
+def write_iso(output, target_path, dict_path, geo, correction, *,
+              iso_time=None, geometry_snapshot=None, dictionary_snapshot=None):
     """Build and verify the whole image before publishing it and its sidecars."""
     output, target_path, dict_path, geo = (
         Path(value).resolve() for value in (output, target_path, dict_path, geo))
@@ -487,12 +488,12 @@ def write_iso(output, target_path, dict_path, geo, correction):
     try:
         with image_output.exclusive(output), ExitStack() as stack:
             target = _Target(target_path, stack)
-            dictionary = _load_dictionary(dict_path)
-            geometry = _geometry(geo, correction, output, target)
+            dictionary = _load_dictionary(dict_path if dictionary_snapshot is None else dictionary_snapshot)
+            geometry = _geometry(geo, correction, output, target) if geometry_snapshot is None else geometry_snapshot
             directory = stack.enter_context(tempfile.TemporaryDirectory(prefix=".synth-", dir=output.parent))
             staged = Path(directory) / output.name
             examples = {}
-            when = iso9660.now()      # recorded, so a stream plan of the same inputs and time is byte-identical
+            when = iso9660.now() if iso_time is None else iso_time
             finished = len(iso9660.SECTORS)
             with ui.writing(str(staged), target.total, writer_owns_output=True) as log:
                 next_report = 0

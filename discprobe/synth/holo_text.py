@@ -207,6 +207,7 @@ def recipe_path(env, name):
 
 
 def export_text(folder, config):
+    from .. import iso_recipes
     from .layout import write_iso
     from .target import Geometry, write_target
     from .testdisc import EDGE_MM
@@ -236,7 +237,8 @@ def export_text(folder, config):
                           textures=field.textures, design=field.metadata())
     ui.event('progress', fraction=0, stage='image')
     staged = staging / output.name
-    spec = write_iso(staged, target, dictionary, geo, correction)
+    snapshot = iso_recipes.save_dictionary(dictionary)
+    spec = write_iso(staged, target, dictionary, geo, correction, dictionary_snapshot=snapshot)
     ui.event('progress', fraction=0, stage='channel-check')
     channels = verify(staged, target, load_encoder(), blocks=2 if config.get('sample') else 24)
     (folder / 'channels.json').write_text(json.dumps(channels, allow_nan=False), encoding='utf-8')
@@ -263,6 +265,9 @@ def export_text(folder, config):
         spec.replace(output.with_suffix('.image.json'))
         Path(str(staged) + '.verification.json').replace(Path(str(output) + '.verification.json'))
         staged.replace(output)
+        iso_recipes.capture(output, 'synth', spec=image_spec, dictionary=snapshot,
+                            sources=[saved_target, dictionary, *config['layers'],
+                                     (config.get('base') or {}).get('design_npy'), mixes])
     from ..works_link import image_completed
     image_completed(SimpleNamespace(work=config['work'], output=output))
     ui.event('progress', fraction=1, stage='channel-check')

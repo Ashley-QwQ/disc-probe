@@ -424,7 +424,7 @@ def add_parser(sub) -> None:
                     help="explicitly allow writing to a different disc batch")
     sp.add_argument("--preset", help="also write a DiscImageStudio preset here")
     sp.add_argument("--geo", help="export this existing geo run without accessing a drive; needs --preset and --sectors")
-    sp.add_argument("--resume", metavar="GEO", help="read only missing radii on the same measurement disc")
+    sp.add_argument("--resume", metavar="GEO", help="use the same disc and drive to finish missing radii or angle correction checks")
     sp.add_argument("--photo", help="photo.json to apply only for verdict ok, the same geo run and specific drive; "
                     "refusals save without L. With --geo this is drive-free. Without --photo, calibrate/disexport "
                     "discover photo.json beside the geo summary; unknown L is never assumed zero")

@@ -96,7 +96,7 @@ def _new_paths(path, suffix):
 
 
 def write_iso(path, design, u, v, bit_nm, total_sectors, dark="0D", light="AA", log=print,
-              meta=None, correction=None, textures=None, disc_id=False, disc_id_code=None):
+              meta=None, correction=None, textures=None, disc_id=False, disc_id_code=None, iso_time=None):
     cd.check_capacity(total_sectors)
     texs = I._textures(design, dark, light, textures)
     # Metadata sectors and their CIRC footprint must be in background label 0.
@@ -126,7 +126,7 @@ def write_iso(path, design, u, v, bit_nm, total_sectors, dark="0D", light="AA", 
             if done / total_sectors >= next_report - 1e-9:   # (steps of 0.01 add up to a hair over 1)
                 log(f"  {100 * done / total_sectors:5.1f} %")
                 next_report += getattr(log, "every", 0.2)
-    iso9660.add(path, total_sectors, "DISCPROBE_CD_IMAGE", identity)
+    iso9660.add(path, total_sectors, "DISCPROBE_CD_IMAGE", identity, when=iso_time)
     spec = {"kind": "cd-picture", "media": "cd", "user_offset": cd.USER_OFFSET, "u": u, "v": v, "bit_nm": bit_nm,
             "total_sectors": total_sectors, "textures": texs, "cell_mm": I.cell_mm(design),
             "sampling": "physical 12-data-symbol half-frame", "origin": "ECMA-130 fig C.4, sector byte 0 at F1 slot 1",
