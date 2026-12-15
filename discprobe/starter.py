@@ -305,7 +305,7 @@ def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None)
                 return refuse(status)
         agreement = photo.photo_agreement(shots)
         if record['verdict'] != 'ok' or not agreement['written']:
-            reasons = [shot['status'] for shot in record['photos'] if shot['status'] != 'ok']
+            reasons = [shot['status'] for shot in record['photos'] if shot['status'] not in ('ok', 'not_read')]
             shape_failure = next((reason for reason in ('shape_not_1_over_r', 'large_residual') if reason in reasons), None)
             if shape_failure or reasons and not shots:
                 return refuse(shape_failure or reasons[0])

@@ -400,6 +400,28 @@ def test_b15_photo_web_job_result_and_validation(tmp_path):
                 s.backend.start(dict(action="photo", args={**payload["args"], **change}))
 
 
+def test_photo_job_stop_after_and_list_unread_photos(tmp_path):
+    pytest.importorskip("cv2")
+    with serving(tmp_path) as s:
+        first = upload(s, grey=100)[1]["id"]
+        last = upload(s, grey=120)[1]["id"]
+        args = dict(run="geo-test", media="dvd", photos=[first, last], stop_after=1)
+        payload = dict(action="photo", args=args, cores=1)
+        headers = {"Content-Type": "application/json"}
+        for value in (-1, 101, True, 1.0, "1", None):
+            code, _ = json_request(s, "POST", "/api/run", json.dumps({**payload, "args": {**args, "stop_after": value}}), headers)
+            assert code == 400
+        code, started = json_request(s, "POST", "/api/run", json.dumps(payload), headers)
+        assert code == 200
+        job = s.backend.get_job(started["job"])
+        assert job.finished.wait(45) and job.exit == 0
+        assert job.result["stopped_early"] == dict(read=1, left=1, statuses={"no_rim": 1})
+        listing = json_request(s, "GET", "/api/photos?run=geo-test")[1]
+        assert listing["read_photos"] == [first]
+        assert [row["status"] for row in listing["photos"]] == ["no_rim", "not_read"]
+        assert listing["photos"][-1]["reason_zh"] == job.result["per_photo"][-1]["reason_zh"]
+
+
 def test_provisional_value_is_not_published(tmp_path):
     from discprobe import pcal
     folder = make_run(tmp_path)
