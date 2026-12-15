@@ -333,10 +333,18 @@ def _open_device(drive):
 @locked_drive('verify')
 def check(drive, *, iso=None, burn_log=None, dis_nominal=False, out='results', start_lba=None, cancel=None,
           device_factory=None):
+    from contextlib import nullcontext
+    from .image_output import exclusive
+
+    with exclusive(iso) if iso is not None else nullcontext() as image:
+        return _check(drive, image, burn_log=burn_log, dis_nominal=dis_nominal, out=out, start_lba=start_lba,
+                      cancel=cancel, device_factory=device_factory)
+
+
+def _check(drive, image, *, burn_log, dis_nominal, out, start_lba, cancel, device_factory):
     from .checkburn_content import probe
 
     device_factory = device_factory or _open_device
-    image = Path(iso).resolve() if iso is not None else None
     image_stat = image.stat() if image else None
     expected = image_stat.st_size if image_stat else None
     if expected is not None and (not positive_sectors(expected // SECTOR) or expected % SECTOR or not image.is_file()):

@@ -163,6 +163,9 @@ def run_cd(args):
                                      correction=correction, meta=meta, log=log)
             problems = image_output.verify_generated(args.output, cdimage.verify_iso, design, *geometry, total,
                                                      textures=textures, correction=correction, samples=300)
+            if not problems:
+                from .iso_recipes import capture_picture
+                capture_picture(args.output, spec, design, correction)
     finally:
         cd.set_sector_layout(previous)
     if problems:
@@ -368,6 +371,9 @@ def run(args):
                                   textures=TEXTURES, lead_lba=0, meta=meta, log=log, **extras)
         problems = image_output.verify_generated(args.output, imagedisc.verify_iso, design, u, v, bit, total,
                                                   textures=TEXTURES, lead_lba=0, samples=300, **extras)
+        if not problems:
+            from .iso_recipes import capture_picture
+            capture_picture(args.output, spec, design, extras.get('correction'))
     if problems:
         raise ValueError('Check-disc verification failed: ' + '; '.join(problems[:5]))
     print(f'Verified: 300 sampled sectors match the design. Spec: {spec}')

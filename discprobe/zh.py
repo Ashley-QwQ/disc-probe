@@ -7,6 +7,19 @@ Developer output (selftest) stays English on purpose.
 """
 
 TEXT = {
+    "rebuild a saved disc image and compare its SHA-256": "重做已保存的光盘镜像并对照 SHA-256",
+    "saved work ID": "已保存的作品编号",
+    "web job ID from the saved image": "生成这份镜像的网页任务编号",
+    "disc record number, starting at zero": "作品里的光盘记录序号，从 0 开始",
+    "A saved image recipe or one of its files is missing or has changed.": "镜像配方或它需要的文件缺失或已改变。",
+    "The ISO file is missing. Rebuild it before reading the disc again.": "ISO 文件已不在。请先重做镜像，再回读光盘。",
+    "The ISO was cleared. Rebuild it to use it again.": "ISO 文件已清理。再次使用前请先重做镜像。",
+    "Choose an image path inside the workspace ISO folder.": "请选择工作区 iso 文件夹里的镜像路径。",
+    "An image already exists at that path.": "这个位置已经有一份镜像。",
+    "Choose a saved image record.": "请选择一条已保存的镜像记录。",
+    "Rebuild saved images on the computer running disc-probe.": "请在运行 disc-probe 的电脑上重做镜像。",
+    "The image matches the saved SHA-256.": "重做的镜像与原来的 SHA-256 一致。",
+    "The image differs from the saved SHA-256. Review the design before creating another image.": "重做的镜像与原来的 SHA-256 不一致。请检查设计，再决定是否另做一份镜像。",
     "This drive reports read completion about {n} {unit} ({delta} sectors) {direction} than assumed. "
     "The photos include this offset. You can generate the picture now. "
     "For future measurements use --completion-sectors {sectors} or record it under dvd_read_completion in presets/drives.json.":

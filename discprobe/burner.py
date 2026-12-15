@@ -756,7 +756,20 @@ def reread(drive, iso, media="dvd", *, cancel=None, verifier=None):
 
     Read-only. When every block reads back now, the burn is recorded as completed, with the provenance the
     write saved, so the measurement and the photo step can use it. Otherwise the burn stays failed."""
-    image = Path(iso).resolve()
+    try:
+        with image_output.exclusive(iso) as image:
+            if not image.is_file() and stream_plan(image) is None:
+                from . import i18n
+                from .iso_recipes import MISSING_BODY
+                raise BurnError(i18n.tr(MISSING_BODY))
+            return _reread_locked(drive, image, media, cancel=cancel, verifier=verifier)
+    except ValueError as exc:
+        if isinstance(exc, BurnError):
+            raise
+        raise BurnError(str(exc)) from exc
+
+
+def _reread_locked(drive, image, media, *, cancel, verifier):
     log = Path(str(image) + ".burn.jsonl")
     rows = []
     try:

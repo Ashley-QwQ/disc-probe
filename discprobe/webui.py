@@ -32,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import api, burn_gate, disc_identity, guide, i18n, image_output, import_data, job_io, mmc, webui_catalog
+from . import api, burn_gate, disc_identity, guide, i18n, image_output, import_data, iso_recipes, job_io, mmc, webui_catalog
 from .drive_lock import DriveBusy, drive_locks, require_available
 from .web_instance import DEFAULT_PORT, _task_text
 from .webui_connlog import ConnectionLog, redact as _redact_path
@@ -43,11 +43,12 @@ def version():
     return "v" + api.version_payload()["core_version"]
 
 ACTIONS = {"info", "timing", "geo", "random", "image", "checkdisc", "disexport", "cdprobe", "burn", "erase", "swap", "calibrate", "photo", "curve-edit", "starter", "reread",
-           "gratingcard", "holo-text-solve", "holo-text-export"}
+           "gratingcard", "holo-text-solve", "holo-text-export", "iso-regenerate"}
 HOLO_ACTIONS = {"holo-text-solve", "holo-text-export"}
 DRIVE_ACTIONS = {"info", "timing", "geo", "burn", "erase", "swap", "calibrate", "starter", "reread"}
 # Deliberately exclude force/install/replace, raw transport commands and arbitrary flags.
 OPTIONS = {
+    "iso-regenerate": dict(work="work", record="recipe_record", job="recipe_job"),
     "holo-text-solve": {},  # validated PNG upload from the dedicated route
     "holo-text-export": dict(layers="holo", geo="holo", output="holo", background="holo", base_design="holo", work="work"),
     "curve-edit": {"run": "path", "edit_json": "curve_document", "save": "flag"},
@@ -134,6 +135,7 @@ def burn_refusal(gate):
 class Permit:
     expires: float
     binding: tuple
+    pin: io.IOBase | None = None
 
 
 @dataclass(frozen=True)
@@ -152,20 +154,31 @@ class BurnTarget:
         return self.action == "erase" or self.action.endswith("+erase")
 
 
-def issue_permit(permits, binding, seconds):
+def drop_permit(permits, token):
+    permit = permits.pop(token, None)
+    if permit and permit.pin is not None:
+        permit.pin.close()
+
+
+def issue_permit(permits, binding, seconds, *, pin=None):
     """Called with the backend lock held."""
     now = time.monotonic()
     for token in [token for token, permit in permits.items() if permit.expires <= now]:
-        del permits[token]
+        drop_permit(permits, token)
     if len(permits) >= MAX_PENDING_PERMITS:
-        del permits[next(iter(permits))]
+        drop_permit(permits, next(iter(permits)))
     token = secrets.token_urlsafe(32)
-    permits[token] = Permit(now + seconds, binding)
+    permits[token] = Permit(now + seconds, binding, pin)
     return token
 
 
-def take_permit(permits, token, error):
+def take_permit(permits, token, error, *, hold=None):
     permit = permits.pop(token, None) if isinstance(token, str) else None
+    if permit and permit.pin is not None:
+        if hold is None:
+            permit.pin.close()
+        else:
+            hold.callback(permit.pin.close)
     if not permit or permit.expires <= time.monotonic():
         raise APIError(error, 403)
     return permit.binding
@@ -253,6 +266,13 @@ def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
         if drive is not None:
             raise APIError("photo does not use a drive")
         return argv, None
+    if action == "iso-regenerate":
+        if drive is not None:
+            raise APIError(iso_recipes.INVALID)
+        try:
+            return argv + iso_recipes.replay_args(args), None
+        except ValueError as exc:
+            raise APIError(str(exc)) from exc
     if action == "gratingcard":
         if media != "dvd" or drive is not None:
             raise APIError("the grating card is a DVD file and does not use a drive")
@@ -638,6 +658,7 @@ class Job:
         self.output_offset = 0
         self.levels = {}    # text -> level of a log event, waiting for the same line on stdout
         self.child = None
+        self.iso_pin = None
         self.finished = threading.Event()
         self.exit = None
         self.offset = 0
@@ -1113,13 +1134,13 @@ class Backend:
                     return self._image_job_state(job)
         for record in reversed(saved["discs"]):
             if record.get("type") == "iso" and record.get("source_design_asset", record.get("design_asset")) == design:
-                return self._image_job_state(None, record.get("iso_path"))
+                return self._image_job_state(None, record.get("iso_path"), sha=record.get("iso_sha256"))
         return dict(phase="idle")
 
     def _work_design(self, ident):
         return "assets/" + hashlib.sha256(self.works.content(ident, "design.discdesign")).hexdigest()
 
-    def _image_job_state(self, job, output=None):
+    def _image_job_state(self, job, output=None, *, sha=None):
         if job is not None:
             job.read()
             if job.exit is None:
@@ -1132,6 +1153,9 @@ class Backend:
                     state["error"] = dict(code=result["code"], message=f"{result['error']}\n{result['detail']}")
                 return state
             output = (job.result or {}).get("path")
+            sha = ((job.result or {}).get("iso_recipe") or {}).get("sha256")
+        if saved := iso_recipes.removed(self.root, output, sha=sha):
+            return dict(phase="unverified", cleaned=saved)
         try:
             iso = self.iso_file(output)
         except APIError:
@@ -1227,7 +1251,19 @@ class Backend:
             except disc_identity.DiscChanged as exc:
                 raise APIError(str(exc), 409) from exc
         with self.lock:
-            token = issue_permit(self.tokens, (target, medium), BURN_TOKEN_SECONDS)
+            pin = None
+            if target.image is not None and os.name == "nt":
+                path = target.image[0]
+                try:
+                    pin = path.open("rb")
+                    info = os.fstat(pin.fileno())
+                    if (info.st_size, info.st_mtime_ns) != target.image[1:]:
+                        raise ValueError(iso_recipes.MISSING)
+                except (OSError, ValueError) as exc:
+                    if pin is not None:
+                        pin.close()
+                    raise APIError(iso_recipes.MISSING, 409) from exc
+            token = issue_permit(self.tokens, (target, medium), BURN_TOKEN_SECONDS, pin=pin)
         return dict(token=token, expires_in=BURN_TOKEN_SECONDS)
 
     def files_layout(self, payload):
@@ -1260,14 +1296,18 @@ class Backend:
         return layout
 
     def start(self, payload, *, holo_upload=None):
+        with ExitStack() as hold:
+            return self._start(payload, holo_upload, hold)
+
+    def _start(self, payload, holo_upload, hold):
         is_photo = isinstance(payload, dict) and payload.get("action") == "photo"
         action = payload.get('action') if isinstance(payload, dict) else None
         is_holo = isinstance(action, str) and action in HOLO_ACTIONS
         if action == 'holo-text-solve' and holo_upload is None:
             raise APIError('upload target views to /api/holo-text/solve')
-        drives = [] if is_photo or is_holo or action == "curve-edit" else self.drive_provider()
+        drives = [] if is_photo or is_holo or action in ("curve-edit", "iso-regenerate") else self.drive_provider()
         argv, drive = command(payload, self.root, drives)
-        work_id = payload.get("work") or payload.get("args", {}).get("work")
+        work_id = None if action == "iso-regenerate" else payload.get("work") or payload.get("args", {}).get("work")
         work_design = None
         if work_id:
             try:
@@ -1303,7 +1343,7 @@ class Backend:
         if writes:
             with self.lock:
                 target, (expected_identity, expected_generation) = take_permit(
-                    self.tokens, payload.get("burn_token"), "valid burn token required")
+                    self.tokens, payload.get("burn_token"), "valid burn token required", hold=hold)
             try:
                 actual = self._burn_target(payload)
             except APIError as exc:
@@ -1358,7 +1398,7 @@ class Backend:
             if writes or payload["action"] == "swap":
                 self.drive_changes[drive] = self.drive_changes.get(drive, 0) + 1
                 for token in [token for token, permit in self.tokens.items() if permit.binding[0].drive == drive]:
-                    del self.tokens[token]
+                    drop_permit(self.tokens, token)
             if not self.folder.resolve().is_relative_to(self.root):
                 raise APIError("job directory must stay inside the workspace")
             job_io.set_output(self.folder)
@@ -1405,6 +1445,9 @@ class Backend:
             if payload["action"] == "disexport" and job.args.get("output"):
                 Path(local_path(self.root, job.args["output"])).parent.mkdir(parents=True, exist_ok=True)
             env = os.environ.copy()
+            env.pop(iso_recipes.ENV, None)
+            if action in iso_recipes.GENERATORS:
+                env[iso_recipes.ENV] = str(folder)
             env.pop(burn_gate.EXPECTED_MID_ENV, None)
             if writes:
                 env[disc_identity.EXPECTED_ENV] = disc_identity.encode_expected(drive, expected_identity)
@@ -1430,8 +1473,14 @@ class Backend:
             runner = burner.web_child if writes and self.runner is Child else self.runner
             with (folder / "output.log").open("wb") as output:
                 try:
+                    if os.name == "nt" and (source := job.args.get("iso")):
+                        source = Path(local_path(self.root, source))
+                        if source.is_file():
+                            job.iso_pin = source.open("rb")
                     job.child = runner(argv, env=env, cwd=str(self.root), stdout=output)
                 except OSError as exc:
+                    if job.iso_pin is not None:
+                        job.iso_pin.close()
                     output.close()
                     failure = job_io.describe(exc, path=argv[0], starting=True)
                     job_io.log_traceback(exc, job.output, root=self.root)
@@ -1439,6 +1488,50 @@ class Backend:
             self.jobs[ident] = job
             threading.Thread(target=self._watch, args=(job,), daemon=True).start()
             return dict(job=ident)
+
+    def _retain_isos(self, job):
+        result = dict(count=0, bytes=0)
+        newest = None
+        try:
+            newest = iso_recipes.publish(self.root, job)
+            protected = set()
+            now = time.monotonic()
+            for token, permit in list(self.tokens.items()):
+                if permit.expires <= now:
+                    drop_permit(self.tokens, token)
+                elif permit.binding[0].image:
+                    protected.add(permit.binding[0].image[0])
+            for active in self.jobs.values():
+                if active.exit is not None:
+                    continue
+                path = active.args.get("iso")
+                if active.action in iso_recipes.GENERATORS:
+                    path = active.args.get("output")
+                    if not path:
+                        return newest, result
+                if path:
+                    protected.add(Path(local_path(self.root, path)))
+            with ExitStack() as stack:
+                if self.works.root.is_dir():
+                    stack.enter_context(self.works._locked())
+                result = iso_recipes.cleanup(self.root, newest, protected, check_work=self._recipe_work_exists)
+            return newest, result
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return newest, result
+
+    def _recipe_work_exists(self, recipe):
+        from .works import ASSET, WorkError
+        try:
+            folder = self.works._folder(recipe["work"])
+        except WorkError:
+            folder = self.works._folder(recipe["work"], trash=True)
+        for row in self.works._read(folder)["discs"]:
+            if (row.get("type") == "iso" and row.get("iso_sha256") == recipe["sha256"]
+                    and Path(row["iso_path"]) == self.root / recipe["path"]):
+                asset = row.get("design_asset") or ""
+                if ASSET.fullmatch(asset) and self.works._safe(folder / asset).is_file():
+                    return True
+        return False
 
     def _holo_export(self, args, work):
         layers = args.get('layers')
@@ -1592,6 +1685,8 @@ class Backend:
             info = image_output.finished_stat(path)
             image_output.require_checked(path, info)
         except FileNotFoundError:
+            if iso_recipes.removed(self.root, path):
+                raise APIError(iso_recipes.CLEANED, 404, code="iso_cleaned") from None
             raise APIError("not found", 404)
         except (OSError, ValueError) as exc:
             raise APIError(str(exc), 409) from exc
@@ -1760,6 +1855,8 @@ class Backend:
             except OSError as exc:
                 job_io.log_traceback(exc, job.output, root=self.root)
         with self.lock:
+            if job.iso_pin is not None:
+                job.iso_pin.close()
             # Even a failed write may have changed the disc. Invalidate before publishing
             # completion or interpreting reports, which can themselves be incomplete.
             if job.action in {"burn", "erase", "swap", "calibrate"}:
@@ -1819,7 +1916,7 @@ class Backend:
                             job.result['starter_candidates'] = [row['source'] for row in starters]
                     self.discs[job.drive] = dict(job.result["disc"], tray="ready", read_at=round(time.time()))
                 job.history.append(dict(type="result", job=job.id, step=job.action, **job.result))
-            elif job.action in {"curve-edit", "starter"} or (job.action in HOLO_ACTIONS and code == 0):
+            elif job.action in {"curve-edit", "starter", "iso-regenerate"} or (job.action in HOLO_ACTIONS and code == 0):
                 done = next((e for e in reversed(job.history) if e.get("type") == "result" and e.get("step") == job.action), None)
                 if done:
                     job.result = {k: v for k, v in done.items() if k not in {"type", "job", "step", "time"}}
@@ -1894,6 +1991,12 @@ class Backend:
                         except (OSError, ValueError, AttributeError):
                             job.result["photo_shift"] = dict(written=False, reason="invalid_preset")
                     job.history.append(dict(type="result", job=job.id, step=job.action, **job.result))
+            if code == 0 and not job.cancellation and job.action in iso_recipes.GENERATORS:
+                recipe, cleanup = self._retain_isos(job)
+                if recipe:
+                    job.result = dict(job.result or {"path": recipe["path"]}, iso_cleanup=cleanup)
+                    if recipe["kind"]:
+                        job.result["iso_recipe"] = dict(job=job.id, sha256=recipe["sha256"])
             if code and not job.cancellation:
                 failure = next((e for e in reversed(job.history) if e["type"] == "error" and
                                 {"error", "code", "detail"} <= e.keys()), None)
@@ -2051,6 +2154,8 @@ class Backend:
     def close(self):
         with self.lock:
             self.closed = True
+            for token in list(self.tokens):
+                drop_permit(self.tokens, token)
             with self.photos.lock:
                 self.photos.tokens.clear()
             jobs = list(self.jobs.values())
@@ -3080,8 +3185,15 @@ class Handler(BaseHTTPRequestHandler):
                     raise APIError("burn tokens can only be requested on the computer running the core", 403)
                 self._json(200, backend.burn_token(payload))
                 return
+            if path == '/api/iso-regenerate':
+                if not self._on_desktop():
+                    raise APIError(iso_recipes.LOCAL, 403)
+                self._json(200, backend.start(dict(action="iso-regenerate", args=payload)))
+                return
             if path == '/api/run' and isinstance(payload, dict) and isinstance(payload.get('args'), dict) and payload['args'].get('files'):
                 self._local_files_only()
+            if path == '/api/run' and isinstance(payload, dict) and payload.get('action') == "iso-regenerate" and not self._on_desktop():
+                raise APIError(iso_recipes.LOCAL, 403)
             if path == "/api/template":
                 if isinstance(payload, dict) and 'grid' in payload:
                     name, archive = backend.grid_template_zip(payload)
