@@ -256,6 +256,13 @@ TEXT = {
     "whole blank capacity for the preset (default: read-only media capacity, then MID catalogue)": "预设用的整张空盘容量（默认：先读盘上的容量，读不到再查 MID 目录）",
     "calibration result directory": "标定结果文件夹",
     "image files": "照片文件",
+    "stop after N newly read photos fail if none have passed; 0 reads the whole batch": "还没有读出一张时，新读 N 张都读不出就停；0 表示读完整批",
+    "Reading stopped after several photos could not be read. Run again to read the remaining photos.":
+        "有多张照片读不出，已停止。再次运行可继续读剩余照片。",
+    "Reading the remaining photos one at a time": "接下来逐张读照片",
+    "--stop-after needs a whole number of 0 or more": "--stop-after 须为大于或等于 0 的整数",
+    "--stop-after goes with --photos": "--stop-after 须和 --photos 一起用",
+    "stop_after must be a whole number from 0 to 100": "stop_after 须为 0 到 100 的整数",
     "target ring radii; default: the burned PN target": "标靶圆环的半径；默认：刻进去的 PN 标靶",
     "specific burner identity used for this target (unknown if omitted)": "刻这张标靶用的那台刻录机（不填就记为未知）",
     "target burn program/path, e.g. DIS or IMAPI (never inferred)": "刻标靶用的软件/路径，例如 DIS 或 IMAPI（不会自动猜）",

@@ -46,6 +46,7 @@ REASONS = {
     "unreadable_image": "This image could not be decoded. Try exporting it as JPEG or PNG.",
     "duplicate_photo": "This is the same image as another input. Turn the disc and take a different photo.",
 }
+NOT_READ_REASON = "Reading stopped after several photos could not be read. Run again to read the remaining photos."
 
 
 def photo_diagnostics(reading):
@@ -53,7 +54,7 @@ def photo_diagnostics(reading):
     status = reading["status"]
     rms = reading.get("ring_rms_mm")
     locked = reading.get("ring_locked") is True and (rms is None or rms < 0.145)
-    if status == "ok":
+    if status in ("ok", "not_read"):
         stage = None
     elif status == "duplicate_photo":
         stage = "consistency"
@@ -110,6 +111,8 @@ def add_parser(sub):
     sp.add_argument("--threads", type=int, metavar="N",
                     help="how many cores to use; several photos are read at once, one on each, as far as free memory "
                          "allows (default: DISCPROBE_PHOTO_THREADS, else half the logical cores, at most 4)")
+    sp.add_argument("--stop-after", type=int, metavar="N", default=0,
+                    help="stop after N newly read photos fail if none have passed; 0 reads the whole batch")
     sp.epilog = i18n.tr("For later photos, list burns first, then use --photos ... --burn-record ID. Supply --disc-id if the disc number is missing or differs from the number on the disc.")
     sp.set_defaults(func=run)
 
@@ -469,12 +472,13 @@ def _read_one(filename, rings_mm, options, threads):
 PARALLEL_MIN_PIXELS = 2_000_000     # reading smaller pictures takes less time than starting a process
 
 
-def _read_together(jobs, rings_mm, threads, begin, done):
+def _read_together(jobs, rings_mm, threads, begin, done, allowance=None):
     """Read several photos at once, each in a process of its own, and call done(digest, reading, lines) for each.
 
     jobs: digest -> (filename, pixels, reader options). A photo whose reading fails here is left out, and so are the
     rest if a process dies (out of memory, say): the caller reads those one at a time and reports them as before."""
-    jobs = {k: v for k, v in jobs.items() if v[1] >= PARALLEL_MIN_PIXELS}
+    if allowance is None:
+        jobs = {k: v for k, v in jobs.items() if v[1] >= PARALLEL_MIN_PIXELS}
     count = photo_workers(threads, [v[1] for v in jobs.values()]) if len(jobs) > 1 else 1
     if count < 2:
         return
@@ -485,18 +489,50 @@ def _read_together(jobs, rings_mm, threads, begin, done):
     begin()
     try:
         with ProcessPoolExecutor(max_workers=count, initializer=keep_full_speed) as pool:
-            waiting = {pool.submit(_read_one, str(name), rings_mm, options, max(1, threads // count)): digest
-                       for digest, (name, _, options) in jobs.items()}
-            for future in as_completed(waiting):
+            def submit(job):
+                digest, (name, _, options) = job
+                return pool.submit(_read_one, str(name), rings_mm, options, max(1, threads // count)), digest
+
+            def completed():
+                if allowance is None:
+                    waiting = dict(map(submit, jobs.items()))
+                    for future in as_completed(waiting):
+                        yield future, waiting[future]
+                    return
+                remaining = iter(jobs.items())
+                waiting = collections.deque()
+                retry_here = False
+                while True:
+                    # Reserve a place for each unfinished photo so the same prefix is read at any worker count.
+                    while not retry_here and len(waiting) < min(count, allowance()):
+                        job = next(remaining, None)
+                        if job is None:
+                            break
+                        try:
+                            waiting.append(submit(job))
+                        except BrokenProcessPool:
+                            retry_here = True
+                    if not waiting:
+                        break
+                    future, digest = waiting.popleft()
+                    yield future, digest
+                    if future.exception() is not None:
+                        retry_here = True
+                if retry_here:
+                    log(i18n.tr("Reading the remaining photos one at a time"))
+
+            for future, digest in completed():
                 try:
                     reading, lines = future.result()
                 except BrokenProcessPool:
-                    raise
+                    if allowance is None:
+                        raise
+                    continue
                 except Exception as exc:
-                    log(f"{Path(jobs[waiting[future]][0]).name}: not read in its own process "
+                    log(f"{Path(jobs[digest][0]).name}: not read in its own process "
                         f"({type(exc).__name__}: {exc}); trying again here")
                     continue
-                done(waiting[future], reading, lines)
+                done(digest, reading, lines)
     except BrokenProcessPool:
         log("A reading process stopped; reading the remaining photos one at a time")
 
@@ -739,7 +775,7 @@ def image_photo_l(geo_summary, output, *, media, device_id=None, disabled=False,
 
 
 def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=None, burn_mode=None, disc_id=None,
-            burn_record=None, phi_out=None, phi_base=None, threads=None):
+            burn_record=None, phi_out=None, phi_base=None, threads=None, stop_after=0):
     """Return and persist both the contract result and the original reader diagnostics.
 
     Geometry is inferred from rings by the frozen reader; geo's fit is not fed back into it.
@@ -786,6 +822,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     inputs = list(photos)
     if not inputs:
         raise ValueError("at least one photo is required")
+    if type(stop_after) is not int or stop_after < 0:
+        raise ValueError(i18n.tr("--stop-after needs a whole number of 0 or more"))
     readings, per_photo, seen = [], [], set()
     cache = os.environ.get("DISCPROBE_PHOTO_CACHE", "1") != "0"
     threads = photo_threads(threads)
@@ -827,13 +865,32 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
 
     # With more than one new photo, read them at once first; the loop below then only puts them in order.
     ready, jobs = {}, {}
-    if threads > 1 and len(inputs) > 1:
+    failures = collections.Counter()
+    has_ok = False
+
+    def allowance():
+        return len(inputs) if has_ok else stop_after - sum(failures.values())
+
+    def tried_new(reading):
+        nonlocal has_ok
+        status = reading["status"]
+        if status == "ok":
+            has_ok = True
+        elif status not in ("duplicate_photo", "unreadable_image"):
+            failures[status] += 1
+
+    if stop_after or (threads > 1 and len(inputs) > 1):
         for _, filename in inputs:
             try:
                 digest = photo_digest(filename)
                 with Image.open(filename) as original:
                     key, options = reader_inputs(original, digest)
-                    if digest not in jobs and not (cache and _cached_reading(folder, key)):
+                    if digest in jobs:
+                        continue
+                    saved = _cached_reading(folder, key) if cache else None
+                    if stop_after and saved and saved["status"] == "ok":
+                        has_ok = True
+                    if not saved:
                         jobs[digest] = (filename, math.prod(original.size), options, key)
             except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
                 continue       # reported by the loop below
@@ -842,10 +899,13 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
             for line in lines:
                 log(line)
             ready[digest] = _cache_reading(folder, jobs[digest][3], reading) if cache else reading
+            if stop_after:
+                tried_new(reading)
             progress(len(inputs) - len(jobs) + len(ready))
 
         _read_together({digest: job[:3] for digest, job in jobs.items()}, rings_mm, threads,
-                       lambda: progress(len(inputs) - len(jobs)), done)
+                       lambda: progress(len(inputs) - len(jobs)), done,
+                       **({"allowance": allowance} if stop_after else {}))
     for i, (ident, filename) in enumerate(inputs, 1):
         digest = None
         progress(i - 1)
@@ -860,7 +920,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                 key, options = reader_inputs(original, digest)
                 if not duplicate and cache and not together:
                     saved = _cached_reading(folder, key)
-                if saved is None:
+                if saved is None and (not stop_after or (not duplicate and allowance())):
                     image = _decode_rgb(original, ImageOps)
         except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
             reading = {"status": "unreadable_image"}
@@ -872,6 +932,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                 reading = saved
                 if not together:
                     log(f"{Path(filename).name}: read before with the same reader; that reading is used")
+            elif image is None:
+                reading = {"status": "not_read"}
             else:
                 try:
                     with _reader_threads(threads):
@@ -887,6 +949,8 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                         reading = _cache_reading(folder, key, reading)
                 finally:
                     image = None
+                if stop_after:
+                    tried_new(reading)
         reading["id"] = ident
         reading["name"] = Path(filename).name
         if Path(filename).resolve().parent == folder / "photos":
@@ -898,19 +962,25 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
             except (OSError, ValueError, AttributeError):
                 pass
         reading["disc_id"] = disc_id
-        reading["input_sha256"] = digest
+        reading["input_sha256"] = None if reading["status"] == "not_read" else digest
         diagnostics = photo_diagnostics(reading)
         if "completion_blocks" in reading:
             diagnostics["completion_blocks"] = reading["completion_blocks"]
         reading.update(diagnostics)
         readings.append(reading)
         status = reading["status"]
+        if status == "not_read":
+            from .zh import TEXT
+            reading.update(reason=NOT_READ_REASON, reason_zh=TEXT[NOT_READ_REASON])
+            diagnostics["reason_zh"] = reading["reason_zh"]
         per_photo.append(dict(id=ident, verdict="ok" if status == "ok" else "unsure", status=status,
-                              reason=REASONS.get(status, "The reader cannot determine a reliable alignment."),
+                              reason=reading["reason"] if status == "not_read" else REASONS.get(
+                                  status, "The reader cannot determine a reliable alignment."),
                               **diagnostics))
-        log(f"{ident}: {status}")
-    group = pcal.combine(readings)
-    agreement = photo_agreement(readings)
+        log(f"{ident}: {i18n.tr(NOT_READ_REASON) if status == 'not_read' else status}")
+    used = [p for p in readings if p["status"] != "not_read"]
+    group = pcal.combine(used)
+    agreement = photo_agreement(used)
     accepted = agreement["written"]
     offset = agreement.get("L_mm") if accepted else None
     result = dict(verdict="ok" if accepted else "unsure", per_photo=per_photo,
@@ -919,6 +989,9 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
                   confidence=None, path=str(folder), outliers=agreement["outliers"])
     single = [p for p in readings if p.get("status") == "ok"]
     result["provisional_mm"] = single[0].get("L_mm") if len(single) == 1 else None
+    if len(used) < len(readings):
+        result["stopped_early"] = dict(read=sum(failures.values()), left=len(readings) - len(used),
+                                       statuses=dict(sorted(failures.items())))
     if media == "bd":
         # The same L in recording units: a drive whose sector count starts a whole unit off shows as a whole number.
         from .imagedisc import BD_RUB_BITS
@@ -937,7 +1010,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
     if burn_record is not None:
         record["burn_record"] = burn_record
     if phi_out is not None:
-        record["phi"] = pcal.combine_phi([p.get("phi") for p in readings])
+        record["phi"] = pcal.combine_phi([p.get("phi") for p in used])
         # Binds the file to this read; named before it exists and dropped below if none is written.
         record["phi"]["read_id"] = secrets.token_hex(8)
         record["phi"]["correction"] = result["phi_correction"] = str(Path(phi_out).resolve())
@@ -965,7 +1038,7 @@ def analyze(run_dir, media, photos, rings_mm=None, *, burner=None, burn_path=Non
         applied = decision["L_mm"] if decision.get("written") and _finite(decision.get("L_mm")) else None
         try:
             written = write_phi_correction(phi_out, record["phi"], folder=folder, fit=fit, base=phi_base,
-                                           applied_L_mm=applied, photos=[p.get("name") for p in readings],
+                                           applied_L_mm=applied, photos=[p.get("name") for p in used],
                                            read_id=record["phi"]["read_id"])
         except ValueError as exc:
             record["phi"]["correction"] = result["phi_correction"] = None
@@ -1145,6 +1218,11 @@ def run(args):
         if threads is not None and threads < 1:
             raise ValueError("--threads needs a positive number")
         options["threads"] = threads
+        stop_after = getattr(args, "stop_after", 0)
+        if stop_after:
+            if getattr(args, "photos", None) is None:
+                raise ValueError(i18n.tr("--stop-after goes with --photos"))
+            options["stop_after"] = stop_after
         if list_burns or selected is not None or burn_log is not None:
             if (args.media != "dvd" or any(getattr(args, key, None) is not None
                     for key in ("burner", "burn_path", "burn_mode", "manual_l"))
@@ -1482,7 +1560,7 @@ class PhotoStore:
             for row in rows:
                 reading = readings.get(row["id"], {})
                 row.update({key: reading.get(key) for key in ("verdict", "status", "reason")})
-                row.update({key: reading[key] for key in ("geometry_locked", "reject_stage", "completion_blocks") if key in reading})
+                row.update({key: reading[key] for key in ("geometry_locked", "reject_stage", "completion_blocks", "reason_zh") if key in reading})
                 if row["id"] in curves:
                     row["phi"] = {k: curves[row["id"]].get(k) for k in ("status", "bend_rms_deg", "bend_max_deg")}
             result = dict(photos=sorted(rows, key=lambda p: (p["time"], p["id"])))
@@ -1582,8 +1660,13 @@ class PhotoStore:
             return {k: row[k] for k in ("id", "name", "url", "time")}
 
     def argv(self, args):
-        if not isinstance(args, dict) or set(args) - {"run", "media", "photos", "rings_mm", "burner", "burn_path", "burn_mode", "disc_id", "burn_record"}:
+        if not isinstance(args, dict) or set(args) - {"run", "media", "photos", "rings_mm", "burner", "burn_path", "burn_mode", "disc_id", "burn_record", "stop_after"}:
             raise ValueError("invalid photo arguments")
+        stop_after = args.get("stop_after", 0)
+        if type(stop_after) is not int or not 0 <= stop_after <= 100:
+            message = "stop_after must be a whole number from 0 to 100"
+            from .zh import TEXT
+            raise ValueError(f"{TEXT[message]} / {message}")
         folder = self.run_dir(args.get("run"))
         if args.get("media") not in ("cd", "dvd"):
             raise ValueError("photo requires cd or dvd media")
@@ -1602,6 +1685,8 @@ class PhotoStore:
         paths = [str(p[0]) for p in photos]
         rings = rings_arg(args.get("rings_mm"))
         argv = ["--run", str(folder), "--media", args["media"], "--photos", *paths]
+        if stop_after:
+            argv += ["--stop-after", str(stop_after)]
         if rings is not None:
             argv += ["--rings-mm", *map(str, rings)]
         if selected is not None:

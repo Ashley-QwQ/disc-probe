@@ -80,7 +80,7 @@ OPTIONS = {
                   "erase": "flag", "resume": "path", "skip_unreadable": "flag"},
     "photo": {"run": "photo", "media": "photo", "photos": "photo", "rings_mm": "photo",
               "burner": "photo", "burn_path": "photo", "burn_mode": "photo", "disc_id": "photo",
-              "burn_record": "photo"},
+              "burn_record": "photo", "stop_after": "photo"},
     # the grating card (gratingcard.py): pictures are ids from /api/grating-picture, never paths; checked in grating_argv
     "gratingcard": {"pictures": "grating", "angles": "grating", "titles": "grating", "axis": "grating",
                     "geo": "grating", "output": "grating", "centre": "grating", "width": "grating", "lang": "grating"},
@@ -1550,7 +1550,8 @@ class Backend:
         if isinstance(record, dict):
             group = record.get("group") if isinstance(record.get("group"), dict) else {}
             listing["group"] = {k: group[k] for k in ("status", "why", "n_ok", "n_agree", "spread_mm") if k in group}
-            listing["read_photos"] = [p.get("id") for p in record.get("per_photo", []) if isinstance(p, dict)]
+            listing["read_photos"] = [p.get("id") for p in record.get("per_photo", [])
+                                      if isinstance(p, dict) and p.get("status") != "not_read"]
             listing["media"] = record.get("media")
             listing["disc_id"] = record.get("disc_id")
             listing["provisional_mm"] = record.get("provisional_mm")
@@ -1837,6 +1838,8 @@ class Backend:
                     job.result["application"] = photo_application(done.get("path") or "")
                     job.result["seconds"] = round(job.finished_at - job.started_at, 1)
                     job.result["outliers"] = done.get("outliers", [])
+                    if "stopped_early" in done:
+                        job.result["stopped_early"] = done["stopped_early"]
                     if isinstance(record, dict) and isinstance(record.get("phi"), dict):
                         from .photo import phi_summary
                         job.result["phi"] = phi_summary(record["phi"])

@@ -352,6 +352,83 @@ def test_a_dead_reading_process_leaves_the_photos_to_be_read_one_at_a_time(tmp_p
     assert len(reader) == 4 and result["verdict"] == "ok"
 
 
+@pytest.mark.parametrize("mode", ["serial", "parallel", "broken"])
+def test_stop_after_counts_new_failures_and_can_resume(tmp_path, monkeypatch, mode):
+    from concurrent.futures import Future
+    from concurrent.futures.process import BrokenProcessPool
+
+    folder = make_run(tmp_path)
+    first, second, third, last = shots(folder)
+    copy = folder / "copy.png"
+    shutil.copy(first[1], copy)
+    bad = folder / "bad.png"
+    bad.write_bytes(b"invalid photo")
+    inputs = [first, ("copy", copy), ("bad", bad), second, third, last]
+    called, submitted = [], []
+
+    def read(image, *args, **kwargs):
+        grey = int(image[0, 0, 0])
+        called.append(grey)
+        return dict(status="ok", L_mm=0.1) if grey == 220 else dict(status="no_rim")
+
+    class Pool:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+
+        def submit(self, fn, filename, *args):
+            submitted.append(filename)
+            future = Future()
+            if mode == "broken" and len(submitted) == 2:
+                future.set_exception(BrokenProcessPool("killed"))
+            else:
+                future.set_result(fn(filename, *args))
+            return future
+
+    monkeypatch.setattr(pcal, "read_photo", read)
+    monkeypatch.setattr("concurrent.futures.ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(photo, "_free_memory", lambda: 64 * 2 ** 30)
+    threads = 1 if mode == "serial" else 2
+    first_read = photo.analyze(folder, "dvd", inputs, threads=threads, stop_after=2)
+    assert called == [60, 120]
+    assert submitted == ([] if threads == 1 else [str(first[1]), str(second[1])])
+    assert first_read["stopped_early"] == dict(read=2, left=2, statuses={"no_rim": 2})
+    assert [p["status"] for p in first_read["per_photo"]] == [
+        "no_rim", "duplicate_photo", "unreadable_image", "no_rim", "not_read", "not_read"]
+    record = json.loads((folder / "photo.json").read_bytes())
+    assert record["photos"][-1]["input_sha256"] is None
+    assert record["photos"][-1]["reason_zh"] == first_read["per_photo"][-1]["reason_zh"]
+    assert len(list((folder / photo.READING_CACHE).glob("*.json"))) == 2
+
+    called.clear()
+    resumed = photo.analyze(folder, "dvd", inputs, threads=threads)
+    assert called == [180, 220]
+    assert "stopped_early" not in resumed and resumed["provisional_mm"] == 0.1
+    fresh = make_run(tmp_path / "fresh")
+    a, b, c, d = shots(fresh)
+    cold = photo.analyze(fresh, "dvd", [a, ("copy", copy), ("bad", bad), b, c, d], threads=1, stop_after=0)
+    assert result_text(resumed, folder) == result_text(cold, fresh)
+    assert saved(folder)["photo.json"].replace(folder.name, fresh.name) == saved(fresh)["photo.json"]
+
+
+def test_stop_after_honours_cached_ok_even_after_new_failures(tmp_path, monkeypatch):
+    folder = make_run(tmp_path)
+    inputs = shots(folder)
+    calls = []
+
+    def read(image, *args, **kwargs):
+        grey = int(image[0, 0, 0])
+        calls.append(grey)
+        return dict(status="ok", L_mm=0.1) if grey == 220 else dict(status="no_rim")
+
+    monkeypatch.setattr(pcal, "read_photo", read)
+    photo.analyze(folder, "dvd", [inputs[0], inputs[-1]], threads=1)
+    calls.clear()
+    result = photo.analyze(folder, "dvd", inputs, threads=1, stop_after=1)
+    assert calls == [120, 180]
+    assert "stopped_early" not in result and result["provisional_mm"] == 0.1
+
+
 @pytest.mark.parametrize("threads, photos, free_gib, expected", [
     (4, 20, 32, 4), (4, 2, 32, 2), (12, 20, 32, 12), (1, 20, 32, 1),
     (4, 20, 2, 2), (4, 20, 0.5, 1), (4, 20, None, 4)])

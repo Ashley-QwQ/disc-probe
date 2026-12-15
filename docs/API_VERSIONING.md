@@ -228,6 +228,19 @@ many at once, as far as free memory allows, and images are made by that many pro
 `/api/version` returns `job_cores` with `max` and what each kind of job uses when `cores`
 is left out (`photo`, `image`).
 
+API 1.17 adds optional `photo-stop-after`. `POST /api/run` action `photo` accepts
+`args.stop_after`, an integer from 0 to 100. The default, 0, reads the entire
+batch. A positive value stops starting new photos after that many new readings
+fail and no photo has passed. Duplicate and undecodable images do not count.
+Previously saved readings do not count toward the limit, and any saved `ok`
+reading for this batch allows the job to finish. Work in progress is saved.
+Skipped photos have `status:"not_read"`, `reason` (English), `reason_zh`
+(Chinese), `geometry_locked:false`, and `reject_stage:null` in the result and
+`GET /api/photos`. They are omitted from the listing's `read_photos`. A stopped
+job returns `stopped_early` with `read` (new failed readings), `left` (photos
+skipped), and `statuses` (counts by failure status). Run again with the same
+photo IDs and `stop_after` omitted or 0 to read the remaining photos.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in
