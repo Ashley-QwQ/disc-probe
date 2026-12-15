@@ -20,12 +20,13 @@
 .lb-layer.off { opacity: 0; transition: opacity 320ms ease-out; }
 .lb-layer.off.lit { opacity: 1; }
 .lobby.screen-lit .lb-label[data-target="screen"] { color: var(--lb-screen-ink); }
-.lb-layer.lift > img { translate: 0 -8px; filter: brightness(1.03); }
+/* the lift is 8 px on the screen at any window size: the world is scaled by k, so lobby.js sets --lift to -8px / k */
+.lb-layer.lift > img { translate: 0 var(--lift, -8px); filter: brightness(1.03); }
 .lb-hit { position: absolute; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
 .lb-hit:focus { outline: none; }
 .lb-outline { position: absolute; overflow: visible; pointer-events: none; transition: translate 220ms var(--ease); }
 .lb-outline polygon { fill: none; stroke: var(--copper); stroke-width: 3; stroke-linejoin: round; opacity: 0; transition: opacity 180ms; }
-.lb-outline.own.hot { translate: 0 -8px; }
+.lb-outline.own.hot { translate: 0 var(--lift, -8px); }
 .lb-outline.hot polygon { opacity: 0; }
 .lb-hit:focus-visible ~ .lb-outline polygon, .lb-outline:has(~ .lb-hit:focus-visible) polygon { opacity: 1; stroke-width: 4; }
 /* a label printed flat on its object's face, as the disc library writes on its floor (the old lobby):
@@ -50,7 +51,7 @@
 .lb-lamp-hint { position: absolute; padding: 8px 12px; font: 600 28px / 1.2 var(--font); color: var(--ink-2);
   background: var(--paper); border-radius: 4px; opacity: 0; transition: opacity 180ms; }
 .lobby.lamp-hot .lb-lamp-hint { opacity: 1; }
-.lb-label.own.hot { translate: 0 -8px; }
+.lb-label.own.hot { translate: 0 var(--lift, -8px); }
 .lb-rug-greeting { font-family: "LobbyHand", sans-serif; font-weight: 400; font-size: calc(var(--h) * .4); letter-spacing: .04em; color: var(--ink-2); }
 .lb-rug-greeting > i { border: 0; padding: .08em; }
 

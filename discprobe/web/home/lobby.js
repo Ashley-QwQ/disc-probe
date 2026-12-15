@@ -307,6 +307,7 @@ function fit() {
   const [W, H] = M.size, vw = innerWidth, vh = innerHeight;
   const k = Math.min(vw / W, vh / H) * (vw < 720 ? 1.25 : 1);
   L.k = k;
+  L.world.style.setProperty("--lift", `${(-8 / k).toFixed(2)}px`);   // a hovered object rises 8 screen px (lobby.css)
   L.world.style.transform = `translate(${((vw - W * k) / 2).toFixed(1)}px, ${((vh - H * k) / 2).toFixed(1)}px) scale(${k.toFixed(5)})`;
 }
 
