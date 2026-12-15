@@ -204,7 +204,8 @@ export function resumeSaved(homeApi, item, {skip = false} = {}) {
   flow.detected = {media:item.row, mid:item.mid, capacity_sectors:item.capacity_sectors};
   flow.blankSectors = item.capacity_sectors;
   flow.geo = {path:issue.geo, verdict:issue.verdict, measurement:{missing_mm:issue.missing_mm,
-    span_mm:issue.span_mm, can_resume:issue.can_resume, ...(issue.stopped ? {retry_kind:"rung"} : {})}};
+    span_mm:issue.span_mm, can_resume:issue.can_resume, completion_status:issue.completion_status,
+    correction_validation:issue.correction_validation, ...(issue.stopped ? {retry_kind:"rung"} : {})}};
   flow.calibratedOk = false;
   flow.calibrationReason = issue.reason;
   flow.realPhase = "review";
@@ -243,9 +244,9 @@ async function burnCheckDisc() {
   f.checkMaking = -1; f.checkError = null; paint();
   try {
     const output = `iso/${cd ? 'cd-target' : 'check'}-${Date.now()}.iso`;
-    await realJob("checkdisc", { geo, output });
+    const made = await realJob("checkdisc", { geo, output });
     const iso = await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);
-    iso.target = true; iso.geo = geo;
+    iso.target = true; iso.geo = geo; iso.cleanup = made?.iso_cleanup;
     const burnPage = await loadModule("./burn.js", import.meta.url);
     const id = api.selectedDrive(), drive = { id, name: id, speeds: [] };
     const otherOnly = cd && api.platform?.() === "win32";
@@ -1573,16 +1574,18 @@ function realPaint() {
     const recovery = reviewAction();
     const kind = recoveryKind(flow);
     if (kind === 'coverage') text = liveText('实测范围有空档', 'Measurement has gaps');
+    if (kind === 'correction') text = liveText('角度修正没通过', 'Angle correction did not pass');
     if (kind === 'calibration_failed') text = liveText('标定未完成', 'Calibration incomplete');
     const severity = kind === 'good' ? 'good' : ['too_noisy','drive_changed','media'].includes(kind) ? 'error' : 'warn';
     // a stamp of equal weight whatever it says, then three lines: what it means, for the picture, what now
     const zh = api.lang() === "zh" ? 0 : 1;
     const STAMP = { good: ["可用", "Usable"], usable: ["可用", "Usable"], narrow_span: ["范围偏窄", "Narrow"], too_noisy: ["太吵", "Too noisy"],
       drive_changed: ["光驱变了", "Drive changed"], stopped_early: ["中途停了", "Stopped"], media: ["读不出", "Unreadable"], rotation: ["转速不稳", "Unsteady"],
-      coverage: ["范围待补测", "Gaps in coverage"], calibration_failed: ["未完成", "Incomplete"], slow: ["读盘太慢", "Reading too slowly"],
+      coverage: ["范围待补测", "Gaps in coverage"], correction: ["修正没通过", "Check failed"], calibration_failed: ["未完成", "Incomplete"], slow: ["读盘太慢", "Reading too slowly"],
       unknown: ["不知道", "Unknown"] }[kind] ?? ["不知道", "Unknown"];
     const FOR = { good: ["可以用来刻图。", "Good for a picture."], usable: ["可以刻图，边缘可能有小偏差。", "Good for a picture; the edges may be slightly off."],
       narrow_span: ["测到的范围以外可能偏。", "Outside the measured range it may be off."], stopped_early: ["只测到一部分，还不能用来刻图。", "Only part was measured; not for a picture yet."],
+      correction: ["先别拿去刻，图可能会弯。", "Do not burn with it yet; the picture may come out bent."],
       media: ["这张盘不能用来测。", "This disc cannot be measured."] }[kind] ?? ["还不能用来刻图。", "Not for a picture yet."];
     html = `<div class="cal-stamp"><b>${STAMP[zh]}</b><dl>` +
       `<div><dt>${liveText("意思", "Means")}</dt><dd>${esc(measurementRecovery(flow)[api.lang()])}</dd></div>` +
@@ -1600,7 +1603,7 @@ function realPaint() {
     if (retryPart) {
       if (ok) html += `<p>${liveText('这次测转速时读数有些乱。也可以换个速度重测。', 'The rotation readings were noisy. You can also try measuring at a different speed.')}</p>`;
       html += readRetryOptions(retryPart);
-      if (!ok && kind !== 'coverage') html += `<p>${usbRetryWords()}</p>`;
+      if (!ok && !['coverage', 'correction'].includes(kind)) html += `<p>${usbRetryWords()}</p>`;
       if (kind === 'media') html += checkMeasurementDisc();
       if (recovery.id === 'coverage' && part?.measurement?.retry_kind === 'rung') html += `<p>${liveText(
         '继续测时，请使用同一张盘、同一台光驱和原来的读取速度。换速度会重新检查转速并开始新一次测量。',
@@ -1616,7 +1619,7 @@ function realPaint() {
     const details = ok
       ? liveText('想把这次测量用于同批光盘，点右下角继续。', 'To use this measurement for discs from the same batch, continue with the button at the bottom right.')
       : liveText(`要继续，点右下角的“${button}”。如果需要重测，先留着这张测量盘。`, `To continue, choose “${button}” at the bottom right. If you need to measure again, keep this measurement disc.`);
-    const reason = ['media', 'slow'].includes(part?.measurement?.retry_kind) ? '' : kind === 'coverage' && flow.calibrationReason === 'the preset was not written'
+    const reason = kind === 'correction' || ['media', 'slow'].includes(part?.measurement?.retry_kind) ? '' : kind === 'coverage' && flow.calibrationReason === 'the preset was not written'
       ? liveText('补齐空档后才能保存预设。', 'The preset can be saved once the gaps have been measured.')
       : flow.calibrationReason ? stopText(flow.calibrationReason) : '';
     const chart = calchart.resultChart(flow.geo?.measurement, { zh: api.lang() === "zh" });
@@ -1742,7 +1745,7 @@ function realPaint() {
   const burnNotice=phase==='burn'&&!cdHere()&&(!flow.burnInspection||flow.burnInspection.gate||flow.burnInspection.error||flow.eraseRequested);
   const cd = flow.detected?.media === 'cd';
   const noDrive = phase === "inspect" && !api.selectedDrive?.();   // the step's words say what to do; "after checking" cannot happen yet
-  const advice = flow.error || badBurn || burnNotice || noDrive || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: savedPhotoConfirmed(flow), cd,
+  const advice = flow.error || badBurn || burnNotice || noDrive || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, resume: phase === "review" && reviewAction().id === "coverage", photoTaken: savedPhotoConfirmed(flow), cd,
     onward: phase === "saved" && !checkDiscOffered() && !!(flow.savedBatch || (returnTo && flow.fromWork)),
     external: phase === "burn" && cdHere() });
   $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;

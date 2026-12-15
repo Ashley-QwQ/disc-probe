@@ -2,6 +2,7 @@
 // The page, the preview's checklist and the tests all ask here, so what the checklist says is what is made.
 // Pure functions: no DOM, no fetch.
 import { calibratedBatch } from "../batches.mjs";
+import { correctionFailed } from "../guidance.mjs";
 
 // The two textures of a black-and-white burn, per disc kind (the core's own defaults: `image --dark/--light`,
 // cdimage 0D/AA). Background (slot 0) is light; every other material is dark.
@@ -66,6 +67,16 @@ const importedChoice = (item, entry, media) => {
         name: item.name ?? "", ...(nominal ? { nominal } : {}) }
     : { path: null, source: "none", name: item.name ?? "", importProblem: entry ? "range" : "incompatible" };
 };
+// The newer measurement this choice passes over because its angle correction cannot be used, or null. The core refuses
+// `--geo latest` then (guide.unusable_newer); the page names a run itself, so it has to say it.
+export function passedOver(geo, catalogue = []) {
+  if (!geo?.path || !["batch", "saved", "latest"].includes(geo.source)) return null;
+  const at = path => /-(\d{8}-\d{6})/.exec(String(path ?? ""))?.[1] ?? "";
+  const issues = catalogue.filter(x => geo.source === "latest" || same(geo.path, x.geo)).map(x => x.calibration_issue)
+    .filter(x => correctionFailed(x) && at(x.geo) > at(geo.path));
+  const newest = issues.sort((a, b) => at(b.geo).localeCompare(at(a.geo)))[0];
+  return newest ? { geo: geo.path, newer: newest.geo, can_resume: !!newest.can_resume } : null;
+}
 export function geoChoice(plan, catalogue = [], latest = null) {
   if (plan?.batchDeferred) return { path: null, source: "none", name: "" };
   const item = plan?.item;

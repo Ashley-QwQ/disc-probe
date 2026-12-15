@@ -153,6 +153,9 @@
 .pw-d-discs li { padding: 5px 0; font-size: 15px; }
 .pw-d-discs span { color: var(--ink-2); }
 .pw-code { font-weight: 800; font-stretch: 112%; }
+.pw-d-remake { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 6px; }
+.pw-d-remake[hidden] { display: none; }
+.pw-d-remake-note { flex: 0 1 auto; margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
 .pw-d-iso { display: block; color: var(--ink-3-text); overflow-wrap: anywhere; }
 .pw-d-log li { display: grid; grid-template-columns: 11.5em 1fr; gap: 0 12px; padding: 4px 0; font-size: 15px; }
 .pw-d-log time { font: 12.5px / 1.9 var(--mono); color: var(--ink-3-text); }

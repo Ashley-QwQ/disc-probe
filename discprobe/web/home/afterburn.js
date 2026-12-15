@@ -185,8 +185,8 @@ async function checkDisc() {
   if(!geo)throw Error(L('这次刻录没有关联测量，请先核对作品。','No measurement is linked to this burn. Check the work first.'));
   message(L('正在生成检查盘；还不会刻录。','Generating a check disc; no write has started.'));
   const output=`iso/check-${Date.now()}.iso`;
-  await api.backend.job({action:'checkdisc',media:'dvd',args:{geo,output}});
-  const iso=await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);iso.target=true;iso.geo=geo;
+  const made=await api.backend.job({action:'checkdisc',media:'dvd',args:{geo,output}});
+  const iso=await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);iso.target=true;iso.geo=geo;iso.cleanup=made?.iso_cleanup;
   const drive={id:r.drive,name:r.drive,speeds:[]};
   const request=(speed,erase)=>({action:'burn',drive:drive.id,media:'dvd',
     args:{iso:iso.path,...(speed?{speed}:{}),...(erase?{erase:true}:{})}});

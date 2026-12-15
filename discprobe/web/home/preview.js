@@ -3,7 +3,9 @@ import { observeActivity } from "./kit/shared.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { drawFileGuides } from "./design/disc-files.mjs";
 import { drawLampStage, lampStage } from "./design/lamp-stage.mjs";
-import { skippedRadiiWords } from "./guidance.mjs";
+import { olderInUse, skippedRadiiWords } from "./guidance.mjs";
+import { hasCapability } from "./handshake.mjs";
+import { cleanupWords, jobCleanup, remake, remakeWords } from "./iso-recipes.mjs";
 import { photoCountAdvice } from "./photowords.mjs";
 import { geometryId, importedPresetWords } from "./batches.mjs";
 import {loadModule} from "./kit/load-module.mjs";
@@ -243,6 +245,7 @@ function buildRight() {
         (imported ? (api.lang() === "en" ? ". " : "。") + importedPresetWords(api.lang()) : ""))) +
     (c.geo === "none" ? "" : c.nominal ? row(c.inRange ? null : false, c.inRange ? t.ck.nominalRange : t.ck.nominalCut)
       : row(c.inRange, (c.inRange ? t.ck.inRange : t.ck.outRange) + (c.ring && !c.skipped?.length ? t.ck.measured(c.ring) : ""))) +
+    (c.passedOver ? row(false, olderInUse(c.passedOver)[api.lang()]) : "") +
     (c.skipped?.length ? row(null, skippedRadiiWords(c.skipped)[api.lang()]) : "") +
     row(c.levels === 2, burnWords) +
     (effects ? row(false, !c.canExperiment ? t.ck.fxCd : effects === "experimental" ? t.ck.fxExp : t.ck.fxBw) : "") +
@@ -263,11 +266,13 @@ function buildRight() {
   const eta = busy && s.fraction > .03 && s.fraction < 1 && s.t0
     && (!s.imageStage || s.imageStage === "writing the image")
     ? (Date.now() - s.t0) / 1000 * (1 - s.fraction) / s.fraction : null;
+  const rw = remakeWords(api.lang());
   const fileBody = s.phase === "idle" && !s.checkIso ? "" : (`<section class="${busy ? "pv-now" : ""}"><h3>${t.file}</h3>` +
     (ready ? `<p class="note">${s.iso.experimental && !grating ? t.madeExp : t.made}</p>` +
       `<div class="pv-file"><b>${esc(s.iso.path.split(/[\\/]/).pop())}</b><span class="mono">${fmtBytes(s.iso.bytes)} · ${s.iso.sectors.toLocaleString()} ${t.sectors}</span></div>` +
       `<details class="pv-more"><summary>${t.details}</summary><p class="note mono">${esc(s.iso.path)}</p>${s.iso.geo ? `<p class="note mono">${t.geoUsed}: ${esc(s.iso.geo)}</p>` : ""}</details>` +
-      `<div class="row2"><button class="sbtn" type="button" data-a="make">${t.again}</button></div>`
+      `<div class="row2"><button class="sbtn" type="button" data-a="make">${t.again}</button></div>` +
+      (cleanupWords(s.iso.cleanup, api.lang()) ? `<p class="note pv-cleared">${esc(cleanupWords(s.iso.cleanup, api.lang()))}</p>` : "")
     : busy ? `<div class="pv-gen" aria-hidden="true"></div>` +
       // the bar the page had before the filling disc (64f6884): percent and time left when the core reports progress
       `<div class="pv-bar live" role="progressbar" aria-valuemin="0" aria-valuemax="100" ${pct == null ? "" : `aria-valuenow="${pct}"`} aria-label="${esc(stage)}"><i style="--f:${s.fraction ?? 0}" class="${s.fraction ? "" : "indet"}"></i></div>` +
@@ -278,10 +283,10 @@ function buildRight() {
     : (s.phase === "failed" ? `<div class="note pv-err" role="alert">${errorHTML(explain(s.error, api.lang(), {fallback: {
         text: s.code === "nogeo" ? s.error?.message ?? s.error : t.failed,
         next: api.lang() === "en" ? "Open Details, then return to Design to check this work." : "展开详情，再回设计页检查这件作品。",
-      }}), api.lang())}</div>` : `<p class="note">${s.phase === "unverified" ? t.unverified : s.phase === "restoring" ? t.checkingFile : s.phase === "cancelled" ? t.cancelled : t.fileNote}</p>`) +
+      }}), api.lang())}</div>` : `<p class="note">${s.differs ? esc(rw.mismatch(s.differs.original_core_version, s.differs.core_version)) : s.cleaned ? rw.cleared : s.phase === "unverified" ? t.unverified : s.phase === "restoring" ? t.checkingFile : s.phase === "cancelled" ? t.cancelled : t.fileNote}</p>`) +
       // no geometry yet: the way on is calibrating, not making the file again
       (s.code === "nogeo" && ctx.calibrate ? `<button class="sbtn wide pv-make" type="button" data-a="calibrate">${t.calibrate}</button>`
-        : "")) + "</section>");
+        : s.cleaned?.job && hasCapability("iso-recipes") ? `<button class="sbtn wide" type="button" data-a="remake">${rw.remake}</button>` : "")) + "</section>");
   // while making, the file is the one thing that matters: it comes first, the checklist folds to a line
   const macNote = mac ? '<p class="note">' + (api.lang() === 'en'
     ? 'Optical drives are not supported on macOS yet. Save the image to burn on Windows or Linux.'
@@ -466,6 +471,28 @@ async function restoreImage(work, signal) {
   buildRight();
   void followImage(status.job, job, signal);
 }
+// The work's image was cleared by the core: make the same one again and compare it (iso-recipes.mjs). Anything but
+// the same image is said and never offered to burn; a new burn file is the way on.
+async function remakeImage() {
+  const {cleaned} = state, work = ctx.imageWork?.();
+  if (!cleaned?.job || state.phase === "making") return;
+  const job = state = ctx.state = {phase:"making", fraction:null, stage:remakeWords(api.lang()).making, ctl:new AbortController(), t0:Date.now()};
+  const jobCtx = ctx; remember(jobCtx, job);
+  job.ctl.signal.addEventListener("abort", () => { if (job.jobId) api.backend.cancel(job.jobId).catch(() => {}); }, {once:true});
+  buildRight();
+  try {
+    const result = await remake(api.backend, {job:cleaned.job}, ({job:id, fraction}) => {
+      if (id && !job.jobId) { job.jobId = id; if (job.ctl.signal.aborted) api.backend.cancel(id).catch(() => {}); }
+      if (Number.isFinite(fraction)) job.fraction = Math.max(job.fraction ?? 0, Math.min(1, fraction));
+      if (state === job) buildRight();
+    });
+    if (job.phase !== "making" || job.ctl.signal.aborted) return;
+    finish(jobCtx, job, result.status === "match" ? await imageStatus(work ? {work} : {job:cleaned.job}) : {phase:"unverified", differs:result});
+  } catch (error) {
+    if (job.ctl.signal.aborted) return;
+    finish(jobCtx, job, {...imageFailure(error), phase:"failed"});
+  }
+}
 async function followImage(id, job, signal) {
   while (!signal.aborted && state === job) {
     await new Promise(resolve => setTimeout(resolve, 750));
@@ -475,6 +502,8 @@ async function followImage(id, job, signal) {
     catch { continue; }
     if (signal.aborted || state !== job) return;
     if (status.phase !== "making") {
+      if (status.iso) status.iso.cleanup = await jobCleanup(api.backend, id);
+      if (signal.aborted || state !== job) return;
       state = ctx.state = status;
       if (status.iso) ctx.setEffects?.(status.iso.experimental ? "experimental" : "bw");
       buildRight();
@@ -679,6 +708,7 @@ function bind(signal) {
     const a = e.target.closest("[data-a]")?.dataset.a;
     if (a === "reset-look") { Object.assign(look, lookFromDesign(), PHOTO_DEFAULTS); buildRight(); draw(); }
     if (a === "make") make();
+    if (a === "remake") void remakeImage();
     if (a === "checkdisc") makeCheck();
     if (a === "calibrate") void detour();
     if (a === "cancel") cancel();

@@ -101,10 +101,36 @@ export function photoSaveWords(decision = {}) {
   const reason = reasons[decision.reason] || pair('没有已确认写入的 L，数值未知。', 'No confirmed saved L; its value is unknown.');
   return pair('沿轨常数没写进去：' + reason.zh, 'Along-track constant not written: ' + reason.en);
 }
+// The radii were measured, but the angle correction this disc needs cannot be used as it is (guide.UNUSABLE_CORRECTION).
+export const correctionFailed = m => ['correction_unvalidated', 'correction_incomplete'].includes(m?.completion_status);
+export function correctionReason(m = {}) {
+  const v = m.correction_validation ?? {};
+  if (m.completion_status === 'correction_incomplete') return pair(
+    '半径都测到了，但重复测到的点太少，算不出这张盘需要的角度修正。',
+    'The radii were measured, but too few points were read twice to work out the angle correction this disc needs.');
+  if (v.probe_limit === 'time' && !v.independent_checks) return pair(
+    '半径都测到了，但时间用完了，角度修正还没检查过。',
+    'The radii were measured, but the time ran out before the angle correction could be checked.');
+  return pair('半径都测到了，但角度修正没通过检查。', 'The radii were measured, but the angle correction did not pass its checks.');
+}
+export const correctionNext = canResume => canResume
+  ? pair('把这张测量盘放回同一台光驱，接着测，不用重刻。', 'Put this measurement disc back in the same drive and continue measuring. It need not be burned again.')
+  : pair('留着这张测量盘，再测一次。', 'Keep this measurement disc and measure it again.');
+// When a result folder was measured, from its name (geo-E-20261215-100000): "12-15 10:00".
+export const measuredAt = path => /-\d{4}(\d\d)(\d\d)-(\d\d)(\d\d)\d\d/.exec(String(path ?? ''))?.slice(1)
+  .reduce((s, x, i) => s + ['', '-', ' ', ':'][i] + x, '') ?? null;
+// An older measurement in use although a newer one failed on its angle correction.
+// inLibrary: the page that says it is the disc library itself.
+export function olderInUse({geo, newer, can_resume}, {inLibrary = false} = {}) {
+  const old = measuredAt(geo), last = measuredAt(newer);
+  return pair(`最近一次测量${last ? `（${last}）` : ''}的角度修正没通过，现在用的是之前那次${old ? `（${old}）` : ''}，刻出来可能会弯。${inLibrary ? '' : can_resume ? '先去盘库接着测。' : '先去盘库重测。'}`,
+    `The angle correction of the latest measurement${last ? ` (${last})` : ''} did not pass. The one before it${old ? ` (${old})` : ''} is in use, and the picture may come out bent.${inLibrary ? '' : can_resume ? ' Continue measuring from the disc library first.' : ' Measure again from the disc library first.'}`);
+}
 // Body copy never contains terminal syntax. Actions are resolved from the same verdict.
 export function recoveryKind(result = {}) {
   const part = result.geo || result.timing || result;
   const m = part.measurement || {}, reason = m.stopped || '';
+  if (result.geo && correctionFailed(m)) return 'correction';
   const retry = {media:'media', slow:'slow', rung:'stopped_early', rotation:'rotation', unknown:'unknown',
     noisy:part.verdict === 'usable' ? 'usable' : 'too_noisy'}[m.retry_kind];
   if (retry) return retry;
@@ -118,6 +144,10 @@ export function recoveryKind(result = {}) {
 export function measurementRecovery(result = {}) {
   const part = result.geo || result.timing || result, m = part.measurement || {}, a = m.speed_advice;
   const kind = recoveryKind(result);
+  if (kind === 'correction') {
+    const why = correctionReason(m), next = correctionNext(m.can_resume);
+    return pair(`${why.zh}${next.zh}`, `${why.en} ${next.en}`);
+  }
   if (m.retry_kind === 'rung') {
     return m.failed_rung
       ? pair(`第 ${m.failed_rung} 级读不稳。已测的点还在，先留着这张测量盘。`, `Reading became unstable at rung ${m.failed_rung}. The saved points are still there. Keep this measurement disc.`)
@@ -177,6 +207,8 @@ export function recoveryAction(result = {}, {skipSupported = false} = {}) {
     const bands = skipRadiiBands(result.geo.measurement ?? {});
     if (bands.length) return {id:'skip', label:skipRadiiLabel, bands};
   }
+  if (kind === 'correction' && result.geo.path && result.geo.measurement.can_resume)
+    return {id:'coverage', label:pair('接着测', 'Continue measuring')};
   if (result.geo?.path && result.geo.measurement?.retry_kind === 'rung' && result.geo.measurement.can_resume)
     return {id:'coverage', label:pair('从中断处继续测几何', 'Continue geometry from the interruption')};
   if (kind === 'coverage' && result.geo?.path && result.geo.measurement.can_resume)
@@ -429,7 +461,9 @@ export function stepAdvice(phase, ctx = {}) {
     geo: [pair('测完后会显示测到的范围和误差。', 'The measured range and error appear in the result.'), pair('等光驱读完。底部任务条显示剩余时间。', 'Leave the drive to finish reading. The task bar shows the time left.')],
     saving: [pair('预设写好了没有，写完才知道。', 'Whether the preset was written is known once it is.'), pair('等一下。', 'Wait a moment.')],
     review: ctx.good === false
-      ? [pair('这次结果不能依赖。', 'This result cannot be relied on.'), pair('按下面的提示重测。这不需要再刻一张盘。', 'Measure again as the notes below say. This does not need another disc.')]
+      ? [pair('这次结果不能依赖。', 'This result cannot be relied on.'), ctx.resume
+          ? pair('放回这张测量盘，接着测。不用再刻一张盘。', 'Put this measurement disc back and continue measuring. No other disc is needed.')
+          : pair('按下面的提示重测。这不需要再刻一张盘。', 'Measure again as the notes below say. This does not need another disc.')]
       : ctx.cd
         ? [pair('CD 光靠读盘定不准位置，还要拍照。', 'Reading alone cannot place a CD picture exactly; it needs photos too.'), pair('刻一张标靶盘，再用手机拍照。' + photoCountAdvice.zh, 'Burn a target disc and photograph it with your phone. ' + photoCountAdvice.en)]
         // a DVD: the PCAL-C check disc (checkdisc.py) is the default step after saving (calibrate.js burnCheckDisc)

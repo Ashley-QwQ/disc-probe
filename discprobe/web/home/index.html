@@ -882,7 +882,7 @@
         </div>
       </div>
     </div>
-    <div class="library-actions">
+    <div class="library-actions" id="library-first">
       <button class="btn" id="library-design" type="button" hidden></button>
       <button class="btn" id="library-export" type="button" hidden></button>
       <button class="btn" id="library-check" type="button" hidden></button>
@@ -944,7 +944,7 @@
   import {errorToast, explain, showError, showNotice} from "./kit/errors.mjs";
   import { handshake, hasCapability } from "./handshake.mjs";
   import { savedBurnWords } from "./photowords.mjs";
-  import { plannedSkipWords, skippedRadiiWords, skipRadiiBands, skipRadiiLabel, skipRadiiRetry } from "./guidance.mjs";
+  import { correctionFailed, correctionNext, correctionReason, olderInUse, plannedSkipWords, skippedRadiiWords, skipRadiiBands, skipRadiiLabel, skipRadiiRetry } from "./guidance.mjs";
   await handshake();
   import * as backend from "./api.js";
   import { coresEntry, paintCores } from "./cores.mjs";
@@ -1477,7 +1477,7 @@
       w.measurementBusy].filter(Boolean).join("　");
   }
   const libraryWords = () => lang === "zh" ? {
-    start:"标定新的一批盘", resume:"补测空档", continue:"从中断处续测", remove:"删除", cancel:"取消", undo:"撤销",
+    start:"标定新的一批盘", resume:"补测空档", continue:"从中断处续测", goOn:"接着测", bent:"最近一次测量的角度修正没通过", remove:"删除", cancel:"取消", undo:"撤销",
     photo:"拍照校准", photoShort:"待确认沿轨常数", photoStatus:"几何已测，还差一步：确认沿轨常数",
     photoWhy:"拍摄标靶盘来确认沿轨常数 L，否则径向线可能扭曲。", usable:"可用", unmeasured:"未标定", imported:"导入的预设",
     design:"先去做图", export:"导出 DIS 预设", check:"刻检查盘 / 拍照校准", targetAgain:"重拍标靶盘 / 再刻一张", rename:"改名", remeasure:"重新标定",
@@ -1492,7 +1492,7 @@
     files:"将移走的文件和目录", shared:"其他批次共用，会保留", works:"使用此批次的作品", keep:"删除批次，保留作品", both:"同时删除批次和作品",
     moved:"移到回收站", deleted:n => `已将“${n}”移到回收站。`, restored:"已恢复批次。"
   } : {
-    start:"Calibrate a new batch", resume:"Measure missing radii", continue:"Resume measurement", remove:"Delete", cancel:"Cancel", undo:"Undo",
+    start:"Calibrate a new batch", resume:"Measure missing radii", continue:"Resume measurement", goOn:"Continue measuring", bent:"Latest angle correction did not pass", remove:"Delete", cancel:"Cancel", undo:"Undo",
     photo:"Calibrate with photos", photoShort:"Along-track constant unconfirmed", photoStatus:"Geometry measured: confirm the along-track constant",
     photoWhy:"Photograph the target disc to confirm the along-track constant L. Radial lines may twist until it is confirmed.", usable:"Usable", unmeasured:"Not calibrated", imported:"Imported preset",
     design:"Design first", export:"Export DIS preset", check:"Burn a check disc / calibrate with photos", targetAgain:"Retake target photos / burn another", rename:"Rename", remeasure:"Recalibrate",
@@ -1511,6 +1511,9 @@
   function calibrationIssueText(issue, w) {
     const bands = issue.missing_mm?.map(band => band.map(n => n.toFixed(1)).join("–") + " mm").join(" · ");
     const skips = librarySkipBands(issue);
+    if (correctionFailed(issue)) return [issue.previous_usable && issue.using
+      ? olderInUse({geo:issue.using, newer:issue.geo, can_resume:issue.can_resume}, {inLibrary:true})[lang]
+      : correctionReason(issue)[lang], correctionNext(issue.can_resume)[lang]].join(lang === "en" ? " " : "");
     const why = [issue.previous_usable && w.recent, bands && w.gaps(bands),
       issue.stopped ? w.stopped : !bands && !issue.previous_usable && w.rejected,
       skips.length ? `${skipRadiiRetry(issue.can_resume)[lang]} ${plannedSkipWords(skips)[lang]}` : issue.can_resume ? w.retry : w.remeasureAdvice];
@@ -1582,6 +1585,7 @@
     $("mid").textContent = [item.mid && item.mid !== name ? item.mid : null, item.rw ? t.rw : null].filter(Boolean).join(" · ");
     $("mid").hidden = !$("mid").textContent;
     $("indrive").hidden = !item.inDrive;
+    const bent = correctionFailed(item.calibration_issue);      // its way on is the first button, not one under Details
     let icon, label, why, facts;
     if (fresh) {
       [icon, label, why] = ["i-plus", ...t.newState];
@@ -1601,7 +1605,8 @@
       if (item.s === "incomplete") [icon, label] = ["i-warn", w.incomplete];
       if (usable) [icon, label, why] = ["i-good", t.good[0], check ? w.dvdWhy : w.readyWhy];
       if (photo) [icon, label, why] = ["i-warn", w.photoStatus, w.photoWhy];
-      if (item.calibration_issue) why += ` ${calibrationIssueText(item.calibration_issue, w)}`;
+      if (bent) [icon, label, why] = ["i-warn", w.bent, calibrationIssueText({...item.calibration_issue, using:item.geo}, w)];
+      else if (item.calibration_issue) why += ` ${calibrationIssueText({...item.calibration_issue, using:item.geo}, w)}`;
       if (item.skipped_mm?.length) why += ` ${skippedRadiiWords(item.skipped_mm)[lang]}`;
       if (measuring) [icon, label, why] = ["i-drive", w.measuring, measurementWords(item, w)];
       const sectors = "capacity_sectors" in item ? item.capacity_sectors : item.sectors;
@@ -1609,7 +1614,7 @@
         [t.left, item.left == null ? null : item.of == null ? fmt(item.left) : t.leftVal(item.left, item.of)],
         [t.last, item.last], [t.usedDrive, item.drive]];
     }
-    $("status").dataset.s = drive ? "drive" : photo ? "photo" : item.s;
+    $("status").dataset.s = drive ? "drive" : bent && !measuring ? "incomplete" : photo ? "photo" : item.s;
     $("status").innerHTML = `<svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg>${esc(label)}`;
     showNotice($("why"), pendingWhy ?? (backendError ? explain(backendError,lang) : why),lang);
     pendingWhy = null;
@@ -1639,7 +1644,9 @@
     // the way back to the photos, also after they were adopted and a picture was burned: add or retake
     const cdTarget = !backend.mock && col === "cd" && usable && !photo && !!item.geo && hasCapability("cd-photo-target");
     button("library-check-photo", cdTarget ? w.targetAgain : savedBurnWords.again_entry[lang], cdTarget || check && hasCapability("photo-burn-recovery"));
-    button("library-resume", item.calibration_issue?.stopped ? w.continue : w.resume, item.calibration_issue?.can_resume && hasCapability("geo-coverage"));
+    const ways = document.querySelector(bent ? "#library-first" : "#library-more .library-actions"), resume = $("library-resume");
+    if (resume.parentElement !== ways) ways.prepend(resume);
+    button("library-resume", bent ? w.goOn : item.calibration_issue?.stopped ? w.continue : w.resume, item.calibration_issue?.can_resume && hasCapability("geo-coverage"));
     const skips = librarySkipBands(item.calibration_issue);
     button("library-skip-radii", skipRadiiLabel[lang], skips.length > 0);
     button("library-remeasure", w.remeasure, (usable || !!item.calibration_issue) && !backend.mock && !measuring);
