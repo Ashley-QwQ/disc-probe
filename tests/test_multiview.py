@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from discprobe.synth.multiview import PIXEL_MM, solve
+from discprobe.synth.multiview import PIXEL_MM, _renders, solve
 from discprobe.synth.multiview_field import MultiviewField
 from discprobe.synth.testdisc_t3 import BLACK
 from test_synth_layout import stub_dictionary
@@ -38,8 +38,13 @@ def test_multiview_round_trip(tmp_path, monkeypatch):
     params = tmp_path / "render.json"
     params.write_text(json.dumps({"res": [5, 5], "view_h": 5, "frame": [5, 5], "canvas_mm": [0.2, 0.2]}), encoding="utf-8")
     layers = tmp_path / "picture.npz"
-    _cli("synth-multiview", *paths, "--poses", poses, "--render-params", params, "--patch", 0, 0,
-         "--fade-views", 1, 0.7, 0.4, "--mode", "free", "--workers", 2, "--output", layers)
+    settings = ("synth-multiview", *paths, "--poses", poses, "--render-params", params, "--patch", 0, 0,
+                "--fade-views", 1, 0.7, 0.4, "--mode", "free", "--workers", 2)
+    _cli(*settings, "--output", layers)
+    zero = tmp_path / "zero.npz"
+    _cli(*settings, "--surface-depth-mm", 0, "--output", zero)
+    assert layers.read_bytes() == zero.read_bytes()
+    assert layers.with_suffix(".report.json").read_bytes() == zero.with_suffix(".report.json").read_bytes()
     report = json.loads(layers.with_suffix(".report.json").read_text(encoding="utf-8"))
     assert report["lit_pixels"] == 36
     assert report["brightness_limit"] == report["lit_free"] > report["lit"] > 0
@@ -80,6 +85,74 @@ def test_multiview_round_trip(tmp_path, monkeypatch):
               f"ECC blocks {verification['sample_lbas']}, {verification['design_frames']} grating frames")
     finally:
         iso.unlink()
+
+
+@pytest.mark.parametrize("depth", [-2.0, 2.0])
+def test_surface_depth_aligns_only_the_chosen_layer(depth):
+    # The rendering camera moves 1.6 times as far as the disc viewing angle.
+    orbit = np.array([-5.0, 0.0, 3.0]) * 1.6
+    disparities = np.tan(np.radians(orbit)) / PIXEL_MM
+    other_depth = depth + 3
+    views = []
+    for disparity in disparities:
+        view = np.zeros((2, 80, 4), np.float32)
+        for row, z in enumerate((depth, other_depth)):
+            x = 40 + z * disparity
+            left = int(np.floor(x))
+            fraction = x - left
+            view[row, left:left + 2, :3] = 1
+            view[row, left:left + 2, 3] = [1 - fraction, fraction]
+        views.append(view)
+
+    result = solve(views, orbit, centre_mm=(0, 38.6), size_mm=(80 * PIXEL_MM, 2 * PIXEL_MM),
+                   pose_delta=(0.307, 0.3941, 0.506), surface_depth_mm=depth, patch=(10, 0))
+    xyz, _, _ = _renders(views, (80, 2), np.eye(3), None, 0, shifts_mm=result.report["surface_shift_mm"])
+    light = xyz[..., 0]
+    centroids = (light * np.arange(80)[None, :, None]).sum(1) / light.sum(1)
+    np.testing.assert_allclose(centroids[0], 40, rtol=0, atol=1e-5)
+    np.testing.assert_allclose(centroids[1], 40 + (other_depth - depth) * disparities, rtol=0, atol=1e-5)
+
+
+def test_surface_shift_preserves_16_bit_colour_at_transparent_edges(tmp_path):
+    rgba = np.zeros((2, 5, 4), np.uint16)
+    rgba[:, :, 1] = 65535  # Hidden colour in fully transparent pixels.
+    rgba[:, 1] = [(32768, 0, 0, 65535), (32769, 0, 0, 65535)]
+    path = tmp_path / "edge.png"
+    assert cv2.imwrite(str(path), rgba[..., [2, 1, 0, 3]])
+
+    xyz, alpha, clipped = _renders([path], (5, 2), np.eye(3), None, 0, shifts_mm=[PIXEL_MM / 4])
+    np.testing.assert_array_equal(alpha[0], [0, 0.75, 0.25, 0, 0])
+    assert clipped == [0.0]
+    assert not xyz[..., 1:].any()
+    assert not xyz[:, [0, 3, 4]].any()
+    red = xyz[:, 1:3, 0, 0] / alpha[:, 1:3]
+    expected = ((np.array([32768, 32769]) / 65535.0 + 0.055) / 1.055) ** 2.4
+    np.testing.assert_allclose(red, np.repeat(expected[:, None], 2, axis=1), rtol=0, atol=5e-8)
+    assert np.all(red[1] > red[0])
+
+
+def test_surface_depth_reports_and_rejects_clipping(tmp_path):
+    view = tmp_path / "edge.png"
+    assert cv2.imwrite(str(view), np.full((2, 100, 4), 65535, np.uint16))
+    width_mm = 4 * PIXEL_MM
+    settings = ("synth-multiview", view, "--orbit", 5, "--size-mm", width_mm, 2 * PIXEL_MM,
+                "--patch", 10, 0)
+    mm_per_source_pixel = width_mm / 100
+    depth_per_pixel = mm_per_source_pixel / np.tan(np.radians(5))
+    path = tmp_path / "safe.npz"
+    run = _cli(*settings, "--surface-depth-mm", depth_per_pixel / 4, "--output", path)
+    assert "cropped up to 0.25% of the picture (view 1)" in run.stdout
+    report = json.loads(path.with_suffix(".report.json").read_text(encoding="utf-8"))
+    assert report["surface_clipped_fraction"] == pytest.approx([0.0025])
+    assert report["surface_shift_mm"] == pytest.approx([-mm_per_source_pixel / 4])
+
+    output = tmp_path / "clipped.npz"
+    with pytest.raises(subprocess.CalledProcessError) as caught:
+        _cli(*settings, "--surface-depth-mm", 2 * depth_per_pixel, "--output", output, "--lang", "zh")
+    assert "会裁掉 2.00% 的画面（上限 1%）" in caught.value.stderr
+    assert "加宽画布" in caught.value.stderr
+    assert not output.exists()
+    assert not output.with_suffix(".report.json").exists()
 
 
 def test_arrays_rotation_and_alignment_marks(tmp_path):

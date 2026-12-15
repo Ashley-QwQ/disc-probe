@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 from PIL import Image
+from scipy.ndimage import shift
 from scipy.optimize import linprog
 
 from .testdisc_t3 import BLACK
@@ -25,6 +26,7 @@ POSE_DELTA = (0.1862, 0.2024, 0.22, 0.2391, 0.2599, 0.2825, 0.307, 0.3337,
               0.3626, 0.3941, 0.4284, 0.4656, 0.506, 0.55, 0.5978, 0.6497)
 WHITE_WINDOW = (0.25, 0.50)
 WHITE_WEIGHT = 0.2
+MAX_SURFACE_CLIPPED = 0.01
 
 
 @dataclass(frozen=True)
@@ -101,10 +103,18 @@ def _rgba(view):
     raise ValueError("view arrays must be uint16 or floats in [0, 1]")
 
 
-def _renders(views, size, rgb_to_xyz, crop, bottom_fade):
+def _shift_horizontal(pixels, dx):
+    if abs(dx) >= pixels.shape[1]:
+        return np.zeros_like(pixels)
+    offsets = (0, dx) if pixels.ndim == 2 else (0, dx, 0)
+    return shift(pixels, offsets, order=1, mode="grid-constant", cval=0, prefilter=False)
+
+
+def _renders(views, size, rgb_to_xyz, crop, bottom_fade, *, shifts_mm=None):
     width, height = size
     xyz = np.empty((height, width, len(views), 3), np.float32)
     alpha = np.zeros((height, width), np.float32)
+    clipped = [0.0] * len(views)
 
     def resize(channel):
         return np.asarray(Image.fromarray(channel.astype(np.float32, copy=False)).resize(size, Image.Resampling.BOX))
@@ -123,10 +133,19 @@ def _renders(views, size, rgb_to_xyz, crop, bottom_fade):
         if fade_rows:
             a[-fade_rows:] *= (np.arange(fade_rows - 1, -1, -1, dtype=float) / fade_rows).astype(np.float32)[:, None]
         premultiplied = linear @ rgb_to_xyz.T * a[..., None]
+        if shifts_mm is not None and shifts_mm[index] != 0:
+            # Scale to cropped source pixels before the normal BOX resize. Shift both
+            # premultiplied light and coverage so transparent RGB cannot make a fringe.
+            dx = float(shifts_mm[index]) / (width * PIXEL_MM) * a.shape[1]
+            original = a.sum(dtype=np.float64)
+            a = _shift_horizontal(a, dx)
+            if original:
+                clipped[index] = max(0.0, (original - a.sum(dtype=np.float64)) / original)
+            premultiplied = _shift_horizontal(premultiplied, dx)
         for channel in range(3):
             xyz[:, :, index, channel] = resize(premultiplied[..., channel])
         np.maximum(alpha, resize(a), out=alpha)
-    return xyz, alpha
+    return xyz, alpha, clipped
 
 
 def _view_eyes(xy, eye, lamp):
@@ -269,18 +288,36 @@ def _metrics(actual, target, desired, limit):
 
 def solve(views, orbit, *, centre_mm, size_mm, mode="white", fade_views=None, pose_delta=None,
           crop=None, bottom_fade=0.0, patch=None, calibration=CALIBRATION, workers=1,
-          rig_centre_mm=None, rotation_cw_deg=0, progress=None):
+          rig_centre_mm=None, rotation_cw_deg=0, progress=None, surface_depth_mm=0.0):
     """Solve 16-bit PNG or RGBA arrays, in increasing orbit order (degrees).
 
     Canvas coordinates are on the data side, x right and y up. Crop is a render
     rectangle (left, top, right, bottom) in pixels. Patch is a 4 mm square at a
     picture-relative x/y, with the full canvas retained in the output.
+    Surface depth is measured from the renders' zero-parallax plane at the
+    picture's physical scale, with positive depth behind that plane.
     """
     views = tuple(views)
     orbit = np.asarray(orbit, dtype=float)
     if (not views or orbit.shape != (len(views),) or not np.isfinite(orbit).all()
             or np.any(np.diff(orbit) <= 0)):
         raise ValueError("one finite, strictly increasing orbit angle is required per view")
+    shifts_mm = None
+    surface_depth_mm = float(surface_depth_mm)
+    if not math.isfinite(surface_depth_mm):
+        raise ValueError("Enter a finite depth in millimetres.")
+    if surface_depth_mm:
+        if np.any(np.abs(orbit) >= 90):
+            raise ValueError("To move a layer onto the disc, use camera angles between −90° and +90°.")
+        # For a camera to the right (+orbit), a point behind the original plane
+        # (+depth) appears to its right by depth * tan(orbit) in the shear model.
+        # Subtract that displacement. If the render camera sweeps g times the
+        # viewing angle, this uses tan(g * viewing_angle) directly via orbit.
+        # pose_delta only places the frames in the DVD response model.
+        with np.errstate(over="ignore"):
+            shifts_mm = -surface_depth_mm * np.tan(np.radians(orbit))
+        if not np.isfinite(shifts_mm).all():
+            raise ValueError("The depth is too large. Enter a smaller depth in millimetres.")
     if pose_delta is None:
         if orbit[0] < ORBIT[0] or orbit[-1] > ORBIT[-1]:
             raise ValueError("orbit outside the T6 calibration requires explicit pose_delta values")
@@ -320,7 +357,13 @@ def solve(views, orbit, *, centre_mm, size_mm, mode="white", fade_views=None, po
         inside &= (np.abs(x - (centre[0] + px)) < 2) & (np.abs(y - (centre[1] + py)) < 2)
 
     model = _Calibration.load(calibration)
-    xyz, alpha = _renders(views, (width, height), model.rgb_to_xyz, crop, bottom_fade)
+    xyz, alpha, clipped = _renders(views, (width, height), model.rgb_to_xyz, crop, bottom_fade, shifts_mm=shifts_mm)
+    if shifts_mm is not None:
+        worst = int(np.argmax(clipped))
+        if clipped[worst] > MAX_SURFACE_CLIPPED:
+            raise ValueError(f"View {worst + 1} would lose {clipped[worst]:.2%} of its picture "
+                             f"(limit {MAX_SURFACE_CLIPPED:.0%}). Add transparent space on both sides of every render "
+                             "and use a wider canvas.")
     body = (alpha > 0.5) & inside
     frame_xyz = xyz[body]
     del xyz
@@ -396,6 +439,10 @@ def solve(views, orbit, *, centre_mm, size_mm, mode="white", fade_views=None, po
                   inside_pixels=int(inside.sum()), body_pixels=int(body.sum()), lit_pixels=len(xy),
                   orbit=orbit.tolist(), pose_delta=poses.tolist(), real_poses=real.tolist(), fade_views=fade.tolist())
     report.update(_metrics(ach[locations], intensity, frame_xyz, ceiling))
+    if shifts_mm is not None:
+        report["surface_depth_mm"] = surface_depth_mm
+        report["surface_shift_mm"] = shifts_mm.tolist()
+        report["surface_clipped_fraction"] = clipped
     if rig_centre_mm is not None:
         report["views"] = []
         for i, angle in enumerate(orbit):

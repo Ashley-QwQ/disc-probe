@@ -14,10 +14,17 @@ python -m discprobe.synth.verify multiview.iso multiview-target.npz --blocks 32
 ```
 
 - `--poses` 接受 `orbit` 和可选的 `pose_delta`。省略后者时，在随包的 T6 机位表内插值。表外机位需要明确提供 `pose_delta`，其取值须位于 0.17 和 0.76 两个保护姿态之间。`--fade-views` 接受每个机位一个 0–1 亮度倍率，省略时沿用 T6 的前几帧渐暗。
+- `--surface-depth-mm` 把指定深度移到盘面，深度按最终画面的尺寸换算成毫米，以渲染中零视差的那层为 0。后方填正数，前方填负数。优先看清脸就选脸的深度，要兼顾前后就试中间层。平移后若任一视角裁掉超过 1% 的可见面积，请在渲染图两侧加透明留白，适当放宽 `--crop`，并按比例增大画面宽度以维持原有比例尺。
 - `--patch X Y` 只解画面相对坐标处的 4×4 mm。输出仍使用原画布，块外为无图层。亮度归一化使用块内样本，所以补丁结果用于对拍和检查局部，整幅画面请一次求解。`--render-params` 可读旧渲染配置中的裁切、渐暗和画布尺寸。`--workers` 控制跨像素并行，默认 1。
 - NPZ 沿用 T9 的 `names`、`periods_cb`、`background` 和 `<name>__canvas`、`<name>__idx`、`<name>__w`、`<name>__rot`。`canvas` 为 `[左边界, 上边界, 像素尺寸, 宽像素数, 高像素数]`，`idx=-1` 为空槽，索引 `len(periods_cb)` 为 D363 黑。`ach` 为高 × 宽 × 输入机位数 × XYZ。报告默认写在 `<output-stem>.report.json`，`lum_abs_err_rel` 是目标亮度达到上限 5% 的样本中，平均绝对亮度误差除以亮度上限。
 - `--rotate-cw` 把写盘时绕盘心的顺时针角度写入图层。目标可以从多个颜色光栅池相同的 NPZ 读取图层，后面的有内容像素覆盖前面的。同一目标还可用 `--mixes mixes.json --background cap015 --control-arcs d363 cap020 cap015 flat` 加暗背景及 6 点对照弧。新目标使用 12 点随机数据箭头及 7:30 盘号留白。T5/T7/T8/T9 的历史目标沿用各自的光栅箭头。
 - `synth-image` 使用相同的 DVD 几何及角度修正。`--allow-no-photo-l` 适用于离线软件测试。`--lba0`、`--count` 可限制目标的 ECC 对齐范围。只需串流计划时给 `synth-image` 加 `--stream`。独立 `synth.verify` 读取生成的 ISO 和同一份目标。
+
+`--surface-depth-mm` uses the render's zero-parallax plane as 0 and measures depth in millimetres at the final picture scale. Enter positive depths behind that plane and negative depths in front. Choose the depth of the detail you want sharpest, or start near the middle of the subject to distribute blur. Supply the actual render camera angles in `--orbit` or `--poses`, with positive angles for cameras to the right. If a view loses more than 1% of its alpha-weighted area after crop and bottom fade, pad both sides with transparency, widen the crop if used, and increase the picture width proportionally to preserve the scale.
+
+如果只有渲染图，可以量同一点横跨两个视角的水平位移，按画面宽度换算成毫米，再除以两幅图相机角度的正切之差。例如从 −5° 到 +5°，某点向右移了 0.7 mm，就填 `--surface-depth-mm 4`。
+
+With only the renders, measure how far the same point moves to the right between two camera angles, convert the distance to millimetres at the picture scale, and divide by the difference between the tangents of the two angles. A point moving 0.7 mm right from −5° to +5° gives `--surface-depth-mm 4`.
 
 ## 模型数据 / Model data
 
