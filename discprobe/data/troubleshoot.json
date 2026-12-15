@@ -17,7 +17,7 @@
     "steps": {"zh": ["把 --speed 提到 17980（4x）重测。读成恒定转速（CAV）的结果才能导出去刻图。", "如果始终是恒定线速度（CLV），用 DiscImageStudio 的粗标、边界、精标校准这种盘。"], "en": ["Measure again with --speed 17980 (4x). Only a run at a constant rpm (CAV) can be exported for a picture.", "If the drive always holds a constant linear speed (CLV), calibrate this disc with DiscImageStudio’s coarse, boundary and fine steps."]},
     "commands": ["python -m discprobe geo --media bd --drive <drive> --speed 17980"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 1416, "keyword": "carries the shape of the spiral"}, {"path": "discprobe/guide.py", "line": 1418, "keyword": "Calibrate against the disc first"}, {"path": "docs/MANUAL.en.md", "line": 787, "keyword": "Try for CAV first"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 1416, "keyword": "carries the shape of the spiral"}, {"path": "discprobe/guide.py", "line": 1418, "keyword": "Calibrate against the disc first"}, {"path": "docs/MANUAL.en.md", "line": 789, "keyword": "Try for CAV first"}]
   },
   {
     "id": "bd-burn-no-picture",
@@ -27,7 +27,7 @@
     "steps": {"zh": ["生成蓝光内圈对比测试镜像（默认约 4.3 GB，只算写数据，2x 约 8 分钟，4x 约 4 分钟）。刻好后看数据面的圆环和辐条。", "没有圆环就先换速度或换盘。只见最深的环就用最深纹理。圆环清楚、辐条弯或看不见就调整几何。圆环清楚、辐条直只验证了测试的内圈。"], "en": ["Make the Blu-ray inner-area contrast test image (about 4.3 GB by default, about 8 minutes of data writing at 2x or 4 minutes at 4x). After burning it, look at the rings and spokes on the data side.", "If no rings show, try another speed or disc. If only the darkest ring shows, use the darkest texture. Clear rings with bent or missing spokes point to geometry. Clear rings and straight spokes verify the tested inner area."]},
     "commands": ["python -m discprobe calibdisc --contrast --output x.iso"],
     "manual": {"zh": "docs/MANUAL.md#蓝光内圈对比测试", "en": "docs/MANUAL.en.md#blu-ray-inner-area-contrast-test"},
-    "sources": [{"path": "docs/MANUAL.md", "line": 683, "keyword": "### 蓝光内圈对比测试"}, {"path": "docs/MANUAL.en.md", "line": 805, "keyword": "### Blu-ray inner-area contrast test"}]
+    "sources": [{"path": "docs/MANUAL.md", "line": 685, "keyword": "### 蓝光内圈对比测试"}, {"path": "docs/MANUAL.en.md", "line": 807, "keyword": "### Blu-ray inner-area contrast test"}]
   },
   {
     "id": "blank-recorded-area",
@@ -37,7 +37,7 @@
     "steps": {"zh": ["空盘用 info 查容量；计时用已有的可读数据盘。没有可用数据盘时才生成并刻一张随机数据盘。"], "en": ["Use info on the blank to get capacity. Use a readable data disc for timing. Make and burn a random-data disc if no usable one is available."]},
     "commands": ["python -m discprobe info --drive <drive>", "python -m discprobe random --output iso/random.iso"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 436, "keyword": "blank media has nothing to read"}, {"path": "discprobe/guide.py", "line": 740, "keyword": "no existing data disc is available"}, {"path": "discprobe/guide.py", "line": 1375, "keyword": "available sector count"}, {"path": "discprobe/zh.py", "line": 743, "keyword": "这张盘上没有数据"}, {"path": "discprobe/guide.py", "line": 655, "keyword": "nothing is recorded on this blank"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 436, "keyword": "blank media has nothing to read"}, {"path": "discprobe/guide.py", "line": 740, "keyword": "no existing data disc is available"}, {"path": "discprobe/guide.py", "line": 1375, "keyword": "available sector count"}, {"path": "discprobe/zh.py", "line": 761, "keyword": "这张盘上没有数据"}, {"path": "discprobe/guide.py", "line": 655, "keyword": "nothing is recorded on this blank"}]
   },
   {
     "id": "burn-browser-closed",
@@ -107,7 +107,7 @@
     "steps": {"zh": ["音轨几何可导出 DIS 预设。用已刻直线检查这台光驱的 --read-offset-bytes；要走 image 或 tiles 则用数据轨测量。"], "en": ["Export an audio-track measurement as a DIS preset. Check its --read-offset-bytes once with a burned straight line. For image or tiles, measure a data track."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 912, "keyword": "measured on the audio track"}, {"path": "discprobe/guide.py", "line": 914, "keyword": "--read-offset-bytes"}, {"path": "discprobe/guide.py", "line": 916, "keyword": "counts from another origin"}, {"path": "docs/MANUAL.en.md", "line": 887, "keyword": "For `--sectors`"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 912, "keyword": "measured on the audio track"}, {"path": "discprobe/guide.py", "line": 914, "keyword": "--read-offset-bytes"}, {"path": "discprobe/guide.py", "line": 916, "keyword": "counts from another origin"}, {"path": "docs/MANUAL.en.md", "line": 889, "keyword": "For `--sectors`"}]
   },
   {
     "id": "cd-burn-layout",
@@ -137,7 +137,7 @@
     "steps": {"zh": ["把设计移出内侧文件系统区域，半径 26 mm 以内留背景。"], "en": ["Move the design away from the file system area and leave the inner 26 mm radius as background."]},
     "commands": ["python -m discprobe edit my_picture.png"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/zh.py", "line": 747, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 932, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 936, "keyword": "inside a radius of 26 mm"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 766, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 932, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 938, "keyword": "inside a radius of 26 mm"}]
   },
   {
     "id": "cd-speed-after-clv",
@@ -147,7 +147,7 @@
     "steps": {"zh": ["换用尚未测过的 CD 读速。24x 在手册的 CD 速率表中，用 timing 查看实际模式。"], "en": ["Try an untested CD speed. 24x is listed in the manual’s CD speed table. Check the actual mode with timing."]},
     "commands": ["python -m discprobe timing --media cd --drive <drive> --speed 24x"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 591, "keyword": "A higher CD speed may allow CAV"}, {"path": "docs/MANUAL.en.md", "line": 198, "keyword": "24x"}, {"path": "README.en.md", "line": 390, "keyword": "CAV, 2090 rpm"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 591, "keyword": "A higher CD speed may allow CAV"}, {"path": "docs/MANUAL.en.md", "line": 200, "keyword": "24x"}, {"path": "README.en.md", "line": 390, "keyword": "CAV, 2090 rpm"}]
   },
   {
     "id": "cd-twisted-lines",
@@ -157,7 +157,7 @@
     "steps": {"zh": ["先导出预设，再走 DiscImageStudio 精细标定。已有独立估值时可用 --along-track-frames。"], "en": ["Export a preset and do fine calibration in DiscImageStudio. Supply --along-track-frames if you have an independent estimate."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 927, "keyword": "one more constant"}, {"path": "discprobe/guide.py", "line": 929, "keyword": "radial lines may come out twisted"}, {"path": "discprobe/guide.py", "line": 1169, "keyword": "fine calibration"}, {"path": "docs/MANUAL.en.md", "line": 906, "keyword": "along-track-frames"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 927, "keyword": "one more constant"}, {"path": "discprobe/guide.py", "line": 929, "keyword": "radial lines may come out twisted"}, {"path": "discprobe/guide.py", "line": 1169, "keyword": "fine calibration"}, {"path": "docs/MANUAL.en.md", "line": 908, "keyword": "along-track-frames"}]
   },
   {
     "id": "colour-hatched-preview",
@@ -327,7 +327,7 @@
     "steps": {"zh": ["先用 timing 查看不同盘区的周期，试另一读速或光驱再测。使用通过拟合检查的结果导出。"], "en": ["Review the zone periods with timing and try another read speed or drive. Export from a result that passes the fit checks."]},
     "commands": ["python -m discprobe timing --media bd --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 352, "keyword": "periods step at sector"}, {"path": "discprobe/guide.py", "line": 355, "keyword": "spiral wrongly"}, {"path": "discprobe/guide.py", "line": 588, "keyword": "try an untried speed"}, {"path": "docs/MANUAL.en.md", "line": 785, "keyword": "command names the break and refuses"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 352, "keyword": "periods step at sector"}, {"path": "discprobe/guide.py", "line": 355, "keyword": "spiral wrongly"}, {"path": "discprobe/guide.py", "line": 588, "keyword": "try an untried speed"}, {"path": "docs/MANUAL.en.md", "line": 787, "keyword": "command names the break and refuses"}]
   },
   {
     "id": "dis-bd-line",
@@ -367,7 +367,7 @@
     "steps": {"zh": ["只想并列新增时选新 id；确实要更新旧项时才给 --replace。安装后重启 DIS。"], "en": ["Choose a new ID to add a separate preset. Use --replace to update the intended existing entry, then restart DIS."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count> --install --id <id>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 895, "keyword": "pass `--replace` when the values differ"}, {"path": "docs/MANUAL.en.md", "line": 897, "keyword": "restart DiscImageStudio"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 897, "keyword": "pass `--replace` when the values differ"}, {"path": "docs/MANUAL.en.md", "line": 899, "keyword": "restart DiscImageStudio"}]
   },
   {
     "id": "dis-no-fit",
@@ -397,7 +397,7 @@
     "steps": {"zh": ["用同批空盘执行 info，把得到的可用扇区数同时填入 --sectors 和 DiscImageStudio。"], "en": ["Run info on a blank from the same batch and use its available sector count in --sectors and DiscImageStudio."]},
     "commands": ["python -m discprobe info --drive <drive>", "python -m discprobe disexport --geo <run> --sectors <count>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 191, "keyword": "Go by the `info` value from a blank disc"}, {"path": "discprobe/guide.py", "line": 663, "keyword": "Run `info` on a blank disc"}, {"path": "discprobe/guide.py", "line": 687, "keyword": "Sector count for disexport --sectors"}, {"path": "discprobe/guide.py", "line": 1373, "keyword": "no blank-disc count"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 193, "keyword": "Go by the `info` value from a blank disc"}, {"path": "discprobe/guide.py", "line": 663, "keyword": "Run `info` on a blank disc"}, {"path": "discprobe/guide.py", "line": 687, "keyword": "Sector count for disexport --sectors"}, {"path": "discprobe/guide.py", "line": 1373, "keyword": "no blank-disc count"}]
   },
   {
     "id": "dis-simulated",
@@ -427,7 +427,7 @@
     "steps": {"zh": ["重新用同批空盘的 info 取可用扇区数，按该数重导预设并在 DIS 填相同的数。"], "en": ["Get the available sector count from a blank of the same batch with info, then re-export and use that count in DIS."]},
     "commands": ["python -m discprobe info --drive <drive>", "python -m discprobe disexport --geo <run> --sectors <count>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 191, "keyword": "boundary overhead needed to close the disc"}, {"path": "README.en.md", "line": 215, "keyword": "too high a count can make the close fail"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 193, "keyword": "boundary overhead needed to close the disc"}, {"path": "README.en.md", "line": 215, "keyword": "too high a count can make the close fail"}]
   },
   {
     "id": "disc-not-ready",
@@ -577,7 +577,7 @@
     "steps": {"zh": ["用 info 查最后的 LBA。若总在同一段停下，用 --ranges 排除该段。外圈稳定可读时再考虑扩大范围。"], "en": ["Find the last LBA with info. If the run keeps stopping in one area, leave it out with --ranges. Widen the range only where reads are clean."]},
     "commands": ["python -m discprobe info --drive <drive>", "python -m discprobe geo --drive <drive> --ranges a-b"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 201, "keyword": "leave out that part"}, {"path": "discprobe/guide.py", "line": 969, "keyword": "leave that area out"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 203, "keyword": "leave out that part"}, {"path": "discprobe/guide.py", "line": 969, "keyword": "leave that area out"}]
   },
   {
     "id": "geo-partial-span",
@@ -597,7 +597,7 @@
     "steps": {"zh": ["用 info 看最后的 LBA，然后给出和已刻录区域重叠的范围。"], "en": ["Read the last LBA with info and choose a range that overlaps the recorded area."]},
     "commands": ["python -m discprobe info --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "discprobe/guide.py", "line": 972, "keyword": "--ranges has to overlap"}, {"path": "docs/MANUAL.en.md", "line": 201, "keyword": "It accepts LBA ranges"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 972, "keyword": "--ranges has to overlap"}, {"path": "docs/MANUAL.en.md", "line": 203, "keyword": "It accepts LBA ranges"}]
   },
   {
     "id": "geo-speed-keep",
@@ -607,7 +607,7 @@
     "steps": {"zh": ["弹出并重装盘，用 timing 确认 CAV，再用 --speed keep 测 geo。若不设置读速也无法稳定，换光驱。"], "en": ["Eject and reload. Confirm CAV with timing, then run geo with --speed keep. If rotation is unstable even without setting it, try another drive."]},
     "commands": ["python -m discprobe timing --drive <drive>", "python -m discprobe geo --drive <drive> --speed keep"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "discprobe/guide.py", "line": 949, "keyword": "Another drive"}, {"path": "discprobe/guide.py", "line": 950, "keyword": "Setting the speed"}, {"path": "discprobe/guide.py", "line": 952, "keyword": "--speed keep"}, {"path": "docs/MANUAL.en.md", "line": 578, "keyword": "reload the disc"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 949, "keyword": "Another drive"}, {"path": "discprobe/guide.py", "line": 950, "keyword": "Setting the speed"}, {"path": "discprobe/guide.py", "line": 952, "keyword": "--speed keep"}, {"path": "docs/MANUAL.en.md", "line": 580, "keyword": "reload the disc"}]
   },
   {
     "id": "geo-state-unknown",
@@ -977,7 +977,7 @@
     "steps": {"zh": ["检查出图输出是否提示已省略外圈。把图案缩小或向内移，检查预览里的可刻环带，再生成镜像。"], "en": ["Check the image output for an omitted outer ring. Shrink or move the artwork inward, check the writable annulus in the preview, then regenerate the image."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/__main__.py", "line": 1420, "keyword": "a drawing out to the rim stops where the disc does"}, {"path": "discprobe/__main__.py", "line": 1424, "keyword": "outermost ring is left out"}, {"path": "docs/MANUAL.md", "line": 227, "keyword": "灰色部分不能绘制"}]
+    "sources": [{"path": "discprobe/__main__.py", "line": 1420, "keyword": "a drawing out to the rim stops where the disc does"}, {"path": "discprobe/__main__.py", "line": 1424, "keyword": "outermost ring is left out"}, {"path": "docs/MANUAL.md", "line": 229, "keyword": "灰色部分不能绘制"}]
   },
   {
     "id": "picture-path",
@@ -997,7 +997,7 @@
     "steps": {"zh": ["在设计页先检查位置和角度；用终端时可通过 edit 调整后保存，再用 image --design 重新生成镜像。如果预览正常而实物从内到外逐渐扭曲，核对盘批次、刻录机和测量结果。"], "en": ["Check position and angle in the design page. In the terminal, adjust and save with edit, then regenerate with image --design. If the preview looks right but the disc twists from inner to outer radius, check the batch, burner and geometry measurement."]},
     "commands": ["python -m discprobe edit my_picture.png"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "README.md", "line": 203, "keyword": "图片的位置、大小和角度"}, {"path": "docs/MANUAL.md", "line": 227, "keyword": "方向键移动"}, {"path": "docs/MANUAL.en.md", "line": 408, "keyword": "the pattern will rotate"}, {"path": "discprobe/guide.py", "line": 1070, "keyword": "check it was the same batch"}]
+    "sources": [{"path": "README.md", "line": 203, "keyword": "图片的位置、大小和角度"}, {"path": "docs/MANUAL.md", "line": 229, "keyword": "方向键移动"}, {"path": "docs/MANUAL.en.md", "line": 410, "keyword": "the pattern will rotate"}, {"path": "discprobe/guide.py", "line": 1070, "keyword": "check it was the same batch"}]
   },
   {
     "id": "picture-twisted-lines",
@@ -1007,7 +1007,7 @@
     "steps": {"zh": ["确认同批盘和同一台刻录机。光照和刻录报告无异常后，仍扭曲时可用网格测试盘检查几何。", "如果图案沿半径扭成螺旋，先核对预设是否来自相近的实测盘。蓝光仅凭计时的预设还需要实盘校准。"], "en": ["Check that the disc is from the same batch and was burned on the same burner. If lighting and the burn report are fine and lines are still twisted, use a grid test to check geometry.", "If the pattern twists into a spiral across the radius, check that the preset came from a closely matching measured disc. A timing-only Blu-ray preset still needs disc calibration."]},
     "commands": ["python -m discprobe image --geo latest --output iso/grid.iso"],
     "manual": {"zh": "docs/MANUAL.md#刻图纹理与颜色", "en": "docs/MANUAL.en.md#burning-pictures-textures-and-colour"},
-    "sources": [{"path": "discprobe/guide.py", "line": 1070, "keyword": "check it was the same batch"}, {"path": "discprobe/guide.py", "line": 1071, "keyword": "only if the light and the burn report are fine"}, {"path": "discprobe/guide.py", "line": 1072, "keyword": "--output iso/grid.iso"}, {"path": "docs/MANUAL.en.md", "line": 408, "keyword": "will show dense spirals"}, {"path": "README.en.md", "line": 464, "keyword": "a spiral of a dozen arms"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 1070, "keyword": "check it was the same batch"}, {"path": "discprobe/guide.py", "line": 1071, "keyword": "only if the light and the burn report are fine"}, {"path": "discprobe/guide.py", "line": 1072, "keyword": "--output iso/grid.iso"}, {"path": "docs/MANUAL.en.md", "line": 410, "keyword": "will show dense spirals"}, {"path": "README.en.md", "line": 464, "keyword": "a spiral of a dozen arms"}]
   },
   {
     "id": "random-too-large",
@@ -1017,7 +1017,7 @@
     "steps": {"zh": ["用空盘 info 核对容量，再给 random 较小的 --sectors。"], "en": ["Check blank capacity with info and use a smaller --sectors value for random."]},
     "commands": ["python -m discprobe info --drive <drive>", "python -m discprobe random --sectors <count> --output iso/random.iso"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/guide.py", "line": 1015, "keyword": "make a smaller one"}, {"path": "docs/MANUAL.en.md", "line": 191, "keyword": "it is how much to burn"}, {"path": "discprobe/guide.py", "line": 652, "keyword": "The usual random disc would not fit"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 1015, "keyword": "make a smaller one"}, {"path": "docs/MANUAL.en.md", "line": 193, "keyword": "it is how much to burn"}, {"path": "discprobe/guide.py", "line": 652, "keyword": "The usual random disc would not fit"}]
   },
   {
     "id": "speed-units",
@@ -1027,7 +1027,7 @@
     "steps": {"zh": ["DVD 的 4 倍速可写 4x 或 5540。用 timing 查看光驱有没有采用这个速度。"], "en": ["For DVD 4x, use 4x or 5540. Check timing to see whether the drive adopted that speed."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 193, "keyword": "kB/s or a multiple"}, {"path": "docs/MANUAL.en.md", "line": 197, "keyword": "5540"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 195, "keyword": "kB/s or a multiple"}, {"path": "docs/MANUAL.en.md", "line": 199, "keyword": "5540"}]
   },
   {
     "id": "texture-92-read",
@@ -1037,7 +1037,7 @@
     "steps": {"zh": ["测几何时用普通随机数据盘，或仅测纹理盘上已写的随机部分。"], "en": ["Measure geometry on a plain random-data disc or restrict the measurement to the random area of a texture-ring disc."]},
     "commands": ["python -m discprobe geo --drive <drive> --rings-layout <layout.rings.json>"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 614, "keyword": "Pure single-byte textures"}, {"path": "discprobe/guide.py", "line": 957, "keyword": "measure only its random part"}, {"path": "discprobe/guide.py", "line": 959, "keyword": "--rings-layout"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 616, "keyword": "Pure single-byte textures"}, {"path": "discprobe/guide.py", "line": 957, "keyword": "measure only its random part"}, {"path": "discprobe/guide.py", "line": 959, "keyword": "--rings-layout"}]
   },
   {
     "id": "timing-cache",
@@ -1047,7 +1047,7 @@
     "steps": {"zh": ["先用同一张盘比较 FUA 或挤缓存，再试不同读速。区分真实旋转后再拟合几何。"], "en": ["Reuse the disc and compare FUA or cache eviction, or try another read speed. Wait until you can distinguish real rotation before fitting geometry."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 60, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 298, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 649, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 650, "keyword": "Windows timer tick"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 60, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 300, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 668, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 669, "keyword": "Windows timer tick"}]
   },
   {
     "id": "timing-clv",
@@ -1057,7 +1057,7 @@
     "steps": {"zh": ["先试没用过的读速，CD 可试更高的读速。用完备选速度就试另一台光驱。", "蓝光有单独的 CLV 测几何路径。"], "en": ["Try an untried read speed. A higher one may give CAV on CD. Try another drive when the listed speeds are exhausted.", "Blu-ray has a separate CLV geometry route."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/guide.py", "line": 588, "keyword": "try an untried speed"}, {"path": "discprobe/guide.py", "line": 591, "keyword": "A higher CD speed"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "does not force CAV"}, {"path": "discprobe/guide.py", "line": 600, "keyword": "anchored Blu-ray geometry"}, {"path": "docs/MANUAL.en.md", "line": 303, "keyword": "phase method does not hold"}, {"path": "discprobe/diagnostics.py", "line": 62, "keyword": "Try one untried read speed"}, {"path": "discprobe/guide.py", "line": 593, "keyword": "keep a constant linear speed"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 588, "keyword": "try an untried speed"}, {"path": "discprobe/guide.py", "line": 591, "keyword": "A higher CD speed"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "does not force CAV"}, {"path": "discprobe/guide.py", "line": 600, "keyword": "anchored Blu-ray geometry"}, {"path": "docs/MANUAL.en.md", "line": 305, "keyword": "phase method does not hold"}, {"path": "discprobe/diagnostics.py", "line": 62, "keyword": "Try one untried read speed"}, {"path": "discprobe/guide.py", "line": 593, "keyword": "keep a constant linear speed"}]
   },
   {
     "id": "timing-jitter",
@@ -1067,7 +1067,7 @@
     "steps": {"zh": ["试其他读速或光驱。DVD 可比较每次读完整 ECC 块的结果。"], "en": ["Try another speed or drive. On DVD, compare reads of a whole ECC block."]},
     "commands": ["python -m discprobe timing --drive <drive> --sectors 16"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/guide.py", "line": 713, "keyword": "no jitter was measured"}, {"path": "discprobe/guide.py", "line": 717, "keyword": "jitter is noisy"}, {"path": "discprobe/guide.py", "line": 723, "keyword": "--sectors 16"}, {"path": "docs/MANUAL.en.md", "line": 310, "keyword": "angle noise"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 713, "keyword": "no jitter was measured"}, {"path": "discprobe/guide.py", "line": 717, "keyword": "jitter is noisy"}, {"path": "discprobe/guide.py", "line": 723, "keyword": "--sectors 16"}, {"path": "docs/MANUAL.en.md", "line": 312, "keyword": "angle noise"}]
   },
   {
     "id": "timing-no-period",
@@ -1077,7 +1077,7 @@
     "steps": {"zh": ["先用固定低读速重测同一张盘。DVD 可试 4x，并看 timing 报告的实际转速。", "先别加 --force，它只继续诊断采样。换读速或光驱后仍读不稳，且需要重刻测量盘时，试另一个受支持的刻录速度。"], "en": ["Retest the same disc at a fixed low read speed. For DVD try 4x and check the actual rotation reported by timing.", "Skip --force, which only continues diagnostic sampling. If reads stay unreliable after trying another read speed or drive and the measuring disc needs replacing, try another supported write speed."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 741, "keyword": "no period found"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "have no clear period"}, {"path": "discprobe/timing.py", "line": 905, "keyword": "phase test would not give disc angles"}, {"path": "docs/MANUAL.en.md", "line": 193, "keyword": "Lower speed usually means less noise"}, {"path": "docs/MANUAL.en.md", "line": 201, "keyword": "the speed jumps near the outer edge"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "only continues diagnostic sampling"}, {"path": "discprobe/guide.py", "line": 1073, "keyword": "Try another burn speed"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 741, "keyword": "no period found"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "have no clear period"}, {"path": "discprobe/timing.py", "line": 905, "keyword": "phase test would not give disc angles"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "Lower speed usually means less noise"}, {"path": "docs/MANUAL.en.md", "line": 203, "keyword": "the speed jumps near the outer edge"}, {"path": "discprobe/guide.py", "line": 597, "keyword": "only continues diagnostic sampling"}, {"path": "discprobe/guide.py", "line": 1073, "keyword": "Try another burn speed"}]
   },
   {
     "id": "timing-reference-period",
@@ -1087,7 +1087,7 @@
     "steps": {"zh": ["固定读速，再测一次。"], "en": ["Set a fixed read speed and repeat timing."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 873, "keyword": "reference has no clear period"}, {"path": "docs/MANUAL.en.md", "line": 193, "keyword": "a multiple such as"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 873, "keyword": "reference has no clear period"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "a multiple such as"}]
   },
   {
     "id": "timing-spindle-settling",
@@ -1097,7 +1097,7 @@
     "steps": {"zh": ["查看 timing 的读速和周期，试固定的读速后重测。"], "en": ["Check the speed and periods reported by timing. Repeat with a fixed read speed."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/zh.py", "line": 628, "keyword": "Spindle did not reach a steady speed"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "the speed may be changing"}, {"path": "docs/MANUAL.en.md", "line": 193, "keyword": "check the rotation speed"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 647, "keyword": "Spindle did not reach a steady speed"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "the speed may be changing"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "check the rotation speed"}]
   },
   {
     "id": "timing-timeout",
@@ -1107,7 +1107,7 @@
     "steps": {"zh": ["查看保存的命令错误，关闭其他光驱软件，重装盘并用同一张盘换读速或光驱重试。"], "en": ["Inspect the saved errors. Close other drive software, reload and retry the same disc at an untried speed or with another drive."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/guide.py", "line": 737, "keyword": "time limit"}, {"path": "discprobe/guide.py", "line": 739, "keyword": "Do not burn to fix a timeout"}, {"path": "docs/MANUAL.en.md", "line": 312, "keyword": "stops early"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 737, "keyword": "time limit"}, {"path": "discprobe/guide.py", "line": 739, "keyword": "Do not burn to fix a timeout"}, {"path": "docs/MANUAL.en.md", "line": 314, "keyword": "stops early"}]
   },
   {
     "id": "unreadable-after-burn",
