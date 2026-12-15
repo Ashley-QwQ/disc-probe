@@ -14,7 +14,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 
 import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, geometryTimeNote, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
 import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
-import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds } from "./photowords.mjs";
+import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds, isUnread, stoppedEarly, stopWords } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { cutaway } from "./drive-scene.js";
 import { floorLog } from "./floor-log.js";
@@ -2047,9 +2047,9 @@ function photoStamp(result, saved = null) {
   // Adopted by a majority: say how many agreed, and which photos were left out as outliers (never on a tie).
   const majority = ok && adoption.source === 'core' ? adoptionWords(adoption, result.per_photo || []) : null;
   // One line per kind of problem, with how many photos it applies to; the same advice is not repeated.
-  const kinds = new Map(), details = new Set(), lang = api.lang();
+  const kinds = new Map(), details = new Set(), lang = api.lang(), stop = stoppedEarly(result);
   for (const p of result.per_photo || []) {
-    if (p.verdict === 'ok') continue;
+    if (p.verdict === 'ok' || isUnread(p)) continue;
     const why = reasonOf(p).why;
     const raw = p.reason || p.status;
     const words = raw && why.zh === raw && why.en === raw ? explain(raw,lang,{fallback:{
@@ -2070,7 +2070,7 @@ function photoStamp(result, saved = null) {
     (applied ? row('出图','Pictures', applied.words[api.lang()], !applied.applied) : '') +
     // the photos also read the angle ring band by ring band and found a bend: offered at the burn file, off by default
     (result.phi?.correction && (result.per_photo || []).some(isBent) ? row('角度修正','Angle correction', photoPhiWords[lang], false) : '') +
-    row('现在','Now', saved ? photoSaveWords(saved)[api.lang()] : ok ? (value ? `${value} · ${liveText('已保留，尚未写入预设','retained, not yet written into the preset')}` : liveText('保存现有测量和照片结果。','Save the existing measurement and retain the photo result.')) : liveText('再拍一张，或跳过，就用现在的结果。','Take another photo, or skip and keep the current result.'), !ok) + '</dl>' +
+    row('现在','Now', saved ? photoSaveWords(saved)[api.lang()] : ok ? (value ? `${value} · ${liveText('已保留，尚未写入预设','retained, not yet written into the preset')}` : liveText('保存现有测量和照片结果。','Save the existing measurement and retain the photo result.')) : stop ? liveText(`重拍，或继续读剩下的 ${stop.left} 张。`, `Retake, or read the remaining ${stop.left}.`) : liveText('再拍一张，或跳过，就用现在的结果。','Take another photo, or skip and keep the current result.'), !ok) + '</dl>' +
     (details.size ? detailHTML({detail:[...details].join('\n')},lang) : '') + '</div>';
 }
 function photoNavigation(u) {
@@ -2083,10 +2083,25 @@ function photoNavigation(u) {
     api.nextWhy?.(u.reading ? liveText('正在读取照片…','Reading photos…') : '');
     return;
   }
+  const stop = photoStopped(u);
+  if (stop) {
+    $('next-text').textContent = (stop.retake ? stopWords.retake : stopWords.rest(stop.left))[api.lang()];
+    $('next').disabled = !!flow.job; api.nextWhy?.('');
+    return;
+  }
   $('next-text').textContent = unavailable ? (cd ? liveText('导出 DIS 预设','Export DIS preset') : liveText('返回测量结果','Back to measurement result')) : liveText('采用结果','Use the result');
   const usable = u.flow.photoResult?.verdict === 'ok' && !PHOTO_HELD.includes(photoAdoption(u.flow.photoResult).state);
   $('next').disabled = !!flow.job || !!u.reading || !!u.readTimer || (!unavailable && (u.status !== 'ready' || !usable));
   api.nextWhy?.(unavailable ? '' : flow.job || u.reading ? liveText('正在读取照片…','Reading photos…') : u.status === 'loading' ? liveText('正在连接照片服务…','Connecting to the photo service…') : !usable ? (g => liveText(`还差 ${g.left} 张`, `${g.left} more needed`))(photoProgress(u)) : '');
+}
+// The last read stopped after its first photos failed, and nothing is being read now: what to do about it, else null.
+const photoStopped = u => !u || u.status !== 'ready' || u.reading || u.readTimer ? null : stoppedEarly(u.flow.photoResult);
+function retakePhotos(u) {
+  u.retaking = true; paintStatus(u); u.page?.retake?.();
+}
+// The same photos again without the limit; those already read come from their saved readings.
+function readRestOfPhotos(u) {
+  u.flow.photoReadRest = true; readPhoto(u); paintStatus(u); photoNavigation(u);
 }
 function photoFallback(u, error) {
   if (!photoLive(u)) return;
@@ -2131,6 +2146,9 @@ function paintReadState(u) {
     text = liveText(`收到 ${n} 张。正在读其中 ${a.photos.length} 张，已 ${s.zh}。`, `${n} received. Reading ${a.photos.length} of them: ${s.en} so far.`);
   } else if (photos.some(p => !p.verdict)) {
     text = liveText(`收到 ${n} 张，${photos.filter(p => !p.verdict).length} 张等待读取。`, `${n} received, ${photos.filter(p => !p.verdict).length} waiting to be read.`);
+  } else if (photos.some(isUnread)) {
+    const left = photos.filter(isUnread).length;
+    text = liveText(`收到 ${n} 张，${left} 张还没读。`, `${n} received, ${left} not read yet.`);
   } else if (a && Number.isFinite(a.seconds)) {
     const s = photoSeconds(a.seconds);
     text = liveText(`收到 ${n} 张。上次读取 ${a.photos.length} 张用了 ${s.zh}。`, `${n} received. The last read of ${a.photos.length} took ${s.en}.`);
@@ -2177,7 +2195,7 @@ function paintReadProgress(u) {
 }
 function paintStatus(u) {
   if (!photoLive(u) || !u.statusParts) return;
-  const g = photoProgress(u), lang = api.lang();
+  const g = photoProgress(u), lang = api.lang(), stop = photoStopped(u);
   let head, tip = '';
   if (!g.count) {
     head = liveText('等第一张照片', 'Waiting for the first photo');
@@ -2189,9 +2207,13 @@ function paintStatus(u) {
   else if (g.adopted) { head = liveText('可以采用了', 'Ready to use'); tip = liveText(`${g.usable} 张照片读数一致。`, `${g.usable} photos agree.`); }
   else if (['disagree', 'split'].includes(g.adoption.state)) { head = liveText('读数对不上', 'The readings disagree'); tip = liveText('再拍一张不同角度的，看它和哪张一致。', 'Take another from a different angle to see which one it agrees with.'); }
   else if (g.reading && !g.usable) head = liveText('正在读照片…', 'Reading photos…');
+  else if (stop) {
+    head = (u.retaking && stop.retake ? stopWords.waiting : stopWords.head(stop.failed))[lang];
+    tip = stop.reason.why[lang] + (u.retaking && stop.retake ? (lang === 'zh' ? '' : ' ') + stopWords.first[lang] : '');
+  }
   else head = liveText(`还差 ${g.left} 张`, `${g.left} more photo${g.left > 1 ? 's' : ''} needed`);
   if (!tip && g.count && !g.adopted) {
-    const last = [...g.per].reverse().find(p => p.verdict && p.verdict !== 'ok');
+    const last = [...g.per].reverse().find(p => p.verdict && p.verdict !== 'ok' && !isUnread(p));
     tip = last ? reasonOf(last).why[lang] : liveText('转一下盘，再拍一张不同角度的。', 'Turn the disc and take another from a different angle.');
   }
   const box = u.statusBox, part = u.statusParts; if (box.dataset) box.dataset.state = g.adopted ? 'ok' : g.count ? 'open' : 'empty';
@@ -2200,6 +2222,7 @@ function paintStatus(u) {
   for (let i = 0; i < g.need; i++) { const d = document.createElement('i'); if (d.dataset) d.dataset.on = String(i < g.usable); part.dots.append(d); }
   part.label.textContent = g.count ? liveText(`可用 ${Math.min(g.usable, g.need)} / 需要 ${g.need}`, `${Math.min(g.usable, g.need)} of ${g.need} usable`) : '';
   part.tip.textContent = tip;
+  if (part.rest) { part.rest.hidden = !stop?.retake; if (stop) part.rest.textContent = stopWords.rest(stop.left)[lang]; }
   paintReadProgress(u);
 }
 async function phoneLink(u, address) {
@@ -2328,6 +2351,8 @@ async function savePhotoPreset(u) {
   catch (error) { if (isCal() && flow === u.flow) { u.flow.photoNotice = error; u.flow.realPhase = 'photo'; paint(); if (photoUI?.notice) showError(photoUI.notice,explain(u.flow.photoNotice,api.lang()),api.lang()); } }
   if (u.flow.capacityNeeded && photoLive(u) && !u.capacity && u.notice?.isConnected) u.notice.before(capacityField(u));
 }
+// Photos of one disc taken alike tend to fail alike: two in a row are enough to say what to change.
+const PHOTO_STOP_AFTER = 2;
 async function readPhoto(u) {
   const f = u.flow;
   if (!photoLive(u) || u.status !== 'ready' || !u.page) return null;
@@ -2336,7 +2361,7 @@ async function readPhoto(u) {
   if (u.reading || f.job) { u.readAgain = true; return null; }
   clearTimeout(u.readTimer); u.readTimer = null; u.reading = true;
   f.photoNotice = null; u.notice.textContent = '';
-  const revision = u.selectionRevision;
+  const revision = u.selectionRevision, rest = !!f.photoReadRest;
   try {
     const candidates = u.page.photosForRead(), selected = new Set();
     for (const photo of candidates) {
@@ -2369,14 +2394,18 @@ async function readPhoto(u) {
     if (!ids.length) return null;
     const disc = photoDiscId(f, u.run);
     const key = JSON.stringify([ids,null,disc]), readIds = JSON.stringify([ids,disc]);
-    if ((f.photoReadKey === key || f.photoReadIds === readIds) && f.photoResult) { showPhotoResult(u,f.photoResult); return f.photoResult; }
+    if (!rest && (f.photoReadKey === key || f.photoReadIds === readIds) && f.photoResult) { showPhotoResult(u,f.photoResult); return f.photoResult; }
     // Another page (or an earlier visit) is reading this run now: wait for it instead of a second read.
     if (u.listing?.analysis?.state === 'reading') { u.readAgain = true; await new Promise(r => setTimeout(r, 3000)); return null; }
     // ...and when that read covered exactly these photos, it is this read.
-    const earlier = readFromListing(u.listing, ids);
+    const earlier = !rest && readFromListing(u.listing, ids);
     if (earlier) { f.photoResult = earlier; f.photoReadKey = key; f.photoReadIds = readIds; showPhotoResult(u,earlier); return earlier; }
     let result;
-    try { result = await realJob('photo', {run:u.run, media:f.detected.media, photos:ids, rings_mm:null, ...photoBurnArgs(f), ...(disc ? {disc_id:disc} : {})}); }
+    // After a stop the photos it left unread go last, so a retake is read before them.
+    const unread = new Set([...(u.listing?.photos || []), ...(f.photoResult?.per_photo || [])].filter(isUnread).map(p => p.id));
+    const photos = [...ids.filter(id => !unread.has(id)), ...ids.filter(id => unread.has(id))];
+    const limit = !rest && hasCapability('photo-stop-after') ? {stop_after:PHOTO_STOP_AFTER} : {};
+    try { result = await realJob('photo', {run:u.run, media:f.detected.media, photos, ...limit, rings_mm:null, ...photoBurnArgs(f), ...(disc ? {disc_id:disc} : {})}); }
     catch (error) {
       // The core reads one run's photos one job at a time; another read of this run is on: wait for it.
       if (error.code === 'photo_read_running') { u.readAgain = true; await new Promise(r => setTimeout(r, 3000)); return null; }
@@ -2386,15 +2415,16 @@ async function readPhoto(u) {
     if (revision !== u.selectionRevision) return null;
     if (disc !== photoDiscId(f, u.run)) { u.readAgain = true; return null; }
     // A job may finish after Back. Keep its evidence with its own flow, but never navigate that page.
-    f.photoResult = result; f.photoReadKey = key; f.photoReadIds = readIds;
+    f.photoResult = result; f.photoReadKey = key; f.photoReadIds = readIds; f.photoReadRest = false; u.retaking = false;
     if (f.starterCheck && photoLive(u) && !result?.starter?.written &&
-        (ids.length >= 3 || ['large_residual', 'shape_not_1_over_r'].includes(result?.starter?.reason))) {
+        (ids.length >= 3 && !stoppedEarly(result) || ['large_residual', 'shape_not_1_over_r'].includes(result?.starter?.reason))) {
       backToMeasurement(f, result?.starter?.reason, returnTo);
       return result;
     }
     showPhotoResult(u,result);
     return result;
   } catch (error) {
+    f.photoReadRest = false;
     if (photoLive(u)) {
       if (photoUnavailable(error)) photoFallback(u,error);
       // Kept in the flow: the 2-second poll repaints the notice from it, and must not wipe a read's failure.
@@ -2403,14 +2433,15 @@ async function readPhoto(u) {
     return null;
   } finally {
     u.reading = false;
-    if (photoLive(u)) { if (u.readAgain) { u.readAgain = false; queuePhotoRead(u); } photoNavigation(u); }
+    if (photoLive(u)) { if (u.readAgain) { u.readAgain = false; queuePhotoRead(u); } photoNavigation(u); paintStatus(u); }
     if (flow === f && isCal() && f.realPhase === 'review') paint();
   }
 }
 // The run's last read, as the listing reports it, when it covered exactly `ids`; else null.
 // It has the verdict, per-photo statuses and the L state; the value itself stays in the run's photo.json.
 function readFromListing(list, ids) {
-  const read = list?.read_photos || [];
+  // a read that stopped early lists the photos it did not look at apart; together they are that read
+  const read = [...(list?.read_photos || []), ...(list?.photos || []).filter(isUnread).map(p => p.id)];
   if (!list?.verdict || !ids.length || read.length !== ids.length || !ids.every(id => read.includes(id))) return null;
   // A read made under another disc number is not this read.
   if ((list.disc_id || '') !== (photoDiscId(flow, photoUI?.run) || '')) return null;
@@ -2560,6 +2591,9 @@ function paintPhoto() {
       box.addEventListener?.('change', () => u.page.setPrivacy?.(box.checked));
       privacy.append(box, liveText('截图时保护隐私：模糊盘面以外的画面', 'Privacy for screenshots: blur everything around the disc'));
       u.statusBox.append(u.statusParts.head, progress, u.statusParts.read, u.statusParts.tip, privacy);
+      const rest = u.statusParts.rest = el('button', 'pc-button pc-wide pc-read-rest'); rest.type = 'button'; rest.hidden = true;
+      rest.onclick = () => readRestOfPhotos(u);
+      u.statusParts.tip.after?.(rest);
       const cores = api.coresEntry?.(); if (cores) u.statusBox.append(cores);
       const anchor = paper.querySelector?.('.pc-why'), more = paper.querySelector?.('.pc-more'), phoneSection = paper.querySelector?.('.pc-add-section');
       if (anchor?.after) anchor.after(u.statusBox); else paper.append(u.statusBox);
@@ -3118,6 +3152,7 @@ async function realNext() {
       }
       if (photoUI?.status === 'unavailable') { if (flow.detected.media === 'cd') await realSave(); else photoReview(); }
       // A server-readable photo (e.g. HEIC) may have no preview in this browser.
+      else if (photoStopped(photoUI)) { if (photoStopped(photoUI).retake) retakePhotos(photoUI); else readRestOfPhotos(photoUI); return; }
       else if (photoUI?.page?.state().activePhoto < 0) await usePhotoResult(photoUI);
       else await photoUI?.page?.use();
     }

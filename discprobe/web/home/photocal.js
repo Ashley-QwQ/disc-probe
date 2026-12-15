@@ -1007,6 +1007,8 @@ ${p.stage.why[lang]}` : number;
     const n = active + 1, head = en ? `Photo ${n} of ${photos.length}` : `第 ${n} 张，共 ${photos.length} 张`;
     const stageName = p.stage?.stage;
     let tail = '';
+    // nothing was read on it, so there is nothing to correct by hand yet
+    const byHand = $('.pc-advanced'); if (byHand) byHand.hidden = stageName === 'unread';
     if (stageName === 'ok') tail = recognized ? (en ? `Read: L = ${recognized.L_mm.toFixed(3)} mm` : `读出来了：L = ${recognized.L_mm.toFixed(3)} mm`) : (en ? 'Read' : '读出来了');
     else if (stageName === 'outlier') tail = en ? 'Read, but outside the majority' : '读出来了，但和多数不一致';
     else if (p.stage) {
@@ -1227,6 +1229,11 @@ ${p.stage.why[lang]}` : number;
     },
     privacy: () => privacy,
     phoneRoute,
+    // "Retake": where the next photo comes from, the phone's code or, without one, this computer's files
+    retake() {
+      if (phoneRoute() === 'local') { $('.pc-thumb-add')?.click(); return; }
+      const phone = $('.pc-add-section'); phone.tabIndex = -1; phone.scrollIntoView({block:'center'}); phone.focus({preventScroll:true});
+    },
     setPhoneLink,
     addPhotos,
     photosForRead: () => photosForRead(photos, pickedForRead).map(descriptor),
