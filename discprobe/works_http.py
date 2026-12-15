@@ -20,14 +20,8 @@ def handle(handler, method):
     if path != "/api/works" and not path.startswith("/api/works/"):
         return False
     store = handler.server.backend.works
-    body_read = False
-    def body(limit):
-        nonlocal body_read
-        raw = handler._body(limit)
-        body_read = True
-        return raw
     def obj():
-        raw = body(65536)
+        raw = handler._body(65536)
         if handler.headers.get_content_type() != "application/json":
             raise works.WorkError("application/json required", 415)
         return _object(raw)
@@ -68,7 +62,7 @@ def handle(handler, method):
             else:
                 raise works.WorkError("work route not found", 404)
         elif path == "/api/works/import" and method == "POST":
-            raw = body(works.ARCHIVE_LIMIT)
+            raw = handler._body(works.ARCHIVE_LIMIT)
             if handler.headers.get_content_type() not in ("application/zip", "application/octet-stream", "application/json"):
                 raise works.WorkError("ZIP or discdesign JSON required", 415)
             # This header is provenance text only; never open a client supplied file path.
@@ -121,14 +115,14 @@ def handle(handler, method):
                 answer(dict(path=geo, measurement=webui_catalog.measurement(run),
                             verdict=guide.result_verdict(run, run.media)))
             elif suffix == "design" and method == "PUT":
-                raw = body(works.DESIGN_LIMIT)
+                raw = handler._body(works.DESIGN_LIMIT)
                 if handler.headers.get_content_type() != "application/json":
                     raise works.WorkError("application/json required", 415)
                 answer(store.save(ident, raw, if_match=handler.headers.get("If-Match")))
             elif suffix == "thumb" and method == "GET":
                 handler._send(200, store.content(ident, "thumb.png"), "image/png")
             elif suffix == "thumb" and method == "PUT":
-                raw = body(works.THUMB_LIMIT)
+                raw = handler._body(works.THUMB_LIMIT)
                 if handler.headers.get_content_type() != "image/png":
                     raise works.WorkError("image/png required", 415)
                 answer(store.set_thumb(ident, raw))
@@ -147,15 +141,6 @@ def handle(handler, method):
             else:
                 raise works.WorkError("work route not found", 404)
     except (ValueError, OSError, UnicodeError, RecursionError, TypeError, KeyError) as exc:
-        # Drain only a small rejected body, as the server's other upload routes do.
-        if not body_read:
-            length = handler.headers.get("Content-Length", "")
-            if length.isdigit() and 0 < int(length) <= 65536:
-                handler.connection.settimeout(.2)
-                try:
-                    handler.rfile.read(int(length))
-                except OSError:
-                    pass
         status = getattr(exc, "status", 400)
         message = str(exc) if isinstance(exc, works.WorkError) or hasattr(exc, "status") else "invalid works request"
         handler._json(status, dict(error=i18n.tr(message)))

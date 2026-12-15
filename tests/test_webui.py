@@ -6,6 +6,8 @@ import io
 import json
 import os
 from pathlib import Path
+import select
+import socket
 import subprocess
 import sys
 import tempfile
@@ -747,6 +749,40 @@ with open(p, 'a') as f:
         self.assertEqual((code, json.loads(body)["sectors"]), (200, 2))
         self.assertEqual(self.request(server, "GET", "/api/iso?path=designs/x.npy")[0], 400)
         self.assertEqual(self.request(server, "GET", "/api/iso?path=../x.iso")[0], 400)
+
+    def test_a_refusal_before_the_body_is_read_leaves_nothing_unread(self):
+        # Closing a socket with unread data resets the connection, and Windows then sometimes drops the answer
+        # (about 1 request in 300). So look at the cause, not the rare symptom: what is unread at the close.
+        server = self.http_server()
+        host = f"127.0.0.1:{server.server_port}"
+        unread = []
+        finish = webui.Handler.finish
+
+        def watched(handler):
+            time.sleep(0.1)                        # let the whole body arrive
+            unread.append(len(handler.connection.recv(65536, socket.MSG_PEEK))
+                          if select.select([handler.connection], [], [], 0)[0] else 0)
+            finish(handler)
+
+        with patch.object(webui.Handler, "finish", watched):
+            for method, path, kind, name, want in (
+                    ("POST", "/api/design", "application/json", host, 415),
+                    ("POST", "/api/run", "text/plain", host, 415),
+                    ("POST", "/api/import-data", "text/plain", host, 400),
+                    ("POST", "/api/quit", "application/json", host, 403),
+                    ("PUT", "/api/nothing-here", "application/json", host, 404),
+                    ("POST", "/api/run", "application/json", "elsewhere.example", 403)):
+                with self.subTest(path=path, want=want), \
+                        socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as c:
+                    unread.clear()
+                    # larger than the server's read buffer, so an ignored body stays in the socket
+                    c.sendall((f"{method} {path} HTTP/1.1\r\nHost: {name}\r\nContent-Type: {kind}\r\n"
+                               "Content-Length: 40000\r\n\r\n").encode() + b" " * 40000)
+                    answer = b""
+                    while chunk := c.recv(65536):
+                        answer += chunk
+                    self.assertEqual(int(answer.split()[1]), want, answer[-200:])
+                    self.assertEqual(unread, [0])
 
     def test_b09_large_texture_list_starts_a_real_image_job(self):
         import numpy as np

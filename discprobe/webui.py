@@ -2229,6 +2229,7 @@ def _headers_waiting(connection, tail=b""):
 class Handler(BaseHTTPRequestHandler):
     # The buffered reader is built in setup() over _HeaderEnd.
     rbufsize = 0
+    _body_read = False  # one request per connection (HTTP/1.0)
 
     def setup(self):
         self._conn = self.server.conn_ids.get(self.request) if self.server.connlog else None
@@ -2323,7 +2324,31 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Set-Cookie', f'discprobe_phone_device={self._photo_device}; Path=/; HttpOnly; SameSite=Strict')
         super().end_headers()
 
+    def _drain_body(self):
+        """Read a small body this request was answered without reading. Closing a socket that still has
+        unread data, or that gets more, resets the connection, and Windows then discards the answer: a
+        useful 403/415 becomes a connection error. Never consumes a large upload, nor waits long for an
+        absent body."""
+        if self._body_read:
+            return
+        self._body_read = True
+        length = self.headers.get("Content-Length", "")
+        if not (length.isascii() and length.isdigit() and 0 < int(length) <= 65536):
+            return
+        left, deadline, timeout = int(length), time.monotonic() + 2, self.connection.gettimeout()
+        try:
+            self.connection.settimeout(0.2)
+            while left and time.monotonic() < deadline:
+                chunk = self.rfile.read1(left)
+                if not chunk:
+                    break
+                left -= len(chunk)
+            self.connection.settimeout(timeout)
+        except OSError:
+            pass
+
     def _send(self, code, body, content_type="application/json; charset=utf-8", headers=None, *, filename=None):
+        self._drain_body()
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         if content_type.split(';', 1)[0] == 'text/html':
@@ -2808,6 +2833,7 @@ class Handler(BaseHTTPRequestHandler):
         length = int(lengths[0])
         if not 0 < length <= limit:
             raise APIError("invalid request size", 413)
+        self._body_read = True
         self.connection.settimeout(30)
         chunks, left = [], length
         while left:
@@ -2886,7 +2912,6 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.backend.photos.run_dir(run)
                     selected = self._photo_burn(query, run, validate=True)
                     data = self._body(max(DESIGN_SIDES))
-                    self._photo_body_read = True
                     same = self.server.backend.duplicate_photo(run, data)
                     if same:
                         # The reader would mark a copy as duplicate_photo anyway; say so before it is stored.
@@ -3005,9 +3030,9 @@ class Handler(BaseHTTPRequestHandler):
             length = int(lengths[0])
             if not 0 < length <= 65536:
                 raise APIError("invalid request size", 413)
+            self._body_read = True
             self.connection.settimeout(5)
             body = self.rfile.read(length)
-            self._json_body_read = True
             payload = json.loads(body)
             path = urlsplit(self.path).path
             if path == "/api/troubleshoot":
@@ -3116,19 +3141,6 @@ class Handler(BaseHTTPRequestHandler):
         except import_data.DataImportError as exc:
             self._json(409, dict(error=str(exc), code=exc.code))
         except APIError as exc:
-            route = urlsplit(self.path).path
-            if ((route == '/api/photos' and not getattr(self, '_photo_body_read', False)) or
-                    (route.startswith('/api/phone-devices/') and not getattr(self, '_json_body_read', False))):
-                # Drain small rejected bodies so closing with unread socket data does not
-                # turn a useful 403/415 into a TCP reset (especially on Windows). Never
-                # consume oversized uploads, or wait indefinitely for an absent body.
-                length = self.headers.get("Content-Length", "")
-                if length.isdigit() and 0 < int(length) <= 65536:
-                    self.connection.settimeout(0.2)
-                    try:
-                        self.rfile.read(int(length))
-                    except OSError:
-                        pass
             self._error(exc)
         except (ValueError, UnicodeError, RecursionError):
             self._json(400, dict(error=i18n.tr("invalid JSON request")))
