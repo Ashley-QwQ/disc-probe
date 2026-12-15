@@ -262,6 +262,21 @@ def latest_geo(media: str | None = None, out: str = "results", radius_range=None
     return next((r for r in runs if r.reliable(radius_range)), runs[0] if runs else None)
 
 
+# The angles were measured but their correction cannot be used as it is: too few repeated points, or no pass from
+# the independent checks.
+UNUSABLE_CORRECTION = ('correction_unvalidated', 'correction_incomplete')
+
+
+def unusable_newer(chosen: Result | None, media: str | None = None, out: str = "results") -> Result | None:
+    """The newest real run after `chosen` whose angle correction is not usable, or None.
+
+    `latest` must not step back over it: the older run draws without that correction, the picture bends, and
+    nothing says why (a CD-R burned for nothing, Pioneer DVR-S21, 2026-12-15)."""
+    return next((r for r in scan(out) if r.kind == "geo" and not r.simulated and (media is None or r.media == media)
+                 and "u" in r.fit and r.fit.get("completion_status") in UNUSABLE_CORRECTION
+                 and (chosen is None or r.when > chosen.when)), None)
+
+
 def passed_over(chosen: Result, media: str | None = None, out: str = "results") -> int:
     """Newer complete runs that `latest` left out for being too noisy."""
     return sum(r.geo_complete() and not r.simulated and not r.reliable() and r.when > chosen.when and (media is None or r.media == media) for r in scan(out))
@@ -374,6 +389,16 @@ def install_blocker(geo_summary: str, allow_simulated: bool = False, radius_rang
     if "u" not in fit:
         return "this run has no geometry fit in its summary.json, so there is nothing to install."
     status = fit.get('completion_status', 'target_reached')
+    if status == 'correction_unvalidated':
+        validation = fit.get('correction_validation') or {}
+        if validation.get('probe_limit') == 'time' and not validation.get('independent_checks'):
+            return ("the radius range was measured, but the time for the angle correction ran out before any of its "
+                    "independent checks, so nothing shows that the correction is right. Measure again before installing a preset.")
+        return ("the radius range was measured, but the angle correction did not pass its independent checks. "
+                "Measure again before installing a preset.")
+    if status == 'correction_incomplete':
+        return ("the radius range was measured, but too few repeated points were read for the angle correction this "
+                "disc needs. Measure again before installing a preset.")
     if status != 'target_reached' and not (radius_range is not None and status in ('candidates_exhausted', 'partial_readable', 'coverage_incomplete')):
         return "this run exhausted its candidates before reaching the target; measure again before installing a preset."
     rungs = None
@@ -455,6 +480,16 @@ def resolve_geo(value: str, media: str | None = None, out: str = "results", radi
     """--geo takes a summary.json, a geo result folder, or `latest`. Raises ValueError with what to do."""
     if value.lower() == "latest":
         r = latest_geo(media, out, radius_range=radius_range)
+        newer = unusable_newer(r, media, out)
+        if newer is not None:
+            message = (f"--geo latest: the newest measurement, {short(newer.path)}, has an angle correction that did not "
+                       f"pass its independent checks, so it is not used by itself.")
+            if r is not None:
+                message += (f" The one before it, {short(r.path)}, does not have that correction, and a picture drawn "
+                            f"from it can come out bent. Measure again, or name the run you want with --geo.")
+            else:
+                message += " Measure again, or name the run you want with --geo."
+            raise ValueError(message)
         if r is None:
             have = any(x.kind == "geo" for x in scan(out))
             partial = [x for x in scan(out) if x.kind == 'geo' and not x.simulated and
