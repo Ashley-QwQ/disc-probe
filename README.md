@@ -180,7 +180,7 @@ python -m discprobe timing --drive H:      # Linux: --drive /dev/sr0
 
 ### 第 4 步：测几何
 
-约 5 分钟。DVD 测 22 级，终端的进度行会显示走到第几级。
+约 5 到 30 分钟，盘的轨距不均匀时要多测一些点，会久一些。DVD 测 22 级，终端的进度行会显示走到第几级。
 
 ```bash
 python -m discprobe geo --drive H:
@@ -246,7 +246,7 @@ python -m discprobe disexport --geo latest --sectors 你的扇区数 --r-min 25.
 
    Linux 上，`random`、`image`、`tiles`、`rings` 加 `--media cd` 时会在 ISO 旁边多写一个 cdrdao 的 toc 文件（如 `iso/cd-random.toc`），用 `cdrdao write --device /dev/sr0 iso/cd-random.toc` 刻录。toc 按 ISO 生成时的扇区格式刻，默认是 Mode 2 Form 1，和 IMAPI2 一样。测量盘和图案盘都这样刻。`xorriso` 和不加参数的 `cdrecord` 写的是 Mode 1，图案纹理会变成噪声（`xorriso` 根本写不了 Mode 2 Form 1）。cdrdao 加 Mode 2 Form 1 toc 由 FanJZSS 在 Windows 上、nikolavel04 在 Linux（Lite-On iHAS122，测量盘和图案盘）上用实盘验证过。用过的 CD-RW 要先 `wodim blank=fast`，否则 cdrdao 会报 `Cannot set write parameters mode page`；桌面会自动挂载刻好的盘，擦盘或刻录前先 `udisksctl unmount -b /dev/sr0`。
 
-2. 测量，`timing` 约 1 到 3 分钟，`geo` 约 5 分钟，共 36 级。`timing` 说不是 CAV 时，按它的提示换速度，`geo` 也用同一个速度。`timing` 跑完打印的 `geo` 命令更短，用默认的测量范围，也能用；这里写全是为了测到更大的半径。
+2. 测量，`timing` 约 1 到 3 分钟，`geo` 约 5 到 30 分钟，共 36 级，轨距不均匀的盘更久。`timing` 说不是 CAV 时，按它的提示换速度，`geo` 也用同一个速度。`timing` 跑完打印的 `geo` 命令更短，用默认的测量范围，也能用；这里写全是为了测到更大的半径。
 
    ```bash
    python -m discprobe timing --media cd --drive H: --speed 1411

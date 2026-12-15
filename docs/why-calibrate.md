@@ -21,7 +21,7 @@ The lines in this scan stayed straight on the DVD. The grid was made using the d
 
 For a first picture, the README gives a minimum of 2 discs for DVD (measurement and picture) or 3 for CD (measurement, calibration and picture). The web guide plans for 3, with a check disc before the finished picture. A large error can mean a second check and a 4th disc. A bad photo can be retaken on the same disc. [README disc budget](../README.en.md#quick-start)
 
-The web guide budgets about 14 minutes to burn the DVD measurement disc. The README’s CD example took about 11 minutes on a GH70N at 8×. Once the measurement disc is ready, `timing` takes about 1 to 3 minutes and `geo` about 5. The web guide uses about an hour as a planning target for the first picture. Your drive, the picture and any extra checks will affect that. [Web guide estimates](../discprobe/web/home/guidance.mjs) · [DVD timings](../README.en.md#step-3-check-the-drive) · [CD example](../README.en.md#cd-route)
+The web guide budgets about 14 minutes to burn the DVD measurement disc. The README’s CD example took about 11 minutes on a GH70N at 8×. Once the measurement disc is ready, `timing` takes about 1 to 3 minutes and `geo` about 5 to 30 (a disc whose track pitch varies needs extra points, which takes longer). The web guide uses about an hour as a planning target for the first picture. Your drive, the picture and any extra checks will affect that. [Web guide estimates](../discprobe/web/home/guidance.mjs) · [DVD timings](../README.en.md#step-3-check-the-drive) · [CD example](../README.en.md#cd-route)
 
 <details>
 <summary>What if the first measurement is poor?</summary>

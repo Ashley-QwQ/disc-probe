@@ -646,7 +646,7 @@
   :root[data-motion="on"] .job-bar.grew .job-fill { animation: job-grew 400ms ease-out; }
   :root[data-motion="on"] .job-bar.grew::after { animation: job-grew 400ms ease-out; }
   @keyframes job-grew { from { filter: brightness(1.45) saturate(1.2); } }
-  :root[data-motion="off"] .job-bar { transition: none; }
+  :root:is([data-motion="off"], [data-away]) .job-bar { transition: none; }
   :root[data-motion="off"] .job-bar::after { box-shadow: none; }
   .job-time { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .bar:has(.job:not([hidden])) .drive { display: none; }
@@ -2488,6 +2488,14 @@
   else refreshLobbyDisc();
   addEventListener("focus", refreshLobbyDisc);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshLobbyDisc(); });
+  // A page in the background is not drawn, so a bar would start from its old place when it is seen again.
+  // data-away takes the easing off until the first frame back has been drawn: the bars are at their value at once.
+  function markAway() {
+    if (document.hidden) root.dataset.away = "";
+    else requestAnimationFrame(() => requestAnimationFrame(() => { if (!document.hidden) delete root.dataset.away; }));
+  }
+  document.addEventListener("visibilitychange", markAway);
+  if (document.hidden) markAway();
   if (!backend.mock) setInterval(() => { if (document.hasFocus()) refreshLobbyDisc(); }, 30000);
   if (!backend.mock && hasCapability("running-measurement")) setInterval(refreshLibraryProgress, 1000);
   paintPending(); paintRecent();

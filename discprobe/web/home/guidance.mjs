@@ -229,6 +229,7 @@ export const discRoute = [
   pair('误差大时：第 3 张再检查一次，第 4 张才是成品。', 'If the error is large, disc 3 is a second check and disc 4 is the finished picture.')];
 export const retakeNote = pair('照片拍坏了（太暗、没拍全、有反光）只要重拍，不用重刻。', 'A bad photo (too dark, not the whole disc, glare) is retaken, not re-burned.');
 export const cdMeasurementBurnMinutes = 11;
+export const geometryTimeNote = pair('盘的轨距不均匀时要多测一些点，会久一些。', 'A disc whose track pitch varies needs extra points, which takes longer.');
 export function calibrationBudget(media, {showMeasurementBurn = true} = {}) {
   const cd = media === 'cd';
   if (media === 'bd') return {
@@ -242,7 +243,7 @@ export function calibrationBudget(media, {showMeasurementBurn = true} = {}) {
       ...(showMeasurementBurn ? [cd
         ? pair(`刻测量盘：约 ${cdMeasurementBurnMinutes} 分钟，依光驱而异。`, `Burn the measurement disc: about ${cdMeasurementBurnMinutes} minutes, depending on the drive.`)
         : pair('刻测量盘：约 14 分钟。', 'Burn the measurement disc: about 14 minutes.')] : []),
-      pair('检查转速：1–3 分钟；测量盘面：约 5 分钟。', 'Check rotation: 1–3 minutes; measure the disc: about 5 minutes.'),
+      pair(`检查转速：1–3 分钟；测量盘面：5–30 分钟。${geometryTimeNote.zh}`, `Check rotation: 1–3 minutes; measure the disc: 5–30 minutes. ${geometryTimeNote.en}`),
       cd ? pair('拍照检查和刻成品：时间尚不确定，见详情。', 'Photo check and the picture burn: time unknown; see Details.') : pair('刻成品：约 14 分钟，依速度和内容而异。', 'Burn the picture: about 14 minutes, depending on speed and content.')],
     note:pair('刻好测量盘后才能检查光驱；约一小时是目标，不是保证。', 'The drive can only be checked after the measurement burn; about an hour is a goal, not a promise.'),
     details:{zh:[...discRoute.map(x => x.zh), retakeNote.zh].join(' ') + ' 以上为 README 与现有流程的估时，不是新测试。失败可能多耗盘。保留测量盘，同批盘可复用。' + (cd ? ' CD 的刻录用时来自 GH70N、8 倍速，依光驱而异。页面会自动合读不同角度的照片，读取沿轨常数；读不准时会说明重拍原因。也可以导出 DIS 预设，在 DiscImageStudio 用另一张同批空盘精细标定。' : ''),

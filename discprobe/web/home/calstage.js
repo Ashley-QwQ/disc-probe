@@ -187,7 +187,7 @@ function set(next) {
     if (!headMove) shownHead = next.head;
   }
   state = next;
-  if (el.hidden || motionOff()) {
+  if (el.hidden || motionOff() || document.hidden) {
     settleMotion();
     return;
   }

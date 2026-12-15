@@ -73,7 +73,7 @@ export function flipNumber(el, { lang = 'zh', live = true } = {}) {
   function render(text) {
     text = String(text);
     el.dataset.flipValue = text;
-    if (motionOff(el)) {
+    if (motionOff(el) || doc.hidden) {   // out of sight: no roll waiting for the page to come back
       el.textContent = text;
       value = text;
       cells = [];

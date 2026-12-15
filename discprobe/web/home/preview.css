@@ -39,6 +39,7 @@
 /* progress: a thin bar, moving while the page is idle (.live) */
 .pv-bar { height: 6px; border-radius: 4px; background: var(--paper-2); overflow: hidden; }
 .pv-bar i { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--f)); transition: transform 250ms var(--ease); }
+:root[data-away] .pv-bar i { transition: none; }   /* index.html: back from the background, at the current value */
 .pv-bar i.indet { transform: scaleX(.3); animation: pv-indet 1.4s ease-in-out infinite; }
 @keyframes pv-indet { from { transform: translateX(-100%) scaleX(.3); } to { transform: translateX(100%) scaleX(.3); } }
 

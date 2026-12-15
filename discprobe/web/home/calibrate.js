@@ -12,7 +12,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // becomes the step panel, the bar shows the job, the back button takes the top-left corner.
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
-import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
+import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, geometryTimeNote, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
 import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
@@ -545,6 +545,7 @@ function jobTime(job, seconds) {
   job.left = text;
   $("job-time").textContent = text;
   if (!isCal() || leaving) return;
+  paintGeoLeft();
   st?.time(text);
   if (job.nextLabel) nextWords(job.nextLabel, text);
 }
@@ -2682,16 +2683,24 @@ function sideButton(words) {
 }
 // ---------------------------------------------------------------- the step ruler (header, middle)
 // Four segments as long as the steps take: making and burning the measurement disc (about 14 min), the
-// rotation check (1-3), the geometry (about 5), and the photo, dashed: only when the picture disc is off.
+// rotation check (1-3), the geometry (5, or up to 30 with extra points), and the photo, dashed: only when the picture disc is off.
 // Done: ink with a tick; the current one copper, filled as far as the job is; the rest a thin grey line.
 const RULER = [
   { key: "disc", min: 14, zh: ["准备测量盘", "约 14 分"], en: ["Measurement disc", "~14 min"] },
   { key: "spin", min: 2.5, zh: ["测转速", "1–3 分"], en: ["Rotation", "1–3 min"] },
-  { key: "geo", min: 5, zh: ["测几何", "约 5 分"], en: ["Geometry", "~5 min"] },
+  { key: "geo", min: 5, zh: ["测几何", "5–30 分"], en: ["Geometry", "5–30 min"] },   // min: the bar's length only
   { key: "photo", min: 3.5, dashed: true, zh: ["拍照", "需要时"], en: ["Photo", "if needed"] },
 ];
 const RULER_AT = { inspect: 0, prepare: 0, capacityBlank: 0, capacityWritten: 0, random: 0, burn: 0, burning: 0, checking: 1, timing: 1, geo: 2, saving: 2, review: 2, photo: 3, saved: 4 };
-let rulerState, rulerFill;
+let rulerState, rulerFill, geoLeft;
+// Extra points on a disc whose track pitch varies: how long is left is known then, and no longer the range.
+const measuringMore = () => flow?.realPhase === 'geo' && flow.stage === 'measuring angle correction';
+function paintGeoLeft() {
+  if (!geoLeft || !measuringMore()) return;
+  const left = flow.job?.left;
+  const text = left ? liveText(`剩 ${left}`, `${left} left`) : liveText("正在加测", "Extra points");
+  if (geoLeft.textContent !== text) geoLeft.textContent = text;
+}
 function paintRuler() {
   let nav = document.getElementById("cal-ruler");
   if (!nav) {
@@ -2711,7 +2720,8 @@ function paintRuler() {
   const photoConfirmed = savedPhotoConfirmed(flow);
   const cd = (flow.detected?.media || flow.item?.row) === 'cd';
   const lang = api.lang() === "zh" ? "zh" : "en";
-  const key = `${lang}/${at}/${usable}/${photoConfirmed}/${cd}`;
+  const more = measuringMore();
+  const key = `${lang}/${at}/${usable}/${photoConfirmed}/${cd}/${more}`;
   if (key !== rulerState) {
     const total = RULER.reduce((a, r) => a + r.min, 0);
     nav.setAttribute("aria-label", liveText("标定的步骤和用时", "Calibration steps and their times"));
@@ -2721,12 +2731,14 @@ function paintRuler() {
       if (r.key === 'disc' && cd) length = liveText(`约 ${cdMeasurementBurnMinutes} 分`, `~${cdMeasurementBurnMinutes} min`);
       if (r.dashed && state === "done") length = liveText("已完成", "Done");
       if (r.dashed && state === "next" && at >= i) length = liveText("待拍", "Pending");
-      return `<div class="step" data-s="${state}" ${r.dashed ? "data-dashed" : ""} style="flex:${r.min / total}" ${state === "now" ? 'aria-current="step"' : ""}>` +
+      return `<div class="step" data-s="${state}" ${r.dashed ? "data-dashed" : ""} style="flex:${r.min / total}" ${state === "now" ? 'aria-current="step"' : ""}${r.key === "geo" ? ` title="${geometryTimeNote[lang]}"` : ""}>` +
         `<span class="name">${state === "done" ? '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.6L10 3.5"/></svg>' : ""}${r[lang][0]}</span>` +
         `<span class="line"><i style="width:0%"></i></span><span class="len">${length}</span></div>`;
     }).join("");
     rulerState = key;
     rulerFill = nav.querySelector('[aria-current="step"] .line i');
+    geoLeft = more ? nav.querySelector('[aria-current="step"] .len') : null;
+    paintGeoLeft();
   }
   if (rulerFill) {
     const fill = `${Math.round(100 * Math.max(0, Math.min(1, flow.job?.p || 0)))}%`;
