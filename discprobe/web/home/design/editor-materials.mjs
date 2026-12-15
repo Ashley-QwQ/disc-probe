@@ -24,4 +24,10 @@ export function identityRGB(material,x,y,dark=false){
   const spacing=5+hash%4,diagonal=(hash&8)?x+y:x-y,mark=((diagonal%spacing)+spacing)%spacing===0;
   const value=dark?(mark?184:105+(hash%4)*9):(mark?60:119+(hash%4)*12);
   return [value,value,value];
+}
+// the same marks over a whole composed grid, as RGBA: the page and sketch-worker.mjs both paint with it
+export function identityPixels(labels,materials,size,dark=false){
+  const out=new Uint8ClampedArray(labels.length*4);
+  for(let i=0;i<labels.length;i++)out.set([...identityRGB(materials[labels[i]]??materials[0],i%size,Math.floor(i/size),dark),255],i*4);
+  return out;
 }

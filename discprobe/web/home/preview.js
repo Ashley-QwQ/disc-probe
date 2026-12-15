@@ -13,7 +13,8 @@ import {loadModule} from "./kit/load-module.mjs";
 //
 // start(api, ctx), where ctx is
 //   { media: "dvd"|"cd", item, alongTrackMeasured?,
-//     project: { name?, cellMm?, render(ppm) -> canvas of the toned design, 120 mm square, centre in the middle },
+//     project: { name?, cellMm?, render(ppm) -> canvas of the toned design, 120 mm square, centre in the middle,
+//                compose?(ppm) -> a promise of that canvas, made off the page's thread },
 //     exportIso(onProgress, { signal }) -> Promise<{ path, sectors, bytes }>,
 //     back(), next?(iso) }
 // Starting again with the same ctx keeps the file already made. Nothing here touches a drive.
@@ -54,6 +55,7 @@ function lookPose() {
   return pose;
 }
 let api, $, ctx = null, W = null, life = null, state = null, src = null, view = "design";
+let composing = null;                                   // the picture being composed (its token); src follows
 let designPlan, checkApplied;
 const root = document.documentElement;
 const isOn = () => root.dataset.mode === "preview";
@@ -327,7 +329,7 @@ function nextStep() {
   if (ctx.batchDeferred) return ctx.chooseBatch ? "batch" : null;
   const c = ctx.checks?.();
   if (state.phase === "ready") return api.platform?.() === "darwin" ? null : "burn";
-  if (!src || ["making", "restoring"].includes(state.phase) || c?.levels === 4) return null;
+  if (!hasPicture() || ["making", "restoring"].includes(state.phase) || c?.levels === 4) return null;
   if ((c?.geo === "none" || state.code === "nogeo") && ctx.calibrate) return "calibrate";
   return "make";
 }
@@ -346,7 +348,7 @@ function paintNext() {                                // only from buildRight, w
   if (s.phase === 'making') makeRing.progress(s.fraction ?? null);
   else if (s.phase === 'ready') makeRing.done();
   else makeRing.reset();
-  api.nextWhy?.(ctx.batchDeferred ? t.needBatch : !src ? t.whyEmpty : s.phase === "making" ? t.whyMaking : ctx.checks?.()?.levels === 4 ? t.whyLevels : "");
+  api.nextWhy?.(ctx.batchDeferred ? t.needBatch : !hasPicture() ? t.whyEmpty : s.phase === "making" ? t.whyMaking : ctx.checks?.()?.levels === 4 ? t.whyLevels : "");
 }
 // While the burn file is made: the disc thumbnail fills cell by cell, counterclockwise from twelve
 // o'clock, like the random-data disc on the calibration page, but each cell shows the design.
@@ -383,7 +385,7 @@ const lookValue = (key, v) => key === "wear" ? `${v}%` : key === "exposure" ? `$
 const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 async function make() {
-  if (ctx.batchDeferred || !src || ["making", "restoring"].includes(state.phase)) return;
+  if (ctx.batchDeferred || !hasPicture() || ["making", "restoring"].includes(state.phase)) return;
   const thumb = document.createElement("canvas");
   thumb.width = thumb.height = Math.round(240 * Math.min(2, devicePixelRatio || 1));
   thumb.setAttribute("aria-hidden", "true");
@@ -564,11 +566,11 @@ function draw() {
   const t = T(), g = W.canvas.getContext("2d"), [r0, r1] = RANGE[ctx.media] ?? RANGE.dvd;
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   g.clearRect(0, 0, V.w, V.h);
-  const empty = !src;
+  const empty = !hasPicture();
   W.empty.hidden = !empty;
   W.empty.querySelector("p").textContent = t.noProject;
   W.ws.classList.toggle("pv-looking", view === "look");
-  W.sun.hidden = W.phone.hidden = view !== "look" || !src || ctx.media === "cd";
+  W.sun.hidden = W.phone.hidden = view !== "look" || empty || ctx.media === "cd";
   W.zoom.hidden = empty || view === "look";
   W.note.hidden = empty;
   W.note.textContent = t.say[view];
@@ -615,8 +617,9 @@ function draw() {
   g.translate(cx, cy);
   g.beginPath(); g.arc(0, 0, 60 * R, 0, Math.PI * 2); g.clip();
   g.fillStyle = css("--face") || "#d6d1c8"; g.fillRect(-60 * R, -60 * R, 120 * R, 120 * R);
-  g.imageSmoothingEnabled = R * 120 < src.width;
-  if (view === "off") {
+  if (src) g.imageSmoothingEnabled = R * 120 < src.width;
+  if (!src) W.note.textContent += ` · ${t.loading}`;     // the bare disc until its picture is composed
+  else if (view === "off") {
     // ring by ring, turned more the further from the middle of the measured span
     const mid = (r0 + r1) / 2, half = (r1 - r0) / 2;
     for (let mm = r0 - 1; mm < r1 + 1; mm += 0.5) {
@@ -798,6 +801,20 @@ export async function continueToBurn(homeApi, context) {
 }
 
 let releaseTimer;
+const hasPicture = () => !!src || !!composing;
+// The flat picture (the design and shift views, the file's progress disc). It took the page's thread for about 0.2 s
+// on the way in, so the project composes it in a worker where it can; the lamp view does not wait for it. A picture
+// that arrives for another work, or after the page is gone, is dropped.
+function composePicture() {
+  const project = ctx.project, render = () => { try { return project?.render(12) ?? null; } catch { return null; } };
+  if (!project?.compose) { src = render(); return; }
+  const mine = composing = {};
+  project.compose(12).catch(render).then(canvas => {
+    if (composing !== mine) return;
+    src = canvas; composing = null;
+    if (isOn()) if (src) draw(); else words();
+  });
+}
 export function start(homeApi, context = {}) {
   api = homeApi; $ = api.$;
   if (life) leave(false);
@@ -812,10 +829,10 @@ export function start(homeApi, context = {}) {
   const lookup = work && (cached?.phase !== "making" || cached.jobId) && !cached?.checkIso;
   state = ctx.state = lookup ? { phase: "restoring" } : cached ?? { phase: "idle" };
   if (!same) {
-    view = ctx.media === "dvd" && !ctx.reviewSaved ? "look" : "design"; src = null;
+    view = ctx.media === "dvd" && !ctx.reviewSaved ? "look" : "design"; src = composing = null;
     lampView?.dispose(); lampView = null; Object.assign(look, lookFromDesign());
   }
-  if (!src) try { src = ctx.project?.render(12) ?? null; } catch { src = null; }
+  if (!src && !composing) composePicture();
   life = new AbortController();
   root.dataset.mode = "preview";
   root.classList.toggle('saved-burn-preview',!!ctx.reviewSaved);
@@ -840,7 +857,7 @@ export function leave(goBack = true) {
   clearTimeout(releaseTimer);
   releaseTimer = setTimeout(() => {
     if (life || !W) return;
-    lampView?.dispose(); lampView = null; src = null;
+    lampView?.dispose(); lampView = null; src = composing = null;
     W.canvas.width = W.canvas.height = 0;
     W.ws.remove(); W = null;
     clearTimeout(toastT); toastEl?.remove(); toastEl = null;

@@ -104,6 +104,18 @@ export function specsUsed(doc, slots) {
   return [...out];
 }
 
+// Every label slot composing the work could give (editor-ops.compose), without composing it: the bare disc, the dark
+// slot, the fills' and patterns' materials, and a template's colours where there is a picture to match them in. Null
+// when only composing can tell (an effect picks among all the textures). Never fewer than compose really uses.
+export function possibleSlots({ materials = [], assignments = [], layers = [] }) {
+  if (assignments.some((a) => a.effect) || layers.some((l) => l.kind === "fx")) return null;
+  const at = new Map(materials.map((m, i) => [m.id, i])), dark = at.get("dark") ?? materials.findIndex((m) => m.spec === "A5");
+  const out = new Set([0, dark >= 0 ? dark : 1]);
+  for (const a of assignments) for (const id of a.pattern?.materials ?? [a.material]) if (at.has(id)) out.add(at.get(id));
+  if (layers.some((l) => !l.shape)) materials.forEach((m, i) => { if (m.template_name && m.rgb) out.add(i); });
+  return [...out];
+}
+
 // Colour, pattern-of-colour and effect content: anything that would burn a texture other than the disc kind's
 // black-and-white pair. `slots`: label slots seen in a composed preview; effects are counted whether or not the
 // preview grid caught them (they pick a texture by period at every cell).

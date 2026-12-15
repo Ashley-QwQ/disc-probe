@@ -64,6 +64,20 @@ const effect = {...doc, assignments: [{id: 'c', layer: 1, effect: {kind: 'flow',
 assert.equal(R.experimentalContent(effect, 'dvd', []).effects, 1);
 assert.equal(R.experimentalContent({...effect, layers: [{...doc.layers[0], visible: false}]}, 'dvd', []).any, false);
 
+// the slots a work could give, told without composing it: never fewer than compose uses, null when only it can tell
+const template = {...doc, materials: [...doc.materials, {id: 'sw', spec: '62', rgb: [255, 0, 0], template_name: 'red'}]};
+const picture = {...template, layers: [{id: 1, kind: 'image', width: 60, height: 60, x: 0, y: 0, w: 2, h: 1, rot: 0, opacity: 1, visible: true,
+  raster: {width: 2, height: 1, rgba: O.base64(new Uint8ClampedArray([255, 0, 0, 255, 20, 20, 20, 255]))}}], assignments: []};
+const dots = {...doc, assignments: [{id: 'p', layer: 1, pattern: {version: 1, pattern: 'stripes', coordinates: 'cartesian', pitch_mm: 4, size_mm: 1.5,
+  angle_deg: 0, origin_mm: [0, 0], phase_mm: [0, 0], materials: ['background', 'red']}}]};
+for (const work of [doc, plain, template, picture, dots]) {
+  const possible = R.possibleSlots(work), used = [...new Set(O.compose(work, g))];
+  assert.ok(used.length > 1 && used.every(slot => possible.includes(slot)), `${used} of ${possible}`);
+}
+assert.deepEqual(R.possibleSlots(plain), [0, 1]);
+assert.ok(!R.possibleSlots(template).includes(3) && R.possibleSlots(picture).includes(3), 'template colours only count with a picture');
+assert.equal(R.possibleSlots(effect), null);
+
 const photo = {...doc, assignments: [{layer: 1, colour: {materials: ['red'], dither: 'ordered'}}]};
 assert.deepEqual(R.experimentalContent(photo, 'dvd', []), {colours: ['66'], effects: 0, any: true});
 assert.equal(R.burnDocument(photo, 'dvd').doc, photo);

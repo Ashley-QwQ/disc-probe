@@ -243,6 +243,13 @@ try {
     const disc = await evaluate(`(() => { const c = document.querySelector('.pv .cv').getBoundingClientRect(), box = s => document.querySelector('.pv ' + s).getBoundingClientRect();
       const all = [...new Set(window.discAt.map(String))], [, y, , h] = window.discAt.at(-1);
       return {places: all.length, above: y - (box('.viewsw').bottom - c.top), below: box('.cv-note').top - c.top - y - h}; })()`);
+    // the flat picture is composed in a worker on the way in: the same pixels and slots as composing it here (review 17)
+    const sketch = await evaluate(`(async () => { const ed = (await import('./design.js')).editorActions().editor;
+      const made = await ed.sketch(1200), here = ed.preview(1200, true), px = c => c.getContext('2d').getImageData(0, 0, 1200, 1200).data;
+      const a = px(made.canvas), b = px(here), slots = new Set(ed.labelCache.labels); let differ = 0;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) differ++;
+      return {differ, slots: made.slots.length === slots.size && made.slots.every(s => slots.has(s)), kept: ed.sketch(1200) === ed.sketch(1200)}; })()`);
+    assert.deepEqual(sketch, {differ: 0, slots: true, kept: true});
     assert.equal(disc.places, 1, `the disc moved: ${JSON.stringify(disc)}`);
     assert.ok(disc.above >= 9.5 && disc.below >= 9.5, `the controls cover the disc: ${JSON.stringify(disc)}`);
 

@@ -3,7 +3,7 @@ import * as O from './editor-ops.mjs';
 import {controls,TOOL_KEYS} from './editor-controls.mjs';
 import {EFFECT_MAX_MM, MAX_FILLS, MAX_PATTERN_ANGLE, MAX_PATTERN_PITCH, MAX_SELECTIONS,
   MIN_PATTERN_PITCH, fillCount, fillInputError, keptSelections, limitWords} from './work-limits.mjs';
-import {materialPose,identityRGB} from './editor-materials.mjs';
+import {materialPose,identityRGB,identityPixels} from './editor-materials.mjs';
 import {burnDocument,hasColourPicture,TEXTURES} from './export-rules.mjs';
 import {held,visible} from './editor-texlib.mjs';
 import {LampPreview} from './editor-lamp.mjs';
@@ -18,6 +18,14 @@ const WORDS={
   zh:{selection:'选区',rectangle:'矩形选区',lasso:'套索',ring:'圆环',sector:'扇形',colour:'按颜色',shape:'简单形状',rectangleShape:'矩形',ellipse:'椭圆',polygon:'多边形',line:'直线',pen:'手绘',materials:'材质',model:'仅预览实验：颜色是模型预测，没有照片验证。刻录默认按黑白刻，上了颜色、彩色图案和特效的地方刻成深色。',target:'填充对象',layer:'当前图层',mask:'当前选区',material:'单材质',pattern:'图案填充',effect:'特效',diamond:'菱格',dots:'点阵',stripes:'条纹',cartesian:'直角坐标',polar:'绕盘心',inner:'内半径',outer:'外半径',start:'起始角',end:'结束角',tolerance:'颜色容差',contiguous:'只选相连部分',apply:'建立选区',clear:'取消选区',name:'选区名称',saveMask:'保存命名选区',restore:'恢复选区',removeMask:'删除选区',hint:'Shift 加 · Alt 减 · Shift+Alt 交',snap:'吸附盘心和半径尺',rename:'重命名图层',up:'上移图层',down:'下移图层',remove:'删除图层',pitch:'间距 mm',size:'线宽 / 点径 mm',angle:'旋转 °',fill:'应用填充',flow:'流光',ox:'O/X 切换',merge:'两点合成环',sync:'整片同时亮',y1:'手机起点 mm',y2:'手机终点 mm',history:'选区和填充均可撤销',none:'先选图层或建立选区',swatch:'筛选材质：周期或纹理',details:'材质详情',empty:'没有匹配的材质',draw:'拖动绘制，多边形松手闭合。画布上用方向键移动、空格起笔、Enter 完成。',operation:'选区运算',replace:'替换',add:'相加',subtract:'相减',intersect:'相交',radiusNote:'选区蒙版 0.2 mm；刻录格子 20 / 10 / 5 µm。',gesture:'拖动选取；也可填写数值',choose:'选区记录',layerName:'图层名称',opacity:'不透明度',busy:'正在合成…',toneH:'影调',dither:'抖动方式',modes:{'floyd-steinberg':'误差扩散','blue-noise':'蓝噪声',ordered:'有序',clustered:'网点',threshold:'不抖动'},strength:'抖动强度',brightness:'亮度',contrast:'对比度',highlights:'高光',shadows:'阴影',toneReset:'恢复默认',toneNote:um=>`灰度在 ${um} µm 刻录格子上抖动成深浅两种纹理。放大到 100% 以上，画布上就是刻进去的那些格子。`},
   en:{selection:'Selection',rectangle:'Rectangle selection',lasso:'Lasso',ring:'Ring',sector:'Sector',colour:'By colour',shape:'Basic shapes',rectangleShape:'Rectangle',ellipse:'Ellipse',polygon:'Polygon',line:'Line',pen:'Freehand',materials:'Materials',model:'Preview experiment only: the colours are a model prediction, not checked against photos. The burn is black and white by default; coloured, colour-patterned and effect areas burn dark.',target:'Fill target',layer:'Selected layer',mask:'Active selection',material:'Single material',pattern:'Pattern fill',effect:'Effect',diamond:'Diamond grid',dots:'Dot matrix',stripes:'Stripes',cartesian:'Cartesian',polar:'Around disc',inner:'Inner radius',outer:'Outer radius',start:'Start angle',end:'End angle',tolerance:'Colour tolerance',contiguous:'Contiguous only',apply:'Create selection',clear:'Clear selection',name:'Selection name',saveMask:'Save named selection',restore:'Restore selection',removeMask:'Delete selection',hint:'Shift adds · Alt subtracts · Shift+Alt intersects',snap:'Snap to centre and radius ruler',rename:'Rename layer',up:'Raise layer',down:'Lower layer',remove:'Delete layer',pitch:'Pitch mm',size:'Width / diameter mm',angle:'Rotation °',fill:'Apply fill',flow:'Flowing band',ox:'O/X switch',merge:'Two spots into ring',sync:'Whole area at once',y1:'Phone start mm',y2:'Phone end mm',history:'Selections and fills can be undone',none:'Select a layer or create a selection first',swatch:'Filter: period or texture',details:'Material details',empty:'No matching materials',draw:'Drag to draw; polygons close on release. On canvas: arrows move, Space starts, Enter finishes.',operation:'Mask operation',replace:'Replace',add:'Add',subtract:'Subtract',intersect:'Intersect',radiusNote:'Selection masks: 0.2 mm; burn cells: 20 / 10 / 5 µm.',gesture:'Drag to select, or enter values',choose:'Saved selections',layerName:'Layer name',opacity:'Opacity',busy:'Composing…',toneH:'Tone',dither:'Dither',modes:{'floyd-steinberg':'Error diffusion','blue-noise':'Blue noise',ordered:'Ordered',clustered:'Halftone',threshold:'No dither'},strength:'Dither strength',brightness:'Brightness',contrast:'Contrast',highlights:'Highlights',shadows:'Shadows',toneReset:'Reset',toneNote:um=>`Greys are dithered into the two textures on the ${um} µm burn grid. Zoomed to 100% or more, the canvas shows the cells that are burned.`}
 };
+const sketchCanvas=job=>new Promise((resolve,reject)=>{
+  const worker=new Worker(new URL('./sketch-worker.mjs',import.meta.url),{type:'module'});
+  const end=(act,value)=>{worker.terminate();act(value);};
+  worker.onmessage=({data})=>{if(data.error){end(reject,Error(data.error));return;}
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=data.size;canvas.getContext('2d').putImageData(new ImageData(data.rgba,data.size,data.size),0,0);end(resolve,{canvas,slots:data.slots});};
+  worker.onerror=event=>end(reject,Error(event.message||'Sketch worker failed'));
+  worker.postMessage(job);
+});
 // a picture's pixels as base64, once per ImageData (an edit makes a new one): document() runs once per revision
 let RASTER=new WeakMap();
 const raster64=px=>{let b=RASTER.get(px);if(b===undefined){b=O.base64(px.data);RASTER.set(px,b);}return b;};
@@ -360,11 +368,17 @@ export class Editor {
     const light=dark?[58,64,62]:[218,214,205],ink=dark?[200,198,190]:[62,60,56],burnColour=m=>m.id==='background'?light:m.spec==='A5'||m.id==='dark'?ink:this.burnLights?.[m.id]??this.burnLights?.[String(m.spec).toUpperCase()]??identityRGB(m,1,0,dark);
     // also what the lamp view shows until its render arrives
     const burn=!identityOnly&&this.s.view!=='proj',colours=materials.map(burnColour),L=lin;
-    for(let i=0;i<labels.length;i++){let rgb;
-      if(burn){const t=share[i];rgb=t===t?light.map((v,c)=>enc(L(v)*(1-t)+L(ink[c])*t)):colours[labels[i]]??light;}
-      else{const m=materials[labels[i]]??materials[0];rgb=identityRGB(m,i%size,Math.floor(i/size),dark);}
+    if(!burn)im.data.set(identityPixels(labels,materials,size,dark));
+    else for(let i=0;i<labels.length;i++){const t=share[i],rgb=t===t?light.map((v,c)=>enc(L(v)*(1-t)+L(ink[c])*t)):colours[labels[i]]??light;
       im.data.set([...rgb,255],i*4);}
     ctx.putImageData(im,0,0);this.previewCache={key,canvas};return canvas;
+  }
+  // preview(size,true) for the preview page, composed in a worker: a promise of { canvas, slots }, the same pixels
+  // and the label slots in use, kept until the work changes. Rejects when the worker cannot make it.
+  sketch(size){const key=`${size}:${this.revision}`;
+    if(this.sketchCache?.key!==key){const pixels=new Map(),document=this.document({rasterPixels:pixels}),cache=this.sketchCache={key,made:sketchCanvas({document,pixels,size})};
+      cache.made.catch(()=>{if(this.sketchCache===cache)this.sketchCache=null;});}
+    return this.sketchCache.made;
   }
   // At a cell a pixel or more, the burn cells on screen, from the composer the core uses (exact-view.mjs).
   exactCells(v){const s=this.s,cell=s.cell||.02;

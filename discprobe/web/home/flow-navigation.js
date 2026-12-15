@@ -17,6 +17,18 @@ async function stored(id, value) {
     });
   } finally { database.close(); }
 }
+// A work's text is many MB (its pictures as base64), and one Blob of it all holds the page for about 30 ms, on every
+// click. So it is encoded a megabyte at a time with the page free in between; at once when the page is going away.
+export async function textBlob(text, step = 1 << 20) {
+  const parts = [];
+  for (let from = 0, to; from < text.length; from = to) {
+    to = Math.min(text.length, from + step);
+    if (to < text.length && (text.charCodeAt(to - 1) & 0xfc00) === 0xd800) to--;      // never cut a surrogate pair
+    parts.push(new Blob([text.slice(from, to)]));
+    if (to < text.length && !document.hidden) await new Promise(r => setTimeout(r));
+  }
+  return new Blob(parts, {type: 'application/json'});
+}
 export async function install(api, {setHome, calibration}) {
   const root = document.documentElement, $ = api.$;
   const requested = routeFrom(location.hash);
@@ -35,9 +47,10 @@ export async function install(api, {setHome, calibration}) {
     if (form) (await loadModule('./calibrate.js', import.meta.url)).restoreWorkReturn(({batch}) => api.newWork(batch, form));
   }
   const read = () => root.dataset.mode || root.dataset.home || 'lobby';
-  let persist = Promise.resolve(), controller, internalAction = false;
+  let persist = Promise.resolve(), controller, internalAction = false, captures = 0;
+  const written = new Map();                             // entry -> the newest capture stored for it
   async function capture(entry) {
-    const view = entry.view, place = api.current();
+    const view = entry.view, place = api.current(), turn = ++captures;
     const snap = {view, col: place.col, batch: place.item?.id};
     if (view === 'newplan') snap.form = (await loadModule('./newplan.js', import.meta.url)).navigationState();
     if (view === 'cal') snap.photo = (await loadModule('./calibrate.js', import.meta.url)).navigationState?.() || null;
@@ -50,12 +63,11 @@ export async function install(api, {setHome, calibration}) {
         snap.name = snap.plan.name;
         snap.work = snap.plan.work;
         snap.dirty = snap.plan.dirty;
-        project = new Blob([await actions.projectText()], { type: 'application/json' });
+        project = await actions.projectText();
       } catch {}
       if (view !== 'design') snap.preview = (await loadModule('./preview.js', import.meta.url)).navigationState();
     }
     const portable = {...snap}; delete portable.plan;
-    if (project) portable.text = project;
     if (portable.preview) {
       const state = snap.preview.state;
       // A running task owns DOM/AbortController objects; keep it live in memory, never clone/replay it.
@@ -63,7 +75,10 @@ export async function install(api, {setHome, calibration}) {
         : {state: state?.phase === 'making' ? {phase: 'idle'} : state};
     }
     if (portable.form) portable.form = {...portable.form, file: portable.form.file};
+    if (project) portable.text = await textBlob(project);
     persist = persist.catch(() => {}).then(async () => {
+      if (written.get(entry.id) > turn) return;            // a later capture of this view got here first
+      written.set(entry.id, turn);
       await stored(entry.id, portable);
       if (desktop && controller.current().id === entry.id) await stored('desktop:last', {id: entry.id, view});
     });

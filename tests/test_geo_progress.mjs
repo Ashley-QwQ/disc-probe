@@ -167,10 +167,10 @@ try {
 const preview = readFileSync(new URL('../discprobe/web/home/preview.js',import.meta.url),'utf8');
 const previewNext = preview.match(/function paintNext\(\) \{([\s\S]*?)\n\}/)[1];
 const calls=[];
-const paintPreview=new Function('state','makeRing','ringButton','T','nextStep','$','api','src','ctx',previewNext);
+const paintPreview=new Function('state','makeRing','ringButton','T','nextStep','$','api','hasPicture','ctx',previewNext);
 const meter={progress:p=>calls.push(p),done:()=>calls.push('done'),reset:()=>calls.push('reset')};
 for(const state of [{phase:'making',fraction:null},{phase:'making',fraction:.62},{phase:'ready'}]) {
-  paintPreview(state,meter,()=>meter,()=>({making2:()=>'',next:''}),()=>null,()=>({}),{nextWhy(){}},true,{});
+  paintPreview(state,meter,()=>meter,()=>({making2:()=>'',next:''}),()=>null,()=>({}),{nextWhy(){}},()=>true,{});
 }
 assert.deepEqual(calls,[null,.62,'done']);
 

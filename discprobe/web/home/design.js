@@ -25,7 +25,7 @@ import { downloadTemplate, gridArtworkPitch, GRID_PNG_LIMIT, templateDetails, te
 import { MAX_FILLS, fillCount, keptSelections, limitWords, recoverWorkFills } from "./design/work-limits.mjs";
 import { mountFilesStep, occupiedRings, filePictureRange, fileArguments, refreshFiles, drawFileGuides, fileDisplay } from "./design/disc-files.mjs";
 import { hasCapability } from "./handshake.mjs";
-import { CELLS, COST, geoChoice, measuredRings, burnDocument, checkTextures, experimentalContent, hasColourPicture, pictureSampling } from "./design/export-rules.mjs";
+import { CELLS, COST, geoChoice, measuredRings, burnDocument, checkTextures, experimentalContent, possibleSlots, hasColourPicture, pictureSampling } from "./design/export-rules.mjs";
 import { bwModeLabel } from "./design/editor-materials.mjs";
 import { colourPictureWords } from "./design/editor-rig.mjs";
 import directionArrow from "./design/direction-arrow.json" with {type: "json"};
@@ -3211,18 +3211,27 @@ export function useBatch(homeApi, plan, item, col) {
 }
 
 // ---------------------------------------------------------------- on to preview and burn
+const sketchSide = ppm => Math.min(1200, Math.round(120 * ppm));
+// the direction arrow the core burns on a disc with groups, drawn on a copy of the picture
+function withArrow(sketch, marked) {
+  if (!marked) return sketch;
+  const canvas = document.createElement('canvas');
+  canvas.width = sketch.width; canvas.height = sketch.height;
+  const g = canvas.getContext('2d');
+  g.drawImage(sketch, 0, 0);
+  paintGratingArrow(g, {cx:canvas.width / 2, cy:canvas.height / 2, s:canvas.width / 120});
+  return canvas;
+}
+const arrowMarked = () => !!gratingGroup() || multiviewLayers(S).length > 0;
+// projection() without holding the page: a promise of the same canvas, composed in a worker (the preview page's)
+const projectionLater = async ppm => {
+  if (!editor) return projection(ppm);
+  const marked = arrowMarked();
+  return withArrow((await editor.sketch(sketchSide(ppm))).canvas, marked);
+};
 // The projection of the whole disc (120 mm square, centre in the middle) at ppm px per mm.
 function projection(ppm) {
-  if (editor) {
-    const sketch = editor.preview(Math.min(1200, Math.round(120 * ppm)), true);
-    if (!gratingGroup() && !multiviewLayers(S).length) return sketch;
-    const canvas = document.createElement('canvas');
-    canvas.width = sketch.width; canvas.height = sketch.height;
-    const g = canvas.getContext('2d');
-    g.drawImage(sketch, 0, 0);
-    paintGratingArrow(g, {cx:canvas.width / 2, cy:canvas.height / 2, s:canvas.width / 120});
-    return canvas;
-  }
+  if (editor) return withArrow(editor.preview(sketchSide(ppm), true), arrowMarked());
   ppm = Math.min(ppm, 20);
   const { c, g, pw, ph } = rasterise(-GRID_MM / 2, -GRID_MM / 2, GRID_MM / 2, GRID_MM / 2, ppm);
   const { adjustments, output } = toneOptions();
@@ -3234,10 +3243,30 @@ function projection(ppm) {
 // Whether the work holds colour, colour-pattern or effect content (export-rules.experimentalContent), from the
 // label slots of the editor's own composed preview; remembered per edit.
 let expMemo = null;
+const expKey = P => `${editor.revision}|${P.media}`;
+// the answer when no composing can change it: nothing the work could put on the disc is a colour. Else null.
+function plainContent(P) {
+  editor.init();
+  const doc = { materials: P.materials, assignments: P.assignments ?? [], layers: P.layers }, slots = possibleSlots(doc);
+  const value = slots && experimentalContent(doc, P.media, slots);
+  return value && !value.colours.length ? value : null;
+}
+// The burn mode decides what the preview draws, so it is settled before that page opens; a work that may hold colour
+// is composed in the worker for it, at the size the preview's own picture has (and then uses).
+async function settleExperimental(P) {
+  if (!editor || expMemo?.key === expKey(P)) return;
+  const key = expKey(P), plain = plainContent(P);
+  if (plain) { expMemo = { key, value: plain }; return; }
+  const sketch = await editor.sketch(sketchSide(12)).catch(() => null);      // failed: composed here when asked
+  if (!sketch || S !== P || key !== expKey(P)) return;
+  expMemo = { key, value: experimentalContent({ materials: P.materials, assignments: P.assignments ?? [], layers: P.layers }, P.media, sketch.slots) };
+}
 function experimentalNow(P = S) {
   if (!editor) return { any: false, colours: [], effects: 0 };
-  const key = `${editor.revision}|${P.media}`;
+  const key = expKey(P);
   if (expMemo?.key === key) return expMemo.value;
+  const plain = plainContent(P);
+  if (plain) { expMemo = { key, value: plain }; return plain; }
   if (!editor.labelCache?.key?.endsWith(`:${editor.revision}`)) editor.preview(600, true);
   const { materials, labels } = editor.labelCache, seen = new Uint8Array(256);
   for (let i = 0; i < labels.length; i++) seen[labels[i]] = 1;
@@ -3298,6 +3327,9 @@ async function openPreview() {
   // the newest finished geo run, for a plan with no batch (named in the checklist, never used silently)
   const served = await fetch(`/api/state?media=${P.media}`).then((r) => r.ok ? r.json() : null).catch(() => null);
   if (!isOn() || S !== P) return;
+  await settleExperimental(P);
+  await new Promise(r => setTimeout(r));              // the page is built in a turn of its own, after the answer's
+  if (!isOn() || S !== P) return;
   const catalogue = () => api.catalogue?.(P.media) ?? served?.catalogue?.[P.media] ?? [];
   const burnMode = () => experimentalNow(P).any ? ctx.effects : "bw";
   function connectBatch(item) {
@@ -3316,7 +3348,7 @@ async function openPreview() {
     // what a file being made belongs to (preview.js jobs): this plan while open, and its saved work once it has one
     keys: () => P.batchDeferred ? [] : P.work?.id ? (P.dirty ? [] : [P, `work:${P.work.id}`]) : [P],
     imageWork: () => !P.batchDeferred && !P.dirty && hasCapability("image-job-recovery") ? P.work?.id : null,
-    project: { name: P.name ?? P.item?.name, cellMm: P.cell, render: projection,
+    project: { name: P.name ?? P.item?.name, cellMm: P.cell, render: projection, compose: projectionLater,
       lamp: editor?.lampProject(() => gratingGroup(P) ? null : burnMode()) ?? null,
       artworkRange: () => filePictureRange(P.files, P.ring ?? RANGE[P.media]),
       dataRings: () => P.files?.layout?.occupied_radius_mm ?? [],
