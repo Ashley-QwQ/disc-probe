@@ -37,6 +37,8 @@ export const savedBurnWords = {
 // What to do next, short, then why. Keys are the reader's statuses.
 export const photoReasons = {
   ok: {act: pair('可以用', 'Usable'), why: pair('这张照片读出来了。', 'This photo was read.')},
+  not_read: {act: pair('还没读', 'Not read yet'),
+    why: pair('前面几张都没读出来，先停下了，这张还没读。可以重拍，也可以在电脑上接着读。', 'The photos before it could not be read, so reading stopped here. Retake, or read on from the computer.')},
   no_rim: {act: pair('拍全盘', 'Show the whole disc'),
     why: pair('没找到整张盘的边。把整张盘拍进画面，四周留一点边。', 'The disc edge was not found. Get the whole disc in frame, with a little margin.')},
   too_few_votes: {act: pair('换个角度', 'Change the angle'),
@@ -105,7 +107,7 @@ export function reasonOf(photo = {}) {
     const note = residualBendWords(photo);
     return {act: reason.act, why: pair(`${reason.why.zh}${note.zh}`, `${reason.why.en} ${note.en}`)};
   }
-  if (['ok', 'no_rim', 'unreadable_image', 'duplicate_photo'].includes(status)) return reason;
+  if (['ok', 'no_rim', 'not_read', 'unreadable_image', 'duplicate_photo'].includes(status)) return reason;
   switch (photo.reject_stage) {
     case 'geometry': return ringsRetake;
     case 'visibility': return status === 'poor_radius_coverage' ? radiusRetake : angleRetake;
@@ -119,6 +121,26 @@ export function photoReasonWords(photo = {}) {
   const r = reasonOf(photo);
   return photo.status === 'ok' || photo.verdict === 'ok' ? r.why : pair(`${r.act.zh}：${r.why.zh}`, `${r.act.en}: ${r.why.en}`);
 }
+
+// A read of several photos stops when the first few all fail (run photo, stop_after); the rest were not looked at.
+export const isUnread = photo => photo?.status === 'not_read';
+// null unless the read stopped: how many failed, how many are left, and the commonest reason's own advice.
+export function stoppedEarly(result) {
+  const per = result?.per_photo || [], left = per.filter(isUnread);
+  if (!left.length || per.some(p => p.verdict === 'ok')) return null;
+  const failed = per.filter(p => !isUnread(p) && p.status !== 'duplicate_photo'), counts = new Map();
+  for (const p of failed) counts.set(p.status, (counts.get(p.status) || 0) + 1);
+  const told = Object.entries(result.stopped_early?.statuses || {}), most = (told.length ? told : [...counts]).reduce((a, b) => b[1] > a[1] ? b : a, ['', 0])[0];
+  const reason = reasonOf(failed.find(p => p.status === most) || failed[0] || {});
+  return {failed: failed.length, left: left.length, reason, retake: reason !== bentRetake};
+}
+export const stopWords = {
+  head: n => pair(n > 1 ? `${n} 张都没读出来，先停下了` : '没读出来，先停下了', n > 1 ? `${n} photos could not be read, so reading stopped` : 'It could not be read, so reading stopped'),
+  waiting: pair('等新照片', 'Waiting for a new photo'),
+  first: pair('新照片先读。', 'A new photo is read first.'),
+  retake: pair('重拍', 'Retake'),
+  rest: n => pair(`继续读剩下的 ${n} 张`, n > 1 ? `Read the other ${n} photos` : 'Read the other photo'),
+};
 
 export const seconds = s => {
   if (!Number.isFinite(s) || s < 0) return pair('', '');
@@ -134,7 +156,7 @@ export function photoStage(photo = {}, listing = {}) {
   const now = Number.isFinite(listing.now) ? listing.now : Date.now() / 1000;
   const covered = (listing.read_photos || []).includes(photo.id);
   const took = covered && Number.isFinite(listing.read_at) && Number.isFinite(photo.time) ? listing.read_at - photo.time : null;
-  if (photo.verdict) {
+  if (photo.verdict && !isUnread(photo)) {
     const r = reasonOf(photo), ok = photo.verdict === 'ok';
     const after = took !== null && took >= 0 ? seconds(took) : null;
     const own = a?.state === 'done' && inRead && Number.isFinite(a.seconds) ? seconds(a.seconds) : null;
@@ -153,6 +175,7 @@ export function photoStage(photo = {}, listing = {}) {
     why: pair('电脑在读前面的照片，读完就接着读这张。', 'The computer is reading earlier photos; this one is next.'), when: pair('', '')};
   if (a?.state === 'failed' && inRead) return {stage: 'failed', act: pair('没读完', 'Not read'),
     why: pair('这一轮读取没有完成。电脑会在下一张到达时再读；也可以在电脑上重试。', 'This read did not finish. The computer reads again when the next photo arrives, or retry on the computer.'), when: pair('', '')};
+  if (isUnread(photo)) return {stage: 'unread', act: photoReasons.not_read.act, why: photoReasons.not_read.why, when: pair('', '')};
   const waited = Number.isFinite(photo.time) ? seconds(now - photo.time) : pair('', '');
   return {stage: 'waiting', act: pair('已收到', 'Received'),
     why: pair(`电脑已存好，等待读取${waited.zh ? `（已 ${waited.zh}）` : ''}。`, `Saved on the computer, waiting to be read${waited.en ? ` (${waited.en})` : ''}.`), when: pair('', '')};
