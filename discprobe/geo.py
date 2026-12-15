@@ -127,6 +127,8 @@ class Ladder:
         self.auto_correct = auto_correct
         # Leave-one-out refinement is the default; DISCPROBE_GEO_REFINE=slope restores the older slope rule.
         self.refine_loo = os.environ.get('DISCPROBE_GEO_REFINE', 'loo') == 'loo'
+        self.free_mode = os.environ.get('DISCPROBE_GEO_FREE', 'off')
+        self.free_state = self.free_summary = None
         self.resume = resume
         self._saved_fit = None
         self._phase_shift = 0.
@@ -164,7 +166,8 @@ class Ladder:
         self.first_turns = (0.5, 1.5) if is_cd else FIRST_TURNS
         self.dev = dev
         self.ranges_arg = ranges
-        self.skip_mm = skip_mm
+        self.skip_mm = (resume[0]['fit'].get('skipped_mm', ()) if resume and
+                        (resume[0].get('_saved_probes') or {}).get('free_state') else skip_mm)
         self.skipped_lbas = []
         self.prior = CalLayout(r0_mm=r0_mm, pitch_um=pitch_um, bit_nm=bit_nm)
         self.u0, self.v0 = self.prior.u0, self.prior.v0
@@ -636,6 +639,13 @@ class Ladder:
         self.u, self.v, self.c = old['u'], old['v'], math.radians(old['c_deg'])
         locations = [t['lba'] for t in targets]
         if saved:
+            free = saved.get('free_state')
+            if free:
+                self.refine_loo = free['refine_loo']
+                for m in free['screen'] + ([free['first']] if free['first'] else []):
+                    if self._n_end(m['lba']) != m['n']:
+                        raise RuntimeError('The saved angle measurements are incomplete or invalid.')
+                    locations.append(m['lba'])
             if any(self._n_end(m['lba']) != m['n'] for m in saved['independent_checks'] +
                    [p[k] for p in saved['points'] for k in ('first', 'again')]) or any(
                     abs(self._fit_radius(self._n_end(p['lba'])) - p['radius_mm']) > .001 for p in saved['points']):
@@ -705,6 +715,7 @@ class Ladder:
         # would change the meaning of every saved phi, especially at the rim.
         from .varpitch import Bend
         self._saved_fit = dict(old)
+        self.free_state = saved.get('free_state')
         self.probes = saved['points']
         self.probe_failures = saved['failed']
         self.correction_checks = saved['independent_checks']
@@ -1034,6 +1045,10 @@ class Ladder:
         Reserving the worst case (MAX_DENSE_POINTS) made the page say two hours left and then jump from
         about half way to 99 % when the probes ended (three users, alpha.1129-1130)."""
         if not self.progress_dense_budget:
+            if self.free_state or (self.free_mode == 'on' and not self._saved_fit and self.media != 'bd'):
+                from .geo_free import CHECKS, reserve
+                reserve(self, CHECKS)
+                return
             first = self._dense_first_points()
             # Refinement rounds usually add more points than the first round has: simulated bent discs went
             # from 97 to about 230, and users saw about an hour. Reserving the first round alone made the
@@ -1165,7 +1180,11 @@ class Ladder:
         reduced = unfinished = False
         starting_work = self.progress_probe_done
         self._reserve_dense_progress()
-        self.log('Track pitch varies: measuring extra points and choosing a smooth correction from repeat reads.')
+        adaptive = bool(self.free_state) or self.free_mode == 'on'
+        if adaptive:
+            self.correction_deadline = deadline
+        if not adaptive:
+            self.log('Track pitch varies: measuring extra points and choosing a smooth correction from repeat reads.')
         self.progress_stage = 'measuring angle correction'
         b = self.prior.bit_nm * 1e-6
 
@@ -1191,6 +1210,15 @@ class Ladder:
             n = math.pi * ((r / b) ** 2 - self.u ** 2) / self.v
             step = self._n_end(self.ref + self.block) - self.n_ref
             return self._allowed(self.ref + round((n - self.n_ref) / step) * self.block)
+        if adaptive:
+            from . import geo_free
+            if geo_free.attempt(self, measure, start, deadline, durations):
+                return
+            if not self.free_state and self.media != 'bd' and len(self.targets) >= 6:
+                self.free_state = dict(full=True, screen=[], first=None, refine_loo=self.refine_loo)
+            self.free_summary = dict(decision='full', reason='bd' if self.media == 'bd' else 'insufficient_evidence')
+            self.log('More measurements are needed to check this disc. Measuring the full range.')
+            geo_free.reserve(self, self._dense_reads(self._dense_first_points()) // self.reps)
         pending = set()
         for a, z in self.ranges:
             lo, hi = (float(self._fit_radius(self._n_end(l))) for l in (a, z - self.block))
@@ -1200,6 +1228,8 @@ class Ladder:
             # Old checks must never become training data, even on a new grid.
             existing = sorted(done)
             done.update(m['lba'] for m in self.correction_checks)
+            if self.free_state:
+                done.update(m['lba'] for m in self.free_state['screen'])
             max_repeated = min(MAX_DENSE_POINTS, max_repeated + len(self.correction_checks))
             for left, right in zip(existing, existing[1:]):
                 if self._fit_radius(self._n_end(right)) - self._fit_radius(self._n_end(left)) <= gap_mm * 1.1:
@@ -1252,6 +1282,8 @@ class Ladder:
                 if len(pair) == 2:
                     self.probes.append({'lba': lba, 'radius_mm': float(self._fit_radius(pair[0]['n'])),
                                         'first': pair[0], 'again': pair[1]})
+                    if adaptive and self.checkpoint:
+                        self.checkpoint.save(self)
             pts = sorted(self.probes, key=lambda p: p['radius_mm'])
             if self._saved_fit:
                 break
@@ -1274,6 +1306,8 @@ class Ladder:
             self._extend_dense_progress(min(len(pending - done), max(0, max_repeated - len(done))))
         if len(pts) < 8:
             self.completion_status = 'correction_incomplete'
+            if self.free_mode == 'shadow':
+                self.free_summary = dict(decision='full', estimated_reads_saved=0)
             self._finish_dense_progress(starting_work, limit, len(done), start)
             self.log('Too few repeated points for an angle correction; keep this as a partial measurement.')
             return
@@ -1314,6 +1348,8 @@ class Ladder:
                 self.probe_failures.append({'lba': lba, 'reason': 'independent check failed'})
                 continue
             self.correction_checks.append(m)
+            if adaptive and self.checkpoint:
+                self.checkpoint.save(self)
         for m in self.correction_checks:
             r = float(self._fit_radius(m['n']))
             base = math.degrees(theta(m['n'], self.u, self.v) - theta(self.n_ref, self.u, self.v) + self.c)
@@ -1396,11 +1432,17 @@ class Ladder:
                            'meaning': 'picture phi(r), degrees counter-clockwise; track angle is base minus phi',
                            'validation': stats}
         self._finish_dense_progress(starting_work, limit, len(done), start)
+        if self.free_mode == 'shadow':
+            from .geo_free import shadow
+            self.free_summary = shadow(self)
+        elif adaptive:
+            geo_free.check_sharp(self, curve)
         self.log(f"Angle correction: {len(pts)} repeated points, rms {stats['residual_rms_deg']:.3f} deg, "
                  f"max {stats['residual_max_deg']:.3f} deg; repeat CV {stats['repeat_cv_rms_deg']:.3f} deg, "
                  f"{stats['elapsed_s']:.1f} s. Thin intervals: {gaps}")
 
     def _finish_dense_progress(self, starting_work, limit, points, start):
+        self.correction_deadline = None
         self.progress_total -= self.progress_dense_budget - (self.progress_probe_done - starting_work)
         self.progress_dense_budget = 0
         self._dense_points_reserved = self._dense_points_planned = 0
@@ -1687,6 +1729,12 @@ class Ladder:
 
     def output_summary(self, fit, stopped):
         source = self.tp.summary
+        extra = {}
+        if self.free_summary:
+            extra['geo_free'] = self.free_summary
+        if self.free_state and (stopped or self.completion_status == 'correction_unvalidated'):
+            extra['free_resume'] = dict(free_state=self.free_state, targets=self.targets, points=self.probes,
+                                        failed=self.probe_failures, independent_checks=self.correction_checks)
         return {"fit": fit, "cache": source.get("cache"),
                 "setup": source.get("setup"), "identity": source.get("identity"),
                 "set_cd_speed": source.get("set_cd_speed"),
@@ -1695,7 +1743,7 @@ class Ladder:
                 "args": source.get("args"),
                 **{k: source[k] for k in ('random_label', 'disc_identity', 'reserved_lba') if k in source},
                 **({"simulated": True} if source.get("simulated") else {}),
-                **({"stopped": stopped} if stopped else {})}
+                **({"stopped": stopped} if stopped else {}), **extra}
 
 
 def retryable_read_stop(reason):
@@ -1711,15 +1759,18 @@ def resume_supported(summary, media):
     status = fit.get('completion_status', 'target_reached')
     dense = (status == 'correction_unvalidated' and fit.get('varying_pitch') and fit.get('correction_file')
              and (fit.get('coverage') or {}).get('measured_lbas'))
-    if checkpoint:
+    if summary.get('free_resume'):
+        resumable = status in ('interrupted', 'correction_unvalidated')
+    elif checkpoint:
         resumable = bool(checkpoint.get('targets'))
     elif stopped:
         resumable = status == 'interrupted' and retryable_read_stop(stopped)
     else:
         resumable = bool(dense) or status in ('target_reached', 'coverage_incomplete', 'partial_readable')
-    return (resumable and not fit.get('skipped_mm') and not (summary.get('args') or {}).get('skip_mm')
+    return (resumable and (summary.get('free_resume') or
+                           (not fit.get('skipped_mm') and not (summary.get('args') or {}).get('skip_mm')))
             and media in ('dvd', 'cd') and fit.get('media', 'dvd') == media
-            and (checkpoint or dense or not (fit.get('varying_pitch') or fit.get('correction_file')))
+            and (checkpoint or dense or summary.get('free_resume') or not (fit.get('varying_pitch') or fit.get('correction_file')))
             and (fit.get('state_check') or {}).get('verdict') != 'changed'
             and all(isinstance(fit.get(k), (int, float)) and math.isfinite(fit[k])
                     for k in ('u', 'v', 'c_deg', 'period_ms', 'reference_lba'))
@@ -1733,6 +1784,9 @@ def resume_source(path, media):
     if not resume_supported(summary, media):
         raise ValueError('this geometry cannot be continued; check rotation and measure the disc again')
     summary.pop('_saved_probes', None)
+    if summary.get('free_resume'):
+        from .geo_free import restore
+        return restore(summary)
     if summary.get('checkpoint'):
         return summary, [{**t, 'lba': int(t['lba'])} for t in summary['checkpoint']['targets']]
     if summary['fit'].get('completion_status') == 'correction_unvalidated':
@@ -1805,7 +1859,8 @@ def write_outputs(ladder: Ladder, out_dir: str, stopped: str | None = None) -> N
         geo_checkpoint.write_json(folder / 'correction.json', ladder.correction)
         geo_checkpoint.write_json(folder / 'probes.json', {
             'points': ladder.probes, 'failed': ladder.probe_failures,
-            'independent_checks': ladder.correction_checks})
+            'independent_checks': ladder.correction_checks,
+            **({'selection_checks': ladder.free_state['screen']} if ladder.free_state and ladder.free_state['screen'] else {})})
     if stopped:
         res['completion_status'] = ('unwrap_ambiguous' if 'whole-turn' in stopped else 'interrupted')
     writer.write_events(ladder.tp)

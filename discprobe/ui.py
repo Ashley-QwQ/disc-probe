@@ -902,7 +902,11 @@ def geo_status(ladder, dev: ProgressDevice):
         # A final measurement still has to be accepted, fitted and checked. A later round of dense probes adds
         # its reads to the total when it is planned; the bar then waits rather than moving back.
         shown[0] = max(shown[0], min(done / total, 0.999))
-        return shown[0], stage, rate.left(done, total)
+        left = rate.left(done, total)
+        deadline = getattr(ladder, 'correction_deadline', None)
+        if deadline is not None and left is not None:
+            left = min(left, max(0., deadline - time.monotonic()))
+        return shown[0], stage, left
     def location():
         lba = getattr(dev, "event_lba", None)
         if lba is None:
