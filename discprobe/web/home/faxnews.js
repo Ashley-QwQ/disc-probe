@@ -18,6 +18,7 @@ import { isActionEnter } from "./kit/shared.js";
 // keys and the output slot. The page draws the display's words, the key presses, the printout and the paper.
 
 import { pageFlight, TOP_START } from "./flight.mjs";
+import { SCENE_LEAD } from "./scene-time.mjs";
 const {prepareLobby, pushLobby} = await loadModule("./lobby.js", import.meta.url, {quiet: true});
 import * as sfx from "./faxsfx.mjs";
 import { DEFAULT_SOURCE, withToken, PaperError, readPaper, readSkin, layOut, pick, resolveRef, compareVersions } from "./faxnews-data.mjs";
@@ -259,7 +260,7 @@ export async function start(homeApi, { from: origin = null } = {}) {
   from = origin;
   const fly = !!origin?.getBoundingClientRect?.().width && !motionOff();
   const push = fly ? pushLobby(pushFor(origin)) : null;
-  if (push) await new Promise((r) => setTimeout(r, 120));   // the push is under way; the page follows it closely
+  if (push) await new Promise((r) => setTimeout(r, SCENE_LEAD));   // the push is under way; the page follows it closely
   root.dataset.mode = "faxnews";
   $("back").hidden = false;
   resetStage();

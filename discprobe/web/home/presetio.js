@@ -1,5 +1,6 @@
 import {loadModule} from "./kit/load-module.mjs";
 import {explain, showError, showNotice} from './kit/errors.mjs';
+import { SCENE_IN, SCENE_OUT } from './scene-time.mjs';
 // The sheet delegates all parsing, geometry and filesystem work to the shared core.
 const STR = {
   zh: {
@@ -308,11 +309,12 @@ export async function init(entry, fetcher = fetch) {
       playing.push(animation);
     };
     const fade = (el, a, b, delay, duration) => animate(el, [{opacity: a}, {opacity: b}], delay, duration, 'ease-out');
-    // The flights (the person's design, 800 ms one way): the thing in the tray lifts off (grows a little, its shadow
-    // drifts away as it rises), then flies out of the frame accelerating; only when it is fully out does the document
-    // fly in from the other side, decelerating, and land (shrinks back, shadow comes home). Transforms only:
-    // each layer is one composited picture (will-change in presetio.css), nothing repaints while it moves.
-    const OUT = 360, IN = 440, LIFT = 1.06, H = desk.height;
+    // The flights (the person's design, kept in its shape; one scene long since design review 18): the thing in the
+    // tray lifts off (grows a little, its shadow drifts away as it rises), then flies out of the frame accelerating;
+    // only when it is fully out does the document fly in from the other side, decelerating, and land (shrinks back,
+    // shadow comes home). OUT + IN = SCENE_IN. Transforms only: each layer is one composited picture (will-change in
+    // presetio.css), nothing repaints while it moves.
+    const OUT = 240, IN = SCENE_IN - 240, KNOB = 180, LIFT = 1.06, H = desk.height;
     const lifted = 'translate(-26px, 34px) scale(1.04)';
     const exit = (name, up) => up ? -(desk.items[name][3] + 80) : H - desk.items[name][1] + 80;
     const origin = name => { const [l, t, r, b] = desk.items[name]; parts[name].style.transformOrigin = `${(l + r) / 2}px ${(t + b) / 2}px`; };
@@ -336,24 +338,25 @@ export async function init(entry, fetcher = fetch) {
       animate(shadowOf(name), [{transform: lifted}, {transform: lifted, offset: .72, easing: 'cubic-bezier(.4,0,.2,1)'}, {transform: 'none'}], at, IN);
     }
     let time = 0, start = release;
+    const swap = from && next && from !== next;   // import <-> export: the put-back and the take-out share one timeline
     if (from && from !== next) {                  // put the open document back: it leaves, the tray's paper returns
       const name = stateName(from), doc = from < 0 ? 'doc_envelope' : 'doc_paper', source = from < 0 ? 'bag' : 'sheets';
-      animate(parts.knob, [{transform: start}, {transform: translate(0)}], 0, 220, 'cubic-bezier(.3,0,.2,1)'); start = translate(0);
+      if (!swap) { animate(parts.knob, [{transform: start}, {transform: translate(0)}], 0, KNOB, 'cubic-bezier(.3,0,.2,1)'); start = translate(0); }
       fade(leds[name], 1, 0, 0, 150);
       fade(contents[name], 1, 0, 0, 120);
-      flyOut(doc, from > 0, 60);                  // the sheet goes back up, the envelope back down
-      flyIn(source, from > 0, 60 + OUT);          // the sheets drop back in from above, the bag rises back from below
-      time = 60 + OUT + IN;
+      flyOut(doc, from > 0, 0);                   // the sheet goes back up, the envelope back down
+      flyIn(source, from > 0, OUT);               // the sheets drop back in from above, the bag rises back from below
+      time = swap ? 0 : OUT + IN;
     }
     if (next && from !== next) {
       const name = stateName(next), doc = next < 0 ? 'doc_envelope' : 'doc_paper', source = next < 0 ? 'bag' : 'sheets';
-      animate(parts.knob, [{transform: start}, {transform: translate(next * desk.travel)}], time, 220, 'cubic-bezier(.3,0,.2,1)');
+      animate(parts.knob, [{transform: start}, {transform: translate(next * desk.travel)}], time, KNOB, 'cubic-bezier(.3,0,.2,1)');
       fade(leds[name], 0, 1, time + 180, 150);
       flyOut(source, next > 0, time);             // import: the tray's sheets fly up; export: the bag drops out
       flyIn(doc, next > 0, time + OUT);           // import: the sheet comes down from above; export: the envelope up
-      fade(contents[name], 0, 1, time + OUT + IN - 80, 160);
+      fade(contents[name], 0, 1, time + OUT + IN - 160, 160);   // the words are in as the document lands
     } else if (from === next) {
-      animate(parts.knob, [{transform: start}, {transform: translate(next * desk.travel)}], 0, 220, 'cubic-bezier(.3,0,.2,1)');
+      animate(parts.knob, [{transform: start}, {transform: translate(next * desk.travel)}], 0, KNOB, 'cubic-bezier(.3,0,.2,1)');
     }
     Promise.all(playing.map(animation => animation.finished)).then(() => {
       if (token === generation) finish();
@@ -622,9 +625,9 @@ export async function init(entry, fetcher = fetch) {
       pageFlight.anims.forEach(a => a.reverse());
       watchPageFlight(pageFlight, closed); return;
     }
-    const push = entrance.lobby ? pushLobby(entrance.lobby, true) : null;
+    const push = entrance.lobby ? pushLobby(entrance.lobby, true, {duration: SCENE_OUT}) : null;
     sheet.style.willChange = 'transform, opacity';
-    const a = sheet.animate([...entrance.frames].reverse(), {duration: entrance.duration, easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'both'});
+    const a = sheet.animate([...entrance.frames].reverse(), {duration: entrance.lobby ? SCENE_OUT : entrance.duration, easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'both'});
     pageFlight = {push, anims: [a, ...(push?.anims ?? [])]};
     watchPageFlight(pageFlight, closed);
   }
@@ -648,7 +651,7 @@ export async function init(entry, fetcher = fetch) {
     const x = r?.width ? r.left + r.width / 2 : innerWidth / 2, y = r?.width ? r.top + r.height / 2 : innerHeight / 2;
     const lobby = r?.width ? {origin: `${x}px ${y}px`, to: `translate(${innerWidth / 2 - x}px, ${innerHeight / 2 - y}px) scale(3.5)`} : null;
     entrance = document.documentElement.dataset.motion === 'off' ? null : {
-      lobby, duration: lobby ? 760 : 220,
+      lobby, duration: lobby ? SCENE_IN : 220,
       frames: lobby ? [{transform: `translate(${x - innerWidth / 2}px, ${y - innerHeight / 2}px) scale(.18)`, opacity: 0}, {transform: 'none', opacity: 1}]
         : [{opacity: 0}, {opacity: 1}]
     };

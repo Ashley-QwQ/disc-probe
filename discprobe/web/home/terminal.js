@@ -1,5 +1,6 @@
 import {explain, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
+import { SCENE_IN, SCENE_LEAD } from "./scene-time.mjs";
 // The terminal: what opens when the monitor in the lobby is clicked. The screen lights up (a baked layer,
 // lobby.js), then a console slides down from the top, dressed as the shell of the machine the core runs
 // on (PowerShell on Windows, bash elsewhere), with an optional worn-screen look.
@@ -245,7 +246,7 @@ export async function open(homeApi, { closed = null } = {}) {
   // the desk under the window is out of reach while it is open: Tab stays in what can be seen
   opener = document.activeElement !== document.body ? document.activeElement : document.querySelector('.lb-hit[data-target="screen"]');
   document.getElementById("lobby")?.setAttribute("inert", "");
-  if (!api.reduce) W.animate([{ transform: "translateY(calc(-100% - 140px))" }, { transform: "none" }], { duration: 560, easing: "cubic-bezier(.2, .8, .2, 1)" });
+  if (!api.reduce) W.animate([{ transform: "translateY(calc(-100% - 140px))" }, { transform: "none" }], { duration: SCENE_IN - SCENE_LEAD, easing: "cubic-bezier(.2, .8, .2, 1)" });   // after the lit screen's lead: one scene
   setTimeout(() => W.input.focus({ preventScroll: true }), api.reduce ? 0 : 420);
 }
 export async function close() {

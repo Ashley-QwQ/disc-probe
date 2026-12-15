@@ -16,10 +16,10 @@ const from = {getBoundingClientRect: () => ({left: 100, top: 200, width: 80, hei
 const push = pushLobby(from);
 assert.equal(art.style.transformOrigin, '140px 230px');
 assert.deepEqual(calls[0].frames, [{transform: 'none'}, {transform: 'translate(580px, 220px) scale(2.6)'}]);
-assert.deepEqual(calls.map(c => c.options.duration), [560, 200]);
+assert.deepEqual(calls.map(c => c.options.duration), [600, 200]);   // scene-time.mjs SCENE_IN
 const page = make(); pageFlight(page, point);
 assert.equal(page.style.transformOrigin, '240px 395.36875px');
-assert.equal(calls[2].frames[1].offset, .45); assert.equal(calls[2].options.duration, 760);
+assert.equal(calls[2].frames[1].offset, .45); assert.equal(calls[2].options.duration, 520);   // SCENE_IN after SCENE_LEAD
 pageFlight(page, point, true);
 assert.equal(calls[3].frames[1].offset, .55); assert.equal(calls[3].options.duration, 520);
 assert.equal(calls[3].options.easing, 'cubic-bezier(.5, 0, .9, .5)');

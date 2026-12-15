@@ -1,6 +1,7 @@
 import { observeActivity } from "./kit/shared.js";
 import { lastDiscCheck, lobbyDrive, lobbyStatus } from "./lobby-state.js";
 import { rugGreeting, nextLocalDayDelay } from "./lobby-weekday.js";
+import { SCENE_IN, SCENE_OUT, SCENE_LEAD } from "./scene-time.mjs";
 
 // The lobby: a corner desk with four things on it (docs/goals/gui-outline.md 3.0, art/desk NOTES "Lobby v3").
 //
@@ -189,7 +190,7 @@ export function driveTarget(from) {
 // Shared by the drive and letter-tray entrances. The origin is measured before anything moves.
 // duration: the drive's entrance pushes in shorter, its top view taking over on the same timeline (newplan.js).
 // The labels printed on the objects fade in the first half, so the old page's words never sit under the new.
-export function pushLobby(p, reverse = false, { duration = 560 } = {}) {
+export function pushLobby(p, reverse = false, { duration = reverse ? SCENE_OUT : SCENE_IN } = {}) {
   const lobby = document.getElementById("lobby"), art = document.getElementById("lobby-art"), greet = lobby.querySelector(".lobby-greet");
   lobby.classList.add("leaving"); art.style.transformOrigin = p.origin;
   paintTheme();
@@ -238,7 +239,7 @@ async function openTerminal() {
   const term = await loadModule("./terminal.js", import.meta.url);
   if (term.isOpen()) return;
   lightScreen(true);
-  await new Promise((r) => setTimeout(r, api.reduce ? 0 : 80));   // the screen is lit; the window follows at once
+  await new Promise((r) => setTimeout(r, api.reduce ? 0 : SCENE_LEAD));   // the screen is lit; the window follows at once
   term.open(api, { closed: () => lightScreen(false) });
 }
 function lightScreen(on) {

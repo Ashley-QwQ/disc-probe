@@ -85,6 +85,7 @@
        from both edges. --foot is how much of the window's bottom the footer row takes. */
     --row: 52px; --foot: calc(var(--edge) + var(--row));
     --t: 260ms; --ease: cubic-bezier(.2, .8, .2, 1); --io: cubic-bezier(.65, 0, .35, 1);
+    --scene-in: 600ms; --scene-out: 520ms;   /* scene-time.mjs: SCENE_IN, SCENE_OUT */
     --over: cubic-bezier(.34, 1.45, .55, 1);
   }
   :root[data-theme="dark"] {
@@ -413,8 +414,9 @@
   :root[data-motion="off"] .layer.burner .slot img { transition: none; }
   /* the theme switch (index.html swapTheme): one crossfade of the whole page; nothing else eases meanwhile */
   :root.theme-swap, :root.theme-swap * { transition: none !important; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 520ms; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
-  :root[data-theme-to="light"]::view-transition-old(root), :root[data-theme-to="light"]::view-transition-new(root) { animation-duration: 760ms; animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  /* lamp off (to ink) and back on (to paper): one scene out each way (--scene-out); back on keeps its slower ease-in */
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--scene-out); animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+  :root[data-theme-to="light"]::view-transition-old(root), :root[data-theme-to="light"]::view-transition-new(root) { animation-duration: var(--scene-out); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
   :root[data-motion="off"]::view-transition-old(root), :root[data-motion="off"]::view-transition-new(root) { animation-duration: 180ms; }
 
   /* ================= calibration flow (calibrate.js) ================= */

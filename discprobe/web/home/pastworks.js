@@ -6,6 +6,7 @@ import { isActionEnter } from "./kit/shared.js";
 // The archive lists the core's works library (/api/works, pastworks/works.mjs); a core without one
 // leaves the page its old in-memory list of this session's plans, and says so.
 import { hasCapability } from "./handshake.mjs";
+import { SCENE_IN } from "./scene-time.mjs";
 import { copyWorkName } from "./pastworks/work-name.mjs";
 import { mediaLabel, discCount, discCode, burnedDiscs, discTime, discISO, workTime, sortWorks, filterWorks, statusWord, timeline, dateText as libDate,
   words as libWords, STATUSES, MEDIA } from "./pastworks/works.mjs";
@@ -47,10 +48,11 @@ export const DEPTHS = Object.freeze([
 ]);
 export const parallax = (camera, depth) => -camera * DEPTHS[depth].speed;
 export const layerOffset = (camera, depth, period) => -((camera * DEPTHS[depth].speed % period + period) % period);
+// Every visit, the first included, is one scene (scene-time.mjs SCENE_IN): a short push, the fall, the brake.
+// The first visit had its own slow 1900 ms; scenes stay within 650 ms (design review 18, 2026-12-14).
 export const transitionTiming = (visits = 0, motionOff = false) => motionOff
   ? { push: 0, fall: 0, brake: 0, total: 0 }
-  : visits > 0 ? { push: 120, fall: 320, brake: 160, total: 600 }
-    : { push: 400, fall: 1000, brake: 500, total: 1900 };
+  : { push: 120, fall: 320, brake: 160, total: SCENE_IN };
 // Integral of a triangular speed curve: accelerate for 2/3, brake for 1/3.
 // Position and velocity are continuous at the join; both endpoints have zero speed.
 export function fallPosition(progress) {

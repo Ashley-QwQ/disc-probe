@@ -17,6 +17,7 @@ import { isActionEnter } from "./kit/shared.js";
 import { receive as receiveCommunity, hint as communityHint, safeGithub } from "./community.mjs";
 import { calibrated, calibratedBatch, localDay, sameMaker } from "./batches.mjs";
 import { hasCapability } from "./handshake.mjs";
+import { SCENE_IN, SCENE_OUT } from "./scene-time.mjs";
 import { trimWorkName, workNameError } from "./pastworks/work-name.mjs";
 
 const [{driveTarget, prepareLobby, pushLobby}, presets] = await Promise.all([
@@ -652,7 +653,7 @@ async function calibrateFirst() {
   if (pan) {
     await Promise.race([shown, wait(1500)]);
     if (!stillCal()) return;
-    const opt = { duration: 760, easing: "cubic-bezier(.65, 0, .35, 1)" };
+    const opt = { duration: SCENE_IN, easing: "cubic-bezier(.65, 0, .35, 1)" };   // the camera pan is one scene
     const coming = [...document.querySelectorAll(PAN_IN)].map((el) => el.animate([{ translate: "100vw 0" }, { translate: "0 0" }], { ...opt, fill: "forwards" }));
     const going_ = W.animate([{ transform: "none" }, { transform: "translateX(-100vw)" }], { ...opt, fill: "forwards" });
     flight.anims = [going_, ...coming];
@@ -796,7 +797,7 @@ async function panBack(finish, reverseDisc) {
       fileInto(); W.classList.add("filing");
       W.getBoundingClientRect();
       W.classList.remove("instant");
-      const opt = { duration: 760, easing: "cubic-bezier(.65, 0, .35, 1)", fill: "forwards" };
+      const opt = { duration: SCENE_IN, easing: "cubic-bezier(.65, 0, .35, 1)", fill: "forwards" };
       const leaving = returning.skipped ? [] : [...document.querySelectorAll(PAN_IN), card, ...inEnv.parts].filter(Boolean)
         .map((el) => el.animate([{ translate: "0 0" }, { translate: "100vw 0" }], opt));
       const coming = returning.skipped ? null : W.animate([{ transform: "translateX(-100vw)" }, { transform: "none" }], opt);
@@ -1134,9 +1135,9 @@ export async function back() {
   const pull = pushLobby(pushOrigin ?? pushTransform($("lobby-new")), true), [tx, ty] = discPoint();
   W.style.transformOrigin = `${tx}px ${ty}px`;
   const transform = W.animate([{ transform: "none" }, { transform: topStart() }],
-    { duration: 520, easing: "cubic-bezier(.5, 0, .9, .5)", fill: "both" });
+    { duration: SCENE_OUT, easing: "cubic-bezier(.5, 0, .9, .5)", fill: "both" });
   const opacity = W.animate([{ opacity: 1 }, { opacity: 1, offset: .35 }, { opacity: 0 }],
-    { duration: 520, easing: "linear", fill: "both" });
+    { duration: SCENE_OUT, easing: "linear", fill: "both" });
   await Promise.all([transform.finished, opacity.finished, pull.finished]).catch(() => {});
   leave(); api.toLobby();
   transform.cancel(); opacity.cancel(); W.style.transformOrigin = "";
