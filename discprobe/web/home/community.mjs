@@ -169,11 +169,34 @@ export function hint(entries, identity, zh = true) {
   const byMid = code ? matches(entries, {...identity, sectors: null, ringCode: null}) : [];
   const rows = byMid.length ? byMid : matches(entries, {...identity, mid: null, ringCode: null});
   if (!rows.length) return null;
-  const counts = [...new Set(rows.map(e => resultText(e.result,zh)))].join('、');
+  const counts = [...new Set(rows.map(e => resultText(e.result,zh)))].join(zh ? '、' : ', ');
   const source = notice(rows[0], zh, {author: rows.length === 1});
   const what = byMid.length ? (zh ? `同 MID 的社区记录 ${rows.length} 条` : `${rows.length} community records with this MID`)
     : (zh ? `容量相同的社区记录 ${rows.length} 条（不一定是同一种盘）` : `${rows.length} community records with this capacity (not necessarily the same disc)`);
   return {rows, byMid: byMid.length > 0, text: zh ? `${what} · ${counts}。${source}` : `${what} · ${counts}. ${source}`};
+}
+// What a hub ring code says about the records, in reading order. lines: the closest records, each with the rows to
+// link; rest: how many others there are and why they are weaker, or (a different code) not to be used; check: the short
+// measurement to run first; suggest: prefixes one lookalike character away; fallback: nothing found, the MID hint stays.
+export function ringHint(entries, identity, ringCode, zh = true) {
+  const t = ringCodeText(zh), filters = {media: identity?.media, mid: identity?.mid, ringCode};
+  const groups = ringCodeResults(entries, filters), suggest = suggestRingCodes(entries, filters).map(choice => choice.prefix);
+  const tell = tier => {
+    const rows = groups[tier], counts = [...new Set(rows.map(e => resultText(e.result,zh)))].join(zh ? '、' : ', ');
+    const many = zh ? `${rows.length} 条，${counts}` : `${rows.length} ${rows.length === 1 ? 'record' : 'records'}, ${counts}`;
+    const said = zh ? /。$/.test(t[tier]) : /\.$/.test(t[tier]);     // a sentence of its own, or a label for the count
+    return {tier, rows, text: said ? `${many}${zh ? '。' : '. '}${t[tier]}` : zh ? `${t[tier]}：${many}。` : `${t[tier]}: ${many}.`};
+  };
+  const near = ['mid_and_ring','ring_only','uncertain_ring'].filter(tier => groups[tier].length);
+  const main = near.length ? near : groups.mid_without_ring.length ? ['mid_without_ring'] : [];
+  const rest = ['mid_without_ring','different_ring'].filter(tier => groups[tier].length && !main.includes(tier))
+    .map(tier => `${zh ? `另有 ${groups[tier].length} 条：` : `${groups[tier].length} more: `}${t[tier]}`);
+  const lines = main.map(tell), found = lines.length + rest.length > 0;
+  if (lines.length) lines[0].text += `${zh ? '' : ' '}${notice(lines[0].rows[0], zh, {author: lines[0].rows.length === 1})}`;
+  const none = near.length ? '' : !ringCodePrefix(ringCode) ? t.unreliable
+    : found ? (zh ? '没有圈码相同的记录。' : 'No records with this ring code.')
+    : (zh ? '社区里还没有这个圈码的记录。' : 'The community has no records with this ring code yet.');
+  return {none, lines, rest, check: lines.length ? t.check : '', suggest, fallback: !found};
 }
 export function mountList(parent, got, {zh = true, onImported, fetcher = fetch} = {}) {
   const el = (tag,cls,text) => {const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n;};

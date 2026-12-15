@@ -14,7 +14,7 @@ import { isActionEnter } from "./kit/shared.js";
 // the drive from above on the lit desk, the paper sheet and its shadow, the envelope's back and front.
 // All motion is transform / opacity only.
 
-import { receive as receiveCommunity, hint as communityHint, safeGithub } from "./community.mjs";
+import { receive as receiveCommunity, hint as communityHint, listRingCodes, ringCodeText, ringHint, safeGithub } from "./community.mjs";
 import { calibrated, calibratedBatch, localDay, sameMaker } from "./batches.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { SCENE_IN, SCENE_OUT } from "./scene-time.mjs";
@@ -282,12 +282,13 @@ function build() {
         <div class="np-cal"><span class="np-cal-text" id="np-cal-text"></span>
           <button type="button" class="np-cal-go"></button>
           <span class="np-own"><button type="button" class="np-import"></button><span aria-hidden="true"> · </span><button type="button" class="np-type"></button></span></div>
-        <small class="np-help"><span class="np-disc-help" id="np-disc-help" role="status"></span><span class="np-left"></span></small>
+        <small class="np-help"><span class="np-disc-help" id="np-disc-help" role="status"></span><button class="np-ring-go" type="button" aria-haspopup="dialog" hidden></button><span class="np-left"></span></small>
         <small class="np-help np-community" role="status" hidden></small>
         <button type="button" class="np-library"></button></div>
     </form>
     <div class="np-env-front" aria-hidden="true"></div>
-    <div class="np-toast" role="status"></div>`;
+    <div class="np-toast" role="status"></div>
+    <dialog class="np-ring" aria-labelledby="np-ring-title"></dialog>`;
   document.body.append(W);
   // the letterhead: the folded wordmark (the header's own markup, so the drawn D is the same one)
   // and the release after it
@@ -403,6 +404,40 @@ function build() {
   document.fonts?.ready.then(fitTitle);
   pullable();
   q(".np-cal-go").addEventListener("click", calibrateFirst);
+  const ringBox = q(".np-ring");
+  q(".np-ring-go").addEventListener("click", openRing);
+  // With the slip open the page's own keys wait (Esc goes back to the lobby), also after a click on bare paper
+  // has left the focus on the page. The browser still closes the slip on Esc.
+  const hold = (e) => {
+    if (!ringBox.open || !ringBox.checkVisibility()) removeEventListener("keydown", hold, true);      // left some other way
+    else if (!ringBox.contains(e.target)) e.stopImmediatePropagation();
+  };
+  let ringTimer = 0;
+  ringBox.addEventListener("change", (e) => {
+    const value = e.target.type === "radio" ? e.target.value : ""; if (!value) return;
+    clearTimeout(ringTimer);
+    if (value === "own") { pickRing("own", state.ring?.pick === "own" ? state.ring.code : ""); q(".np-ring-own").focus(); }
+    else if (value === "skip") pickRing("skip");
+    else pickRing("code", value.slice(5));
+  });
+  ringBox.addEventListener("input", (e) => {
+    if (e.target.type !== "text" || !state.ring) return;
+    state.ring.code = e.target.value;
+    clearTimeout(ringTimer); ringTimer = setTimeout(() => { if (W && isOn()) paintCommunity(); }, 350);     // the answer is read aloud: not at every key
+  });
+  ringBox.addEventListener("keydown", (e) => {
+    e.stopPropagation();                                   // the page's own keys (Esc goes back) wait under the slip
+    if (!isActionEnter(e) || e.target.tagName !== "INPUT") return;
+    e.preventDefault(); clearTimeout(ringTimer);
+    if (e.target.type === "radio") e.target.click(); else paintCommunity();
+  });
+  ringBox.addEventListener("close", () => {
+    clearTimeout(ringTimer); removeEventListener("keydown", hold, true);
+    if (state?.ring?.pick === "own" && !state.ring.code.trim()) state.ring = null;       // opened, nothing typed: as before
+    if (W && isOn()) { paintCommunity(); q(".np-ring-go").focus({ preventScroll: true }); }
+  });
+  ringBox.addEventListener("toggle", () => { if (ringBox.open) addEventListener("keydown", hold, true); });
+  ringBox.addEventListener("click", (e) => { if (e.target === ringBox) ringBox.close(); });      // on the backdrop
   W.sheet.addEventListener("submit", (e) => { e.preventDefault(); next(); });
 }
 function toast(text) {
@@ -607,18 +642,100 @@ function driveNotice(t) {
 function paintCommunity() {
   const node = W.q('.np-community'), d = driveOfKind(), zh = api.lang() !== 'en';
   // A batch DP has already measured (or the user imported) needs no community hint.
-  const found = d && state.community && !hasGeometry(chosen()) && communityHint(state.community.feed.entries, {media: d.media, mid: d.mid, sectors: d.sectors}, zh);
+  const entries = state.community?.feed.entries, identity = d && {media: d.media, mid: d.mid, sectors: d.sectors};
+  const found = d && entries && !hasGeometry(chosen()) && communityHint(entries, identity, zh);
   node.replaceChildren(); node.hidden = !found;
+  const ring = found ? ringAnswer(d) : null, by = ring?.code.trim() ? ringHint(entries, identity, ring.code, zh) : null;
+  paintRing(found, identity, by, zh);
+  const go = W.q('.np-ring-go'); go.hidden = !found;
   if (!found) return;
+  const known = d.mid && listRingCodes(entries, {media: d.media, mid: d.mid}).length;
+  go.textContent = ring?.code.trim() ? (zh ? `圈码 ${ring.code.trim()}，更改` : `Ring code ${ring.code.trim()}, change`)
+    : known ? (zh ? '核对盘心圈码' : 'Check the ring code') : zh ? '按圈码找' : 'Search by ring code';
+  // one line here, the closest records or else those with this MID; the codes and the rest are on the slip
+  if (!by) { say(node, found.text, found.rows, zh); return; }
+  // records with another ring code are never offered, so they do not come back as "same MID" either
+  const hit = by.lines[0], gap = zh ? '' : ' ';
+  say(node, [by.none, hit ? hit.text : by.fallback ? found.text : by.rest.join(gap)].filter(Boolean).join(gap), hit ? hit.rows : by.fallback ? found.rows : [], zh);
+  if (by.check) say(node, by.check, [], zh);
+}
+function say(node, text, rows, zh) {
   const line = document.createElement('span');
-  line.append(document.createTextNode(found.text + ' '));
-  for (const row of found.rows.slice(0, 3)) {
+  line.append(`${text} `);
+  for (const row of rows.slice(0, 3)) {
     if (!safeGithub(row.source.url)) continue;
     const a = document.createElement('a'); a.textContent = row.id; a.href = row.source.url;
-    a.target = '_blank'; a.rel = 'noopener noreferrer'; line.append(a, document.createTextNode(' '));
+    a.target = '_blank'; a.rel = 'noopener noreferrer'; line.append(a, ' ');
   }
-  if (found.rows.length > 3) line.append(document.createTextNode(zh ? '更多见传真机。' : 'More in the fax.'));
+  if (rows.length > 3) line.append(zh ? '更多见传真机。 ' : 'More in the fax. ');
   node.append(line);
+  return line;
+}
+function press(text, act) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', act); return b;
+}
+// The hub ring code, on a slip of its own that the hint opens. Discs with one MID can have quite different spirals;
+// those whose ring codes start the same match. Nothing waits for it, and "unreadable" is an answer like the others.
+// state.ring: { disc, pick: "code" (one of the known), "own" (typed) or "skip", code }, for the disc in the drive only.
+const ringKeyOf = d => `${d.media}|${d.mid ?? ''}`;
+const ringAnswer = d => state.ring && state.ring.disc === ringKeyOf(d) && state.ring.pick !== 'skip' ? state.ring : null;
+function pickRing(pick, code = '') {
+  const d = driveOfKind(); if (!d) return;
+  state.ring = { disc: ringKeyOf(d), pick, code };
+  paintCommunity();
+}
+function openRing() {
+  const box = W.q('.np-ring'), d = driveOfKind(); if (!d) return;
+  if (state.ring?.disc !== ringKeyOf(d)) state.ring = null;
+  // no known code to pick from: straight to typing it
+  if (!state.ring && !listRingCodes(d.mid ? state.community.feed.entries : [], {media: d.media, mid: d.mid}).length) pickRing('own');
+  else paintCommunity();
+  box.showModal();
+  (state.ring?.pick === 'own' ? box.querySelector('input[type=text]') : box.querySelector('input:checked') ?? box.querySelector('input')).focus();
+}
+function paintRing(found, identity, by, zh) {
+  const box = W.q('.np-ring');
+  if (!found) { if (box.open) box.close(); box.dataset.shape = ''; return; }
+  const entries = state.community.feed.entries, ring = state.ring?.disc === ringKeyOf(identity) ? state.ring : null;
+  const codes = identity.mid ? listRingCodes(entries, {media: identity.media, mid: identity.mid}) : [];
+  const shape = JSON.stringify([ringKeyOf(identity), zh, codes]);
+  if (box.dataset.shape !== shape) {                     // built once, so typing and focus survive each repaint
+    box.dataset.shape = shape;
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const set = el('div', 'np-ring-set');
+    const option = (value, ...words) => {
+      const label = el('label'), input = el('input'), face = el('span');
+      Object.assign(input, { type: 'radio', name: 'np-ring', value }); face.append(...words); label.append(input, face); set.append(label);
+    };
+    codes.forEach(({ prefix, count }) => option(`code:${prefix}`, el('b', '', prefix), ' ', el('small', '', zh ? `${count} 条` : count === 1 ? '1 record' : `${count} records`)));
+    option('own', zh ? '自己填' : 'Type it');
+    option('skip', zh ? '看不清或没有' : 'Unreadable or none');
+    const title = el('h2', '', zh ? '盘心圈码是哪个？' : 'Which ring code is on the hub?'), text = el('input', 'np-ring-own');
+    title.id = 'np-ring-title'; set.setAttribute('role', 'radiogroup'); set.setAttribute('aria-labelledby', title.id);
+    Object.assign(text, { type: 'text', spellcheck: false, autocomplete: 'off', autocapitalize: 'characters', maxLength: 80, placeholder: codes[0]?.prefix ?? 'DR5F6O-PW104' });
+    text.setAttribute('aria-label', zh ? '圈码，填前段就行' : 'Ring code; its first part is enough');
+    const said = el('div', 'np-ring-said'); said.setAttribute('role', 'status');
+    const done = el('button', '', zh ? '完成' : 'Done'); done.type = 'button'; done.addEventListener('click', () => box.close());
+    const foot = el('div', 'np-ring-foot'); foot.append(done);
+    box.replaceChildren(title, el('p', '', zh ? '从数据面看，字是镜像的。垫黑纸，侧面打光，慢慢转盘。' : 'It reads mirrored from the data side. Lay the disc on black paper, light it from the side and turn it slowly.'), set, text, said, foot);
+  }
+  const value = ring?.pick === 'code' ? `code:${ring.code}` : ring?.pick;
+  for (const input of box.querySelectorAll('input[type=radio]')) input.checked = input.value === value;
+  const text = box.querySelector('.np-ring-own'), said = box.querySelector('.np-ring-said');
+  text.hidden = ring?.pick !== 'own';
+  if (!text.hidden && text.value !== ring.code) text.value = ring.code;
+  said.replaceChildren();
+  if (by) {
+    for (const prefix of by.suggest) say(said, ringCodeText(zh).suggest(prefix), [], zh).append(press(zh ? `是 ${prefix}` : `Yes, ${prefix}`, () => {
+      pickRing(codes.some(choice => choice.prefix === prefix) ? 'code' : 'own', prefix);
+      box.querySelector('input:checked')?.focus();
+    }));
+    if (by.none) say(said, by.none, [], zh);
+    for (const line of by.lines) say(said, line.text, line.rows, zh);
+    for (const more of by.rest) say(said, more, [], zh);
+    if (by.check) say(said, by.check, [], zh);
+  } else if (ring?.pick === 'skip') say(said, ringCodeText(zh).skip, [], zh);
+  if (by?.fallback || ring?.pick === 'skip') say(said, found.text, found.rows, zh);
 }
 // the detour: calibrate this batch, then come back to the form as it was.
 // The sheet goes into the envelope as on "next"; then the camera moves right along the desk: this page (drive,
@@ -928,6 +1045,7 @@ let formInputs = null;
 function parkForm() {
   if (!W) return;
   formInputs = {name: W.name.value, batch: W.batch.value};
+  if (W.q(".np-ring").open) W.q(".np-ring").close();
   W.hidden = true;
   W.resetPull?.(); clearTimeout(W.toastT); clearDialFlight();
   clearEnvelopeArt(); kept = []; ready = null;
