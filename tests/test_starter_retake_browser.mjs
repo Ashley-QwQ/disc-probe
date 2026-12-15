@@ -75,6 +75,12 @@ try {
   await cdp('Page.reload');
   await until(`${head}==='可以采用了'&&${thumbs}===2&&${number}.value===${JSON.stringify(good.disc)}`, 'a reload keeps the page');
   await send(good.run, 4);
+  await until(`!document.getElementById('job').hidden&&document.getElementById('job-cancel').textContent==='停止'`, 'the photo is being read');
+  await cdp('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 1, mobile: false});
+  await check(`(()=>{const stop=document.getElementById('job-cancel').getBoundingClientRect(),next=document.getElementById('next').getBoundingClientRect();
+    return stop.width>=44&&stop.right<=innerWidth&&(!next.width||next.left>=stop.right||next.right<=stop.left)})()`, 'on a narrow window Stop and the next button do not overlap');
+  await shot('reading-390');
+  await cdp('Emulation.setDeviceMetricsOverride', {width: 1280, height: 720, deviceScaleFactor: 1, mobile: false});
   await until(`${thumbs}===3&&/^可以采用了/.test(${head})&&!document.getElementById('next').disabled`, 'a photo added now is read with the others');
   assert.equal(await reads(), 1);
   await evaluate(`document.getElementById('next').click()`);
@@ -94,7 +100,7 @@ try {
   await until(`${head}==='还差 2 张'&&${thumbs}===2&&${number}.value===${JSON.stringify(bad.disc)}`, 'its photo page opens with the old photos');
   await shot('failed-photos');
   await send(bad.run, 5);
-  await until(`${thumbs}===3&&document.querySelectorAll('.pc-thumb-badge[data-stage="retake"]').length===3`, 'a third unreadable photo is read');
+  await until(`${thumbs}===3&&document.querySelectorAll('.pc-thumb-badge[data-stage="retake"]').length===3&&document.getElementById('job').hidden`, 'a third unreadable photo is read');
   await check(`document.documentElement.dataset.mode==='cal'&&${number}?.value===${JSON.stringify(bad.disc)}`, 'and the page stays on this disc');
   await evaluate(`document.getElementById('back').click()`);
   await returned(bad.run, 'the disc can be opened again later');

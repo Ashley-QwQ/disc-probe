@@ -660,7 +660,7 @@
     :root[data-mode="cal"] .bar:has(.job:not([hidden]) .job-cancel:not(.btn-icon)) > .job {
       grid-column: 1 / -1; grid-template-columns: auto minmax(16px, 1fr) minmax(0, max-content) auto; gap: 8px;
     }
-    :root[data-mode="cal"] .bar:has(.job:not([hidden]) .job-cancel:not(.btn-icon)) > .next:disabled { display: none; }
+    :root[data-mode="cal"] .bar:has(.job:not([hidden]) .job-cancel:not(.btn-icon)) > #next:disabled { display: none; }   /* by id, as footer.css shows it */
     :root[data-mode="cal"] .job:has(.job-cancel:not(.btn-icon)) .job-time { overflow: hidden; text-overflow: ellipsis; }
     :root[data-mode="cal"] .job > .burn-stop { width: min(420px, 100%); max-height: calc(100dvh - var(--foot) - 32px); overflow: auto; }
   }
