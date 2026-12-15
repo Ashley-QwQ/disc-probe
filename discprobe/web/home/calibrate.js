@@ -615,7 +615,7 @@ let leaving = false;
 // Restore the same measurement and check disc when the photo page is reopened.
 export function navigationState() {
   if (!flow?.photoOnly || flow.realPhase !== 'photo' || !flow.geo?.path) return null;
-  const saved = flow.savedBurn, burn = flow.burnCheck;
+  const saved = flow.savedBurn ?? (flow.starterCheck ? {id:null, confirmed:false} : null), burn = flow.burnCheck;
   const burnCheck = !flow.starterCheck && burn?.result === 'completed'
     ? {result:burn.result, disc_id:burn.disc_id, burn_record:burn.burn_record,
       burner:burn.burner, burn_path:burn.burn_path, burn_mode:burn.burn_mode} : null;
@@ -1893,6 +1893,12 @@ function paintSavedBurn() {
       saved.loading = api.backend.request(`/api/photo-burns?run=${encodeURIComponent(photoRun(f))}`).then(listing => {
         saved.listing = listing;
         saved.record = listing.burns.find(row => row.id === saved.id) || null;
+        if (listing.starter) {
+          // a receipt is named by its disc number, so the number kept over a reload finds it again
+          saved.record ??= listing.burns.find(row => row.disc_id === f.photoDiscId) || null;
+          if (listing.burns.length === 1) saved.record = listing.burns[0];
+          if (saved.record) { openStarterPhotos(f, listing.starter, saved.record); return; }
+        }
         if (!saved.record) {
           saved.confirmed = false;
           saved.record = listing.burns.length === 1 ? listing.burns[0] : null;
@@ -1910,6 +1916,7 @@ function paintSavedBurn() {
   const burns = saved.listing.burns;
   if (saved.manualForm) { manualBurnForm(paper, saved, f); return; }
   const manualLink = () => {
+    if (saved.listing.starter) return;         // only a verified burn counts as a starter preset's check disc
     const link = document.createElement('button');
     link.type = 'button'; link.className = 'pc-text-button'; link.id = 'photo-burn-manual';
     link.textContent = burnWords('manual');
@@ -1921,6 +1928,8 @@ function paintSavedBurn() {
     status(burnWords(unavailable.includes('legacy_burn') ? 'legacy' : unavailable.includes('unknown_burn') ? 'unknown' : 'empty'));
     if (f.checkError) status(explain(f.checkError,api.lang()));
     action('again', () => {
+      const starter = saved.listing.starter;
+      if (!saved.burnAgain && starter) { f.starterCheck = starter; f.geo = {path:starter.path}; }
       if (!saved.burnAgain) { burnCheckDisc(); return; }
       returnTo = returnAnim = returnLabel = null;
       flow = null; release(); saved.burnAgain();
@@ -1949,9 +1958,19 @@ function paintSavedBurn() {
     <small>${burnWords('numberHint')}</small></label>`);
   const input = $('photo-burn-number');
   input.value = f.photoDiscId || '';
+  input.readOnly = !!saved.listing.starter;
   const numberInput = () => { f.photoDiscId = input.value; $('next').disabled = !input.value.trim(); };
   input.oninput = numberInput;
   numberInput();
+}
+// The photos of a starter preset's check disc, opened again from its saved burn. They belong to the preset, not to
+// a burn record, and the receipt fixes the disc number: the same page as straight after the burn, photos included.
+function openStarterPhotos(f, starter, record) {
+  f.starterCheck = {...starter, name:f.item?.name || starter.mid};
+  f.starterRetake = true;
+  f.photoDiscId = record.disc_id;
+  f.detected = {...f.detected, mid:f.detected.mid ?? starter.mid, capacity_sectors:f.detected.capacity_sectors ?? starter.capacity_sectors};
+  f.savedBurn = null;
 }
 // How a check disc burned with another program was burned, as the person says (photo --burner/--burn-path/
 // --burn-mode): saved with the photos as their provenance. A check disc is a DVD of plain data sectors.
@@ -1996,7 +2015,7 @@ function closePhoto() {
   document.documentElement.classList.remove('cal-photo');
 }
 function photoReview() {
-  if (flow.starterCheck) { backToMeasurement(flow, 'photo_not_confirmed', returnTo); return; }
+  if (flow.starterCheck && !flow.starterRetake) { backToMeasurement(flow, 'photo_not_confirmed', returnTo); return; }
   if (flow.photoOnly) { closePhoto(); flow.error = null; leave(); return; }   // came from the burn page: back there
   closePhoto(); flow.realPhase = 'review'; flow.error = null; paint();
 }
@@ -2417,7 +2436,7 @@ async function readPhoto(u) {
     // A job may finish after Back. Keep its evidence with its own flow, but never navigate that page.
     f.photoResult = result; f.photoReadKey = key; f.photoReadIds = readIds; f.photoReadRest = false; u.retaking = false;
     if (f.starterCheck && photoLive(u) && !result?.starter?.written &&
-        (ids.length >= 3 && !stoppedEarly(result) || ['large_residual', 'shape_not_1_over_r'].includes(result?.starter?.reason))) {
+        (ids.length >= 3 && !stoppedEarly(result) && !f.starterRetake || ['large_residual', 'shape_not_1_over_r'].includes(result?.starter?.reason))) {
       backToMeasurement(f, result?.starter?.reason, returnTo);
       return result;
     }
@@ -2486,7 +2505,7 @@ function discField(u) {
   if (u.flow.savedBurn) input.addEventListener('input', () => { u.flow.photoDiscId = input.value; });
   input.readOnly = !!u.flow.starterCheck;
   const hint = document.createElement('small');
-  hint.textContent = u.flow.savedBurn ? burnWords('numberHint') : u.flow?.burnCheck?.result === 'completed' && input.value
+  hint.textContent = u.flow.starterRetake ? burnWords('numberSaved') : u.flow.savedBurn ? burnWords('numberHint') : u.flow?.burnCheck?.result === 'completed' && input.value
     ? liveText('刚刻好的这张盘已经自动编了号。想以后认得出它，就用记号笔把编号写在盘的内圈。',
       'The disc just burned has been numbered for you. To know it again later, write the number on its inner ring with a marker.')
     : cd ? liveText('用记号笔在这张标靶盘的内圈写个编号，这里填同样的。照片只和这张盘一起采用；空着就不会用到出图上。',
@@ -2622,7 +2641,7 @@ function paintPhoto() {
       if (u.flow.capacityNeeded) u.notice.before(capacityField(u));
       // No "take another" button: a connected phone's next photo arrives by itself. Kept detached for the old wiring.
       u.retry = document.createElement('button'); u.retry.hidden = true;
-      u.skip = action(u.flow.starterCheck ? liveText('改用测量盘', 'Use a measurement disc') : liveText('跳过，就用现在的结果','Skip and keep the current result'),photoSkip);
+      u.skip = action(u.flow.starterCheck && !u.flow.starterRetake ? liveText('改用测量盘', 'Use a measurement disc') : liveText('跳过，就用现在的结果','Skip and keep the current result'),photoSkip);
       u.skip.className = 'pc-text-button pc-skip-link';   // secondary: the one primary action is "Use the result", bottom right
       u.page.ready?.then(() => { if (!photoLive(u)) return; u.page.setListing?.(u.listing); paintReadState(u); if (u.flow.photoResult) showPhotoResult(u,u.flow.photoResult); });
       pollPhotos(u);
@@ -3146,6 +3165,7 @@ async function realNext() {
         if ((flow.savedBurn.record || flow.savedBurn.manualForm && manualBurnReady(flow.savedBurn)) && flow.photoDiscId?.trim()) {
           flow.photoDiscId = flow.photoDiscId.trim();
           flow.savedBurn.confirmed = true;
+          if (flow.savedBurn.listing?.starter) openStarterPhotos(flow, flow.savedBurn.listing.starter, flow.savedBurn.record);
           paint();
         }
         return;
@@ -3161,6 +3181,7 @@ async function realNext() {
       if (flow.savedBatch || (returnTo && flow.fromWork)) { continueWithBatch(); return; }
       savedDone(); return;
     }
+    if (!flow) return;                         // a starter's accepted photos already handed the page back
     if(flow.realPhase==='burn'&&!cdHere()&&!flow.burnInspection)await refreshBurnInspection();
     paint();
   } catch(error) { realError(error); }

@@ -267,6 +267,25 @@ def receipt(path, doc, sha, disc_id):
     return dict(**row, burn_sha256=digest(raw))
 
 
+def burns(root, path):
+    """The check discs burned for this preset, newest first. Their receipts beside it are the evidence."""
+    path = Path(path).resolve()
+    doc, sha = read(path)
+    rows = []
+    for saved in path.parent.glob('SP-*.burn.json'):
+        try:
+            row = receipt(path, doc, sha, saved.name.removesuffix('.burn.json'))
+            stamp = saved.stat().st_mtime
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        rows.append(dict(id=row['burn_sha256'], time=stamp, log_path=str(saved), disc_id=row['disc_id'],
+                         source='starter-receipt', **{k: row['burn_path'][k] for k in ('burner', 'path', 'mode')}))
+    rows.sort(key=lambda row: (row['time'], row['id']), reverse=True)
+    return dict(burns=rows, unavailable=[],
+                starter=dict(path=path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path),
+                             mid=doc['mid'], capacity_sectors=doc['capacity_sectors'], checked_mm=list(CHECK_RANGE)))
+
+
 def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None):
     from . import pcal, photo
     from .calib import SECTOR_BITS
