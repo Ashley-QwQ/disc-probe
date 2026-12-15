@@ -222,6 +222,12 @@ masks in layer order. The masks mark low modeled response and overlapping
 frames with poor predicted separation. `thresholds.tilt_separation_deg`
 gives the spacing at which the target-angle optimization windows meet.
 
+Optional `job-cores`: `POST /api/run` takes `cores`, a whole number from 1 to the
+computer's logical cores, for jobs that do not write a disc. Photos are then read that
+many at once, as far as free memory allows, and images are made by that many processes.
+`/api/version` returns `job_cores` with `max` and what each kind of job uses when `cores`
+is left out (`photo`, `image`).
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

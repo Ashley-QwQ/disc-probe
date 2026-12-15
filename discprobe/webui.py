@@ -203,8 +203,11 @@ def local_path(root: Path, value: str) -> str:
 
 
 def command(payload, root: Path, drives) -> tuple[list[str], str | None]:
-    if not isinstance(payload, dict) or set(payload) - {"action", "drive", "media", "args", "burn_token", "files_token", "work"}:
+    if not isinstance(payload, dict) or set(payload) - {"action", "drive", "media", "args", "burn_token", "files_token", "work", "cores"}:
         raise APIError("invalid run request")
+    cores = payload.get("cores")
+    if cores is not None and (type(cores) is not int or not 1 <= cores <= (os.cpu_count() or 1)):
+        raise APIError("cores must be a whole number from 1 to this computer's logical cores")
     action, media = payload.get("action"), payload.get("media", "dvd")
     if not isinstance(action, str) or action not in ACTIONS:
         raise APIError("action is not allowed")
@@ -1412,6 +1415,8 @@ class Backend:
             env.update(DISCPROBE_EVENTS=str(job.events), DISCPROBE_ANSWERS=str(job.answers), DISCPROBE_JOB=ident)
             if work_design:
                 env["DISCPROBE_IMAGE_WORK_DESIGN"] = work_design
+            if payload.get("cores") and not writes:      # a burn being fed as it is made keeps its own number
+                env["DISCPROBE_PHOTO_THREADS"] = env["DISCPROBE_WORKERS"] = str(payload["cores"])
             # Force plain child output; events have their own progress outlet.
             env["DISCPROBE_PLAIN"] = "1"
             env["DISCPROBE_HOME"] = str(self.works.root.parent)

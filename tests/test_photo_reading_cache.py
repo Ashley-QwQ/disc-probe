@@ -64,6 +64,7 @@ def reader(monkeypatch):
                         lambda lg, H, d, log=None: (H, {"ring_points": 300, "ring_rms_mm": 0.05, "ring_frac": 0.9}))
 
     def prepare(lg, H, design=None):
+        lg = lg.part(np.float32([0, 63]), np.float32([0, 47]))[0]
         grey = min(GREYS, key=lambda g: abs(math.log(g + 2.0) - float(lg[..., 0].mean())))
         return patterns[grey]
     monkeypatch.setattr(pcal, "prepare_polar", prepare)
@@ -218,11 +219,41 @@ def test_banded_log_blur_is_bit_identical(sigma, rows):
 def test_log_cache_holds_one_blur_at_a_time():
     rgb8 = np.random.default_rng(3).integers(0, 256, (40, 30, 3), dtype=np.uint8)
     cache = pcal._LogCache(rgb8)
-    first = cache[0.5]
-    assert cache[0.5] is first and set(cache) == {0.5}
-    cache[1.0]
-    assert set(cache) == {1.0}
-    assert np.array_equal(cache[0.5], first) and set(cache) == {0.5}    # made again when asked: the same values
+    first = cache[0.5, 1]
+    assert cache[0.5, 1] is first and set(cache) == {(0.5, 1)}
+    cache[1.0, 2]
+    assert set(cache) == {(1.0, 2)}
+    where = np.float32([3, 20]), np.float32([4, 30])
+    assert np.array_equal(cache[0.5, 1].part(*where)[0], first.part(*where)[0])   # made again: the same values
+    assert set(cache) == {(0.5, 1)}
+
+
+def test_only_the_part_looked_at_is_blurred_and_samples_stay_bit_identical():
+    rgb8 = cv2.GaussianBlur(np.random.default_rng(1).integers(0, 256, (700, 901, 3), dtype=np.uint8), (0, 0), 1.1)
+    radii = np.arange(pcal.R_MIN, pcal.R_MAX, pcal.DR)
+    for sigma in (0.5, 1.3, 3.7):
+        whole = pcal._log_blur(rgb8, sigma)
+        image = pcal._LogImage(rgb8, sigma)
+        # inside the frame, then moved and grown past it, then partly out on the left
+        for px, x in ((3.0, 400.0), (3.2, 430.0), (6.0, 500.0), (3.0, 60.0)):
+            H = np.array([[px, 0.2, x], [0.1, 0.9 * px, 350.0], [2e-4, -1e-4, 1.0]])
+            assert np.array_equal(pcal.polar_sample(whole, H, radii), pcal.polar_sample(image, H, radii), equal_nan=True)
+            if px == 3.0 and x == 400.0:
+                assert image.image.shape[0] * image.image.shape[1] < 0.45 * 700 * 901
+
+
+def test_only_large_photos_with_pixels_to_spare_are_made_smaller():
+    assert pcal._shrink(60.0, 12.2e6) == 1                # a 12 MP photo, whatever the candidate
+    assert pcal._shrink(39.9, 48.8e6) == 1                # half of it would be under 20 pixels per mm
+    assert pcal._shrink(40.0, 48.8e6) == 2 and pcal._shrink(90.0, 200e6) == 4
+    # A smooth picture gives the same samples from the half-size photo, asked for at the same positions.
+    y, x = np.mgrid[0:600, 0:800].astype(np.float32)
+    rgb8 = np.dstack([128 + 60 * np.sin(x / 40), 128 + 60 * np.cos(y / 50), 90 + x / 10]).astype(np.uint8)
+    cache = pcal._LogCache(rgb8)
+    H = np.array([[4.0, 0, 400.0], [0, 4.0, 300.0], [0, 0, 1.0]])
+    radii = np.arange(pcal.R_MIN, pcal.R_MAX, pcal.DR)
+    a, b = (pcal.polar_sample(cache[4.0, k], H, radii) for k in (1, 2))
+    assert np.nanmax(np.abs(a - b)) < 0.01
 
 
 # ---------------------------------------------------------------- removing photos, one read per run
@@ -265,6 +296,68 @@ def test_reader_runs_with_the_thread_budget_and_gives_back_opencv_s_own(tmp_path
     with pytest.raises(ValueError):
         photo.run(SimpleNamespace(run=str(folder), media="dvd", photos=[str(inputs[0][1])], rings_mm=None,
                                   burner=None, burn_path=None, burn_mode=None, disc_id=None, threads=0))
+
+
+def test_photos_read_together_match_one_at_a_time(tmp_path, monkeypatch):
+    """Real worker processes and the real reader; a copy, a bad file and the order are reported as before."""
+    monkeypatch.setattr(photo, "PARALLEL_MIN_PIXELS", 1)
+    monkeypatch.setattr(photo, "_free_memory", lambda: 64 * 2 ** 30)
+    out, events = {}, {}
+    for threads in (1, 3):
+        folder = make_run(tmp_path / str(threads))
+        inputs = shots(folder)
+        rng = np.random.default_rng(2)
+        for _, path in inputs[:1]:      # noise goes through the whole reader, which takes seconds
+            Image.fromarray(rng.integers(0, 256, (90, 120, 3), dtype=np.uint8)).save(path)
+        copy, bad = folder / "photos" / ("a" * 32 + ".png"), folder / "photos" / ("b" * 32 + ".png")
+        shutil.copy(inputs[0][1], copy)
+        bad.write_bytes(b"not a picture")
+        seen = []
+        monkeypatch.setattr(photo.ui, "event", lambda kind, seen=seen, **k: seen.append((kind, k)))
+        ran = []
+        real = photo._read_together
+
+        def together(jobs, rings, threads, begin, done):
+            real(jobs, rings, threads, begin, lambda digest, *a: (ran.append(digest), done(digest, *a)))
+        monkeypatch.setattr(photo, "_read_together", together)
+        result = photo.analyze(folder, "dvd", inputs + [(copy.stem, copy), (bad.stem, bad)], threads=threads)
+        monkeypatch.setattr(photo, "_read_together", real)
+        assert len(set(ran)) == len(ran) == (0 if threads == 1 else 4), "every new photo read in a process of its own"
+        out[threads] = result_text(result, folder), saved(folder)
+        events[threads] = [k["fraction"] for kind, k in seen if kind == "progress"]
+    assert out[1] == out[3]
+    assert [p["status"] for p in json.loads(out[3][0])["per_photo"]][4:] == ["duplicate_photo", "unreadable_image"]
+    for fractions in events.values():
+        assert fractions == sorted(fractions) and fractions[-1] == 1.0
+
+
+def test_a_dead_reading_process_leaves_the_photos_to_be_read_one_at_a_time(tmp_path, monkeypatch, reader):
+    from concurrent.futures import Future
+    from concurrent.futures.process import BrokenProcessPool
+    folder = make_run(tmp_path)
+
+    class Pool:
+        def __init__(self, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+        def submit(self, *a):
+            future = Future()
+            future.set_exception(BrokenProcessPool("killed"))
+            return future
+    monkeypatch.setattr("concurrent.futures.ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(photo, "PARALLEL_MIN_PIXELS", 1)
+    monkeypatch.setattr(photo, "_free_memory", lambda: 64 * 2 ** 30)
+    result = photo.analyze(folder, "dvd", shots(folder), threads=4)
+    assert len(reader) == 4 and result["verdict"] == "ok"
+
+
+@pytest.mark.parametrize("threads, photos, free_gib, expected", [
+    (4, 20, 32, 4), (4, 2, 32, 2), (12, 20, 32, 12), (1, 20, 32, 1),
+    (4, 20, 2, 2), (4, 20, 0.5, 1), (4, 20, None, 4)])
+def test_photos_read_at_once_fit_the_cores_and_half_the_free_memory(monkeypatch, threads, photos, free_gib, expected):
+    monkeypatch.setattr(photo, "_free_memory", lambda: None if free_gib is None else int(free_gib * 2 ** 30))
+    assert photo.photo_workers(threads, [12_192_768] * photos) == expected
 
 
 def test_delete_removes_the_photos_and_their_saved_readings_only(tmp_path):

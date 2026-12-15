@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
 
@@ -40,14 +41,21 @@ CAPABILITIES = (
     "mixed-grating",
     "photo-delete",
     "photo-upload-cancel",
+    "job-cores",
 )
 BUNDLED_GUI = Path(__file__).with_name("web")
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)", re.ASCII)
 _BOUND = re.compile(r"(>=|<=|>|<|=)(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?", re.ASCII)
 
 
+def job_cores():
+    """For the page's slider: the most a job's "cores" may be, and what each kind of job uses when none is sent."""
+    from . import imagedisc, photo
+    return dict(max=os.cpu_count() or 1, photo=photo.photo_threads(), image=imagedisc.workers())
+
+
 def version_payload():
-    return dict(core_version=__version__, api_version=API_VERSION,
+    return dict(core_version=__version__, api_version=API_VERSION, job_cores=job_cores(),
                 capabilities=list(CAPABILITIES),
                 supported_older_api_majors=list(SUPPORTED_OLDER_API_MAJORS))
 

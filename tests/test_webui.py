@@ -216,6 +216,20 @@ time.sleep(60)
         self.addCleanup(b.close)
         return b
 
+    def test_cores_reach_the_job_and_are_checked(self):
+        b = self.backend()
+        seen = []
+        b.runner = lambda argv, **k: (seen.append((argv, k["env"])), webui.Child([sys.executable, "-c", ""], **k))[1]
+        for cores in (0, -1, 2.0, True, "2", (os.cpu_count() or 1) + 1):
+            with self.subTest(cores=cores), self.assertRaises(webui.APIError):
+                b.start(dict(action="random", args={"sectors": 100}, cores=cores))
+        plain = {k: os.environ.get(k) for k in ("DISCPROBE_WORKERS", "DISCPROBE_PHOTO_THREADS")}
+        b.start(dict(action="random", args={"sectors": 100}))
+        b.start(dict(action="random", args={"sectors": 100}, cores=1))
+        self.assertEqual(seen[0][0], seen[1][0])
+        self.assertEqual({k: seen[0][1].get(k) for k in plain}, plain)
+        self.assertEqual({k: seen[1][1].get(k) for k in plain}, dict.fromkeys(plain, "1"))
+
     def test_validation(self):
         b = self.backend()
         invalid = [dict(action="erase"), dict(action="geo", drive="X:"),
