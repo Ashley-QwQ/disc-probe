@@ -74,6 +74,7 @@ class HandshakeTests(unittest.TestCase):
         self.assertIn('dvd-photo-completion', payload['capabilities'])
         self.assertIn('grating-preview', payload['capabilities'])
         self.assertIn('mixed-grating', payload['capabilities'])
+        self.assertIn('photo-stop-after', payload['capabilities'])
         for capability in ('geo-coverage', 'photo-manual-alignment', 'checkburn', 'burn-preflight', 'colour-flash-offset'):
             with self.subTest(capability=capability):
                 self.assertIn(capability, payload['capabilities'])
