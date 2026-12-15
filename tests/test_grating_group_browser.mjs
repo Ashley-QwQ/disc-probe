@@ -104,8 +104,19 @@ async function saveDesign(name) {
   await writeFile(join(shots, name + '.discdesign'), text);
 }
 async function checkAnglePreview() {
+  const motion = value => cdp('Emulation.setEmulatedMedia', {features: value ? [{name: 'prefers-reduced-motion', value}] : []});
+  await motion('no-preference');                          // Play is off with reduced motion, which this desktop may ask for
   await evaluate(`document.querySelector('[data-grating-view="preview"]').click()`);
   await until(`document.querySelector('.grating-preview')?.dataset.quality === 'fine'`, 'initial fine grating view', 90000);
+  // left alone, Play sweeps three rounds and stops by itself where it began
+  const tilt = await evaluate(`${preview}.querySelector('input').valueAsNumber`), playWord = await evaluate(`${preview}.querySelector('[data-grating-play]').textContent`);
+  await evaluate(`${preview}.querySelector('[data-grating-play]').click()`);
+  assert.notEqual(await evaluate(`${preview}.querySelector('[data-grating-play]').textContent`), playWord);
+  await until(`${preview}.querySelector('input').valueAsNumber !== ${tilt}`, 'grating playback advances');
+  await until(`${preview}.querySelector('[data-grating-play]').textContent === '${playWord}'`, 'grating playback stops by itself', 45000);
+  assert.ok(Math.abs(await evaluate(`${preview}.querySelector('input').valueAsNumber`) - tilt) < .01);
+  await until(`${preview}.dataset.quality === 'fine'`, 'fine grating view after playback', 90000);
+  await motion(null);
   const slider = await evaluate(`(() => {
     const panel = document.querySelector('.grating-preview'), slider = panel.querySelector('input');
     slider.scrollIntoView({block: 'center'});
@@ -221,6 +232,11 @@ async function checkMotion(third) {
   await click('[data-motion-play]');
   await until(`${slider}.valueAsNumber !== ${flatView}`, 'motion playback advances');
   await click('[data-motion-play]');
+  const motionFrom = await evaluate(`${slider}.valueAsNumber`), motionWord = await evaluate(`document.querySelector('[data-motion-play]').textContent`);
+  await click('[data-motion-play]');
+  await until(`${slider}.valueAsNumber !== ${motionFrom}`, 'motion playback starts again');
+  await until(`document.querySelector('[data-motion-play]').textContent === '${motionWord}'`, 'motion playback stops by itself', 45000);
+  assert.equal(await evaluate(`${slider}.valueAsNumber`), motionFrom);
   await click('[data-motion-flat]');
   assert.equal(await evaluate(`${slider}.valueAsNumber`), flatView);
   await captureThemes('grating-motion-preview-wide');

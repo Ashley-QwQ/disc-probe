@@ -1,6 +1,7 @@
 import {HOLO_DEFAULT, HOLO_FONTS, frame, targetView, textFace, textSettings, usable} from './holo-text.mjs';
 import {cancel as cancelJob, follow, request} from '../api.js';
 import {previewNote, previewTag} from './preview-mark.mjs';
+import {sweep} from './sweep.mjs';
 
 const words = {
   zh: {name:'立体字', add:'添加立体字', text:'文字', font:'字体', depth:'等效深度（mm）', parallax:'视差倍数',
@@ -291,15 +292,12 @@ export class HoloPanel {
 
   play() {
     if (this.timer) { this.stop(); return; }
-    let direction = 1;
-    this.timer = setInterval(() => {
+    this.timer = sweep({low: 0, high: 15, at: () => this.view, show: view => {
       if (!this.element?.isConnected || !this.host.active() || !this.element.getClientRects().length ||
           matchMedia('(prefers-reduced-motion: reduce)').matches) { this.stop(); return; }
-      if (this.view === 15) direction = -1;
-      if (this.view === 0) direction = 1;
-      this.view += direction;
+      this.view = view;
       this.refresh();
-    }, 160);
+    }, done: () => this.stop()});
     this.refresh();
   }
 

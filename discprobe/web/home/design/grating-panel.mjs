@@ -4,6 +4,7 @@ import {usable} from './holo-text.mjs';
 import {tiltAngle} from './lamp-controls.mjs';
 import {GratingPreview} from './grating-preview.mjs';
 import {previewNote, previewTag} from './preview-mark.mjs';
+import {sweep} from './sweep.mjs';
 
 const WORDS = {
   zh: {
@@ -396,13 +397,8 @@ export class GratingPanel {
     cancel.onclick = () => this.controller?.abort();
     el.querySelector('[data-motion-play]').onclick = () => {
       if (this.timer) { this.stopMotion(); return; }
-      let direction = 1;
-      this.timer = setInterval(() => {
-        if (this.motionView === 0) direction = 1;
-        if (this.motionView === model.angles.length - 1) direction = -1;
-        this.motionView += direction;
-        this.showMotion();
-      }, 160);
+      this.timer = sweep({low: 0, high: model.angles.length - 1, at: () => this.motionView,
+        show: view => { this.motionView = view; this.showMotion(); }, done: () => this.stopMotion()});
       this.showMotion();
     };
     el.querySelector('[data-motion-solve]').onclick = async () => {

@@ -2,6 +2,7 @@ import {responseError} from '../api.js';
 import {explain} from '../kit/errors.mjs';
 import {LAMP_SETTLE_MS} from './editor-lamp.mjs';
 import {bindDiscTilt, tiltAngle} from './lamp-controls.mjs';
+import {sweep} from './sweep.mjs';
 
 const WORDS = {
   zh: {
@@ -64,13 +65,9 @@ export class GratingPreview {
     });
     this.play.onclick = () => {
       if (this.playback) { this.stopPlayback(); return; }
-      let direction = 1;
       this.play.textContent = this.w.pause;
-      this.playback = setInterval(() => {
-        if (this.slider.valueAsNumber >= 14.5) direction = -1;
-        if (this.slider.valueAsNumber <= -14.5) direction = 1;
-        this.setAngle(this.slider.valueAsNumber + direction * 1.5);
-      }, 160);
+      this.playback = sweep({low: -15, high: 15, step: 1.5, at: () => this.slider.valueAsNumber,
+        show: angle => this.setAngle(angle), done: () => this.stopPlayback()});
     };
     this.flat.onclick = () => { this.stopPlayback(); this.setAngle(0); };
     let start;

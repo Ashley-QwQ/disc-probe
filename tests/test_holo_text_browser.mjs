@@ -211,6 +211,12 @@ try {
   await until(() => evaluate(`+document.querySelector('.holo-dialog [data-holo-view]').value > 0`), 'Expanded playback did not move');
   await evaluate(`change('.holo-dialog [data-holo-view]', '15', 'input')`);
   await until(() => evaluate(`+document.querySelector('.holo-dialog [data-holo-view]').value < 15`), 'Expanded playback did not reverse');
+  // left alone it stops by itself after three rounds (about 15 s)
+  const playing = await evaluate(`document.querySelector('.holo-dialog [data-holo-play]').textContent`);
+  await until(() => evaluate(`document.querySelector('.holo-dialog [data-holo-play]').textContent !== ${JSON.stringify(playing)}`), 'Expanded playback did not stop by itself', 40000);
+  const rest = await evaluate(`document.querySelector('.holo-dialog [data-holo-view]').value`);
+  await delay(600);
+  assert.equal(await evaluate(`document.querySelector('.holo-dialog [data-holo-view]').value`), rest);
   await escapeKey();
   assert(await evaluate(`!document.querySelector('.holo-dialog').open && document.activeElement.hasAttribute('data-holo-expand')`));
   assert.equal(await evaluate(`edit.state().selected`), initial.id);
