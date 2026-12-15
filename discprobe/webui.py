@@ -2186,7 +2186,7 @@ class Server(ThreadingHTTPServer):
 PHONE_LINK_PAGE = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Disc Probe</title>
 <style>body{font:17px/1.5 system-ui,sans-serif;margin:0;padding:32px 20px;background:#ece7e0;color:#1d1b19}
-h1{font-size:22px;margin:0 0 12px}p{margin:0 0 10px}.en{margin-top:24px;color:#55504a}</style></head><body>
+h1{font-size:22px;margin:0 0 12px}p{margin:0 0 10px}.en{margin-top:24px;color:#55504a}@media(prefers-color-scheme:dark){:root{color-scheme:dark}body{background:#0a1114;color:#eef0ee}.en{color:#a6b0b3}}</style></head><body>
 <h1>这个拍照链接已失效</h1>
 <p>在电脑上的拍照页重新显示二维码，再用手机扫一次。</p>
 <div class="en" lang="en"><h1>This photo link no longer works</h1>

@@ -62,8 +62,11 @@
     --rule: #202d33; --rule-strong: #3a4a51; --copper: #e0ab5c;
     --ink-3-text: var(--ink-3); --copper-text: var(--copper);   /* both already pass on the night ground */
     --good: var(--ink); --warn: var(--copper); --unknown: #a6b0b3; --warn-text: var(--copper-text);
-    /* night B, deep teal (2026-11-14, for 1.0.0): paper under the lamp is light; on it, ink and a darker copper */
-    --lit-paper: #ece6d8; --lit-ink: #22231f; --lit-ink-2: #55554c; --lit-ink-3: #7b796d; --lit-ink-3-text: #67665c; --lit-copper: #8f5628;
+    /* night B, deep teal (2026-11-14, for 1.0.0). A sheet of paper is dark too (2026-12-15): one step above the ground,
+       light words, the same copper, and a thin lighter edge so it is not lost on the desk. Every page uses these
+       values; the pictures of paper carry them as well (tools/night_paper.py). */
+    --sheet: #1b2529; --sheet-ink: #e6e3da; --sheet-ink-2: #a6b0b3; --sheet-ink-3: #8f9a9e; --sheet-rule: #34424a; --sheet-rule-strong: #5f7077;
+    --sheet-edge: inset 0 0 0 1px #4a5457;
     --glass-ink: rgb(10 17 20 / .85);   /* night: a shadow is the ground the lamp misses, never darker than it */
     --glass-edge: inset -1px 1px 0 rgb(255 255 255 / .1); --glass-edge-drop: drop-shadow(1px -1px 0 rgb(255 255 255 / .12));
     --dvd: linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a);

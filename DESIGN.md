@@ -31,11 +31,13 @@ colors:
     good: "#8fca9a"
     warn: "#e2b866"
     unknown: "#a6b0b3"
-    lit-paper: "#ece6d8"   # paper under the lamp; on it ink #22231f, copper #8f5628
-    lit-ink: "#22231f"
-    lit-ink-3: "#7b796d"
-    lit-ink-3-text: "#67665c"
-    lit-copper: "#8f5628"   # also the copper words on lit paper
+    sheet: "#1b2529"         # every sheet of paper at night (--sheet), one step above the ground
+    sheet-ink: "#e6e3da"
+    sheet-ink-2: "#a6b0b3"
+    sheet-ink-3: "#8f9a9e"   # lines and small words alike
+    sheet-rule: "#34424a"
+    sheet-rule-strong: "#5f7077"
+    sheet-edge: "#4a5457"    # the thin line round a sheet
   disc:
     dvd-paper: "linear-gradient(90deg, #7262c6, #8d58b7, #a150a1, #b04985, #ba4765)"
     dvd-dark: "linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a)"
@@ -85,21 +87,21 @@ motion:
 
 ## Colors
 
-颜色全部走变量（`index.html` 的 `:root` 和 `:root[data-theme="dark"]`），页面和组件不写死色值；烤图里的颜色和变量对得上（纸色底 `#ebe7e0`、墨色底 `#0a1114`；夜里灯下的纸是亮的，约 `#ece6d8`，纸上用墨色字）。
+颜色全部走变量（`index.html` 的 `:root` 和 `:root[data-theme="dark"]`），页面和组件不写死色值；烤图里的颜色和变量对得上（纸色底 `#ebe7e0`、墨色底 `#0a1114`；夜里的纸是深的，`#1b2529`，浅色字、一圈细亮边，全站一套 `--sheet-*`；纸的烤图由 `tools/night_paper.py` 从亮纸渲染图换色得到）。
 
 - **底和墨：** `bg`、`bg-2`（稍深的一层，用在凹下去的区域）、`ink` / `ink-2` / `ink-3`（正文、次要、弱）。
 - **线：** `rule`、`rule-strong`。
 - **强调：** `accent`（铜 / 琥珀）。
-- **字用的和线用的分开：** 弱字用 `ink-3-text`（`--ink-3-text`），铜色字和警告字用 `accent-text`（`--copper-text`、`--warn-text`）。`ink-3` 和 `accent` 的原色只给线、描边、圈、图标、焦点环和大图；纸色里拿它们写小字不够 4.5∶1。墨色主题两套值相同。夜里灯下的纸用 `lit-ink-3-text` 和 `lit-copper`；把纸换成灯下纸的地方（`--ink-3: var(--lit-ink-3)` 那几处）要连字用的变量一起换。手机页另有 `--faint-text`、`--warn-text`。
+- **字用的和线用的分开：** 弱字用 `ink-3-text`（`--ink-3-text`），铜色字和警告字用 `accent-text`（`--copper-text`、`--warn-text`）。`ink-3` 和 `accent` 的原色只给线、描边、圈、图标、焦点环和大图；纸色里拿它们写小字不够 4.5∶1。墨色主题两套值相同。夜里的纸用 `sheet-ink-3`，线和小字同值，铜色不变；给纸换变量的地方（`--ink-3: var(--sheet-ink-3)` 那几处）要连字用的变量一起换。手机页另有 `--faint-text`、`--warn-text`。
 - **实测对比度**（WCAG 2 相对亮度，按变量实色算，不取截图色；正文和小字要 4.5∶1，线、图标和大字要 3∶1）：
 
-  | 前景 | 纸色 `bg` / `bg-2` | 墨色 `bg` / `bg-2` | 夜里灯下纸 `#ece6d8` |
+  | 前景 | 纸色 `bg` / `bg-2` | 墨色 `bg` / `bg-2` | 夜里的纸 `#1b2529` |
   |---|---|---|---|
-  | `ink` | 13.9 / 13.0 | 16.6 / 15.4 | 12.7（`lit-ink`） |
-  | `ink-2` | 5.7 / 5.3 | 8.6 / 8.0 | 6.1（`lit-ink-2`） |
-  | `ink-3-text` | 5.0 / 4.6 | 5.1 / 4.7 | 4.7（`lit-ink-3-text`） |
-  | `accent-text` | 5.0 / 4.6 | 9.2 / 8.5 | 4.8（`lit-copper`） |
-  | `ink-3`，只给线 | 3.0 / 2.8 | 5.1 / 4.7 | 3.5（`lit-ink-3`） |
+  | `ink` | 13.9 / 13.0 | 16.6 / 15.4 | 12.2（`sheet-ink`） |
+  | `ink-2` | 5.7 / 5.3 | 8.6 / 8.0 | 7.1（`sheet-ink-2`） |
+  | `ink-3-text` | 5.0 / 4.6 | 5.1 / 4.7 | 5.4（`sheet-ink-3`） |
+  | `accent-text` | 5.0 / 4.6 | 9.2 / 8.5 | 7.6 |
+  | `ink-3`，只给线 | 3.0 / 2.8 | 5.1 / 4.7 | 5.4（`sheet-ink-3`） |
   | `accent`，只给线和大字 | 3.6 / 3.3 | 9.2 / 8.5 | — |
 
   纸色 `bg-2` 上的 `ink-3` 线只有 2.8∶1，要靠形状认，不能只靠这条线表达状态。手机页纸色：`--faint-text` 5.0、`--warn-text` 5.0（`#ebe7e0` 上）。
