@@ -575,6 +575,8 @@ function draw() {
   W.note.hidden = empty;
   W.note.textContent = t.say[view];
   if (empty) return;
+  const fileRings = ctx.project?.fileRegions?.() ?? [];
+  const picture = ctx.project?.artworkRange?.();
   if (view === "look") {
     g.fillStyle = "#000"; g.fillRect(0, 0, V.w, V.h);
     if (ctx.media === "cd") { W.note.textContent = t.cdModel; return; }
@@ -590,7 +592,7 @@ function draw() {
       if (image) g.drawImage(image, ax - side / 2, ay - side * squash / 2, side, side * squash);
       if (lampStage && ctx.media === "dvd" && image) {
         drawLampStage(g, {...V, cx: ax, cy: ay, s: side/120, squash}, pose,
-          ctx.project.artworkRange?.(), ctx.project.dataRings?.() ?? [], root.dataset.theme === "dark");
+          picture, ctx.project.dataRings?.() ?? [], root.dataset.theme === "dark");
       }
       status = { waiting: image ? "refining" : "loading", refining: "refining", error: "error" }[lampView.phase] ?? "ready";
     } else {
@@ -604,7 +606,7 @@ function draw() {
     }
     W.note.textContent += status === "error" ? ` · ${t.simError}` : status === "loading" ? ` · ${t.loading}` : status === "refining" ? ` · ${t.refining}` : "";
     g.save();g.translate(ax,ay);g.scale(1,squash);
-    drawFileGuides(g,{cx:0,cy:0,s:side/120},ctx.project?.fileRegions?.()??[],css);g.restore();
+    drawFileGuides(g,{cx:0,cy:0,s:side/120,squash},fileRings,css,picture);g.restore();
     const scale = handleScale();
     for (const [el, x, y] of [[W.sun, look.lx, look.ly], [W.phone, look.cx, look.cy]]) {
       el.style.left = `${ax + x * scale}px`;
@@ -639,7 +641,7 @@ function draw() {
   g.beginPath(); g.arc(0, 0, 7.5 * R, 0, Math.PI * 2); g.fill();
   g.restore();
   g.strokeStyle = css("--rule-strong"); g.lineWidth = 1;
-  drawFileGuides(g,V,ctx.project?.fileRegions?.()??[],css);
+  drawFileGuides(g,V,fileRings,css,picture);
   g.beginPath(); g.arc(cx, cy, 60 * R, 0, Math.PI * 2); g.stroke();
   W.zoom.textContent = `${Math.round(V.s * (ctx.project?.cellMm ?? 0.02) * 100)}%`;
 }

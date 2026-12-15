@@ -1172,8 +1172,9 @@ function paintCanvas() {
   paintedView={...V};
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   g.clearRect(0, 0, V.w, V.h);
-  const face = cssVar("--face"), face2 = cssVar("--face-2"), dim = cssVar("--dim"), paper = cssVar("--paper");
-  const [r0, r1] = range(), [p0, p1] = pictureRange(), fr = filesRing();
+  const face = cssVar("--face"), face2 = cssVar("--face-2"), paper = cssVar("--paper");
+  const [r0, r1] = range(), picture = pictureRange(), [p0, p1] = picture;
+  const [firstFileRing, ...fileRings] = occupiedRings(S.files);
   const gaps = ringGaps();
   paintPictures(g, face, face2);
   const grey = S.view !== "orig";
@@ -1220,18 +1221,10 @@ function paintCanvas() {
   for (const [a, b] of gaps) hatch(g, a, b, ink);
   const staged = lampStage && editor && S.view === "lamp" && S.media === "dvd";
   if (staged) drawLampStage(g, V, lampPose(S), [p0, p1], S.files?.layout?.occupied_radius_mm ?? [], root.dataset.theme === "dark");
-  // the hole shows the page through it
-  // the ring that holds files: light diagonal lines
-  if (fr) {
-    g.save(); annulus(g, fr[0], fr[1]); g.clip("evenodd");
-    g.fillStyle = dim; g.fillRect(0, 0, V.w, V.h);
-    g.strokeStyle = cssVar("--ink-3"); g.globalAlpha = 0.45; g.lineWidth = 1;
-    const R = fr[1] * V.s;
-    for (let k = -2 * R; k < 2 * R; k += 9) { g.beginPath(); g.moveTo(V.cx + k - R, V.cy + R); g.lineTo(V.cx + k + R, V.cy - R); g.stroke(); }
-    g.restore();
-  }
-  drawFileGuides(g, V, occupiedRings(S.files).slice(1), cssVar);
+  if (firstFileRing) drawFileGuides(g, V, [firstFileRing], cssVar, picture, [0, 0, V.w, V.h]);
+  drawFileGuides(g, V, fileRings, cssVar, picture);
   if (gratingGroup() || multiviewLayers(S).length) paintGratingArrow(g, V);
+  // the hole shows the page through it
   if (!staged) {
     g.save(); g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
     g.beginPath(); g.arc(V.cx, V.cy, 7.5 * V.s, 0, Math.PI * 2); g.fill(); g.restore();

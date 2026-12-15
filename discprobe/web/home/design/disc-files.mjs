@@ -123,12 +123,18 @@ export function mountFilesStep(parent, {getFiles, setFiles, context, onChange, l
   });
 }
 
-export function drawFileGuides(g, view, rings, cssVar) {
+export function drawFileGuides(g, {cx, cy, s, squash = 1}, rings, cssVar, pictureRange, fillBounds) {
+  const minWidth = 2 / squash; // The canvas is already scaled for devicePixelRatio.
   for(const [inner,outer] of rings) {
     if(outer<=inner) continue;
-    const {cx,cy,s}=view, R=outer*s;
-    g.save(); g.beginPath(); g.arc(cx,cy,R,0,2*Math.PI); g.arc(cx,cy,inner*s,0,2*Math.PI,true); g.clip('evenodd');
-    g.fillStyle=cssVar('--dim'); g.fillRect(cx-R,cy-R,2*R,2*R);
+    let r = inner * s, R = outer * s;
+    if (R - r < minWidth) {
+      // Between picture regions, widen inward to keep the larger-radius picture edge visible.
+      if (inner >= pictureRange?.[1]) R = r + minWidth;
+      else r = Math.max(0, R - minWidth);
+    }
+    g.save(); g.beginPath(); g.arc(cx,cy,R,0,2*Math.PI); g.arc(cx,cy,r,0,2*Math.PI,true); g.clip('evenodd');
+    g.fillStyle=cssVar('--dim'); g.fillRect(...(fillBounds ?? [cx-R,cy-R,2*R,2*R]));
     g.strokeStyle=cssVar('--ink-3'); g.globalAlpha=.45; g.lineWidth=1;
     for(let k=-2*R;k<2*R;k+=9){g.beginPath();g.moveTo(cx+k-R,cy+R);g.lineTo(cx+k+R,cy-R);g.stroke();}
     g.restore();
