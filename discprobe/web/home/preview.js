@@ -251,7 +251,7 @@ function buildRight() {
       `<details class="pv-more"><summary>${t.details}</summary><p class="note">${t.ck.fxMore}</p></details>` : "") +
     (c.photoPhi && !grating ? `<label class="chk pv-phi"><input type="checkbox" data-a="photophi" ${ctx.photoPhi ? "checked" : ""} ${busy ? "disabled" : ""}>${t.ck.phiTry}</label>` +
       `<details class="pv-more"><summary>${t.details}</summary><p class="note">${t.ck.phiMore(c.photoPhi.bend_rms_deg)}</p></details>` : "") +
-    `<p class="note mono">${[ready ? `${t.ck.time(minutes)} · ${t.ck.size(fmtBytes(s.iso.bytes))}` : t.ck.timeLater, c.cellUm ? t.ck.cell(c.cellUm) : ""].filter(Boolean).join(" · ")}</p></details></section>`;
+    `<p class="note mono">${[ready ? `${t.ck.time(minutes)} · ${t.ck.size(fmtBytes(s.iso.bytes))}` : t.ck.timeLater, c.cellUm ? t.ck.cell(c.cellUm) : ""].filter(Boolean).join(" · ")}</p>${busy ? "" : '<p class="pv-cores"></p>'}</details></section>`;
   const mac = api.platform?.() === "darwin";
   const checkDiscSec = !mac && !ctx.batchDeferred && ctx.exportCheck && c && c.geo !== "none" && !c.nominal && !busy && s.phase !== "restoring" && checkApplied !== null
     ? `<section class="pv-checkdisc"><h3>${checkApplied ? t.checkDiscDone : t.checkDiscH}</h3>` +
@@ -272,7 +272,7 @@ function buildRight() {
       // the bar the page had before the filling disc (64f6884): percent and time left when the core reports progress
       `<div class="pv-bar live" role="progressbar" aria-valuemin="0" aria-valuemax="100" ${pct == null ? "" : `aria-valuenow="${pct}"`} aria-label="${esc(stage)}"><i style="--f:${s.fraction ?? 0}" class="${s.fraction ? "" : "indet"}"></i></div>` +
       `<p class="note pv-prog"><b>${esc(stage)}</b>${pct == null ? "" : ` <span class="mono">${pct}%</span>`}${s.composeStartedAt == null ? "" : ` · <span class="pv-elapsed"></span>`}${eta == null ? "" : ` · <span>${t.eta(eta)}</span>`}</p>` +
-      `<p class="note">${t.carryOn}</p>` +
+      `<p class="note">${t.carryOn}</p><p class="pv-cores"></p>` +
       `<button class="sbtn wide" type="button" data-a="cancel">${t.cancel}</button>`
     : s.checkIso ? `<p class="note">${t.checkReady}</p><button class="sbtn wide" type="button" data-a="checkburn">${t.checkBurn}</button>`
     : (s.phase === "failed" ? `<div class="note pv-err" role="alert">${errorHTML(explain(s.error, api.lang(), {fallback: {
@@ -310,6 +310,8 @@ function buildRight() {
   const guide = s.iso?.grating_view ? {grating: s.iso.grating_view} : ctx.colourGuide;
   if (guide) mountColourShootStyles();
   W.right.innerHTML = prediction + fileSec + (busy ? "" : colourShootGuide(guide,api.lang(),guideOpen ?? !!guide?.grating)) + viewSec;
+  const cores = api.coresEntry?.(), coresAt = W.right.querySelector(".pv-cores");
+  if (cores && coresAt) coresAt.append(cores); else coresAt?.remove();
   clearInterval(composeClock);
   const elapsed = W.right.querySelector(".pv-elapsed");
   if (elapsed) {

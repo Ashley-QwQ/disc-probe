@@ -1,5 +1,6 @@
 // Local workflow client. GETs read saved state; commands require an explicit caller.
 import {hasCapability} from './handshake.mjs';
+import {withCores} from './cores.mjs';
 
 const query = new URLSearchParams(location.search);
 export const mock = query.has('mock') || query.has('demo') || query.has('newdisc');
@@ -31,7 +32,7 @@ async function send(path, payload, keepalive) {
   throw responseError(response, data);
 }
 export const state = () => request('/api/state');
-export const run = (payload) => request('/api/run', payload);
+export const run = (payload) => request('/api/run', withCores(payload));
 export const answer = (job, id, yes) => request(`/api/jobs/${job}/answer`, {id, yes});
 export const cancel = (job) => request(`/api/jobs/${job}/cancel`, {});
 export function responseError(response, data) {

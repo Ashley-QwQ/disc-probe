@@ -265,6 +265,25 @@
   .set-seg button[aria-checked="true"] { background: var(--ink); color: var(--paper); }
   .set-seg button:focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }
   .set-note { display: block; margin-top: 10px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+  /* cores for photos and burn files: the slider's first stop is automatic */
+  .set-cores { margin: 14px 0; padding: 14px 0; border-block: 1px solid var(--rule); }
+  .set-cores output { font-variant-numeric: tabular-nums; font-size: 14px; }
+  .set-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 36px; margin: 4px 0 0; background: none; cursor: pointer; }
+  .set-range::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(to right, var(--ink) var(--range-pct, 0%), var(--rule-strong) var(--range-pct, 0%)); }
+  .set-range::-moz-range-track { height: 2px; background: var(--rule-strong); }
+  .set-range::-moz-range-progress { height: 2px; background: var(--ink); }
+  .set-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 22px; margin-top: -10px; background: var(--ink); border-radius: 2px; }
+  .set-range::-moz-range-thumb { width: 14px; height: 22px; background: var(--ink); border: 0; border-radius: 2px; }
+  .set-range:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+  .set-scale { margin: 0; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .set-scale button, .cores-entry { min-height: 32px; padding: 4px 0; border: 0; background: none; color: var(--ink-2); font: 14px var(--font); text-align: left;
+    text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+  .set-scale button:hover, .cores-entry:hover { color: var(--ink); }
+  :is(.set-scale button, .cores-entry):focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+  .set-cores .set-note { margin-top: 6px; }
+  .pc-paper .cores-entry { min-height: 32px; margin-top: 4px; padding: 4px 0; font-size: 14px; color: var(--ink-2); }
+  .pc-paper .cores-entry:hover { color: var(--ink); }
+  .pv-cores { margin: 4px 0 0; }
   /* the header: one row, one control height, the wordmark and the tools on one centre line; the
      outermost glyphs sit on the page's content edges (left = the wordmark, right = the next button) */
   .top { position: fixed; z-index: 3; top: var(--edge); left: var(--edge); right: var(--edge); height: var(--row); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
@@ -799,6 +818,13 @@
   <p class="set-row"><span id="set-motion-label"></span><span class="set-seg" role="radiogroup" aria-labelledby="set-motion-label">
     <button type="button" role="radio" data-motion="auto"></button><button type="button" role="radio" data-motion="on"></button><button type="button" role="radio" data-motion="off"></button></span></p>
   <small class="set-note" id="set-motion-note"></small>
+  <div class="set-cores" id="set-cores" data-capability="job-cores" hidden>
+    <p class="set-row"><label for="set-cores-slider" data-cores="title"></label><output for="set-cores-slider" data-cores="value"></output></p>
+    <input class="set-range" id="set-cores-slider" data-cores="slider" type="range" min="0" step="1" aria-describedby="set-cores-note set-cores-next">
+    <p class="set-scale"><span data-cores="low" aria-hidden="true"></span><button type="button" data-cores="reset"></button><span data-cores="high" aria-hidden="true"></span></p>
+    <small class="set-note" id="set-cores-note" data-cores="note"></small>
+    <small class="set-note" id="set-cores-next" data-cores="next"></small>
+  </div>
   <p class="set-row set-guide" id="set-guide"><span></span><button type="button"></button></p>
   <p class="set-row"><span id="set-sound-label"></span><span class="set-seg" role="radiogroup" aria-labelledby="set-sound-label">
     <button type="button" role="radio" data-sound="on"></button><button type="button" role="radio" data-sound="off"></button></span></p>
@@ -922,6 +948,7 @@
   import { plannedSkipWords, skippedRadiiWords, skipRadiiBands, skipRadiiLabel, skipRadiiRetry } from "./guidance.mjs";
   await handshake();
   import * as backend from "./api.js";
+  import { coresEntry, paintCores } from "./cores.mjs";
   import { flipWatch } from "./kit/flipnum.js";
   import { rainbowGradient, R_INNER, R_OUTER } from "../ui.js";
   import { statusBars } from "./kit/statusbars.js";
@@ -1285,6 +1312,7 @@
       b.textContent = b.dataset.sound === "on" ? t.motionOn : t.motionOff;
       b.setAttribute("aria-checked", String((b.dataset.sound === "on") === on));
     }
+    paintCores($("set-cores"), lang);
   }
   function setMotion(c) {
     try { c === "auto" ? localStorage.removeItem("dp-motion") : localStorage.setItem("dp-motion", c); } catch {}
@@ -1300,17 +1328,20 @@
   }
   // the system's setting changed while the page is open: following it takes effect now, not at the next load
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => { if (motionChoice() === "auto") setMotion("auto"); });
-  function showSettings(open) {
+  let settingsFrom = null;                                     // the line on a page that opened Settings, if one did
+  function showSettings(open, from = null) {
     $("set-menu").hidden = !open; $("settings").setAttribute("aria-expanded", String(open));
-    if (open) { paintSettings(); $("set-menu").querySelector('[aria-checked="true"]')?.focus(); }
+    settingsFrom = open ? from : null;
+    if (open) { paintSettings(); (from ? $("set-cores-slider") : $("set-menu").querySelector('[aria-checked="true"]'))?.focus(); }
   }
   $("settings").addEventListener("click", (e) => { e.stopPropagation(); showSettings($("set-menu").hidden); });
   $("set-menu").addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-motion]"); if (b) setMotion(b.dataset.motion);
     const snd = e.target.closest("[data-sound]"); if (snd) loadModule("./sfx.js", import.meta.url).then((m) => { m.setSound(snd.dataset.sound === "on"); paintSettings(); }); });
   document.addEventListener("click", () => { if (!$("set-menu").hidden) showSettings(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("set-menu").hidden) { e.preventDefault(); showSettings(false); $("settings").focus(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("set-menu").hidden) { e.preventDefault(); const to = settingsFrom?.isConnected ? settingsFrom : $("settings"); showSettings(false); to.focus(); } });
   addEventListener("dp-lang", () => { if (!$("set-menu").hidden) paintSettings(); });
   addEventListener("dp-sound", () => { if (!$("set-menu").hidden) paintSettings(); });
+  addEventListener("dp-cores", () => { if (!$("set-menu").hidden) paintCores($("set-cores"), lang); });
 
   // Switching the theme crossfades the whole page, old picture into new, instead of letting the background
   // ease while every baked picture flips at once (and blinks empty while the other theme's file loads).
@@ -1450,7 +1481,7 @@
     start:"标定新的一批盘", resume:"补测空档", continue:"从中断处续测", remove:"删除", cancel:"取消", undo:"撤销",
     photo:"拍照校准", photoShort:"待确认沿轨常数", photoStatus:"几何已测，还差一步：确认沿轨常数",
     photoWhy:"拍摄标靶盘来确认沿轨常数 L，否则径向线可能扭曲。", usable:"可用", unmeasured:"未标定", imported:"导入的预设",
-    design:"先去做图", export:"导出 DIS 预设", check:"刻检查盘 / 拍照校准", rename:"改名", remeasure:"重新标定",
+    design:"先去做图", export:"导出 DIS 预设", check:"刻检查盘 / 拍照校准", targetAgain:"重拍标靶盘 / 再刻一张", rename:"改名", remeasure:"重新标定",
     dvdWhy:"可以设计和刻录。第一次用这台光驱和这批盘，建议先刻检查盘并拍照。",
     readyWhy:"可以设计和刻录。", source:"测量记录", exported:"已导出 DIS 预设。", preparing:"正在生成检查盘……",
     incomplete:"测量不完整", stopped:"测量中途停止。", rejected:"标定未通过。", recent:"最近一次标定未通过。",
@@ -1465,7 +1496,7 @@
     start:"Calibrate a new batch", resume:"Measure missing radii", continue:"Resume measurement", remove:"Delete", cancel:"Cancel", undo:"Undo",
     photo:"Calibrate with photos", photoShort:"Along-track constant unconfirmed", photoStatus:"Geometry measured: confirm the along-track constant",
     photoWhy:"Photograph the target disc to confirm the along-track constant L. Radial lines may twist until it is confirmed.", usable:"Usable", unmeasured:"Not calibrated", imported:"Imported preset",
-    design:"Design first", export:"Export DIS preset", check:"Burn a check disc / calibrate with photos", rename:"Rename", remeasure:"Recalibrate",
+    design:"Design first", export:"Export DIS preset", check:"Burn a check disc / calibrate with photos", targetAgain:"Retake target photos / burn another", rename:"Rename", remeasure:"Recalibrate",
     dvdWhy:"Ready to design and burn. For your first use of this drive and batch, burn a check disc and photograph it.",
     readyWhy:"Ready to design and burn.", source:"Measurement record", exported:"DIS preset exported.", preparing:"Making the check disc…",
     incomplete:"Incomplete measurement", stopped:"Measurement stopped early.", rejected:"Calibration did not pass.", recent:"The latest calibration did not pass.",
@@ -1606,7 +1637,9 @@
     button("library-design", w.design, photo);
     button("library-export", w.export, (photo || usable && item.skipped_mm?.length) && !backend.mock && hasCapability("presets-io"));
     button("library-check", w.check, check);
-    button("library-check-photo", savedBurnWords.entry[lang], check && hasCapability("photo-burn-recovery"));
+    // the way back to the photos, also after they were adopted and a picture was burned: add or retake
+    const cdTarget = !backend.mock && col === "cd" && usable && !photo && !!item.geo && hasCapability("cd-photo-target");
+    button("library-check-photo", cdTarget ? w.targetAgain : savedBurnWords.again_entry[lang], cdTarget || check && hasCapability("photo-burn-recovery"));
     button("library-resume", item.calibration_issue?.stopped ? w.continue : w.resume, item.calibration_issue?.can_resume && hasCapability("geo-coverage"));
     const skips = librarySkipBands(item.calibration_issue);
     button("library-skip-radii", skipRadiiLabel[lang], skips.length > 0);
@@ -1894,6 +1927,7 @@
 
   const api = {
     backend, selectedDrive: () => col === "drive" ? DATA.drive[idx]?.id : chosenDrive,
+    coresEntry: () => coresEntry(lang, (from) => showSettings(true, from)),
     reload: async () => { location.reload(); },
     T: () => T(), lang: () => lang, get reduce() { return reduce; }, meta, cam, art, burnerLayer, $,
     setTray(...a) { wakeScene(); return setTray(...a); }, tray: () => ({ open: trayOpen, disc: trayDisc }),
@@ -2049,6 +2083,7 @@
   $("library-check-photo").addEventListener("click", async () => {
     const item = DATA[col][idx], cal = await loadModule("./calibrate.js", import.meta.url);
     if (stillShowing(item)) {
+      if (col === "cd") { await photographBatch(item); return; }
       if (DATA.drive.some(d => d.id === item.drive_id)) chosenDrive = item.drive_id;
       cal.photographSaved(api, {item, geo:item.geo, returnTo:() => {
         api.goTo(...api.locate(item));

@@ -5,7 +5,7 @@ const pair = (zh, en) => ({zh, en});
 export const photoCountAdvice = pair('至少拍 2 张，建议拍 3 张。', 'Take at least 2 photos. We recommend 3.');
 
 export const savedBurnWords = {
-  entry: pair('检查盘已经刻好？去拍照', 'Check disc burned already? Photograph it'),
+  entry: pair('检查盘已经刻好？去拍照', 'Check disc burned already? Photograph it'), again_entry: pair('检查盘已经刻好？去拍照 / 重拍', 'Check disc burned already? Photograph it / retake'),
   title: pair('选这张检查盘的刻录记录', 'Choose this check disc’s burn'),
   loading: pair('正在查找刻录记录…', 'Looking for saved burns…'),
   choose: pair('选你手上这张盘对应的那次刻录。盘号写在盘上。', 'Choose the burn that matches the disc in your hand. The number is written on the disc.'),

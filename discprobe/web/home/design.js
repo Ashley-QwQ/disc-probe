@@ -1,6 +1,7 @@
 import {loadModule} from "./kit/load-module.mjs";
 import {errorToast, explain, showNotice} from "./kit/errors.mjs";
 import { responseError } from "./api.js";
+import { withCores } from "./cores.mjs";
 import { isActionEnter, observeActivity, dataURLBlob } from "./kit/shared.js";
 import {HoloPanel, runHoloJob} from "./design/holo-panel.mjs";
 import {textSettings} from "./design/holo-text.mjs";
@@ -2437,7 +2438,7 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects, pho
   }
   const run = await fetch("/api/run", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(grating ? {no_photo_l:true} : saved.textures ? {textures:saved.textures} : {}), ...(usePhi && !grating ? {photo_phi:true} : {}), ...fileArguments(files), output, r_max: rMax } }),
+    body: JSON.stringify(withCores({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(grating ? {no_photo_l:true} : saved.textures ? {textures:saved.textures} : {}), ...(usePhi && !grating ? {photo_phi:true} : {}), ...fileArguments(files), output, r_max: rMax } })),
   });
   const job = await run.json().catch(() => ({}));
   if (!run.ok) throw responseError(run, job);
@@ -2617,8 +2618,8 @@ async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
   onProgress({ stage: g.making, fraction: 0 });
   const run = await fetch("/api/run", {
     method: "POST", headers, signal,
-    body: JSON.stringify({ action: "gratingcard", media: "dvd", ...(link ? { work: link.id } : {}), args: {
-      ...artwork, geo: geo.path, output, lang: api.lang() === "en" ? "en" : "zh" } }),
+    body: JSON.stringify(withCores({ action: "gratingcard", media: "dvd", ...(link ? { work: link.id } : {}), args: {
+      ...artwork, geo: geo.path, output, lang: api.lang() === "en" ? "en" : "zh" } })),
   });
   const job = await run.json().catch(() => ({}));
   if (!run.ok) throw responseError(run, job);
@@ -2662,7 +2663,7 @@ async function makeCheckFile(onProgress, { signal, plan = S } = {}) {
   const output = `iso/check-${stamp}.iso`;
   onProgress({ stage: t.making, fraction: 0 });
   const run = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "checkdisc", media: plan.media, args: { geo: geoPath, output } }) });
+    body: JSON.stringify(withCores({ action: "checkdisc", media: plan.media, args: { geo: geoPath, output } })) });
   const job = await run.json().catch(() => ({}));
   if (!run.ok) throw new Error(job.error ?? t.failed);
   let why = "", lastLine = "";

@@ -2156,13 +2156,20 @@ function paintReadProgress(u) {
   part.read.hidden = !reading;
   if (!reading) { u.readBarKey = null; return; }
   const n = a.photos.length, done = Math.min(n - 1, Math.max(0, Math.round((Number(a.fraction) || 0) * n)));
-  const elapsed = Number(a.seconds) || 0, est = done > 0 ? elapsed / done : (u.perPhotoSeconds || 30);
+  const elapsed = Number(a.seconds) || 0;
+  // Several photos are read at once, so the count stands still for a while and then moves by a few: `since` is
+  // when it last moved, and the bar runs on from there at the average time per photo, never back.
+  if (u.readPace?.job !== a.job) u.readPace = {job:a.job, done, since:done ? elapsed : 0, shown:0};
+  if (done > u.readPace.done) Object.assign(u.readPace, {done, since:elapsed});
+  const est = u.readPace.since > 0 && done > 0 ? u.readPace.since / done : (u.perPhotoSeconds || 30);
   // aim at where the read should be at the next poll (2 s), so the 2 s transition keeps it moving
-  const within = Math.min(0.95, Math.max(0, (elapsed + 2 - done * est) / est));
-  const fraction = Math.min(1, (done + within) / n);
+  const within = Math.min(0.95, Math.max(0, (elapsed + 2 - u.readPace.since) / est));
+  const fraction = u.readPace.shown = Math.max(u.readPace.shown, Math.min(1, (done + within) / n));
   if (u.readBarKey !== a.job) { u.readBarKey = a.job; part.readBar.style.transition = 'none'; part.readBar.style.width = '0%'; void part.readBar.offsetWidth; }
   part.readBar.style.transition = ''; part.readBar.style.width = `${(fraction * 100).toFixed(1)}%`;
-  part.readText.textContent = liveText(`正在读第 ${done + 1} / ${n} 张`, `Reading photo ${done + 1} of ${n}`);
+  const took = photoSeconds(elapsed);
+  part.readText.textContent = n === 1 ? liveText(`正在读 1 张 · 用了 ${took.zh}`, `Reading 1 photo · ${took.en}`)
+    : liveText(`已读完 ${done} / ${n} 张 · 用了 ${took.zh}`, `${done} of ${n} read · ${took.en}`);
 }
 function paintStatus(u) {
   if (!photoLive(u) || !u.statusParts) return;
@@ -2486,6 +2493,9 @@ function paintPhoto() {
       const [phone,list] = results.map(r => r.value);
       const photos = [...(u.flow.photoSnapshot?.photos || [])];
       for (const p of list.photos || []) if (!photos.some(x => x.id === p.id)) photos.push(p);
+      // Coming back in another visit: the number the photos were read under. Left empty, they would be read again
+      // without one, and that read would no longer be used for pictures.
+      if (!u.flow.savedBurn && !photoDiscId(u.flow, u.run) && typeof u.flow.photoDiscId !== 'string' && list.disc_id) u.flow.photoDiscId = list.disc_id;
       photos.forEach(p => { if (p.id) u.seen.add(p.id); });
       // Every photo was read already (a reload, or Back and in again): show that read, do not read again.
       const listed = (list.photos || []).map(p => p.id).sort(), earlier = readFromListing(list, listed);
@@ -2546,6 +2556,7 @@ function paintPhoto() {
       box.addEventListener?.('change', () => u.page.setPrivacy?.(box.checked));
       privacy.append(box, liveText('截图时保护隐私：模糊盘面以外的画面', 'Privacy for screenshots: blur everything around the disc'));
       u.statusBox.append(u.statusParts.head, progress, u.statusParts.read, u.statusParts.tip, privacy);
+      const cores = api.coresEntry?.(); if (cores) u.statusBox.append(cores);
       const anchor = paper.querySelector?.('.pc-why'), more = paper.querySelector?.('.pc-more'), phoneSection = paper.querySelector?.('.pc-add-section');
       if (anchor?.after) anchor.after(u.statusBox); else paper.append(u.statusBox);
       if (u.flow.savedBurn) {

@@ -47,7 +47,7 @@
     "steps": {"zh": ["重新打开服务打印的地址，查看已有刻录任务和结果；也可用 webui status 确认服务和活动任务。让光驱保持连接，等写入结束。"], "en": ["Reopen the printed service address and check the existing burn task and result. You can also use webui status to check the service and active tasks. Keep the drive connected until the write finishes."]},
     "commands": ["python -m discprobe webui status"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/web/home/burn.js", "line": 44, "keyword": "Burning; the page can be closed"}, {"path": "discprobe/web/home/burn.js", "line": 44, "keyword": "Keep the drive connected"}, {"path": "discprobe/web/home/api.js", "line": 55, "keyword": "A job already running"}, {"path": "README.en.md", "line": 83, "keyword": "Desktop jobs continue"}]
+    "sources": [{"path": "discprobe/web/home/burn.js", "line": 44, "keyword": "Burning; the page can be closed"}, {"path": "discprobe/web/home/burn.js", "line": 44, "keyword": "Keep the drive connected"}, {"path": "discprobe/web/home/api.js", "line": 56, "keyword": "A job already running"}, {"path": "README.en.md", "line": 83, "keyword": "Desktop jobs continue"}]
   },
   {
     "id": "burn-erase-media",
