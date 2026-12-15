@@ -1508,6 +1508,10 @@ def cmd_image(args, *, show_next=True):
             with ui.busy("Checking what was written..."):
                 problems = image_output.verify_generated(args.output, writer.verify_iso, design, u, v, bit, total,
                     args.dark, args.light, correction=corr, textures=args.textures, **extra)
+            if not problems:
+                from .iso_recipes import capture_picture
+                capture_picture(args.output, spec, design, corr,
+                                sources=(args.design_npy, args.picture, args.design))
     except ValueError as e:
         sys.exit(str(e))
     print("Verified: sampled sectors match the design" if not problems else "VERIFY FAILED: " + "; ".join(problems[:5]))
@@ -2305,7 +2309,7 @@ COMMAND_GROUPS = (
     ("Start here", ("menu", "guide", "troubleshoot", "app", "webui", "version", "tutorial", "selftest", "list")),
     ("Measure a disc", ("info", "checkburn", "whois", "timing", "geo", "results", "diagnose")),
     ("Make a disc image", ("random", "label", "compose", "colour-design", "gratingcard", "textures", "files-layout", "edit", "image", "simulate", "tiles", "beacons", "rings", "calib", "spokes",
-                           "calibdisc", "checkdisc", "stamp-preview")),
+                           "calibdisc", "checkdisc", "stamp-preview", "iso-regenerate")),
     ("Read scans of burned discs", ("photo", "gridscan", "correction", "tilescan", "ringscan", "calscan", "scan")),
     ("Use elsewhere", ("template", "disexport", "cdprobe", "works")),
 )
@@ -2512,6 +2516,8 @@ def _build_parser():
     # Works library adapters are separate to keep this shared parser easy to merge.
     from . import works_cli
     works_cli.add_parser(sub)
+    from . import iso_recipes
+    iso_recipes.add_parser(sub)
     from . import import_data
     import_data.add_parser(sub)
     from . import library
@@ -3239,7 +3245,7 @@ def _main(argv=None):
 
 _DATA_WRITERS = {
     "beacons", "burn", "calib", "calibdisc", "calibrate", "cdprobe", "checkburn", "checkdisc",
-    "community", "curve-edit", "disexport", "geo", "image", "info", "label", "library",
+    "community", "curve-edit", "disexport", "geo", "image", "info", "iso-regenerate", "label", "library",
     "photo", "presets", "random", "reread", "rings", "starter", "tiles", "timing", "works",
 }
 

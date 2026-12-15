@@ -228,6 +228,29 @@ many at once, as far as free memory allows, and images are made by that many pro
 `/api/version` returns `job_cores` with `max` and what each kind of job uses when `cores`
 is left out (`photo`, `image`).
 
+API 1.17 adds optional `iso-recipes`. A successful web image job can include
+`result.iso_recipe` with its `job` and original `sha256`, and
+`result.iso_cleanup` with the number of removed files (`count`) and freed
+`bytes`. The core keeps the small files beside an ISO. An image-job recovery
+response with `phase:"unverified"` can include `cleaned` with `path`,
+`bytes`, `sha256`, `time` (UTC ISO 8601), and `job`. A cleaned image must be rebuilt
+before it can be burned or used to check a recording again.
+
+On the computer running the core, POST `{work, record}` or `{job}` to
+`/api/iso-regenerate`. `record` is a zero-based index into the work's
+`discs` list. Read the returned job through the existing jobs API.
+A completed comparison has `result.status:"match"` or `"mismatch"`,
+`sha256`, `expected_sha256`, `path`, `core_version`, and
+`original_core_version`. The core publishes an ISO at the original path
+only on a match and requires a separate burn confirmation as usual.
+A mismatch exits with code 2 and leaves the original path as it was.
+The corresponding CLI is `disc-probe iso-regenerate --work ID --record N`
+or `disc-probe iso-regenerate --job ID`, with optional `--json`.
+The retention pass runs on Windows, where the core can exclude other
+programs while deleting. Disc Lab keeps its ISO files as data for virtual
+discs. Set `DISCPROBE_KEEP_ISOS=1` before starting the service to keep every
+ISO in other workspaces. The setting still allows saving recipes.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

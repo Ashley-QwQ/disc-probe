@@ -564,7 +564,7 @@ def _write_chunks(path: str, job: dict, spans, first_lba: int):
 def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, total_sectors: int,
               dark: str = "A5", light: str = "B9", log=print, meta: dict | None = None, correction=None,
               textures=None, first_lba: int = 0, lead_lba: int = 0, media: str = "dvd",
-              disc_id=False, disc_id_code=None, file_layout=None, start_psn: int | None = None) -> str:
+              disc_id=False, disc_id_code=None, file_layout=None, start_psn: int | None = None, iso_time=None) -> str:
     """With first_lba, the file holds only sectors first_lba.. for appending to a disc already written up to
     there; it then has no file system of its own. Sectors below lead_lba hold random data instead of the design:
     a GU70N in a USB case failed to write a picture from the first sector on, yet wrote textures after random data."""
@@ -617,7 +617,7 @@ def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, 
         from .discfiles import write_files
         file_hashes = write_files(path, file_layout, identity)
     elif not first_lba:
-        iso9660.add(path, total_sectors, "DISCPROBE_IMAGE", identity)
+        iso9660.add(path, total_sectors, "DISCPROBE_IMAGE", identity, when=iso_time)
     spec = {"kind": "dvd-picture", "media": media, "u": u, "v": v, "bit_nm": bit_nm,
             "total_sectors": total_sectors,
             "first_lba": first_lba, "lead_lba": lead_lba, "textures": texs, "cell_mm": cell_mm(design),
