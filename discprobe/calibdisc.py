@@ -41,12 +41,12 @@ NOMINAL_SECTORS = 12_219_392
 BURNABLE_SECTORS = 12_200_000
 
 # Radial offsets from the start of the picture area. Leave a light border on both ends.
-CONTRAST_RINGS_MM = ((0.14, 0.42), (0.58, 0.86), (1.02, 1.30))
-CONTRAST_SPOKES_MM = (1.47, 2.25)
+CONTRAST_RINGS_MM = ((0.6, 1.8), (2.4, 3.6), (4.2, 5.4))
+CONTRAST_SPOKES_MM = (6.0, 8.2)
 CONTRAST_SPOKE_DEG = (90, 210, 330)
-CONTRAST_TICK_MM = (1.48, 1.80)
+CONTRAST_TICK_MM = (6.0, 7.0)
 CONTRAST_TICK_DEG = 48   # off the bisector so a flipped disc cannot match by rotating it
-CONTRAST_SPAN_MM = 2.30
+CONTRAST_SPAN_MM = 8.5
 
 
 def design(rings=(26.0, 40.0, 55.0), ring_half_mm: float = 0.35,
@@ -129,9 +129,9 @@ def contrast_picture(r0_mm: float) -> np.ndarray:
         width = radius[row, col] * np.radians(delta)
         if centre == CONTRAST_TICK_DEG:
             inner, outer = CONTRAST_TICK_MM
-            marked = (width < 0.17) & (offset[row, col] >= inner) & (offset[row, col] < outer)
+            marked = (width < 0.35) & (offset[row, col] >= inner) & (offset[row, col] < outer)
         else:
-            marked = width < 0.25
+            marked = width < 0.5
         picture[row[marked], col[marked]] = 1
     return labels
 

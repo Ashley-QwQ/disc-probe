@@ -2054,10 +2054,15 @@ def cmd_calibdisc(args):
         sys.exit(str(e))
     if args.contrast:
         size = sectors * 2048
+        time_2x, time_4x = [
+            i18n.tr("{m:.0f} min").format(m=seconds / 60) if seconds > 120
+            else i18n.tr("{s:.0f} s").format(s=seconds)
+            for seconds in (size / 8_990_000, size / 17_980_000)
+        ]
         print(i18n.tr("The contrast image has {a} sectors ({b:.2f} GB) and reaches {c:.2f} mm from the centre. "
-                      "Data alone takes about {d:.0f} s at 2x or {e:.0f} s at 4x.")
+                      "Data alone takes about {d} at 2x or {e} at 4x.")
               .format(a=f"{sectors:,}", b=size / 1e9, c=out["end_radius_mm"],
-                      d=size / 8_990_000, e=size / 17_980_000))
+                      d=time_2x, e=time_4x))
         if sectors < out["pattern_sectors"]:
             print(i18n.tr("This image stops short of the full test area. Use the default size to read the results."))
         print(i18n.tr("Look at the data side. The three rings go from darkest on the inside to lightest on the outside."))
@@ -3027,7 +3032,8 @@ def _build_parser():
                          help="half the disc dark and half light instead of rings and a line: the edge "
                               "survives a wrong preset as a handful of arms, where a thin line does not")
     pattern.add_argument("--contrast", action="store_true",
-                         help="write a small inner-area test with three shades of rings and three straight spokes")
+                         help="test the inner 8.5 mm with three shades of rings and three straight spokes "
+                              "(about 4.3 GB with the default geometry)")
     sp.add_argument("--bd-re-spare", dest="start_psn", action="store_const", const=0x120000, default=None,
                     help="for a BD-RE (or BD-R) formatted with spare areas: its LBA 0 is physical sector "
                          "0x120000, after the inner spare area, and the scrambling follows it. Leave it off "

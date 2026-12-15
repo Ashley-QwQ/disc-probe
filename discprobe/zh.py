@@ -1433,16 +1433,19 @@ TEXT = {
     "radii of the calibration rings in mm. --contrast uses fixed spacing":
         "校准环的半径，单位 mm。--contrast 使用固定间距",
     "also save a PNG of the design": "同时保存一张图案预览 PNG",
-    "write a small inner-area test with three shades of rings and three straight spokes":
-        "只在内圈写一张小测试盘，带三档深浅的圆环和三条直辐条",
+    "test the inner 8.5 mm with three shades of rings and three straight spokes "
+    "(about 4.3 GB with the default geometry)":
+        "在内圈 8.5 mm 写入三档深浅的圆环和三条直辐条（默认几何下约 4.3 GB）",
     "Set a positive track pitch and an inner radius that leaves room for the contrast pattern.":
         "请使用大于零的轨距，并留出足够半径放对比测试图案。",
     "Choose either --contrast or --split.": "--contrast 和 --split 只能选一个。",
     "The contrast image needs at least 21 sectors for its file system.": "对比测试镜像至少要有 21 个扇区，才能放下文件系统。",
     "Use two different textures for the contrast image.": "对比测试镜像要用两种不同的纹理。",
     "The contrast image has {a} sectors ({b:.2f} GB) and reaches {c:.2f} mm from the centre. "
-    "Data alone takes about {d:.0f} s at 2x or {e:.0f} s at 4x.":
-        "对比测试写入 {a} 个扇区（{b:.2f} GB），写到离盘心 {c:.2f} mm。只算写数据，2x 约 {d:.0f} 秒，4x 约 {e:.0f} 秒。",
+    "Data alone takes about {d} at 2x or {e} at 4x.":
+        "对比测试写入 {a} 个扇区（{b:.2f} GB），写到离盘心 {c:.2f} mm。只算写数据，2x 约 {d}，4x 约 {e}。",
+    "{s:.0f} s": "{s:.0f} 秒",
+    "{m:.0f} min": "{m:.0f} 分钟",
     "This image stops short of the full test area. Use the default size to read the results.":
         "这个镜像没有覆盖完整测试区。请用默认大小来判断结果。",
     "Look at the data side. The three rings go from darkest on the inside to lightest on the outside.":
