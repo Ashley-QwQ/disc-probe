@@ -3169,7 +3169,7 @@ def _main(argv=None):
         from .phone_placement import offset_argv
         parse_args = offset_argv(raw_args)
     args = p.parse_args(parse_args)
-    if (getattr(args, 'func', None) is cmd_image and args.picture and not args.design_npy
+    if (getattr(args, 'func', None) is cmd_image and getattr(args, 'picture', None) and not args.design_npy
             and any(a.split('=')[0] == '--r-max' for a in raw_args)):
         print(i18n.tr("--r-max limits the disc area written. To resize the picture, use --diameter-mm."), file=sys.stderr)
     if getattr(args, "cd_clv", False):
