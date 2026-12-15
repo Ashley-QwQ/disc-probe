@@ -1063,12 +1063,15 @@ class _LogImage:
 
     Each candidate says where the disc is, so the table around it is never blurred or kept, and no rim has to be
     found first: a wrong candidate looks in the wrong place and costs the others nothing. On real photos the
-    disc's box is 57-76% of the frame."""
-    def __init__(self, rgb8, sigma):
-        self.rgb8, self.sigma, self.box, self.image = rgb8, sigma, None, None
+    disc's box is 57-76% of the frame. shrink > 1: rgb8 is the photo made that many times smaller, and positions
+    are still asked for in the photo's own pixels."""
+    def __init__(self, rgb8, sigma, shrink=1):
+        self.rgb8, self.sigma, self.shrink, self.box, self.image = rgb8, sigma, shrink, None, None
 
     def part(self, u, v):
         """The image part holding every in-frame sample at (u, v), and the positions within it."""
+        if self.shrink > 1:
+            u, v = (np.float32((p + 0.5) / self.shrink - 0.5) for p in (u, v))
         h, w = self.rgb8.shape[:2]
         need = []
         for p, size in ((u, w), (v, h)):
@@ -1090,19 +1093,39 @@ class _LogImage:
         return self.image, u - np.float32(self.box[0]), v - np.float32(self.box[1])
 
 
+SHRINK_PIXELS = 20e6      # photos up to this size are read as they are
+SHRINK_PX_MM = 20.0       # and a larger one keeps at least this many pixels per mm
+
+
+def _shrink(px_mm, pixels):
+    """How many times smaller to make the photo for a candidate geometry that has px_mm pixels per mm.
+
+    The reader blurs by 0.08 mm before it looks, so pixels much finer than that are work and memory for nothing.
+    12 MP photos that read have 21-27 pixels per mm; a 48 MP one has twice that."""
+    k = 1
+    while pixels > SHRINK_PIXELS and k < 8 and px_mm / (2 * k) >= SHRINK_PX_MM:
+        k *= 2
+    return k
+
+
 class _LogCache(dict):
-    """The blurred log image for one sigma at a time, made when asked for; asking for another lets the last go.
+    """The blurred log image for one (sigma, shrink) at a time, made when asked for; asking for another lets the last go.
 
     A photo whose rings do not lock tries about 34 candidate geometries. Keeping every sigma among them held 14 to
     24 full-size float32 images at once on real 12 MP photos (1.9-3.3 GiB; four times that at 48 MP: the 8 GB
     laptop of 2026-12-12 ran out). Making a blur again costs about 2% of such a read and gives the same numbers."""
     def __init__(self, rgb8):
         super().__init__()
-        self.rgb8 = rgb8
+        self.sizes = {1: rgb8}
 
-    def __missing__(self, sigma):
+    def __missing__(self, key):
         self.clear()
-        value = self[sigma] = _LogImage(self.rgb8, sigma)
+        sigma, k = key
+        if k not in self.sizes:
+            full = self.sizes[1]
+            h, w = (n // k for n in full.shape[:2])
+            self.sizes[k] = cv2.resize(full[:h * k, :w * k], (w, h), interpolation=cv2.INTER_AREA)
+        value = self[key] = _LogImage(self.sizes[k], sigma / k, k)
         return value
 
 
@@ -1136,7 +1159,8 @@ def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
     tried = []
     for H0s_ in H0s:
         H0 = S @ H0s_
-        sig = round(max(0.5, 0.08 * px_mm_of(H0)), 1)
+        px_mm = px_mm_of(H0)
+        sig = round(max(0.5, 0.08 * px_mm), 1), _shrink(px_mm, h * w)
         H1, info = refine_with_rings(lg_cache[sig], H0, design)
         rms = info["ring_rms_mm"] if info["ring_rms_mm"] is not None else 1.0
         lock = info["ring_frac"] * max(0.0, 0.17 - rms)
