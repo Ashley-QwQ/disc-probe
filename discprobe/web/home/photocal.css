@@ -272,16 +272,16 @@
 .pc-photo-name[data-state="ok"]::before { content: "✓"; display: inline-block; width: 1.2em; margin-right: 6px; text-align: center; font-weight: 700; color: var(--good, #2f9e5b); }
 .pc-photo-name:is([data-state="retake"],[data-state="failed"],[data-state="outlier"]) { border-left: 3px solid var(--warn, #c07a1c); padding-left: 10px; }
 .pc-photo-name:is([data-state="retake"],[data-state="failed"],[data-state="outlier"])::before { content: "!"; display: inline-block; width: 1.2em; margin-right: 6px; text-align: center; font-weight: 700; color: var(--warn, #c07a1c); }
-/* At night the photo page's paper panel is still lit paper. The .cal block already swaps the ink; the surfaces the
-   controls paint with (buttons, the address select, links) must swap too, or they come out night-dark on paper. */
+/* At night the photo page's paper panel is a dark sheet. The surfaces its controls paint with (buttons, the address
+   select, links) take the sheet's colours too, or they come out in the ground's darker tone. */
 :root[data-theme="dark"] .pc-paper {
-  --paper: var(--lit-paper); --paper-2: color-mix(in srgb, var(--lit-ink) 7%, var(--lit-paper));
-  --rule-strong: color-mix(in srgb, var(--lit-ink) 45%, transparent);
-  --input: var(--lit-paper); --raised: var(--lit-paper); --panel: var(--lit-paper);
-  --text: var(--lit-ink); --text-secondary: var(--lit-ink-2); --text-faint: var(--lit-ink-3-text);
-  --line: color-mix(in srgb, var(--lit-ink) 22%, transparent); --line-control: color-mix(in srgb, var(--lit-ink) 55%, transparent);
-  --primary: var(--lit-copper); --focus: var(--lit-copper);
-  color-scheme: light;
+  --paper: var(--sheet); --paper-2: color-mix(in srgb, var(--sheet-ink) 7%, var(--sheet));
+  --ink: var(--sheet-ink); --ink-3: var(--sheet-ink-3); --ink-3-text: var(--sheet-ink-3);
+  --rule: var(--sheet-rule); --rule-strong: var(--sheet-rule-strong);
+  --input: var(--sheet); --raised: var(--sheet); --panel: var(--sheet);
+  --text: var(--sheet-ink); --text-secondary: var(--sheet-ink-2); --text-faint: var(--sheet-ink-3);
+  --line: var(--sheet-rule); --line-control: var(--sheet-rule-strong);
+  --primary: var(--copper); --focus: var(--copper);
 }
 .pc-paper :is(select, input:not([type="range"])) { background: var(--paper); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
 .pc-paper a { color: var(--copper-text); }
@@ -325,6 +325,7 @@
 .pc-read-bar { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ink); transition: width 2s linear; }
 .pc-read-text { font: 13px var(--mono); color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) { .pc-read-bar { transition: none; } }
+:root[data-away] .pc-read-bar { transition: none; }   /* index.html: back from the background, at the current value */
 
 /* nothing on the photo casts the desk's glass shadow: over a photo it reads as a smudge */
 .pc-page .pc-float, .pc-page .pc-toolbar .pc-button { box-shadow: none; }

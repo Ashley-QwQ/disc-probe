@@ -43,7 +43,7 @@ PINNED = {
     "#d9a75c": "#e0ab5c",   # copper (CSS; the baked LED keeps its own colour, see KEEP)
 }
 KEEP = {"#d9a75c"}          # in the render scripts the copper LED is a lit lamp, not text: unchanged
-# lit paper (the form sheets on the new-work, presets and past-works pages): the paper theme's sheet tones, lit by
+# lit paper (rendered light, then turned dark by tools/night_paper.py since 2026-12-15; the form sheets on the new-work, presets and past-works pages): the paper theme's sheet tones, lit by
 # its own light so the brightest point is about #ece6d8 and it falls off away from the lamp
 LIT_PAPER = dict(sheet="#f9f8f4", sheet_edge="#dfdbd3")
 

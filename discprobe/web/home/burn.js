@@ -4,6 +4,7 @@ import { nextConfirm } from "./kit/nextconfirm.js";
 import { expandBurnStop, closeBurnStop, stopWords, interruptedBurn } from './burn-stop.js';
 import { checkingText, discText, explainBurnFailure, gateText, keepDiscForReview, otherBatchConsent, readBackText } from './burn-preflight.js';
 import { hasCapability } from './handshake.mjs';
+import { cleanupWords } from './iso-recipes.mjs';
 import { photoCountAdvice, savedBurnWords } from './photowords.mjs';
 import { discProfileKind } from './batches.mjs';
 /**
@@ -102,6 +103,7 @@ function facts() {
   add(t.disc,ctx.item?.name||ctx.item?.title||`${(ctx.media||'').toUpperCase()}-R`);
   add(t.file,ctx.iso?.path?.split(/[\\/]/).pop()||'—');
   // DESIGN.md: the disc, the sector count and the speed are on show before the confirmation (not in the details)
+  const cleared=cleanupWords(ctx.iso?.cleanup,api.lang());if(cleared)add(api.lang()==='en'?'Older images':'旧镜像',cleared);
   if(Number.isFinite(ctx.iso?.sectors))add(api.lang()==='en'?'Sectors':'扇区数',ctx.iso.sectors.toLocaleString(api.lang()),'burn-data');
   add(t.drive,ctx.drive?.name||'—');
   add(t.estimate,valid()?time(ctx.iso.bytes / ((ctx.media==='cd'?176400:ctx.media==='bd'?4500000:1385000)*speed)+90):t.unknown,'burn-data');

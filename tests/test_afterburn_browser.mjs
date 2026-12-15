@@ -149,6 +149,18 @@ try{
   await evaluate(`Array.from(document.querySelectorAll('.pw-act')).find(b=>b.textContent.includes('查看刻后结果')).click()`);
   await until(`document.documentElement.dataset.mode==='afterburn'`,'review from work detail');
   await check(`document.querySelector('[data-choice="gaps"]').getAttribute('aria-pressed')==='true'`,'work detail restores its saved burn review');
+  // The check disc's photos can be taken again without another burn, and Back returns to this report.
+  const reopened=`document.documentElement.dataset.mode==='afterburn' && document.documentElement.dataset.navigation==='ready' && !document.querySelector('[data-choice="distorted"]')?.disabled`;
+  await until(reopened,'report settled');
+  await evaluate(`document.querySelector('[data-choice="distorted"]').click()`);
+  const retake=`Array.from(document.querySelectorAll('.ab-branch button')).find(b=>b.textContent==='重拍检查盘的照片')`;
+  await until(`!!${retake}`,'a twisted picture offers the check disc photos again');
+  await shot('distorted-retake');
+  await evaluate(`${retake}.click()`);
+  await until(`document.documentElement.dataset.mode==='cal' && document.documentElement.dataset.navigation==='ready' && document.getElementById('cal').textContent.includes('选这张检查盘的刻录记录')`,'retake opens the recorded burns of this measurement');
+  await shot('retake-burns');
+  await evaluate(`document.getElementById('back').click()`);
+  await until(reopened+` && !!document.querySelector('.ab-sheet')`,'back to the report');
   await evaluate(`document.getElementById('lang').click()`);
   await check(`document.querySelector('.after-burn h1').textContent==='How did it look?'`,'English review uses translated copy');
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});

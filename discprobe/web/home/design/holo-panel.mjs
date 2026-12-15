@@ -1,5 +1,6 @@
 import {HOLO_DEFAULT, HOLO_FONTS, frame, targetView, textFace, textSettings, usable} from './holo-text.mjs';
 import {cancel as cancelJob, follow, request} from '../api.js';
+import {withCores} from '../cores.mjs';
 import {previewNote, previewTag} from './preview-mark.mjs';
 import {sweep} from './sweep.mjs';
 
@@ -26,7 +27,7 @@ const words = {
 
 export async function runHoloJob(path, payload, {signal, onProgress = () => {}} = {}) {
   signal?.throwIfAborted();
-  const {job} = await request(path, payload);
+  const {job} = await request(path, path === '/api/run' ? withCores(payload) : payload);
   const cancel = () => cancelJob(job).catch(() => {});
   signal?.addEventListener('abort', cancel, {once:true});
   if (signal?.aborted) cancel();

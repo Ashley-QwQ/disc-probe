@@ -116,6 +116,12 @@ function render() {
     branch.append(el('h2','',L('先核对这条路径','Check this path first')),el('p','',words(troubleChecks[2].body)));
     const geo=r.geo_run;
     branch.append(button('回到这次测量看覆盖和检查','Review this measurement and its coverage',()=>attempt(measurement)));
+    if(data.media==='dvd'&&geo&&!geo.includes('starter-')&&hasCapability('photo-burn-recovery'))branch.append(
+      el('p','',L('检查盘还在，就转几个角度重拍，不用重刻。新照片会换掉以前的照片结果，至少要两张对得上才会用。','Still have the check disc? Retake its photos from other angles; no new burn is needed. New photos replace the earlier photo result, which is used once at least two agree.')),
+      button('重拍检查盘的照片','Retake the check disc photos',()=>attempt(async()=>{
+        const current=data, cal=await loadModule('./calibrate.js', import.meta.url), back=()=>open(api,current.work_id,r.burn_id);
+        leave();cal.photographSaved(api,{geo,returnTo:back,burnAgain:back});
+      })));
     if(data.media==='dvd')branch.append(el('p','',L('DVD：换同批空白盘刻检查盘，拍照修正沿轨偏移，再打开作品重新生成。','DVD: burn a check disc on a fresh blank from this batch, photograph it to correct the along-track offset, then regenerate the work.')),
       button('生成检查盘并去刻录','Generate a check disc and review burning',()=>attempt(checkDisc)));
     else branch.append(el('p','',words(cdPhoto)),button('拍照读取这次测量的沿轨偏移','Read the along-track offset from photos',()=>attempt(async()=>{
@@ -179,8 +185,8 @@ async function checkDisc() {
   if(!geo)throw Error(L('这次刻录没有关联测量，请先核对作品。','No measurement is linked to this burn. Check the work first.'));
   message(L('正在生成检查盘；还不会刻录。','Generating a check disc; no write has started.'));
   const output=`iso/check-${Date.now()}.iso`;
-  await api.backend.job({action:'checkdisc',media:'dvd',args:{geo,output}});
-  const iso=await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);iso.target=true;iso.geo=geo;
+  const made=await api.backend.job({action:'checkdisc',media:'dvd',args:{geo,output}});
+  const iso=await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);iso.target=true;iso.geo=geo;iso.cleanup=made?.iso_cleanup;
   const drive={id:r.drive,name:r.drive,speeds:[]};
   const request=(speed,erase)=>({action:'burn',drive:drive.id,media:'dvd',
     args:{iso:iso.path,...(speed?{speed}:{}),...(erase?{erase:true}:{})}});

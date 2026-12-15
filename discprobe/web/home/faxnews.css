@@ -2,8 +2,11 @@
 .fx { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: var(--paper);
   --fx-content-top: calc(var(--edge) + var(--row) + 16px); --fx-content-bottom: calc(var(--foot) + 16px);
   --fx-sheet: #f6f4ee; --fx-ink: #24211c; --fx-ink-2: #5d5850; --fx-rule: #c9c2b6; --fx-lcd: #e9ece2; }
-/* night B: the printout lies under the lamp, so it is light paper with ink words, as on the paper theme */
-:root[data-theme="dark"] .fx { --fx-sheet: #ece6d8; --fx-ink: #22231f; --fx-ink-2: #55554c; --fx-rule: #c9c2b6; --fx-lcd: #e3e8dc; }
+/* the printout is the night's dark paper (index.html --sheet) */
+:root[data-theme="dark"] .fx { --fx-sheet: var(--sheet); --fx-ink: var(--sheet-ink); --fx-ink-2: var(--sheet-ink-2); --fx-rule: var(--sheet-rule-strong); --fx-lcd: #e3e8dc; }
+:root[data-theme="dark"] :is(.fx-paper, .fx-notice) { box-shadow: var(--shadow-sheet), var(--sheet-edge); }
+:root[data-theme="dark"] .fx-halftone::after { opacity: .12; }   /* the dot screen is the paper's colour: dark dots need less */
+:root[data-theme="dark"] .fx-slip-detail { background: rgb(0 0 0 / .2); }
 .fx[hidden] { display: none; }
 :root[data-mode="faxnews"] :is(#next, #next-why, .next-side) { display: none; }
 :root[data-mode="faxnews"] :is(.stage, .counter, .detail, .gallery, .lobby:not(.leaving)) { visibility: hidden; }

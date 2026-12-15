@@ -12,7 +12,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // becomes the step panel, the bar shows the job, the back button takes the top-left corner.
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
-import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
+import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, geometryTimeNote, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
 import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
@@ -204,7 +204,8 @@ export function resumeSaved(homeApi, item, {skip = false} = {}) {
   flow.detected = {media:item.row, mid:item.mid, capacity_sectors:item.capacity_sectors};
   flow.blankSectors = item.capacity_sectors;
   flow.geo = {path:issue.geo, verdict:issue.verdict, measurement:{missing_mm:issue.missing_mm,
-    span_mm:issue.span_mm, can_resume:issue.can_resume, ...(issue.stopped ? {retry_kind:"rung"} : {})}};
+    span_mm:issue.span_mm, can_resume:issue.can_resume, completion_status:issue.completion_status,
+    correction_validation:issue.correction_validation, ...(issue.stopped ? {retry_kind:"rung"} : {})}};
   flow.calibratedOk = false;
   flow.calibrationReason = issue.reason;
   flow.realPhase = "review";
@@ -243,9 +244,9 @@ async function burnCheckDisc() {
   f.checkMaking = -1; f.checkError = null; paint();
   try {
     const output = `iso/${cd ? 'cd-target' : 'check'}-${Date.now()}.iso`;
-    await realJob("checkdisc", { geo, output });
+    const made = await realJob("checkdisc", { geo, output });
     const iso = await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);
-    iso.target = true; iso.geo = geo;
+    iso.target = true; iso.geo = geo; iso.cleanup = made?.iso_cleanup;
     const burnPage = await loadModule("./burn.js", import.meta.url);
     const id = api.selectedDrive(), drive = { id, name: id, speeds: [] };
     const otherOnly = cd && api.platform?.() === "win32";
@@ -545,6 +546,7 @@ function jobTime(job, seconds) {
   job.left = text;
   $("job-time").textContent = text;
   if (!isCal() || leaving) return;
+  paintGeoLeft();
   st?.time(text);
   if (job.nextLabel) nextWords(job.nextLabel, text);
 }
@@ -1572,16 +1574,18 @@ function realPaint() {
     const recovery = reviewAction();
     const kind = recoveryKind(flow);
     if (kind === 'coverage') text = liveText('实测范围有空档', 'Measurement has gaps');
+    if (kind === 'correction') text = liveText('角度修正没通过', 'Angle correction did not pass');
     if (kind === 'calibration_failed') text = liveText('标定未完成', 'Calibration incomplete');
     const severity = kind === 'good' ? 'good' : ['too_noisy','drive_changed','media'].includes(kind) ? 'error' : 'warn';
     // a stamp of equal weight whatever it says, then three lines: what it means, for the picture, what now
     const zh = api.lang() === "zh" ? 0 : 1;
     const STAMP = { good: ["可用", "Usable"], usable: ["可用", "Usable"], narrow_span: ["范围偏窄", "Narrow"], too_noisy: ["太吵", "Too noisy"],
       drive_changed: ["光驱变了", "Drive changed"], stopped_early: ["中途停了", "Stopped"], media: ["读不出", "Unreadable"], rotation: ["转速不稳", "Unsteady"],
-      coverage: ["范围待补测", "Gaps in coverage"], calibration_failed: ["未完成", "Incomplete"], slow: ["读盘太慢", "Reading too slowly"],
+      coverage: ["范围待补测", "Gaps in coverage"], correction: ["修正没通过", "Check failed"], calibration_failed: ["未完成", "Incomplete"], slow: ["读盘太慢", "Reading too slowly"],
       unknown: ["不知道", "Unknown"] }[kind] ?? ["不知道", "Unknown"];
     const FOR = { good: ["可以用来刻图。", "Good for a picture."], usable: ["可以刻图，边缘可能有小偏差。", "Good for a picture; the edges may be slightly off."],
       narrow_span: ["测到的范围以外可能偏。", "Outside the measured range it may be off."], stopped_early: ["只测到一部分，还不能用来刻图。", "Only part was measured; not for a picture yet."],
+      correction: ["先别拿去刻，图可能会弯。", "Do not burn with it yet; the picture may come out bent."],
       media: ["这张盘不能用来测。", "This disc cannot be measured."] }[kind] ?? ["还不能用来刻图。", "Not for a picture yet."];
     html = `<div class="cal-stamp"><b>${STAMP[zh]}</b><dl>` +
       `<div><dt>${liveText("意思", "Means")}</dt><dd>${esc(measurementRecovery(flow)[api.lang()])}</dd></div>` +
@@ -1599,7 +1603,7 @@ function realPaint() {
     if (retryPart) {
       if (ok) html += `<p>${liveText('这次测转速时读数有些乱。也可以换个速度重测。', 'The rotation readings were noisy. You can also try measuring at a different speed.')}</p>`;
       html += readRetryOptions(retryPart);
-      if (!ok && kind !== 'coverage') html += `<p>${usbRetryWords()}</p>`;
+      if (!ok && !['coverage', 'correction'].includes(kind)) html += `<p>${usbRetryWords()}</p>`;
       if (kind === 'media') html += checkMeasurementDisc();
       if (recovery.id === 'coverage' && part?.measurement?.retry_kind === 'rung') html += `<p>${liveText(
         '继续测时，请使用同一张盘、同一台光驱和原来的读取速度。换速度会重新检查转速并开始新一次测量。',
@@ -1615,7 +1619,7 @@ function realPaint() {
     const details = ok
       ? liveText('想把这次测量用于同批光盘，点右下角继续。', 'To use this measurement for discs from the same batch, continue with the button at the bottom right.')
       : liveText(`要继续，点右下角的“${button}”。如果需要重测，先留着这张测量盘。`, `To continue, choose “${button}” at the bottom right. If you need to measure again, keep this measurement disc.`);
-    const reason = ['media', 'slow'].includes(part?.measurement?.retry_kind) ? '' : kind === 'coverage' && flow.calibrationReason === 'the preset was not written'
+    const reason = kind === 'correction' || ['media', 'slow'].includes(part?.measurement?.retry_kind) ? '' : kind === 'coverage' && flow.calibrationReason === 'the preset was not written'
       ? liveText('补齐空档后才能保存预设。', 'The preset can be saved once the gaps have been measured.')
       : flow.calibrationReason ? stopText(flow.calibrationReason) : '';
     const chart = calchart.resultChart(flow.geo?.measurement, { zh: api.lang() === "zh" });
@@ -1741,7 +1745,7 @@ function realPaint() {
   const burnNotice=phase==='burn'&&!cdHere()&&(!flow.burnInspection||flow.burnInspection.gate||flow.burnInspection.error||flow.eraseRequested);
   const cd = flow.detected?.media === 'cd';
   const noDrive = phase === "inspect" && !api.selectedDrive?.();   // the step's words say what to do; "after checking" cannot happen yet
-  const advice = flow.error || badBurn || burnNotice || noDrive || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: savedPhotoConfirmed(flow), cd,
+  const advice = flow.error || badBurn || burnNotice || noDrive || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, resume: phase === "review" && reviewAction().id === "coverage", photoTaken: savedPhotoConfirmed(flow), cd,
     onward: phase === "saved" && !checkDiscOffered() && !!(flow.savedBatch || (returnTo && flow.fromWork)),
     external: phase === "burn" && cdHere() });
   $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;
@@ -2156,13 +2160,20 @@ function paintReadProgress(u) {
   part.read.hidden = !reading;
   if (!reading) { u.readBarKey = null; return; }
   const n = a.photos.length, done = Math.min(n - 1, Math.max(0, Math.round((Number(a.fraction) || 0) * n)));
-  const elapsed = Number(a.seconds) || 0, est = done > 0 ? elapsed / done : (u.perPhotoSeconds || 30);
+  const elapsed = Number(a.seconds) || 0;
+  // Several photos are read at once, so the count stands still for a while and then moves by a few: `since` is
+  // when it last moved, and the bar runs on from there at the average time per photo, never back.
+  if (u.readPace?.job !== a.job) u.readPace = {job:a.job, done, since:done ? elapsed : 0, shown:0};
+  if (done > u.readPace.done) Object.assign(u.readPace, {done, since:elapsed});
+  const est = u.readPace.since > 0 && done > 0 ? u.readPace.since / done : (u.perPhotoSeconds || 30);
   // aim at where the read should be at the next poll (2 s), so the 2 s transition keeps it moving
-  const within = Math.min(0.95, Math.max(0, (elapsed + 2 - done * est) / est));
-  const fraction = Math.min(1, (done + within) / n);
+  const within = Math.min(0.95, Math.max(0, (elapsed + 2 - u.readPace.since) / est));
+  const fraction = u.readPace.shown = Math.max(u.readPace.shown, Math.min(1, (done + within) / n));
   if (u.readBarKey !== a.job) { u.readBarKey = a.job; part.readBar.style.transition = 'none'; part.readBar.style.width = '0%'; void part.readBar.offsetWidth; }
   part.readBar.style.transition = ''; part.readBar.style.width = `${(fraction * 100).toFixed(1)}%`;
-  part.readText.textContent = liveText(`正在读第 ${done + 1} / ${n} 张`, `Reading photo ${done + 1} of ${n}`);
+  const took = photoSeconds(elapsed);
+  part.readText.textContent = n === 1 ? liveText(`正在读 1 张 · 用了 ${took.zh}`, `Reading 1 photo · ${took.en}`)
+    : liveText(`已读完 ${done} / ${n} 张 · 用了 ${took.zh}`, `${done} of ${n} read · ${took.en}`);
 }
 function paintStatus(u) {
   if (!photoLive(u) || !u.statusParts) return;
@@ -2486,6 +2497,9 @@ function paintPhoto() {
       const [phone,list] = results.map(r => r.value);
       const photos = [...(u.flow.photoSnapshot?.photos || [])];
       for (const p of list.photos || []) if (!photos.some(x => x.id === p.id)) photos.push(p);
+      // Coming back in another visit: the number the photos were read under. Left empty, they would be read again
+      // without one, and that read would no longer be used for pictures.
+      if (!u.flow.savedBurn && !photoDiscId(u.flow, u.run) && typeof u.flow.photoDiscId !== 'string' && list.disc_id) u.flow.photoDiscId = list.disc_id;
       photos.forEach(p => { if (p.id) u.seen.add(p.id); });
       // Every photo was read already (a reload, or Back and in again): show that read, do not read again.
       const listed = (list.photos || []).map(p => p.id).sort(), earlier = readFromListing(list, listed);
@@ -2546,6 +2560,7 @@ function paintPhoto() {
       box.addEventListener?.('change', () => u.page.setPrivacy?.(box.checked));
       privacy.append(box, liveText('截图时保护隐私：模糊盘面以外的画面', 'Privacy for screenshots: blur everything around the disc'));
       u.statusBox.append(u.statusParts.head, progress, u.statusParts.read, u.statusParts.tip, privacy);
+      const cores = api.coresEntry?.(); if (cores) u.statusBox.append(cores);
       const anchor = paper.querySelector?.('.pc-why'), more = paper.querySelector?.('.pc-more'), phoneSection = paper.querySelector?.('.pc-add-section');
       if (anchor?.after) anchor.after(u.statusBox); else paper.append(u.statusBox);
       if (u.flow.savedBurn) {
@@ -2671,16 +2686,24 @@ function sideButton(words) {
 }
 // ---------------------------------------------------------------- the step ruler (header, middle)
 // Four segments as long as the steps take: making and burning the measurement disc (about 14 min), the
-// rotation check (1-3), the geometry (about 5), and the photo, dashed: only when the picture disc is off.
+// rotation check (1-3), the geometry (5, or up to 30 with extra points), and the photo, dashed: only when the picture disc is off.
 // Done: ink with a tick; the current one copper, filled as far as the job is; the rest a thin grey line.
 const RULER = [
   { key: "disc", min: 14, zh: ["准备测量盘", "约 14 分"], en: ["Measurement disc", "~14 min"] },
   { key: "spin", min: 2.5, zh: ["测转速", "1–3 分"], en: ["Rotation", "1–3 min"] },
-  { key: "geo", min: 5, zh: ["测几何", "约 5 分"], en: ["Geometry", "~5 min"] },
+  { key: "geo", min: 5, zh: ["测几何", "5–30 分"], en: ["Geometry", "5–30 min"] },   // min: the bar's length only
   { key: "photo", min: 3.5, dashed: true, zh: ["拍照", "需要时"], en: ["Photo", "if needed"] },
 ];
 const RULER_AT = { inspect: 0, prepare: 0, capacityBlank: 0, capacityWritten: 0, random: 0, burn: 0, burning: 0, checking: 1, timing: 1, geo: 2, saving: 2, review: 2, photo: 3, saved: 4 };
-let rulerState, rulerFill;
+let rulerState, rulerFill, geoLeft;
+// Extra points on a disc whose track pitch varies: how long is left is known then, and no longer the range.
+const measuringMore = () => flow?.realPhase === 'geo' && flow.stage === 'measuring angle correction';
+function paintGeoLeft() {
+  if (!geoLeft || !measuringMore()) return;
+  const left = flow.job?.left;
+  const text = left ? liveText(`剩 ${left}`, `${left} left`) : liveText("正在加测", "Extra points");
+  if (geoLeft.textContent !== text) geoLeft.textContent = text;
+}
 function paintRuler() {
   let nav = document.getElementById("cal-ruler");
   if (!nav) {
@@ -2700,7 +2723,8 @@ function paintRuler() {
   const photoConfirmed = savedPhotoConfirmed(flow);
   const cd = (flow.detected?.media || flow.item?.row) === 'cd';
   const lang = api.lang() === "zh" ? "zh" : "en";
-  const key = `${lang}/${at}/${usable}/${photoConfirmed}/${cd}`;
+  const more = measuringMore();
+  const key = `${lang}/${at}/${usable}/${photoConfirmed}/${cd}/${more}`;
   if (key !== rulerState) {
     const total = RULER.reduce((a, r) => a + r.min, 0);
     nav.setAttribute("aria-label", liveText("标定的步骤和用时", "Calibration steps and their times"));
@@ -2710,12 +2734,14 @@ function paintRuler() {
       if (r.key === 'disc' && cd) length = liveText(`约 ${cdMeasurementBurnMinutes} 分`, `~${cdMeasurementBurnMinutes} min`);
       if (r.dashed && state === "done") length = liveText("已完成", "Done");
       if (r.dashed && state === "next" && at >= i) length = liveText("待拍", "Pending");
-      return `<div class="step" data-s="${state}" ${r.dashed ? "data-dashed" : ""} style="flex:${r.min / total}" ${state === "now" ? 'aria-current="step"' : ""}>` +
+      return `<div class="step" data-s="${state}" ${r.dashed ? "data-dashed" : ""} style="flex:${r.min / total}" ${state === "now" ? 'aria-current="step"' : ""}${r.key === "geo" ? ` title="${geometryTimeNote[lang]}"` : ""}>` +
         `<span class="name">${state === "done" ? '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.6L10 3.5"/></svg>' : ""}${r[lang][0]}</span>` +
         `<span class="line"><i style="width:0%"></i></span><span class="len">${length}</span></div>`;
     }).join("");
     rulerState = key;
     rulerFill = nav.querySelector('[aria-current="step"] .line i');
+    geoLeft = more ? nav.querySelector('[aria-current="step"] .len') : null;
+    paintGeoLeft();
   }
   if (rulerFill) {
     const fill = `${Math.round(100 * Math.max(0, Math.min(1, flow.job?.p || 0)))}%`;

@@ -94,8 +94,11 @@
     --rule: #202d33; --rule-strong: #3a4a51; --copper: #e0ab5c;
     --ink-3-text: var(--ink-3); --copper-text: var(--copper);   /* both already pass on the night ground */
     --good: var(--ink); --warn: var(--copper); --unknown: #a6b0b3; --warn-text: var(--copper-text);
-    /* night B, deep teal (2026-11-14, for 1.0.0): paper under the lamp is light; on it, ink and a darker copper */
-    --lit-paper: #ece6d8; --lit-ink: #22231f; --lit-ink-2: #55554c; --lit-ink-3: #7b796d; --lit-ink-3-text: #67665c; --lit-copper: #8f5628;
+    /* night B, deep teal (2026-11-14, for 1.0.0). A sheet of paper is dark too (2026-12-15): one step above the ground,
+       light words, the same copper, and a thin lighter edge so it is not lost on the desk. Every page uses these
+       values; the pictures of paper carry them as well (tools/night_paper.py). */
+    --sheet: #1b2529; --sheet-ink: #e6e3da; --sheet-ink-2: #a6b0b3; --sheet-ink-3: #8f9a9e; --sheet-rule: #34424a; --sheet-rule-strong: #5f7077;
+    --sheet-edge: inset 0 0 0 1px #4a5457;
     --glass-ink: rgb(10 17 20 / .85);   /* night: a shadow is the ground the lamp misses, never darker than it */
     --glass-edge: inset -1px 1px 0 rgb(255 255 255 / .1); --glass-edge-drop: drop-shadow(1px -1px 0 rgb(255 255 255 / .12));
     --dvd: linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a);
@@ -111,9 +114,6 @@
   body { background: var(--paper); color: var(--ink); font: 400 16px/1.55 var(--font); overflow: hidden; transition: background-color var(--t) var(--ease), color var(--t) var(--ease); }
   ::selection { background: #d6cfc3; }
   :root[data-theme="dark"] ::selection { background: #303e44; }
-  /* night: the lamp-lit papers keep dark ink, so a selection there is a light wash under that ink (not the night's) */
-  :root[data-theme="dark"]:is(.cal-staged) .cal ::selection, :root[data-theme="dark"] :is(.ab-sheet, .presetio[data-compact="true"] .presetio-document) ::selection {
-    color: var(--lit-ink); background: color-mix(in srgb, var(--lit-ink) 18%, transparent); }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   button { font: inherit; color: inherit; }
 
@@ -265,6 +265,25 @@
   .set-seg button[aria-checked="true"] { background: var(--ink); color: var(--paper); }
   .set-seg button:focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }
   .set-note { display: block; margin-top: 10px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+  /* cores for photos and burn files: the slider's first stop is automatic */
+  .set-cores { margin: 14px 0; padding: 14px 0; border-block: 1px solid var(--rule); }
+  .set-cores output { font-variant-numeric: tabular-nums; font-size: 14px; }
+  .set-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 36px; margin: 4px 0 0; background: none; cursor: pointer; }
+  .set-range::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(to right, var(--ink) var(--range-pct, 0%), var(--rule-strong) var(--range-pct, 0%)); }
+  .set-range::-moz-range-track { height: 2px; background: var(--rule-strong); }
+  .set-range::-moz-range-progress { height: 2px; background: var(--ink); }
+  .set-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 22px; margin-top: -10px; background: var(--ink); border-radius: 2px; }
+  .set-range::-moz-range-thumb { width: 14px; height: 22px; background: var(--ink); border: 0; border-radius: 2px; }
+  .set-range:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+  .set-scale { margin: 0; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .set-scale button, .cores-entry { min-height: 32px; padding: 4px 0; border: 0; background: none; color: var(--ink-2); font: 14px var(--font); text-align: left;
+    text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+  .set-scale button:hover, .cores-entry:hover { color: var(--ink); }
+  :is(.set-scale button, .cores-entry):focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+  .set-cores .set-note { margin-top: 6px; }
+  .pc-paper .cores-entry { min-height: 32px; margin-top: 4px; padding: 4px 0; font-size: 14px; color: var(--ink-2); }
+  .pc-paper .cores-entry:hover { color: var(--ink); }
+  .pv-cores { margin: 4px 0 0; }
   /* the header: one row, one control height, the wordmark and the tools on one centre line; the
      outermost glyphs sit on the page's content edges (left = the wordmark, right = the next button) */
   .top { position: fixed; z-index: 3; top: var(--edge); left: var(--edge); right: var(--edge); height: var(--row); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
@@ -481,11 +500,10 @@
   :root.cal-staged .cal:has(> .cal-body) { grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
   :root.cal-staged .cal-body { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
     scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; padding: 4px; margin: -4px; scroll-padding-block: 4px; }
-  :root[data-theme="dark"].cal-staged .cal { --cal-paper: var(--lit-paper);
-    --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3: var(--lit-ink-3);
-    --rule: color-mix(in srgb, var(--lit-ink) 22%, transparent); --copper: var(--lit-copper);
-    --ink-3-text: var(--lit-ink-3-text); --copper-text: var(--lit-copper); --warn-text: var(--lit-copper); --unknown: var(--lit-ink-2);
-    color: var(--ink); }   /* lit paper: ink words (night B; newplan.css .np-sheet) */
+  :root[data-theme="dark"].cal-staged .cal { --cal-paper: var(--sheet);
+    --ink: var(--sheet-ink); --ink-3: var(--sheet-ink-3); --ink-3-text: var(--sheet-ink-3);
+    --rule: var(--sheet-rule); --rule-strong: var(--sheet-rule-strong);
+    color: var(--ink); box-shadow: var(--paper-desk), var(--sheet-edge); scrollbar-color: var(--ink-3) transparent; }
   .cs-art { position: relative; width: min(100cqw, calc(100cqh * var(--cs-aspect))); }
   .cs-art > img, .cs-art > canvas { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
   .cs-art .cs-disc { opacity: .62; }                         /* the pickup shows through the disc */
@@ -627,7 +645,7 @@
   :root[data-motion="on"] .job-bar.grew .job-fill { animation: job-grew 400ms ease-out; }
   :root[data-motion="on"] .job-bar.grew::after { animation: job-grew 400ms ease-out; }
   @keyframes job-grew { from { filter: brightness(1.45) saturate(1.2); } }
-  :root[data-motion="off"] .job-bar { transition: none; }
+  :root:is([data-motion="off"], [data-away]) .job-bar { transition: none; }
   :root[data-motion="off"] .job-bar::after { box-shadow: none; }
   .job-time { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .bar:has(.job:not([hidden])) .drive { display: none; }
@@ -799,6 +817,13 @@
   <p class="set-row"><span id="set-motion-label"></span><span class="set-seg" role="radiogroup" aria-labelledby="set-motion-label">
     <button type="button" role="radio" data-motion="auto"></button><button type="button" role="radio" data-motion="on"></button><button type="button" role="radio" data-motion="off"></button></span></p>
   <small class="set-note" id="set-motion-note"></small>
+  <div class="set-cores" id="set-cores" data-capability="job-cores" hidden>
+    <p class="set-row"><label for="set-cores-slider" data-cores="title"></label><output for="set-cores-slider" data-cores="value"></output></p>
+    <input class="set-range" id="set-cores-slider" data-cores="slider" type="range" min="0" step="1" aria-describedby="set-cores-note set-cores-next">
+    <p class="set-scale"><span data-cores="low" aria-hidden="true"></span><button type="button" data-cores="reset"></button><span data-cores="high" aria-hidden="true"></span></p>
+    <small class="set-note" id="set-cores-note" data-cores="note"></small>
+    <small class="set-note" id="set-cores-next" data-cores="next"></small>
+  </div>
   <p class="set-row set-guide" id="set-guide"><span></span><button type="button"></button></p>
   <p class="set-row"><span id="set-sound-label"></span><span class="set-seg" role="radiogroup" aria-labelledby="set-sound-label">
     <button type="button" role="radio" data-sound="on"></button><button type="button" role="radio" data-sound="off"></button></span></p>
@@ -857,7 +882,7 @@
         </div>
       </div>
     </div>
-    <div class="library-actions">
+    <div class="library-actions" id="library-first">
       <button class="btn" id="library-design" type="button" hidden></button>
       <button class="btn" id="library-export" type="button" hidden></button>
       <button class="btn" id="library-check" type="button" hidden></button>
@@ -919,9 +944,10 @@
   import {errorToast, explain, showError, showNotice} from "./kit/errors.mjs";
   import { handshake, hasCapability } from "./handshake.mjs";
   import { savedBurnWords } from "./photowords.mjs";
-  import { plannedSkipWords, skippedRadiiWords, skipRadiiBands, skipRadiiLabel, skipRadiiRetry } from "./guidance.mjs";
+  import { correctionFailed, correctionNext, correctionReason, olderInUse, plannedSkipWords, skippedRadiiWords, skipRadiiBands, skipRadiiLabel, skipRadiiRetry } from "./guidance.mjs";
   await handshake();
   import * as backend from "./api.js";
+  import { coresEntry, paintCores } from "./cores.mjs";
   import { flipWatch } from "./kit/flipnum.js";
   import { rainbowGradient, R_INNER, R_OUTER } from "../ui.js";
   import { statusBars } from "./kit/statusbars.js";
@@ -1285,6 +1311,7 @@
       b.textContent = b.dataset.sound === "on" ? t.motionOn : t.motionOff;
       b.setAttribute("aria-checked", String((b.dataset.sound === "on") === on));
     }
+    paintCores($("set-cores"), lang);
   }
   function setMotion(c) {
     try { c === "auto" ? localStorage.removeItem("dp-motion") : localStorage.setItem("dp-motion", c); } catch {}
@@ -1300,17 +1327,20 @@
   }
   // the system's setting changed while the page is open: following it takes effect now, not at the next load
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => { if (motionChoice() === "auto") setMotion("auto"); });
-  function showSettings(open) {
+  let settingsFrom = null;                                     // the line on a page that opened Settings, if one did
+  function showSettings(open, from = null) {
     $("set-menu").hidden = !open; $("settings").setAttribute("aria-expanded", String(open));
-    if (open) { paintSettings(); $("set-menu").querySelector('[aria-checked="true"]')?.focus(); }
+    settingsFrom = open ? from : null;
+    if (open) { paintSettings(); (from ? $("set-cores-slider") : $("set-menu").querySelector('[aria-checked="true"]'))?.focus(); }
   }
   $("settings").addEventListener("click", (e) => { e.stopPropagation(); showSettings($("set-menu").hidden); });
   $("set-menu").addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-motion]"); if (b) setMotion(b.dataset.motion);
     const snd = e.target.closest("[data-sound]"); if (snd) loadModule("./sfx.js", import.meta.url).then((m) => { m.setSound(snd.dataset.sound === "on"); paintSettings(); }); });
   document.addEventListener("click", () => { if (!$("set-menu").hidden) showSettings(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("set-menu").hidden) { e.preventDefault(); showSettings(false); $("settings").focus(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("set-menu").hidden) { e.preventDefault(); const to = settingsFrom?.isConnected ? settingsFrom : $("settings"); showSettings(false); to.focus(); } });
   addEventListener("dp-lang", () => { if (!$("set-menu").hidden) paintSettings(); });
   addEventListener("dp-sound", () => { if (!$("set-menu").hidden) paintSettings(); });
+  addEventListener("dp-cores", () => { if (!$("set-menu").hidden) paintCores($("set-cores"), lang); });
 
   // Switching the theme crossfades the whole page, old picture into new, instead of letting the background
   // ease while every baked picture flips at once (and blinks empty while the other theme's file loads).
@@ -1447,10 +1477,10 @@
       w.measurementBusy].filter(Boolean).join("　");
   }
   const libraryWords = () => lang === "zh" ? {
-    start:"标定新的一批盘", resume:"补测空档", continue:"从中断处续测", remove:"删除", cancel:"取消", undo:"撤销",
+    start:"标定新的一批盘", resume:"补测空档", continue:"从中断处续测", goOn:"接着测", bent:"最近一次测量的角度修正没通过", remove:"删除", cancel:"取消", undo:"撤销",
     photo:"拍照校准", photoShort:"待确认沿轨常数", photoStatus:"几何已测，还差一步：确认沿轨常数",
     photoWhy:"拍摄标靶盘来确认沿轨常数 L，否则径向线可能扭曲。", usable:"可用", unmeasured:"未标定", imported:"导入的预设",
-    design:"先去做图", export:"导出 DIS 预设", check:"刻检查盘 / 拍照校准", rename:"改名", remeasure:"重新标定",
+    design:"先去做图", export:"导出 DIS 预设", check:"刻检查盘 / 拍照校准", targetAgain:"重拍标靶盘 / 再刻一张", rename:"改名", remeasure:"重新标定",
     dvdWhy:"可以设计和刻录。第一次用这台光驱和这批盘，建议先刻检查盘并拍照。",
     readyWhy:"可以设计和刻录。", source:"测量记录", exported:"已导出 DIS 预设。", preparing:"正在生成检查盘……",
     incomplete:"测量不完整", stopped:"测量中途停止。", rejected:"标定未通过。", recent:"最近一次标定未通过。",
@@ -1462,10 +1492,10 @@
     files:"将移走的文件和目录", shared:"其他批次共用，会保留", works:"使用此批次的作品", keep:"删除批次，保留作品", both:"同时删除批次和作品",
     moved:"移到回收站", deleted:n => `已将“${n}”移到回收站。`, restored:"已恢复批次。"
   } : {
-    start:"Calibrate a new batch", resume:"Measure missing radii", continue:"Resume measurement", remove:"Delete", cancel:"Cancel", undo:"Undo",
+    start:"Calibrate a new batch", resume:"Measure missing radii", continue:"Resume measurement", goOn:"Continue measuring", bent:"Latest angle correction did not pass", remove:"Delete", cancel:"Cancel", undo:"Undo",
     photo:"Calibrate with photos", photoShort:"Along-track constant unconfirmed", photoStatus:"Geometry measured: confirm the along-track constant",
     photoWhy:"Photograph the target disc to confirm the along-track constant L. Radial lines may twist until it is confirmed.", usable:"Usable", unmeasured:"Not calibrated", imported:"Imported preset",
-    design:"Design first", export:"Export DIS preset", check:"Burn a check disc / calibrate with photos", rename:"Rename", remeasure:"Recalibrate",
+    design:"Design first", export:"Export DIS preset", check:"Burn a check disc / calibrate with photos", targetAgain:"Retake target photos / burn another", rename:"Rename", remeasure:"Recalibrate",
     dvdWhy:"Ready to design and burn. For your first use of this drive and batch, burn a check disc and photograph it.",
     readyWhy:"Ready to design and burn.", source:"Measurement record", exported:"DIS preset exported.", preparing:"Making the check disc…",
     incomplete:"Incomplete measurement", stopped:"Measurement stopped early.", rejected:"Calibration did not pass.", recent:"The latest calibration did not pass.",
@@ -1481,6 +1511,9 @@
   function calibrationIssueText(issue, w) {
     const bands = issue.missing_mm?.map(band => band.map(n => n.toFixed(1)).join("–") + " mm").join(" · ");
     const skips = librarySkipBands(issue);
+    if (correctionFailed(issue)) return [issue.previous_usable && issue.using
+      ? olderInUse({geo:issue.using, newer:issue.geo, can_resume:issue.can_resume}, {inLibrary:true})[lang]
+      : correctionReason(issue)[lang], correctionNext(issue.can_resume)[lang]].join(lang === "en" ? " " : "");
     const why = [issue.previous_usable && w.recent, bands && w.gaps(bands),
       issue.stopped ? w.stopped : !bands && !issue.previous_usable && w.rejected,
       skips.length ? `${skipRadiiRetry(issue.can_resume)[lang]} ${plannedSkipWords(skips)[lang]}` : issue.can_resume ? w.retry : w.remeasureAdvice];
@@ -1552,6 +1585,7 @@
     $("mid").textContent = [item.mid && item.mid !== name ? item.mid : null, item.rw ? t.rw : null].filter(Boolean).join(" · ");
     $("mid").hidden = !$("mid").textContent;
     $("indrive").hidden = !item.inDrive;
+    const bent = correctionFailed(item.calibration_issue);      // its way on is the first button, not one under Details
     let icon, label, why, facts;
     if (fresh) {
       [icon, label, why] = ["i-plus", ...t.newState];
@@ -1571,7 +1605,8 @@
       if (item.s === "incomplete") [icon, label] = ["i-warn", w.incomplete];
       if (usable) [icon, label, why] = ["i-good", t.good[0], check ? w.dvdWhy : w.readyWhy];
       if (photo) [icon, label, why] = ["i-warn", w.photoStatus, w.photoWhy];
-      if (item.calibration_issue) why += ` ${calibrationIssueText(item.calibration_issue, w)}`;
+      if (bent) [icon, label, why] = ["i-warn", w.bent, calibrationIssueText({...item.calibration_issue, using:item.geo}, w)];
+      else if (item.calibration_issue) why += ` ${calibrationIssueText({...item.calibration_issue, using:item.geo}, w)}`;
       if (item.skipped_mm?.length) why += ` ${skippedRadiiWords(item.skipped_mm)[lang]}`;
       if (measuring) [icon, label, why] = ["i-drive", w.measuring, measurementWords(item, w)];
       const sectors = "capacity_sectors" in item ? item.capacity_sectors : item.sectors;
@@ -1579,7 +1614,7 @@
         [t.left, item.left == null ? null : item.of == null ? fmt(item.left) : t.leftVal(item.left, item.of)],
         [t.last, item.last], [t.usedDrive, item.drive]];
     }
-    $("status").dataset.s = drive ? "drive" : photo ? "photo" : item.s;
+    $("status").dataset.s = drive ? "drive" : bent && !measuring ? "incomplete" : photo ? "photo" : item.s;
     $("status").innerHTML = `<svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg>${esc(label)}`;
     showNotice($("why"), pendingWhy ?? (backendError ? explain(backendError,lang) : why),lang);
     pendingWhy = null;
@@ -1606,8 +1641,12 @@
     button("library-design", w.design, photo);
     button("library-export", w.export, (photo || usable && item.skipped_mm?.length) && !backend.mock && hasCapability("presets-io"));
     button("library-check", w.check, check);
-    button("library-check-photo", savedBurnWords.entry[lang], check && hasCapability("photo-burn-recovery"));
-    button("library-resume", item.calibration_issue?.stopped ? w.continue : w.resume, item.calibration_issue?.can_resume && hasCapability("geo-coverage"));
+    // the way back to the photos, also after they were adopted and a picture was burned: add or retake
+    const cdTarget = !backend.mock && col === "cd" && usable && !photo && !!item.geo && hasCapability("cd-photo-target");
+    button("library-check-photo", cdTarget ? w.targetAgain : savedBurnWords.again_entry[lang], cdTarget || check && hasCapability("photo-burn-recovery"));
+    const ways = document.querySelector(bent ? "#library-first" : "#library-more .library-actions"), resume = $("library-resume");
+    if (resume.parentElement !== ways) ways.prepend(resume);
+    button("library-resume", bent ? w.goOn : item.calibration_issue?.stopped ? w.continue : w.resume, item.calibration_issue?.can_resume && hasCapability("geo-coverage"));
     const skips = librarySkipBands(item.calibration_issue);
     button("library-skip-radii", skipRadiiLabel[lang], skips.length > 0);
     button("library-remeasure", w.remeasure, (usable || !!item.calibration_issue) && !backend.mock && !measuring);
@@ -1894,6 +1933,7 @@
 
   const api = {
     backend, selectedDrive: () => col === "drive" ? DATA.drive[idx]?.id : chosenDrive,
+    coresEntry: () => coresEntry(lang, (from) => showSettings(true, from)),
     reload: async () => { location.reload(); },
     T: () => T(), lang: () => lang, get reduce() { return reduce; }, meta, cam, art, burnerLayer, $,
     setTray(...a) { wakeScene(); return setTray(...a); }, tray: () => ({ open: trayOpen, disc: trayDisc }),
@@ -2049,6 +2089,7 @@
   $("library-check-photo").addEventListener("click", async () => {
     const item = DATA[col][idx], cal = await loadModule("./calibrate.js", import.meta.url);
     if (stillShowing(item)) {
+      if (col === "cd") { await photographBatch(item); return; }
       if (DATA.drive.some(d => d.id === item.drive_id)) chosenDrive = item.drive_id;
       cal.photographSaved(api, {item, geo:item.geo, returnTo:() => {
         api.goTo(...api.locate(item));
@@ -2453,6 +2494,14 @@
   else refreshLobbyDisc();
   addEventListener("focus", refreshLobbyDisc);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshLobbyDisc(); });
+  // A page in the background is not drawn, so a bar would start from its old place when it is seen again.
+  // data-away takes the easing off until the first frame back has been drawn: the bars are at their value at once.
+  function markAway() {
+    if (document.hidden) root.dataset.away = "";
+    else requestAnimationFrame(() => requestAnimationFrame(() => { if (!document.hidden) delete root.dataset.away; }));
+  }
+  document.addEventListener("visibilitychange", markAway);
+  if (document.hidden) markAway();
   if (!backend.mock) setInterval(() => { if (document.hasFocus()) refreshLobbyDisc(); }, 30000);
   if (!backend.mock && hasCapability("running-measurement")) setInterval(refreshLibraryProgress, 1000);
   paintPending(); paintRecent();

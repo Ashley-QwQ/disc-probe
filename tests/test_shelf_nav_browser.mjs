@@ -210,6 +210,12 @@ try {
   await click('.shelf-batch[data-index="1"]');
   assert.equal(await evaluate(`document.querySelector('#next-text').textContent`),'Next: open a work');
   assert.match(await evaluate(`document.querySelector('#why').textContent`), /Ready to design and burn/);
+  // A CD whose photos were already used can still have them taken again.
+  assert.equal(await evaluate(`document.querySelector('#library-check-photo').textContent`), 'Retake target photos / burn another');
+  await click('#library-check-photo');
+  await until(`document.querySelector('#cal-cd-photo')`);
+  await click('#back');
+  await until(`!document.documentElement.dataset.mode && document.documentElement.dataset.navigation==='ready' && document.documentElement.dataset.home==='library' && document.querySelector('#next-text').textContent==='Next: open a work'`);
   await click('#next');
   await until(`document.documentElement.dataset.mode==='design'`);
 

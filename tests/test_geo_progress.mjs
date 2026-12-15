@@ -106,13 +106,29 @@ reply({type:'burn_speed'});
 assert.equal(jobName.textContent, 'Burning');
 assert.equal(jobPaints, beforeBurn + 1);
 
+// The header's geometry step: a range, then the real time left once extra points are being read.
+assert.match(normalized, /key: "geo".*"5–30 分".*"5–30 min"/);
+const geoLeftSource = normalized.slice(normalized.indexOf('const measuringMore'), normalized.indexOf('function paintRuler()'));
+const geoLeftPaint = new Function('flow', 'geoLeft', 'liveText', geoLeftSource + '\npaintGeoLeft(); return measuringMore();');
+const len = {textContent:'5–30 min'}, en = (zh, text) => text, zhText = text => text;
+assert.equal(geoLeftPaint({realPhase:'geo', stage:'rung 3/20', job:{left:'4:10'}}, null, en), false);
+geoLeftPaint({realPhase:'geo', stage:'rung 3/20', job:{left:'4:10'}}, len, en);
+assert.equal(len.textContent, '5–30 min');
+assert.equal(geoLeftPaint({realPhase:'geo', stage:'measuring angle correction', job:{left:'18:20'}}, len, en), true);
+assert.equal(len.textContent, '18:20 left');
+geoLeftPaint({realPhase:'geo', stage:'measuring angle correction', job:{left:'18:19'}}, len, zhText);
+assert.equal(len.textContent, '剩 18:19');
+geoLeftPaint({realPhase:'geo', stage:'measuring angle correction', job:{left:''}}, len, zhText);
+assert.equal(len.textContent, '正在加测');
+
 // Unknown generation progress remains indeterminate; finite fractions reach the kit ring.
 reply({type:'progress',stage:'image'}, 'random');
 assert.equal(ringValue,null);
 reply({type:'progress',fraction:.62}, 'random');
 assert.equal(ringValue,.62);
 
-// The clock keeps counting between events. Corrections change the rate one step at a time.
+// The clock keeps counting between events. Small corrections change the rate, one step at a time
+// (tests/test_countdown.mjs has the rest: background pages, estimates far off).
 const nativeSet = globalThis.setTimeout, nativeClear = globalThis.clearTimeout;
 const nativePerformance = globalThis.performance;
 let now = 0, scheduled;
@@ -133,10 +149,10 @@ try {
   clock.estimate(292);
   advance();
   assert.equal(advance(), 1000);
-  clock.estimate(20);
+  clock.estimate(270);
   advance();
   assert.equal(advance(), 850);
-  clock.estimate(400);
+  clock.estimate(310);
   advance();
   assert.equal(advance(), 1150);
   clock.estimate(null);

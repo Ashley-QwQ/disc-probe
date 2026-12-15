@@ -80,6 +80,7 @@ STYLE = {
         amb=(0.64,)*3, gain=(2.4,)*3, add=(0.0,)*3, pool_scale=0.557,
         hero_light=dict(amb=(1.0,)*3, gain=(4.9,)*3, add=(0.006,)*3),
         shadow_tint=(0.62, 0.66, 0.66), shadow_rgb="#020405", drop_alpha=0.40, bg="#0a1114",
+        # the render's paper is light; tools/night_paper.py then turns it into the night's dark sheet (2026-12-15).
         # night B (2026-11-14): paper the lamp falls on is light, about #ece6d8 at its brightest, falling off away
         # from the pool; it gets its own light instead of the desk's (amb 0.9, gain 1.6 would clip it to white)
         sheet_light=dict(amb=(0.55, 0.55, 0.55), gain=(0.33, 0.29, 0.21), add=(0.0, 0.0, 0.0)),

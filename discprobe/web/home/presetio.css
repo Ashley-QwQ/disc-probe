@@ -19,10 +19,10 @@
 /* Both documents use the paper ink palette of the current theme. */
 :root[data-theme="dark"] .presetio .presetio-document {
   --ink: #ece6d6; --ink-2: #ece6d6; --ink-3: #ece6d6; --ink-3-text: #ece6d6; --rule: rgb(236 230 214 / .28); --rule-strong: rgb(236 230 214 / .5); }
-/* Night B: the sheet (and the compact page's paper) lies under the lamp and is light, so its words are ink; the
-   kraft envelope stays dark with light words. */
+/* The sheet (and the compact page's paper) is the night's dark paper; the kraft envelope has its own dark and words. */
 :root[data-theme="dark"] .presetio [data-layer="doc_paper"],
-:root[data-theme="dark"] .presetio[data-compact="true"] .presetio-document { --paper: var(--lit-paper); --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3-text: var(--lit-ink-3-text); --copper-text: var(--lit-copper); --warn-text: var(--lit-copper); --unknown: var(--lit-ink-2); --ink-3: var(--lit-ink-3); --rule: rgb(34 35 31 / .22); --copper: var(--lit-copper); --rule-strong: rgb(34 35 31 / .45); }
+:root[data-theme="dark"] .presetio[data-compact="true"] .presetio-document { --paper: var(--sheet); --ink: var(--sheet-ink); --ink-2: var(--sheet-ink-2);
+  --ink-3: var(--sheet-ink-3); --ink-3-text: var(--sheet-ink-3); --rule: var(--sheet-rule); --rule-strong: var(--sheet-rule-strong); }
 .presetio button { font: 600 30px / 1.35 var(--font); color: var(--ink); min-height: 76px; padding: 14px 24px; max-width: 100%;
   border: 1.5px solid var(--rule-strong); border-radius: var(--radius); background: transparent; cursor: pointer; }
 .presetio button:hover { border-color: var(--copper); color: var(--copper-text); }
@@ -69,6 +69,7 @@
   background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 16px center / 8px 8px no-repeat,
               linear-gradient(-45deg, transparent 50%, currentColor 50%) right 8px center / 8px 8px no-repeat; }
 .presetio select option { color: #1d1b18; background: #ebe7e0; }
+:root[data-theme="dark"] .presetio select option { color: var(--sheet-ink); background: var(--sheet); }
 .presetio-row { padding: 28px 0; border-bottom: 1px solid var(--rule); }
 .presetio-row label { display: flex; gap: 20px; align-items: baseline; cursor: pointer; color: var(--ink); font-size: 32px; }
 .presetio-row input { accent-color: var(--copper); width: 30px; height: 30px; flex: none; translate: 0 4px; }
@@ -101,7 +102,7 @@
   padding: 24px; border: 0 solid transparent; border-image: url(newplan/paper_paper.webp) 120 fill / 46px / 12px stretch;
   box-shadow: var(--paper-desk); }
 :root[data-theme="dark"] .presetio[data-compact="true"] .presetio-paper { border-image-source: url(newplan/paper_dark.webp);
-  --ink: var(--lit-ink); --rule-strong: rgb(34 35 31 / .45); --copper: var(--lit-copper); }
+  --ink: var(--sheet-ink); --rule-strong: var(--sheet-rule-strong); }
 .presetio[data-compact="true"] .presetio-stage { position: static; width: auto; height: auto; transform: none !important; }
 .presetio[data-compact="true"] :is([data-art], .presetio-writing, [data-layer="bag"], [data-layer="sheets"], [data-layer="knob"], .presetio-led) { display: none; }
 .presetio[data-compact="true"] .presetio-document { position: static; width: auto; height: auto; transform: none !important; }

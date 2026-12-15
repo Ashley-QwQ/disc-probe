@@ -168,6 +168,8 @@ def calibration_issue(run, record, *, full=False):
     return dict(missing_mm=gaps, reason=record.get('reason') or run.stopped, verdict=verdict,
                 **({'span_mm': fit.get('measured_span_mm')} if gaps else {}),
                 **({'skipped_mm': fit['skipped_mm']} if fit.get('skipped_mm') else {}),
+                **({'completion_status': fit['completion_status'], 'correction_validation': fit.get('correction_validation')}
+                   if fit.get('completion_status') in guide.UNUSABLE_CORRECTION else {}),
                 stopped=bool(run.stopped or verdict == 'stopped_early'),
                 can_resume=run.kind == 'geo' and _can_resume(run, run.rungs()))
 

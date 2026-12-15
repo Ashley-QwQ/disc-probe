@@ -184,7 +184,7 @@ python -m discprobe timing --drive H:      # Linux: --drive /dev/sr0
 
 ### Step 4: measure the geometry
 
-This takes about 5 minutes. A DVD gets 22 steps, and the progress line at a terminal shows which one it's on.
+This takes about 5 to 30 minutes; a disc whose track pitch varies needs extra points, which takes longer. A DVD gets 22 steps, and the progress line at a terminal shows which one it's on.
 
 ```bash
 python -m discprobe geo --drive H:
@@ -250,7 +250,7 @@ A data CD needs a target disc to find the along-track constant that timing canno
 
    On Linux, `random`, `image`, `tiles` and `rings` with `--media cd` also write a cdrdao toc next to the ISO (`iso/cd-random.toc`); burn with `cdrdao write --device /dev/sr0 iso/cd-random.toc`. The toc writes the sector layout the ISO was made for: by default Mode 2 Form 1, like IMAPI2. Burn the measuring disc and the pictures the same way. `xorriso` and plain `cdrecord` write Mode 1, which turns the picture textures into noise (`xorriso` cannot write Mode 2 Form 1 at all). cdrdao with a Mode 2 Form 1 toc has been checked on real discs by FanJZSS on Windows and by nikolavel04 on Linux (Lite-On iHAS122, measuring disc and picture). Blank a used CD-RW first with `wodim blank=fast`, or cdrdao stops with `Cannot set write parameters mode page`; the desktop auto-mounts a written disc, so run `udisksctl unmount -b /dev/sr0` before blanking or writing.
 
-2. Measure. `timing` takes 1 to 3 minutes and `geo` about 5 minutes for 36 steps. If `timing` says the rotation isn't CAV, change speed as it suggests and use the same speed for `geo`. The `geo` command `timing` prints is shorter and uses the default range, which also works; it's written out here to reach a larger radius.
+2. Measure. `timing` takes 1 to 3 minutes and `geo` about 5 to 30 minutes for 36 steps, longer when the track pitch varies. If `timing` says the rotation isn't CAV, change speed as it suggests and use the same speed for `geo`. The `geo` command `timing` prints is shorter and uses the default range, which also works; it's written out here to reach a larger radius.
 
    ```bash
    python -m discprobe timing --media cd --drive H: --speed 1411

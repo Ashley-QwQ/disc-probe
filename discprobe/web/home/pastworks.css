@@ -42,9 +42,9 @@
     #000 calc(100% - var(--pw-fade-bottom, 0px)), transparent); }
 :root[data-theme="dark"] .pw-focus-paper, :root[data-theme="dark"] .pw-paper::before { border-image-source: url(newplan/paper_dark.webp); }
 :root[data-theme="dark"] .pw-paper::before { opacity: .8; }
-/* Night B: the dark theme's paper lies under the lamp and is light (about #ece6d8), so its words are ink. */
-:root[data-theme="dark"] :is(.pw-paper, .pw-focus) { --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3: var(--lit-ink-3); --rule: rgb(34 35 31 / .22); --copper: var(--lit-copper);
-  --ink-3-text: var(--lit-ink-3-text); --copper-text: var(--lit-copper); --warn-text: var(--lit-copper); --unknown: var(--lit-ink-2); }
+/* the night's dark paper (index.html --sheet) */
+:root[data-theme="dark"] :is(.pw-paper, .pw-focus) { --paper: var(--sheet); --ink: var(--sheet-ink); --ink-3: var(--sheet-ink-3); --ink-3-text: var(--sheet-ink-3);
+  --rule: var(--sheet-rule); --rule-strong: var(--sheet-rule-strong); }
 .pw-heading { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 6px 24px; padding-bottom: 18px;
   border-bottom: 1.5px solid var(--ink); box-shadow: 0 4px 0 -3.25px var(--ink-3); }
 .pw-count { grid-column: 1; margin: 0; font: 13px var(--mono); color: var(--ink-3-text); }
@@ -153,6 +153,9 @@
 .pw-d-discs li { padding: 5px 0; font-size: 15px; }
 .pw-d-discs span { color: var(--ink-2); }
 .pw-code { font-weight: 800; font-stretch: 112%; }
+.pw-d-remake { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 6px; }
+.pw-d-remake[hidden] { display: none; }
+.pw-d-remake-note { flex: 0 1 auto; margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
 .pw-d-iso { display: block; color: var(--ink-3-text); overflow-wrap: anywhere; }
 .pw-d-log li { display: grid; grid-template-columns: 11.5em 1fr; gap: 0 12px; padding: 4px 0; font-size: 15px; }
 .pw-d-log time { font: 12.5px / 1.9 var(--mono); color: var(--ink-3-text); }

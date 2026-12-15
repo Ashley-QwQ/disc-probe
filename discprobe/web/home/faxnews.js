@@ -599,9 +599,10 @@ async function drawPattern(cv, p) {
     const out = render({ version: 1, ...p, origin_mm: [0, 0], phase_mm: [0, 0], materials: [0, 1], ...(p.coordinates === "polar" ? { reference_radius_mm: 40 } : {}) },
       { width: n, height: n, cell_mm: cell, left_mm: -60, top_mm: -60, annulus_mm: [7.5, 59] });
     const g = cv.getContext("2d"), im = g.createImageData(n, n), ink = getComputedStyle(F.paper).color.match(/\d+/g).map(Number);
+    const light = ink[0] > 127;   // light ink on the night's dark paper: it prints the other slot, so dark stays dark
     for (let i = 0; i < out.length; i++) {
       const v = out[i]; if (v === 65535) continue;
-      const a = v === 0 ? 235 : 46;
+      const a = (v === 0) !== light ? 235 : 46;
       im.data.set([ink[0], ink[1], ink[2], a], i * 4);
     }
     g.putImageData(im, 0, 0);

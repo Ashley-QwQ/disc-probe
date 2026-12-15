@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from discprobe import guide, i18n
+from discprobe import guide, i18n, webui_catalog
 
 
 def run(root, name, media="cd", rungs=30, **fit):
@@ -68,3 +68,13 @@ def test_the_new_messages_are_translated(tmp_path):
         i18n.use("en")
     assert old.name in chinese[0] and new.name in chinese[0]
     assert all("独立检查" in text and "measure" not in text.lower() for text in chinese)
+
+
+def test_the_library_is_told_the_reason_only_for_an_unusable_correction(tmp_path):
+    good = run(tmp_path, "geo-E-20261214-100000")
+    bad = run(tmp_path, "geo-E-20261215-100000", **UNVALIDATED)
+    issues = {r.path: webui_catalog.calibration_issue(r, {}) for r in guide.scan(str(tmp_path))}
+    said, other = issues[str(bad)], issues[str(good)] or {}
+    assert said["completion_status"] == "correction_unvalidated"
+    assert said["correction_validation"]["probe_limit"] == "time"
+    assert not {"completion_status", "correction_validation"} & other.keys()

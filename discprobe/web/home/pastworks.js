@@ -6,6 +6,7 @@ import { isActionEnter } from "./kit/shared.js";
 // The archive lists the core's works library (/api/works, pastworks/works.mjs); a core without one
 // leaves the page its old in-memory list of this session's plans, and says so.
 import { hasCapability } from "./handshake.mjs";
+import { clearedImage, followRemake, remake, remakeWords } from "./iso-recipes.mjs";
 import { SCENE_IN } from "./scene-time.mjs";
 import { copyWorkName } from "./pastworks/work-name.mjs";
 import { mediaLabel, discCount, discCode, burnedDiscs, discTime, discISO, workTime, sortWorks, filterWorks, statusWord, timeline, dateText as libDate,
@@ -576,9 +577,11 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
         const rest = [Number.isFinite(at) ? libDate(at, lang()) : "", d.drive, speed, d.result && d.result !== "completed" ? d.result : ""].filter(Boolean).join(" · ");
         if (rest) li.append(" ", el("span", null, rest));
         if (discISO(d)) li.append(el("span", "pw-mono pw-d-iso", String(discISO(d)).split(/[\\/]/).pop()));
-        list.append(li);
+        const again = el("div", "pw-d-remake"); again.dataset.iso = discISO(d) ?? ""; again.dataset.record = w.discs.indexOf(d);
+        li.append(again); list.append(li);
       }
       details.append(list);
+      paintRemakes(w); checkRemakes(w);
     }
     details.append(el("h3", null, s.log));
     const events = timeline(w, lang());
@@ -601,6 +604,58 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     }
     if (keep) details.querySelector(`[data-keep="${keep}"]`)?.focus({ preventScroll: true });
   }
+  // A burned image the core has cleared since: make it again from its record, then the usual burn page. Kept by path, so
+  // leaving the work and coming back shows the same state, and two burns of one image share it.
+  const remakes = new Map();
+  const canRemake = () => hasCapability("iso-recipes") && !!api.backend?.request && !api.backend.mock;
+  function paintRemakes(w) {
+    if (selected?.work?.id !== w.id) return;
+    const t = remakeWords(lang());
+    for (const box of details.querySelectorAll(".pw-d-remake")) {
+      const s = remakes.get(box.dataset.iso), record = w.discs[box.dataset.record], had = box.contains(document.activeElement);
+      box.replaceChildren(); box.hidden = !s;
+      if (!s) continue;
+      const line = el("p", "pw-d-remake-note"); line.setAttribute("role", "status"); box.append(line);
+      const button = (label, run, cls) => { const b = action(label, run, cls); box.append(b); if (had) b.focus({ preventScroll: true }); };
+      if (s.phase === "making") line.textContent = `${t.making}${s.fraction > 0 ? ` ${Math.floor(s.fraction * 100)}%` : "…"}`;
+      else if (s.phase === "match") { line.textContent = t.match; button(t.burn, () => burnAgain(w, record), "pw-act-strong"); }
+      else if (s.phase === "mismatch") line.textContent = t.mismatch(s.result.original_core_version, s.result.core_version);
+      else {
+        if (s.error) showNotice(line, explain(s.error, lang()), lang()); else line.textContent = t.cleared;
+        button(t.remake, () => runRemake(w, box.dataset.iso, { work: w.id, record: Number(box.dataset.record) }));
+      }
+    }
+  }
+  async function checkRemakes(w) {
+    if (!canRemake()) return;
+    const paths = new Set([...details.querySelectorAll(".pw-d-remake")].map(b => b.dataset.iso).filter(Boolean));
+    const jobs = [...paths].some(p => !remakes.has(p)) ? (await api.backend.state().catch(() => null))?.jobs ?? [] : [];
+    await Promise.all([...paths].map(async (path) => {
+      if (["making", "mismatch"].includes(remakes.get(path)?.phase)) return;
+      // one started before this page was loaded
+      const running = jobs.find(j => j.action === "iso-regenerate" && j.exit == null && j.args?.work === w.id
+        && String(discISO(w.discs[j.args.record]) ?? "") === path);
+      if (running) { void runRemake(w, path, null, running.id); return; }
+      const cleared = await clearedImage(api.backend, path), before = remakes.get(path)?.phase;
+      if (before === "making") return;
+      if (!cleared && before !== "match") remakes.delete(path);
+      else if (cleared && before !== "failed") remakes.set(path, { phase: "cleared" });
+    }));
+    paintRemakes(w);
+  }
+  async function runRemake(w, path, selection, job = null) {
+    if (remakes.get(path)?.phase === "making") return;
+    const state = { phase: "making", fraction: null };
+    remakes.set(path, state); paintRemakes(w);
+    const said = ({ fraction }) => { if (Number.isFinite(fraction)) { state.fraction = fraction; paintRemakes(w); } };
+    try {
+      const result = await (job ? followRemake(api.backend, job, said) : remake(api.backend, selection, said));
+      remakes.set(path, { phase: result?.status === "match" ? "match" : "mismatch", result: result ?? {} });
+    } catch (cause) { remakes.set(path, { phase: "failed", error: cause }); }
+    paintRemakes(w);
+  }
+  const burnAgain = (w, record) => leaveFor(async () => (await loadModule("./design.js", import.meta.url))
+    .burnSavedImage(api, w, record, discISO(record), () => api.toLobby?.()));
   function askReason(w) {
     const form = details.querySelector(".pw-fail"); if (!form) return;
     form.hidden = false; form.querySelector("textarea").focus();

@@ -44,7 +44,7 @@ body { margin: 0; color: var(--ink); font: 16px/1.5 var(--font); min-height: 100
 /* Darken the sheet image in night mode to keep the atlas text legible. */
 .paper::after { content: ""; position: absolute; inset: -40px; z-index: -1; pointer-events: none;
   border: 40px solid transparent; border-image: url(__NEO_PAPER_PAPER__) 120 fill / 40px / 20px stretch; }
-:root[data-theme="dark"] .paper::after { border-image-source: url(__NEO_PAPER_DARK__); filter: brightness(.40); }
+:root[data-theme="dark"] .paper::after { border-image-source: url(__NEO_PAPER_DARK__); }
 /* the baked drop shadow at full softness (its 60 px margin unscaled), moved lower left like newplan's paper (-.4 m, +.5 m) */
 .paper::before { content: ""; position: absolute; inset: -40px; z-index: -1; pointer-events: none; translate: -24px 30px;
   border: 40px solid transparent; border-image: url(__NEO_SHADOW_PAPER__) 120 fill / 120px / 60px stretch; }

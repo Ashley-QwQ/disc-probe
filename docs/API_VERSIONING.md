@@ -264,6 +264,10 @@ job returns `stopped_early` with `read` (new failed readings), `left` (photos
 skipped), and `statuses` (counts by failure status). Run again with the same
 photo IDs and `stop_after` omitted or 0 to read the remaining photos.
 
+A catalogue entry's `calibration_issue` also carries `completion_status` and
+`correction_validation` when the newest measurement's angle correction did not
+pass, so a GUI can name that reason beside the measurement still in use.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in
