@@ -1107,9 +1107,53 @@ class Ladder:
                     extra.add(at_radius((left['radius_mm'] + right['radius_mm']) / 2))
         return extra
 
+    def _dense_queue(self, queue, slots, every, first_round, at_radius):
+        """Fit pairs and their single-read checks into the remaining measurement slots.
+
+        The queue is in reverse order. Preserve both ends of each readable span,
+        distributing cuts over the as yet unread part of the first pass.
+        """
+        counts = [0] * len(self.ranges)
+        for p in self.probes:
+            counts[self._range_index(p['lba'])] += 1
+        groups = [[] for _ in counts]
+        for lba in reversed(queue):
+            groups[self._range_index(lba)].append(lba)
+            if not first_round:  # decide one refinement at a time
+                break
+        sizes = list(map(len, groups))
+
+        def cost():
+            return 2 * sum(sizes) + sum(math.ceil((n + k - 1) / every) for n, k in zip(counts, sizes))
+
+        if cost() <= slots:
+            return queue
+        if not first_round:
+            return []
+        # Once the plan cannot fit, leave one pair in hand for fluctuations.
+        while cost() > slots - 2:
+            choices = [i for i, k in enumerate(sizes) if k > (1 if counts[i] else 2)]
+            if not choices:
+                break
+            sizes[max(choices, key=lambda i: sizes[i] / len(groups[i]))] -= 1
+        if cost() > slots:
+            return []
+        result = []
+        for group, k in zip(groups, sizes):
+            if k == len(group):
+                result.extend(group)
+                continue
+            lo, hi = (float(self._fit_radius(self._n_end(l))) for l in (group[0], group[-1]))
+            if k == 1:
+                result.append(group[-1])
+            else:
+                result.extend(at_radius(r) for r in np.linspace(lo, hi, k))
+        return sorted(set(result), reverse=True)
+
     def dense_correction(self):
         """Independent repeated, radius-spaced probes followed by local refinement."""
-        from .varpitch import MIN_PROBE_GAP_MM, repeated_spline, robust_choice
+        from .varpitch import LOO_ERROR_DEG, MIN_CHOICE_CHECKS, MIN_PROBE_GAP_MM, repeated_spline, robust_choice
+        from statistics import median
         from scipy.interpolate import BSpline
         start = time.monotonic()
         deadline = start + MAX_DENSE_SECONDS
@@ -1117,6 +1161,8 @@ class Ladder:
         # Keep part of the address budget for independent checks.
         max_repeated = MAX_DENSE_POINTS - kept
         limit = None
+        durations = []
+        reduced = unfinished = False
         starting_work = self.progress_probe_done
         self._reserve_dense_progress()
         self.log('Track pitch varies: measuring extra points and choosing a smooth correction from repeat reads.')
@@ -1127,6 +1173,7 @@ class Ladder:
             nonlocal limit
             last_period = self.T
             self._dense_deadline = deadline
+            before = time.monotonic()
             try:
                 result = self._aligned(self._measure_retry(lba))
             except _DenseDeadlineReached:
@@ -1136,6 +1183,7 @@ class Ladder:
                 return None
             finally:
                 self._dense_deadline = None
+            durations.append(time.monotonic() - before)
             self.progress_probe_done += self.reps
             return result
 
@@ -1162,15 +1210,26 @@ class Ladder:
             self.progress_total += remaining - self.progress_dense_budget
             self.progress_dense_budget = remaining
         pts = []
-        for _ in range(5):
-            pending -= done
-            for lba in sorted(pending):
-                if time.monotonic() >= deadline:
+        for cycle in range(5):
+            queue = sorted(pending - done, reverse=True)
+            while queue:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     limit = 'time'
                     break
                 if len(done) >= max_repeated:
                     limit = 'points'
                     break
+                if not self._saved_fit and len(durations) >= 4 and self.media in ('cd', 'dvd'):
+                    seconds = median(durations[-5:])
+                    if seconds > 0:
+                        shorter = self._dense_queue(queue, int(remaining / seconds), check_every, cycle == 0, at_radius)
+                        if not shorter:
+                            reduced = True
+                            break
+                        reduced |= len(shorter) < len(queue)
+                        queue = shorter
+                lba = queue.pop()
                 done.add(lba)
                 pair = []
                 for repeat in range(2):
@@ -1196,8 +1255,10 @@ class Ladder:
             pts = sorted(self.probes, key=lambda p: p['radius_mm'])
             if self._saved_fit:
                 break
+            if cycle == 0:
+                unfinished = bool(queue) and reduced
             pending = set()
-            if limit or len(pts) < 2:
+            if queue or limit or len(pts) < 2:
                 break
             for i in np.flatnonzero(self._dense_refinement_mask(pts)):
                 left, right = pts[i:i + 2]
@@ -1307,7 +1368,24 @@ class Ladder:
             old_rms = np.sqrt(np.mean(np.square(errors[:n])))
             if old_rms > max(.5, 2 * np.median([m['sigma_deg'] for m in self.correction_checks[:n]])):
                 stats['failed_check_count'] = n
-        if (not errors or unread or unchecked or 'failed_check_count' in stats or (self._saved_fit and limit and pending - done)
+        # A shortened pass needs enough checks to compare curves. Reject gaps
+        # wider than two nominal steps and bends that still need refinement:
+        # omitting one point would move the local chord by over the LOO floor.
+        sparse = False
+        if reduced:
+            sparse = len(errors) < MIN_CHOICE_CHECKS
+            for i in range(len(self.ranges)):
+                x = np.array([p['radius_mm'] for p in pts if self._range_index(p['lba']) == i])
+                if len(x) < 2 or np.any(np.diff(x) > 2 * gap_mm + .002):
+                    sparse = True
+                    break
+                y = curve(x)
+                chord = y[:-2] + (y[2:] - y[:-2]) * np.diff(x)[:-1] / (x[2:] - x[:-2])
+                if np.any(abs(y[1:-1] - chord) > LOO_ERROR_DEG):
+                    sparse = True
+                    break
+        if (not errors or unread or unchecked or sparse or unfinished or 'failed_check_count' in stats
+                or (self._saved_fit and limit and pending - done)
                 or stats['independent_rms_deg'] > max(.5, 2 * np.median([m['sigma_deg'] for m in self.correction_checks]))):
             # A check the limits left out, or a span with no successful check, is not validation: the outer
             # radii could stay unchecked while the inner checks pass (stress test, 2026-12-05).
