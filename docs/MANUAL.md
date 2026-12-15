@@ -269,6 +269,7 @@ python -m discprobe --lang zh guide
 | `NO_COLOR=1` | 只关颜色，动画保留 |
 | `CI=1` | 不要动画 |
 | `DISCPROBE_GEO_REFINE=slope` | `geo` 加密测点改回旧的坡度判据，不用默认的留一法（弯曲盘上更慢），只供对照 |
+| `DISCPROBE_GEO_FREE` | 试验性角度修正。默认 `off` 保持原来的全范围加测。`shadow` 照常测量，在 `summary.json` 的 `geo_free` 里记录误差对比和预计能省的测量次数。`on` 让 DVD 和 CD 先用已有测点修正，在新位置检查，只在需要的地方补测。急弯、读数不够可靠或按角度测量的蓝光盘仍可能需要全范围加测。 |
 | `DISCPROBE_PCAL_READER=v1` 或 `v2` | 选择照片读取器。默认 `v2`（1.0.0 起），它修正下采样的符号；`v1` 保留原来的符号。两版的已存读数均可套用，混合版本的照片须用同一版整批重读 |
 | `DISCPROBE_PHOTO_CACHE=0` | `photo` 每次都从头读每一张照片。默认把每张照片的读数存在这次测量的 `.photo-readings` 文件夹里，再读时只读新加的照片；照片内容、读取器、盘种或参数一变就重读，结果和从头读一样 |
 | `DISCPROBE_PHOTO_THREADS` | `photo` 读照片时最多用几个线程（也可用 `photo --threads N`）。默认是逻辑核数的一半、最多 4 个，双线程的笔记本只用 1 个，桌面和浏览器还有一个核可用；线程多少不改变读数 |

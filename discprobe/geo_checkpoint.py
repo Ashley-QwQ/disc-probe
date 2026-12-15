@@ -120,7 +120,7 @@ class Checkpoint:
         self.written += len(rows)
 
     def save(self, ladder):
-        fit = ladder.result() if ladder.cov is not None else None
+        fit = ladder.result() if ladder.cov is not None or ladder._saved_fit else None
         if fit is None and ladder.targets:
             fit = dict(u=ladder.u, v=ladder.v, c_deg=math.degrees(ladder.c),
                        period_ms=ladder.T * 1000, reference_lba=ladder.ref,

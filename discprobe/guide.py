@@ -90,6 +90,11 @@ def _parsed(report: dict, key: str) -> dict:
     return (report.get(key) or {}).get("parsed") or {}
 
 
+def _correction_error(validation, default=None):
+    key = 'ladder_cv_rms_deg' if 'ladder_cv_rms_deg' in validation else 'repeat_cv_rms_deg'
+    return validation.get(key, default)
+
+
 class Result:
     def __init__(self, path: str, kind: str, tag: str | None, stamp: str):
         self.path, self.kind, self.tag = path, kind, tag or ""
@@ -157,7 +162,7 @@ class Result:
             return ("r0_mm" in self.fit and not self.stopped and reached and self.zones() >= 5
                     and isinstance(r2, (int, float)) and not isinstance(r2, bool) and r2 >= 0.99)
         return ("u" in self.fit and not self.stopped and reached and self.rungs() >= MIN_RUNGS
-                and (self.fit.get('correction_validation', {}).get('repeat_cv_rms_deg', float('inf')) <= BAD_SIGMA_DEG
+                and (_correction_error(self.fit.get('correction_validation', {}), float('inf')) <= BAD_SIGMA_DEG
                      or self.fit.get("chi2_per_dof", 0) <= MAX_LATEST_CHI2))
 
     @property
@@ -175,7 +180,7 @@ class Result:
         local_use = radius_range is not None and self.fit.get('completion_status') in ('candidates_exhausted', 'partial_readable', 'coverage_incomplete')
         complete = self.geo_complete() or (local_use and 'u' in self.fit and not self.stopped and self.rungs() >= MIN_RUNGS)
         validation = self.fit.get('correction_validation')
-        sigma = validation.get('repeat_cv_rms_deg') if validation else self.sigma
+        sigma = _correction_error(validation) if validation else self.sigma
         return (complete and (sigma is None or sigma <= BAD_SIGMA_DEG)
                 and (radius_range is None or range_warning(self.fit, radius_range) is None)
                 and not self.drive_changed())
@@ -196,7 +201,7 @@ class Result:
             return "narrow span"
         validation = self.fit.get('correction_validation')
         if validation:
-            return 'good' if validation.get('repeat_cv_rms_deg', float('inf')) <= GOOD_SIGMA_DEG else 'usable'
+            return 'good' if _correction_error(validation, float('inf')) <= GOOD_SIGMA_DEG else 'usable'
         return "good" if self.sigma is not None and self.sigma <= GOOD_SIGMA_DEG and self.fit.get("chi2_per_dof", 0) <= 2 else "usable"
 
     def rotation(self) -> str | None:
@@ -221,6 +226,8 @@ class Result:
             span = f.get("measured_span_mm") or ["?", "?"]
             if f.get('correction_validation'):
                 validation = f['correction_validation']
+                if 'ladder_cv_rms_deg' in validation:
+                    return geo_summary(f, self.rungs()) + state
                 return (f"{self.rungs()} rungs, corrected rms {validation['residual_rms_deg']:.2f} deg, "
                         f"repeat CV {validation['repeat_cv_rms_deg']:.2f} deg, {span[0]}-{span[1]} mm{state}")
             return (f"{self.rungs()} rungs, rms {f.get('residual_rms_deg', 0):.2f} deg, "
@@ -417,8 +424,11 @@ def install_blocker(geo_summary: str, allow_simulated: bool = False, radius_rang
     if chi2 is not None and chi2 > MAX_LATEST_CHI2:
         return (f"this run's fit leaves chi2/dof {chi2:.1f}; `results` already treats it as unusable, and a "
                 f"preset is not the place to try it.")
-    sigma = (_quality_number(validation, 'repeat_cv_rms_deg') if validation else
-             _quality_number(fit, "angle_sigma_measured_span_deg"))
+    if validation:
+        key = 'ladder_cv_rms_deg' if 'ladder_cv_rms_deg' in validation else 'repeat_cv_rms_deg'
+        sigma = _quality_number(validation, key)
+    else:
+        sigma = _quality_number(fit, "angle_sigma_measured_span_deg")
     if sigma is not None and sigma > BAD_SIGMA_DEG:
         return (f"this run is too noisy to rely on: angles are known to only {sigma:.2f} deg over the measured "
                 f"span ({_angle(sigma)}). Another speed usually helps; `results` lists what you have.")
@@ -883,8 +893,12 @@ def after_geo(args, res: dict, out: str) -> list[str]:
     if res.get('correction_file'):
         s = res['correction_validation']
         correction = ' --correction ' + short(os.path.join(out, res['correction_file']))
-        lines = ["Track pitch varies. Extra repeated points were measured and a smooth angle correction was saved.",
-                 f"Correction residual: rms {s['residual_rms_deg']:.3f} deg, max {s['residual_max_deg']:.3f} deg; repeat CV {s['repeat_cv_rms_deg']:.3f} deg.",
+        if 'ladder_cv_rms_deg' in s:
+            lines = ["The angle correction uses the original measurements and checks at new positions."]
+        else:
+            lines = ["Track pitch varies. Extra repeated points were measured and a smooth angle correction was saved.",
+                     f"Correction residual: rms {s['residual_rms_deg']:.3f} deg, max {s['residual_max_deg']:.3f} deg; repeat CV {s['repeat_cv_rms_deg']:.3f} deg."]
+        lines += [
                  f"Extra probing took {s['elapsed_s']:.1f} s. Thin radius intervals (mm): {s['thin_intervals_mm']}.",
                  f"Measured radius range: {span[0]}-{span[1]} mm. Outside measured intervals is extrapolation.",
                  "The correction is used automatically with this geometry. To disable extra probing on a new run, use geo --no-auto-correction.",
