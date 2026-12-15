@@ -140,6 +140,15 @@ def calibration_record(run):
     return record if isinstance(record, dict) else {}
 
 
+def _can_resume(run, rungs):
+    from .geo import resume_supported
+    if not resume_supported(run.summary, run.media):
+        return False
+    if run.fit.get('completion_status') == 'correction_unvalidated':
+        return (Path(run.path) / 'probes.json').is_file()
+    return bool(run.summary.get('checkpoint') or rungs >= 6)
+
+
 def calibration_issue(run, record, *, full=False):
     """Assess legacy runs as well as runs with a recorded calibration outcome."""
     fit = run.fit
@@ -156,13 +165,11 @@ def calibration_issue(run, record, *, full=False):
     verdict = guide.result_verdict(run, run.media)
     if not (gaps or record.get('ok') is False or verdict not in ('good', 'usable')):
         return None
-    from .geo import resume_supported
     return dict(missing_mm=gaps, reason=record.get('reason') or run.stopped, verdict=verdict,
                 **({'span_mm': fit.get('measured_span_mm')} if gaps else {}),
                 **({'skipped_mm': fit['skipped_mm']} if fit.get('skipped_mm') else {}),
                 stopped=bool(run.stopped or verdict == 'stopped_early'),
-                can_resume=run.kind == 'geo' and (run.summary.get('checkpoint') or run.rungs() >= 6)
-                and resume_supported(run.summary, run.media))
+                can_resume=run.kind == 'geo' and _can_resume(run, run.rungs()))
 
 
 def _relative(root, value):
@@ -442,6 +449,8 @@ def measurement_retry(run, args, points, coverage, timing_advice):
     rotation = run.rotation()
     jitter = guide._jitter(run.summary)
     fit = run.fit
+    if fit.get('completion_status') == 'correction_unvalidated' and coverage.get('can_resume'):
+        return dict(retry_kind='rung')
     if run.kind == 'geo' and (fit.get('failed_candidates') or points and
                              (run.summary.get('checkpoint') or retryable_read_stop(reason))):
         kind = 'rung'
@@ -496,12 +505,10 @@ def measurement(run):
     coverage_result = {}
     if run.kind == 'geo' and 'u' in run.fit:
         from .coverage import assess_range, default_range, readable_end, uncovered_gaps
-        from .geo import resume_supported
         required = default_range(run.media, run.fit.get('measured_span_mm'), readable_end(run.fit))
         if required:
             coverage_result = dict(missing_mm=uncovered_gaps(run.fit, assess_range(run.fit, required)),
-                                   can_resume=(checkpoint is not None or len(points) >= 6)
-                                   and resume_supported(run.summary, run.media))
+                                   can_resume=_can_resume(run, len(points)))
     detail = dict(points=points, stopped=run.stopped, span_mm=run.fit.get('measured_span_mm'),
                 sigma_deg=run.fit.get('angle_sigma_measured_span_deg'),
                 completion_status=run.fit.get('completion_status'), coverage=run.fit.get('coverage'),

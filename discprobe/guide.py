@@ -126,6 +126,8 @@ class Result:
     def rungs(self) -> int:
         if checkpoint := self.summary.get('checkpoint'):
             return checkpoint['rungs']
+        if 'saved_rungs_min' in self.fit:
+            return self.fit['saved_rungs_min']
         try:
             with open(os.path.join(self.path, "targets.csv"), encoding="utf-8") as f:
                 return max(0, sum(1 for _ in f) - 1)
@@ -859,6 +861,13 @@ def after_geo(args, res: dict, out: str) -> list[str]:
     span = res.get("measured_span_mm") or [25.8, 54.4]
     correction = ""
     lines = []
+    if res.get('completion_status') == 'correction_unvalidated':
+        from .geo import resume_supported
+        if resume_supported(summary, media):
+            drive = f" --drive {args.drive}" if getattr(args, 'drive', None) else ""
+            return _state_lines(res, [
+                "The angle correction did not pass. Use the same disc and drive to finish the checks.",
+                f"  {PROG} geo{flag}{drive} --resume {short(out)}"], [])
     if res.get('completion_status') == 'coverage_incomplete':
         from .coverage import assess_range, default_range, readable_end, uncovered_gaps
         required = default_range(args.media, span, readable_end(res))

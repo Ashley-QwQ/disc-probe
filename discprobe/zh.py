@@ -234,8 +234,7 @@ TEXT = {
     "invalid disc code": "光盘代号无效",
     "work record could not be saved: {a}": "无法保存作品记录：{a}",
     # calibrate, photo and presets help
-    "read only missing radii on the same measurement disc": "只补测同一张测量盘上缺失的半径",
-    "read missing radii on the same disc using a saved geometry run": "用已保存的几何测量，在同一张盘上补测缺失的半径",
+    "use the same disc and drive to finish missing radii or angle correction checks": "用原来的测量盘和光驱，补测缺失的半径或完成角度修正检查",
     "write live geometry and progress events as JSON lines to stdout": "把即时几何测量和进度事件以 JSON 行输出到标准输出",
     "save a manual along-track residual in mm": "保存手动对齐的沿轨残差（毫米）",
     "check a recorded disc without writing": "只读排查已刻录的盘",
@@ -491,6 +490,8 @@ TEXT = {
     "candidates_exhausted": "候选耗尽，仅部分完成",
     "partial_readable": "仅部分区域可读",
     "correction_unvalidated": "修正未通过独立检查",
+    "The saved angle measurements are incomplete or invalid.": "保存的角度测量数据不完整或有误。",
+    "The angle correction did not pass. Use the same disc and drive to finish the checks.": "角度修正未通过检查。请用原来的盘和光驱续测，完成检查。",
     "correction_incomplete": "修正数据不足",
     "unwrap_ambiguous": "整圈计数存在歧义",
     "EXTRAPOLATION: requested radii {requested} mm extend outside measured intervals {measured} mm; extrapolated radii {extra} mm. Local angle sigma does not validate this range.": "外推警告：使用半径 {requested} 毫米超出实测区间 {measured} 毫米；外推半径为 {extra} 毫米。局部角度误差小，不能证明此范围可用。",
@@ -1558,6 +1559,8 @@ TEXT = {
     "CD audio track only: where this drive's READ CD completes, in bytes before the end of the sector in the burned audio stream (HP BU20N 0, PLDS DU-8A5LH -603)": "仅用于 CD 音轨：这台光驱的 READ CD 在扇区末尾之前多少字节完成，以刻进去的音轨字节流计（HP BU20N 为 0，PLDS DU-8A5LH 为 -603）",
     "summary.json of a geo run, its folder, latest, or pick to choose": "geo 结果的 summary.json、它所在的文件夹、latest（最新一次可靠的结果），或 pick（手动选）",
     "greyscale picture to threshold instead of the grid test": "用这张灰度图代替网格测试图",
+    "centre a flat greyscale picture on the disc without wrapping it into a ring. Set its long side with --diameter-mm": "灰度图平铺在盘面中央，不会卷成环带。用 --diameter-mm 设置图片长边",
+    "--r-max limits the disc area written. To resize the picture, use --diameter-mm.": "--r-max 限制写入范围。要调整图片大小，请用 --diameter-mm。",
     "prepared boolean design (True = dark), 6000 x 6000 cells of 0.02 mm, data-side view": "准备好的布尔图案（True 为深色），6000 x 6000 格，每格 0.02 mm，从数据面看",
     "prepared boolean design (True = dark), data-side view, spanning the 120 mm disc: 6000 x 6000 (20 um cells), 12000 x 12000 (10 um) or 24000 x 24000 (5 um)":
         "准备好的布尔图案（True 为深色），从数据面看，铺满 120 mm 的盘：6000 x 6000（每格 20 µm）、12000 x 12000（10 µm）或 24000 x 24000（5 µm）",
