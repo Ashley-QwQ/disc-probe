@@ -47,9 +47,11 @@
     color-scheme: light;
     --paper: #ebe7e0; --paper-2: #e4dfd7; --ink: #1d1b18; --ink-2: #5d5850; --ink-3: #8a847a;
     --rule: #cfc9bf; --rule-strong: #a9a297; --copper: #a8693c;
+    /* words only: ink-3 and copper are for lines, rings and big marks; small type on paper needs 4.5:1 (DESIGN.md Colors) */
+    --ink-3-text: #66615a; --copper-text: #8a552e;
     /* Only the disc has colour (DESIGN.md): done is ink with a tick, what needs the person is copper, an
        error is copper in bold with its picture. No green, no red. */
-    --good: var(--ink); --warn: var(--copper); --unknown: #6f6a62;
+    --good: var(--ink); --warn: var(--copper); --unknown: #66615a; --warn-text: var(--copper-text);
     /* The page is a sheet of glass held just above the scene: the bars, buttons and paper are all on the glass,
        one plane, and throw shadows down away from the lamp (up right): lower left, as the scene's own shadows.
        How far depends on what lies under each: on the drive (just under the glass) a short shadow; on the bare
@@ -89,9 +91,10 @@
     color-scheme: dark;
     --paper: #0a1114; --paper-2: #121a1e; --ink: #eef0ee; --ink-2: #a6b0b3; --ink-3: #7b868a;
     --rule: #202d33; --rule-strong: #3a4a51; --copper: #e0ab5c;
-    --good: var(--ink); --warn: var(--copper); --unknown: #a6b0b3;
+    --ink-3-text: var(--ink-3); --copper-text: var(--copper);   /* both already pass on the night ground */
+    --good: var(--ink); --warn: var(--copper); --unknown: #a6b0b3; --warn-text: var(--copper-text);
     /* night B, deep teal (2026-11-14, for 1.0.0): paper under the lamp is light; on it, ink and a darker copper */
-    --lit-paper: #ece6d8; --lit-ink: #22231f; --lit-ink-2: #55554c; --lit-ink-3: #7b796d; --lit-copper: #8f5628;
+    --lit-paper: #ece6d8; --lit-ink: #22231f; --lit-ink-2: #55554c; --lit-ink-3: #7b796d; --lit-ink-3-text: #67665c; --lit-copper: #8f5628;
     --glass-ink: rgb(10 17 20 / .85);   /* night: a shadow is the ground the lamp misses, never darker than it */
     --glass-edge: inset -1px 1px 0 rgb(255 255 255 / .1); --glass-edge-drop: drop-shadow(1px -1px 0 rgb(255 255 255 / .12));
     --dvd: linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a);
@@ -249,7 +252,7 @@
   .keys-card dd { margin: 0; color: var(--ink-2); }
   .keys-card kbd { min-width: 26px; padding: 2px 7px; border: 1px solid var(--rule-strong); border-bottom-width: 2px; border-radius: 4px;
     font: 600 13px/1.4 var(--mono); text-align: center; color: var(--ink); }
-  .keys-card p { margin: 16px 0 0; font-size: 14px; color: var(--ink-3); }
+  .keys-card p { margin: 16px 0 0; font-size: 14px; color: var(--ink-3-text); }
   .keys-card .keys-close { margin-top: 14px; }
   .set-row { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
   .set-seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 4px; overflow: hidden; }
@@ -316,7 +319,7 @@
   :root[data-mode]:not([data-mode=""]) .top > .back { flex-shrink: 0; }     /* the mark never squeezes the back button */
   /* folded, the release follows the mark, quiet */
   .wm-ver { position: absolute; left: 100%; top: 50%; margin-left: .6em; font-size: .4em; font-weight: 600; font-stretch: 100%; white-space: nowrap;
-    letter-spacing: .02em; color: var(--ink-3); transform: translateY(-50%); translate: 0 .12em; opacity: 0; pointer-events: none; }
+    letter-spacing: .02em; color: var(--ink-3-text); transform: translateY(-50%); translate: 0 .12em; opacity: 0; pointer-events: none; }
   .wm-ver:empty { display: none; }
   :root[data-mode]:not([data-mode=""]) .top .wm-ver { opacity: 1; }
   @media (max-width: 480px) {
@@ -344,7 +347,7 @@
   .btn-lang { font-weight: 600; font-stretch: 110%; padding: 0 14px; }
   .btn .icon { width: 24px; height: 24px; }
 
-  .kind { min-height: 52px; padding: 0 18px; font-size: 19px; border: 1px solid transparent; background: none; cursor: pointer; color: var(--ink-3); font-weight: 600; font-stretch: 110%; border-radius: 4px; transition: color var(--t) var(--ease), border-color var(--t) var(--ease); }
+  .kind { min-height: 52px; padding: 0 18px; font-size: 19px; border: 1px solid transparent; background: none; cursor: pointer; color: var(--ink-3-text); font-weight: 600; font-stretch: 110%; border-radius: 4px; transition: color var(--t) var(--ease), border-color var(--t) var(--ease); }
   .kind:hover { color: var(--ink); }
   .kind[aria-pressed="true"] { color: var(--ink); background: var(--paper-2); }
   .tools .drive-entry { font: inherit; min-height: 0; height: var(--row); padding: 0 12px; color: var(--ink); align-items: center; align-self: center; }
@@ -379,7 +382,7 @@
     .next-key { display: inline-flex; }
     #back, #lang, #sound, #theme, #settings { position: relative; }
     .key-cap { display: block; position: absolute; left: 50%; top: calc(100% - 6px); transform: translateX(-50%); padding: 0 4px;
-      font: 600 10px/14px var(--mono); letter-spacing: .04em; color: var(--ink-3); border: 1px solid var(--rule); border-radius: 4px;
+      font: 600 10px/14px var(--mono); letter-spacing: .04em; color: var(--ink-3-text); border: 1px solid var(--rule); border-radius: 4px;
       pointer-events: none; white-space: nowrap; }
     #back .key-cap { left: 30px; }
     .key-cap, .next-key kbd { opacity: 0; transition: opacity 400ms var(--ease) 150ms; }
@@ -440,7 +443,7 @@
   .cal-ruler[data-row2] { top: calc(var(--edge) + var(--row)); }
   .cal-ruler[hidden] { display: none; }
   .cal-ruler .step { min-width: 5.2em; display: grid; grid-template-rows: 1fr auto auto; gap: 4px; }   /* a short step still has room for its name */
-  .cal-ruler .name { align-self: end; font-size: 15px; font-weight: 600; font-stretch: 110%; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
+  .cal-ruler .name { align-self: end; font-size: 15px; font-weight: 600; font-stretch: 110%; color: var(--ink-3-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
   .cal-ruler .step[data-s="done"] .name { color: var(--ink-2); }
   .cal-ruler .step[data-s="now"] .name { color: var(--ink); }
   .cal-ruler .tick { width: 12px; height: 12px; fill: none; stroke: var(--ink); stroke-width: 1.6; flex: none; }
@@ -449,8 +452,8 @@
   .cal-ruler .step[data-s="now"] .line { background: color-mix(in srgb, var(--copper) 30%, var(--rule)); }
   .cal-ruler .line i { position: absolute; inset: 0 auto 0 0; background: var(--copper); }
   .cal-ruler .step[data-dashed] .line { height: 0; background: none; border-top: 3px dotted var(--rule-strong); }
-  .cal-ruler .len { font: 12px var(--mono); color: var(--ink-3); white-space: nowrap; }
-  .cal-ruler .step[data-s="now"] .len { color: var(--copper); }
+  .cal-ruler .len { font: 12px var(--mono); color: var(--ink-3-text); white-space: nowrap; }
+  .cal-ruler .step[data-s="now"] .len { color: var(--copper-text); }
   @media (max-width: 900px) { .cal-ruler { display: none; } }
   /* the calibration stage (calstage.js): the burner from straight above, its shell see-through, the disc in front */
   :root.cal-staged { --cal-top: calc(var(--edge) + 2 * var(--row)); --cal-bottom: calc(var(--foot) + 16px); }
@@ -476,6 +479,7 @@
   :root[data-theme="dark"].cal-staged .cal { --cal-paper: var(--lit-paper);
     --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3: var(--lit-ink-3);
     --rule: color-mix(in srgb, var(--lit-ink) 22%, transparent); --copper: var(--lit-copper);
+    --ink-3-text: var(--lit-ink-3-text); --copper-text: var(--lit-copper); --warn-text: var(--lit-copper); --unknown: var(--lit-ink-2);
     color: var(--ink); }   /* lit paper: ink words (night B; newplan.css .np-sheet) */
   .cs-art { position: relative; width: min(100cqw, calc(100cqh * var(--cs-aspect))); }
   .cs-art > img, .cs-art > canvas { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
@@ -506,8 +510,8 @@
   .cal .cal-say { margin: 0; font-size: 17px; line-height: 1.6; color: var(--ink); max-width: 34em; }
   .cal svg.chart .now { stroke: var(--ink-3); stroke-dasharray: 3 4; stroke-width: 1; }
   .cal svg.chart .axis { stroke: var(--ink-3); stroke-width: 1; }
-  .cal svg.chart .still { fill: var(--ink-3); font-size: 15px; }
-  .cal svg.chart text { fill: var(--ink-3); font: 13px var(--mono); }
+  .cal svg.chart .still { fill: var(--ink-3-text); font-size: 15px; }
+  .cal svg.chart text { fill: var(--ink-3-text); font: 13px var(--mono); }
   /* narrow windows: the stage on top, the paper under it scrolling on its own; the side button gives way */
   @media (max-width: 900px) {
     :root.cal-staged { --cal-top: calc(var(--edge) + var(--row) + 16px); --cal-drive-height: min(30dvh, 260px); }
@@ -527,8 +531,8 @@
   .cal .cal-stamp b { grid-row: span 3; padding: 4px 12px; border: 2px solid var(--ink); border-radius: 4px; font-weight: 800; font-stretch: 112%; white-space: nowrap; }
   .cal .cal-stamp dl { display: contents; }
   .cal .cal-stamp div { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 12px; font-size: 16px; }
-  .cal .cal-stamp dt { color: var(--ink-3); } .cal .cal-stamp dd { margin: 0; }
-  .cal .cal-stamp dd.act { color: var(--copper); font-weight: 600; }
+  .cal .cal-stamp dt { color: var(--ink-3-text); } .cal .cal-stamp dd { margin: 0; }
+  .cal .cal-stamp dd.act { color: var(--copper-text); font-weight: 600; }
   @media (max-width: 560px) {
     .cal .cal-stamp:not([data-adoption]) { grid-template-columns: minmax(0, 1fr); }
     .cal .cal-stamp:not([data-adoption]) b { grid-row: auto; justify-self: start; }
@@ -537,7 +541,7 @@
     padding: 10px 12px 10px 16px; border: 1px solid var(--copper); border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 17px; }
   .cal-callback[hidden] { display: none; }
   .cal-callback button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--ink); color: var(--paper); font: inherit; cursor: pointer; }
-  .cal .steps { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 17px; font-weight: 600; font-stretch: 110%; color: var(--ink-3); }
+  .cal .steps { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 17px; font-weight: 600; font-stretch: 110%; color: var(--ink-3-text); }
   .cal .steps li[aria-current="step"] { color: var(--ink); }
   .cal .steps li.done { color: var(--ink-2); }
   .cal h2 { margin: 0; font-weight: 800; font-stretch: 118%; font-size: clamp(32px, 3vw, 52px); line-height: 1.08; text-wrap: balance; }
@@ -551,7 +555,7 @@
   .cal details pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.6 var(--mono); }
   .cal .cal-details { border-top: 1px solid var(--rule); }
   .cal .cal-advanced { padding-inline-start: 16px; }
-  .cal .cal-aside { margin: 0; color: var(--ink-3); font-size: 15px; font-weight: 400; line-height: 1.6; max-width: 40em; }
+  .cal .cal-aside { margin: 0; color: var(--ink-3-text); font-size: 15px; font-weight: 400; line-height: 1.6; max-width: 40em; }
   .cal .cal-aside code { font: 13px var(--mono); color: var(--ink-2); word-break: break-all; }
   .cal .cal-aside .btn { min-height: 0; padding: 2px 6px; margin-left: -6px; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
   .cal .choices { display: grid; gap: 10px; }
@@ -561,7 +565,7 @@
   .cal .choice b { font-size: 18px; font-weight: 600; }
   .cal .choice span { grid-column: 2; color: var(--ink-2); font-size: 16px; }
   .cal .readout { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 24px; margin: 0; }
-  .cal .readout dt { font-size: 15px; color: var(--ink-3); }
+  .cal .readout dt { font-size: 15px; color: var(--ink-3-text); }
   .cal .readout dd { margin: 2px 0 0; font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .cal .note { display: flex; gap: 10px; align-items: flex-start; font-size: 18px; padding: 12px 14px; margin: 0; border-radius: 4px; }
   .cal .note p { min-width: 0; }
@@ -569,7 +573,7 @@
   .cal .note.flash { animation: note-flash 520ms ease-in-out 3; }
   @keyframes note-flash { 50% { background: color-mix(in srgb, var(--copper) 18%, transparent); } }
   .cal .note .icon { flex: none; width: 24px; height: 24px; margin-top: 2px; }
-  .cal .note[data-s="good"] { color: var(--good); } .cal .note[data-s="warn"] { color: var(--warn); } .cal .note[data-s="error"] { color: var(--copper); font-weight: 700; } .cal .note[data-s="unknown"] { color: var(--unknown); }
+  .cal .note[data-s="good"] { color: var(--good); } .cal .note[data-s="warn"] { color: var(--warn-text); } .cal .note[data-s="error"] { color: var(--copper-text); font-weight: 700; } .cal .note[data-s="unknown"] { color: var(--unknown); }
   
   .cal .note p { margin: 0; } .cal .note small { display: block; color: var(--ink-2); font-size: 16px; margin-top: 4px; }
   .cal .demo { justify-self: start; min-height: 44px; padding: 0 16px; border: 1px dashed var(--rule-strong); border-radius: 4px; background: none; color: var(--ink-2); cursor: pointer; font: inherit; font-size: 15px; }
@@ -577,13 +581,13 @@
   .cal .chart { width: 100%; height: auto; display: block; }
   .cal .chart .axis { stroke: var(--rule-strong); stroke-width: 1; fill: none; }
   .cal .chart .grid { stroke: var(--rule); stroke-width: 1; }
-  .cal .chart text { fill: var(--ink-3); font: 13px var(--font); font-variant-numeric: tabular-nums; }
+  .cal .chart text { fill: var(--ink-3-text); font: 13px var(--font); font-variant-numeric: tabular-nums; }
   .cal .chart .band { fill: color-mix(in srgb, var(--copper) 18%, transparent); }
   .cal .chart .fit { stroke: var(--copper); stroke-width: 2; fill: none; }
   .cal .chart .pt { fill: var(--ink); } .cal .chart .bar { position: static; display: inline; stroke: var(--ink-3); stroke-width: 1.2; }
   .cal .chart .pt.new { animation: pt-in 300ms var(--ease) both; }
   @keyframes pt-in { from { opacity: 0; transform: translateY(-6px); } }
-  .cal .qr { width: 168px; height: 168px; border: 1px solid var(--rule-strong); display: grid; place-items: center; color: var(--ink-3); font-size: 15px; background:
+  .cal .qr { width: 168px; height: 168px; border: 1px solid var(--rule-strong); display: grid; place-items: center; color: var(--ink-3-text); font-size: 15px; background:
       repeating-linear-gradient(0deg, transparent 0 11px, var(--rule) 11px 12px), repeating-linear-gradient(90deg, transparent 0 11px, var(--rule) 11px 12px); }
   .cal .row { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
   .cal .name-field { display: grid; gap: 8px; margin-top: 18px; font-size: 17px; color: var(--ink-2); }
@@ -703,9 +707,9 @@
   .floor-log .fl-lines > *, .floor-log .fl-meter { overflow: hidden; text-overflow: ellipsis; }
   .floor-log .fl-line { opacity: calc(1 - var(--age, 0) * .13); }
   .floor-log .fl-line:last-child { color: var(--ink); }
-  .floor-log .command { color: var(--ink-3); }
-  .floor-log .warning { color: var(--copper); }
-  .floor-log .error { color: var(--warn); }
+  .floor-log .command { color: var(--ink-3-text); }
+  .floor-log .warning { color: var(--copper-text); }
+  .floor-log .error { color: var(--warn-text); }
   .floor-log .fl-meter { min-height: 1.5em; margin-top: 4px; color: var(--ink); }
   /* while the title lies on the floor, the panel keeps it only for screen readers */
   :root:not(.fl-off) .cal.floor-titled > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

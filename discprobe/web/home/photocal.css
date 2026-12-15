@@ -26,7 +26,7 @@
 .pc-steps { position: absolute; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1.8fr .8fr 1fr 1fr; width: min(550px,46vw); margin: 0; padding: 0; list-style: none; gap: 4px; font-size: 14px; font-weight: 600; }
 .pc-steps li { position: relative; padding: 0 0 9px; border-bottom: 3px solid var(--ink); white-space: nowrap; }
 .pc-steps li[aria-current] { border-color: var(--copper); }
-.pc-steps small { position: absolute; top: 100%; margin-top: 5px; left: 0; font-size: 12px; font-weight: 400; color: var(--copper); }
+.pc-steps small { position: absolute; top: 100%; margin-top: 5px; left: 0; font-size: 12px; font-weight: 400; color: var(--copper-text); }
 .pc-content { position: absolute; top: calc(var(--edge) + var(--row) + 16px); bottom: calc(var(--foot) + 16px); left: var(--edge); right: var(--edge); display: grid; grid-template-columns: minmax(0,1fr) minmax(340px,30%); gap: 24px; }
 .pc-viewport { position: relative; min-width: 0; overflow: hidden; border-radius: var(--radius); background: var(--paper-2); touch-action: none; }
 .pc-page:not(.pc-has-photo) .pc-viewport { background: transparent; border: 1px dashed var(--ink-2); }
@@ -156,8 +156,8 @@
 .pc-local { margin-right: auto !important; color: var(--ink-2); font-size: 14px; filter: var(--glass-desk-drop, none); }
 .pc-next { min-height: var(--row); padding: 0 24px; font-size: 19px; font-weight: 800; font-stretch: 118%; }
 .pc-next .pc-icon { order: 2; }
-.pc-next-why { color: var(--copper); font-size: 15px; }
-.pc-message { position: absolute; z-index: 8; left: var(--edge); bottom: calc(var(--foot) + 24px); max-width: min(580px,60%); padding: 12px 16px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--glass-desk, none); color: var(--copper); pointer-events: none; }
+.pc-next-why { color: var(--copper-text); font-size: 15px; }
+.pc-message { position: absolute; z-index: 8; left: var(--edge); bottom: calc(var(--foot) + 24px); max-width: min(580px,60%); padding: 12px 16px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--glass-desk, none); color: var(--copper-text); pointer-events: none; }
 .pc-message:empty { display: none; }
 .pc-shortcuts, .pc-minimap, .pc-focus-readout { display: none; }
 .pc-loupe { position: absolute; z-index: 5; pointer-events: none; aspect-ratio: 1; border-radius: 50%; filter: var(--glass-desk-drop, none); }
@@ -278,13 +278,13 @@
   --paper: var(--lit-paper); --paper-2: color-mix(in srgb, var(--lit-ink) 7%, var(--lit-paper));
   --rule-strong: color-mix(in srgb, var(--lit-ink) 45%, transparent);
   --input: var(--lit-paper); --raised: var(--lit-paper); --panel: var(--lit-paper);
-  --text: var(--lit-ink); --text-secondary: var(--lit-ink-2); --text-faint: var(--lit-ink-3);
+  --text: var(--lit-ink); --text-secondary: var(--lit-ink-2); --text-faint: var(--lit-ink-3-text);
   --line: color-mix(in srgb, var(--lit-ink) 22%, transparent); --line-control: color-mix(in srgb, var(--lit-ink) 55%, transparent);
   --primary: var(--lit-copper); --focus: var(--lit-copper);
   color-scheme: light;
 }
 .pc-paper :is(select, input:not([type="range"])) { background: var(--paper); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
-.pc-paper a { color: var(--copper); }
+.pc-paper a { color: var(--copper-text); }
 
 /* ---- the photo step, read at a glance: a headline, the strip, the phone, the disc number; the rest under "More" */
 .pc-has-photo .pc-why { display: none; }

@@ -169,7 +169,7 @@ test('symmetric nicely rounded axes, themes and English labels', () => {
   assert.match(svg, />radius mm<\/text>/);
   assert.match(svg, /not read yet/);
   assert.doesNotMatch(svg, /还没读到|转角偏差|半径/);
-  for (const variable of ['--ink', '--ink-3', '--mono']) assert.ok(svg.includes(`var(${variable})`));
+  for (const variable of ['--ink', '--ink-3-text', '--mono']) assert.ok(svg.includes(`var(${variable})`));
   assert.doesNotMatch(svg, /--copper|--accent|#[0-9a-f]{3,8}\b|rgba?\(/i);
 });
 

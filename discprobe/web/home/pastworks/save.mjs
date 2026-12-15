@@ -106,7 +106,7 @@ export function askConflict({ name, lang = "zh", doc = document } = {}) {
 .pw-conflict h2{margin:0 0 6px;font-size:20px;font-weight:800;font-stretch:110%}.pw-conflict p{margin:0 0 18px;color:var(--ink-2)}
 .pw-conflict div{display:flex;flex-wrap:wrap;gap:10px}
 .pw-conflict button{min-height:44px;padding:0 16px;border:1px solid var(--rule-strong);border-radius:4px;background:none;color:var(--ink);font:600 15px var(--font);cursor:pointer}
-.pw-conflict button:hover{border-color:var(--copper);color:var(--copper)}
+.pw-conflict button:hover{border-color:var(--copper);color:var(--copper-text)}
 .pw-conflict button:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
 .pw-conflict button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .pw-conflict button.primary:hover{background:var(--copper);border-color:var(--copper);color:var(--paper)}`;

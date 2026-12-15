@@ -43,15 +43,16 @@
 :root[data-theme="dark"] .pw-focus-paper, :root[data-theme="dark"] .pw-paper::before { border-image-source: url(newplan/paper_dark.webp); }
 :root[data-theme="dark"] .pw-paper::before { opacity: .8; }
 /* Night B: the dark theme's paper lies under the lamp and is light (about #ece6d8), so its words are ink. */
-:root[data-theme="dark"] :is(.pw-paper, .pw-focus) { --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3: var(--lit-ink-3); --rule: rgb(34 35 31 / .22); --copper: var(--lit-copper); }
+:root[data-theme="dark"] :is(.pw-paper, .pw-focus) { --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3: var(--lit-ink-3); --rule: rgb(34 35 31 / .22); --copper: var(--lit-copper);
+  --ink-3-text: var(--lit-ink-3-text); --copper-text: var(--lit-copper); --warn-text: var(--lit-copper); --unknown: var(--lit-ink-2); }
 .pw-heading { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 6px 24px; padding-bottom: 18px;
   border-bottom: 1.5px solid var(--ink); box-shadow: 0 4px 0 -3.25px var(--ink-3); }
-.pw-count { grid-column: 1; margin: 0; font: 13px var(--mono); color: var(--ink-3); }
+.pw-count { grid-column: 1; margin: 0; font: 13px var(--mono); color: var(--ink-3-text); }
 .pw-heading h1 { margin: 0; font-size: clamp(28px, 3.1vw, 44px); font-weight: 800; font-stretch: 112%; line-height: 1.15; text-wrap: balance; }
-.pw-heading h1 small { margin-left: .5em; font-size: .42em; font-weight: 600; font-stretch: 112%; color: var(--ink-3); }
+.pw-heading h1 small { margin-left: .5em; font-size: .42em; font-weight: 600; font-stretch: 112%; color: var(--ink-3-text); }
 /* sort: two words on the form, the chosen one inked and underlined (no browser menu) */
 .pw-sort { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 18px; }
-.pw-sort button { padding: 6px 0; border: 0; background: none; color: var(--ink-3); font: 600 15px var(--font); font-stretch: 110%; cursor: pointer;
+.pw-sort button { padding: 6px 0; border: 0; background: none; color: var(--ink-3-text); font: 600 15px var(--font); font-stretch: 110%; cursor: pointer;
   border-bottom: 1.5px solid transparent; }
 .pw-sort button[aria-checked="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .pw-sort button:hover { color: var(--ink); }
@@ -76,10 +77,10 @@
 /* the catalogue line under each bag: number in mono, the name, the date */
 .pw-cell-name { display: flex; align-items: baseline; gap: 10px; margin-top: 12px; max-width: 100%; overflow-wrap: anywhere;
   font-weight: 700; font-stretch: 110%; border-top: .75px solid var(--rule); padding-top: 8px; }
-.pw-cell-name small { font-weight: 500; color: var(--ink-3); }
-.pw-no { flex: none; white-space: nowrap; font: 400 12px var(--mono); font-style: normal; color: var(--ink-3); }
-.pw-cell:hover .pw-cell-name, .pw-cell:focus-visible .pw-cell-name { color: var(--copper); }
-.pw-cell time { display: block; margin: 1px 0 0 32px; font: 12px var(--mono); color: var(--ink-3); }
+.pw-cell-name small { font-weight: 500; color: var(--ink-3-text); }
+.pw-no { flex: none; white-space: nowrap; font: 400 12px var(--mono); font-style: normal; color: var(--ink-3-text); }
+.pw-cell:hover .pw-cell-name, .pw-cell:focus-visible .pw-cell-name { color: var(--copper-text); }
+.pw-cell time { display: block; margin: 1px 0 0 32px; font: 12px var(--mono); color: var(--ink-3-text); }
 .pw-label { font-weight: inherit; min-width: 0; }
 /* the second catalogue line: kind and type, state, discs */
 .pw-meta { display: block; margin: 4px 0 0 32px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
@@ -87,36 +88,36 @@
 .pw-state { white-space: nowrap; }
 .pw-state svg { width: 1.05em; height: 1.05em; margin-right: 2px; vertical-align: -.17em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .pw-state-done { color: var(--ink); font-weight: 700; }
-.pw-state-failed { color: var(--copper); font-weight: 700; }
-.pw-state-unsaved { color: var(--ink-3); font-style: italic; }
+.pw-state-failed { color: var(--copper-text); font-weight: 700; }
+.pw-state-unsaved { color: var(--ink-3-text); font-style: italic; }
 /* finished and failed are stamped on the bag, the way a person would mark the sleeve */
 .pw-stamp { position: absolute; left: 8%; top: 30%; padding: 1px 7px; border: 2px solid currentColor; border-radius: var(--radius); rotate: -8deg;
   font: 800 clamp(11px, 1vw, 14px) / 1.3 var(--font); font-stretch: 115%; letter-spacing: .04em; color: var(--ink); background: rgb(255 255 255 / .2); }
-.pw-stamp-failed { color: var(--copper); }
+.pw-stamp-failed { color: var(--copper-text); }
 :root[data-theme="dark"] .pw-stamp { background: rgb(0 0 0 / .25); }
 /* search, filters and import: words on the form, like the sort */
 .pw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin-top: 18px; }
 .pw-search { display: flex; align-items: center; gap: 8px; flex: 0 1 260px; min-width: 180px; min-height: 44px; padding: 0 10px;
-  border-bottom: 1.5px solid var(--rule-strong); color: var(--ink-3); }
+  border-bottom: 1.5px solid var(--rule-strong); color: var(--ink-3-text); }
 .pw-search:focus-within { border-bottom-color: var(--copper); color: var(--ink); }
 .pw-search svg, .pw-import svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pw-search input { flex: 1; min-width: 0; height: 40px; border: 0; background: none; color: var(--ink); font: 16px var(--font); outline: none; }
-.pw-search input::placeholder { color: var(--ink-3); }
+.pw-search input::placeholder { color: var(--ink-3-text); }
 .pw-filter { display: flex; flex-wrap: wrap; gap: 2px 14px; }
-.pw-filter button { min-height: 36px; padding: 4px 0; border: 0; border-bottom: 1.5px solid transparent; background: none; color: var(--ink-3);
+.pw-filter button { min-height: 36px; padding: 4px 0; border: 0; border-bottom: 1.5px solid transparent; background: none; color: var(--ink-3-text);
   font: 600 14px var(--font); font-stretch: 105%; cursor: pointer; }
-.pw-filter button small { margin-left: 4px; font: 12px var(--mono); color: var(--ink-3); }
+.pw-filter button small { margin-left: 4px; font: 12px var(--mono); color: var(--ink-3-text); }
 .pw-filter button[aria-checked="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .pw-filter button:hover { color: var(--ink); }
 .pw-import { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; padding: 0 14px; border: 1.5px solid var(--ink);
   border-radius: var(--radius); background: none; color: var(--ink); font: 700 15px var(--font); font-stretch: 108%; cursor: pointer; }
-.pw-import:hover { border-color: var(--copper); color: var(--copper); }
+.pw-import:hover { border-color: var(--copper); color: var(--copper-text); }
 .pw-import:active { translate: 0 1px; }
 .pw-note { margin: 16px 0 0; max-width: 72ch; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
 .pw-note.pw-warn { padding-left: 12px; border-left: 2px solid var(--copper); }
 .pw-link { min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: 700 15px var(--font);
   text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.pw-link:hover { color: var(--copper); }
+.pw-link:hover { color: var(--copper-text); }
 /* the detail sheet */
 .pw-d-name { margin: 0; font-size: clamp(22px, 2.3vw, 32px); font-weight: 800; font-stretch: 112%; line-height: 1.25; }
 .pw-rename { display: block; width: 100%; padding: 2px 0; border: 0; border-bottom: 1.5px dashed transparent; background: none; color: inherit;
@@ -130,7 +131,7 @@
 .pw-d-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .pw-act { min-height: 40px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: none; color: var(--ink);
   font: 600 14px var(--font); cursor: pointer; }
-.pw-act:hover { border-color: var(--copper); color: var(--copper); }
+.pw-act:hover { border-color: var(--copper); color: var(--copper-text); }
 .pw-act:active { translate: 0 1px; }
 .pw-act:disabled { opacity: .5; cursor: wait; }
 .pw-act-strong { background: var(--ink); border-color: var(--ink); color: var(--paper); }
@@ -143,18 +144,18 @@
 :root[data-theme="dark"] .pw-fail textarea { background: rgb(0 0 0 / .25); }
 .pw-fail textarea:focus { outline: none; border-color: var(--copper); }
 .pw-d-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 22px 0 0; font-size: 15px; }
-.pw-d-facts dt { color: var(--ink-3); }
+.pw-d-facts dt { color: var(--ink-3-text); }
 .pw-d-facts dd { margin: 0; min-width: 0; }
 .pw-mono { font-family: var(--mono); font-size: .92em; }
 .pw-details h3 { margin: 24px 0 6px; padding-top: 10px; border-top: .75px solid var(--rule); font-size: 15px; font-weight: 800; font-stretch: 110%; }
-.pw-d-quiet { margin: 0; color: var(--ink-3); font-size: 15px; }
+.pw-d-quiet { margin: 0; color: var(--ink-3-text); font-size: 15px; }
 .pw-d-discs, .pw-d-log { margin: 0; padding: 0; list-style: none; }
 .pw-d-discs li { padding: 5px 0; font-size: 15px; }
 .pw-d-discs span { color: var(--ink-2); }
 .pw-code { font-weight: 800; font-stretch: 112%; }
-.pw-d-iso { display: block; color: var(--ink-3); overflow-wrap: anywhere; }
+.pw-d-iso { display: block; color: var(--ink-3-text); overflow-wrap: anywhere; }
 .pw-d-log li { display: grid; grid-template-columns: 11.5em 1fr; gap: 0 12px; padding: 4px 0; font-size: 15px; }
-.pw-d-log time { font: 12.5px / 1.9 var(--mono); color: var(--ink-3); }
+.pw-d-log time { font: 12.5px / 1.9 var(--mono); color: var(--ink-3-text); }
 .pw-d-log small { grid-column: 2; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
 /* a file held over the page */
 .pw-drop { position: absolute; inset: calc(var(--edge) + var(--row) + 16px) var(--edge) calc(var(--foot) + 16px); z-index: 3; display: grid; place-items: center;

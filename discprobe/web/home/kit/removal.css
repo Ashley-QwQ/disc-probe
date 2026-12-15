@@ -27,5 +27,5 @@
   font: 600 15px var(--font);
   cursor: pointer;
 }
-.dp-removal button:hover { border-color: var(--copper); color: var(--copper); }
+.dp-removal button:hover { border-color: var(--copper); color: var(--copper-text, var(--copper)); }
 .dp-removal button:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }

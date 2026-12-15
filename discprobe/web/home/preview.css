@@ -28,8 +28,8 @@
 .pv-file .mono, .pv-more .mono, .pv-ctl output { font-family: var(--mono); font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pv-more summary { cursor: pointer; color: var(--ink-2); font-size: 15px; }
 .pv-more p { margin: 6px 0 0; overflow-wrap: anywhere; }
-.pv-err { color: var(--warn); }
-.col p.note.pv-warn { color: var(--warn); }
+.pv-err { color: var(--warn-text); }
+.col p.note.pv-warn { color: var(--warn-text); }
 .pv-ctl { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 15px; }
 .pv-ctl input { grid-column: 1 / -1; width: 100%; }
 .pv-ctl output { grid-column: 2; grid-row: 1; }
@@ -96,7 +96,7 @@
 .pv-fold > summary::-webkit-details-marker { display: none; }
 .pv-fold > summary h3 { pointer-events: none; }
 .pv-fold:not([open]) > summary h3 { font-size: 15px; font-weight: 500; color: var(--ink-2); min-height: 28px; }
-.pv-fold:not([open]) > summary h3::after { content: "▸"; margin-left: 6px; color: var(--ink-3); }
+.pv-fold:not([open]) > summary h3::after { content: "▸"; margin-left: 6px; color: var(--ink-3-text); }
 .pv-now h3 { font-size: 19px; }
 .pv-now .pv-gen canvas { width: min(180px, 70%); }
 .pv-now .pv-bar { height: 8px; margin-top: 2px; }

@@ -10,14 +10,14 @@
 <style>
   /* Values follow the design reference "手机端：扫码后" (390 x 844): 24 px gutters, 26/34 title, 76 px shutter. */
   @font-face { font-family: "Archivo"; src: url(/fonts/Archivo-VF-latin.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-  :root { color-scheme: light; --paper: #ebe7e0; --paper-2: #e4dfd7; --chip: #fbf9f3; --ink: #1a1a18; --muted: #625d55; --faint: #8a847a; --rule: #cfc8bc;
-    --rule-strong: #a9a297; --copper: #a8693c; --good: #3f7d55; --warn: #9a6a14; --ease: cubic-bezier(.2, .8, .2, 1);
+  :root { color-scheme: light; --paper: #ebe7e0; --paper-2: #e4dfd7; --chip: #fbf9f3; --ink: #1a1a18; --muted: #625d55; --faint: #8a847a; --faint-text: #65615a; --rule: #cfc8bc;
+    --rule-strong: #a9a297; --copper: #a8693c; --good: #3f7d55; --warn: #9a6a14; --warn-text: #83590f;   /* words: 4.5:1 on paper; the plain values stay for rings and rules */ --ease: cubic-bezier(.2, .8, .2, 1);
     --dvd-disc: linear-gradient(180deg, #7262c6, #8d58b7, #a150a1, #b04985, #ba4765);
     --font: Archivo, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
     background: var(--paper); color: var(--ink); font: 16px/1.5 var(--font); }
   @media (prefers-color-scheme: dark) {
-    :root { color-scheme: dark; --paper: #0a1114; --paper-2: #121a1e; --chip: #eef0ee; --ink: #eef0ee; --muted: #a6b0b3; --faint: #7b868a; --rule: #202d33;
-      --rule-strong: #3a4a51; --copper: #e0ab5c; --good: #8fca9a; --warn: #e2b866;
+    :root { color-scheme: dark; --paper: #0a1114; --paper-2: #121a1e; --chip: #eef0ee; --ink: #eef0ee; --muted: #a6b0b3; --faint: #7b868a; --faint-text: #7b868a; --rule: #202d33;
+      --rule-strong: #3a4a51; --copper: #e0ab5c; --good: #8fca9a; --warn: #e2b866; --warn-text: #e2b866;
       --dvd-disc: linear-gradient(180deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a); }
   }
   * { box-sizing: border-box; }
@@ -37,11 +37,11 @@
   .link { display: flex; align-items: center; gap: 8px; font-size: 15px; text-align: right; }
   .link::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; transition: background-color 200ms var(--ease); }
   .link[data-state="wait"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
-  .link[data-state="bad"] { color: var(--warn); }
+  .link[data-state="bad"] { color: var(--warn-text); }
   .link[data-state="bad"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
   h1 { margin: 16px 0 0; font-size: 26px; line-height: 34px; font-weight: 800; font-stretch: 118%; text-wrap: balance; }
   .lede { margin: 4px 0 0; color: var(--muted); }
-  .run { margin: 4px 0 0; color: var(--faint); font-size: 14px; overflow-wrap: anywhere; }
+  .run { margin: 4px 0 0; color: var(--faint-text); font-size: 14px; overflow-wrap: anywhere; }
   .run code { font: 13px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; }
   /* a problem the person can fix: a thin line on the left, then the fix */
   .banner { border-left: 3px solid var(--warn); padding: 8px 0 8px 12px; margin: 16px 0 0; }
@@ -96,7 +96,7 @@
   #overall[hidden] { display: none; }
   #overall b { font-size: 20px; line-height: 28px; display: block; }
   #overall[data-state="adopted"] b { color: var(--good); }
-  #overall[data-state="provisional"] b, #overall[data-state="disagree"] b, #overall[data-state="refused"] b, #overall[data-state="split"] b { color: var(--warn); }
+  #overall[data-state="provisional"] b, #overall[data-state="disagree"] b, #overall[data-state="refused"] b, #overall[data-state="split"] b { color: var(--warn-text); }
   #overall .sub { display: block; color: var(--muted); margin-top: 4px; }
   details.tips { border-top: 1px solid var(--rule); margin-top: 16px; }
   details.tips summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
@@ -117,10 +117,10 @@
   #sent li.fresh { background: var(--paper-2); }
   .photo-list li > :not(.thumb) { grid-column: 2; min-width: 0; }
   .photo-list .thumb { grid-column: 1; grid-row: 1 / span 4; width: 64px; height: 64px; border-radius: 2px; object-fit: cover; background: #37332f; display: block; }
-  .photo-list .name { font-size: 13px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .photo-list .name { font-size: 13px; color: var(--faint-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .photo-list .act { font-weight: 700; }
   #sent [data-stage="ok"] .act { color: var(--good); }
-  #sent [data-stage="retake"] .act, #sent [data-stage="failed"] .act, #sent [data-stage="outlier"] .act, #transfers [data-stage="error"] .act { color: var(--warn); }
+  #sent [data-stage="retake"] .act, #sent [data-stage="failed"] .act, #sent [data-stage="outlier"] .act, #transfers [data-stage="error"] .act { color: var(--warn-text); }
   .photo-list .why { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
   #sent .when { margin: 0; font-size: 13px; color: var(--muted); }
   .photo-list .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }

@@ -8,28 +8,34 @@ colors:
     bg-2: "#e4dfd7"
     ink: "#1d1b18"
     ink-2: "#5d5850"
-    ink-3: "#8a847a"
+    ink-3: "#8a847a"        # lines, rings, icons; not small words (3.0:1)
+    ink-3-text: "#66615a"   # faint words (--ink-3-text)
     rule: "#cfc9bf"
     rule-strong: "#a9a297"
-    accent: "#a8693c"
+    accent: "#a8693c"       # strokes, rings, focus, big marks; not small words (3.6:1)
+    accent-text: "#8a552e"  # copper words and warnings (--copper-text, --warn-text)
     good: "#3f7d55"
     warn: "#9a6a14"
-    unknown: "#6f6a62"
+    unknown: "#66615a"
   dark:                  # night B, deep teal (2026-11-14, for 1.0.0); was #161d1c olive-teal
     bg: "#0a1114"
     bg-2: "#121a1e"
     ink: "#eef0ee"
     ink-2: "#a6b0b3"
     ink-3: "#7b868a"
+    ink-3-text: "#7b868a"   # the night ground already carries it (5.1:1)
     rule: "#202d33"
     rule-strong: "#3a4a51"
     accent: "#e0ab5c"
+    accent-text: "#e0ab5c"
     good: "#8fca9a"
     warn: "#e2b866"
     unknown: "#a6b0b3"
     lit-paper: "#ece6d8"   # paper under the lamp; on it ink #22231f, copper #8f5628
     lit-ink: "#22231f"
-    lit-copper: "#8f5628"
+    lit-ink-3: "#7b796d"
+    lit-ink-3-text: "#67665c"
+    lit-copper: "#8f5628"   # also the copper words on lit paper
   disc:
     dvd-paper: "linear-gradient(90deg, #7262c6, #8d58b7, #a150a1, #b04985, #ba4765)"
     dvd-dark: "linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a)"
@@ -79,9 +85,22 @@ motion:
 
 颜色全部走变量（`index.html` 的 `:root` 和 `:root[data-theme="dark"]`），页面和组件不写死色值；烤图里的颜色和变量对得上（纸色底 `#ebe7e0`、墨色底 `#0a1114`；夜里灯下的纸是亮的，约 `#ece6d8`，纸上用墨色字）。
 
-- **底和墨：** `bg`、`bg-2`（稍深的一层，用在凹下去的区域）、`ink` / `ink-2` / `ink-3`（正文、次要、弱），都过 WCAG AA。
+- **底和墨：** `bg`、`bg-2`（稍深的一层，用在凹下去的区域）、`ink` / `ink-2` / `ink-3`（正文、次要、弱）。
 - **线：** `rule`、`rule-strong`。
 - **强调：** `accent`（铜 / 琥珀）。
+- **字用的和线用的分开：** 弱字用 `ink-3-text`（`--ink-3-text`），铜色字和警告字用 `accent-text`（`--copper-text`、`--warn-text`）。`ink-3` 和 `accent` 的原色只给线、描边、圈、图标、焦点环和大图；纸色里拿它们写小字不够 4.5∶1。墨色主题两套值相同。夜里灯下的纸用 `lit-ink-3-text` 和 `lit-copper`；把纸换成灯下纸的地方（`--ink-3: var(--lit-ink-3)` 那几处）要连字用的变量一起换。手机页另有 `--faint-text`、`--warn-text`。
+- **实测对比度**（WCAG 2 相对亮度，按变量实色算，不取截图色；正文和小字要 4.5∶1，线、图标和大字要 3∶1）：
+
+  | 前景 | 纸色 `bg` / `bg-2` | 墨色 `bg` / `bg-2` | 夜里灯下纸 `#ece6d8` |
+  |---|---|---|---|
+  | `ink` | 13.9 / 13.0 | 16.6 / 15.4 | 12.7（`lit-ink`） |
+  | `ink-2` | 5.7 / 5.3 | 8.6 / 8.0 | 6.1（`lit-ink-2`） |
+  | `ink-3-text` | 5.0 / 4.6 | 5.1 / 4.7 | 4.7（`lit-ink-3-text`） |
+  | `accent-text` | 5.0 / 4.6 | 9.2 / 8.5 | 4.8（`lit-copper`） |
+  | `ink-3`，只给线 | 3.0 / 2.8 | 5.1 / 4.7 | 3.5（`lit-ink-3`） |
+  | `accent`，只给线和大字 | 3.6 / 3.3 | 9.2 / 8.5 | — |
+
+  纸色 `bg-2` 上的 `ink-3` 线只有 2.8∶1，要靠形状认，不能只靠这条线表达状态。手机页纸色：`--faint-text` 5.0、`--warn-text` 5.0（`#ebe7e0` 上）。
 - **状态：** `good`、`warn`、`unknown`。“不知道”用中性色，配一句下一步怎么办，不当成错误。
 - **盘的种类各有一个色调**，来自 TUI 的媒体配色：DVD 紫粉（`--dvd`，就是字标里 PR 的色带）、CD 青、BD 铜。只用在盘、盘的标签和字标上。
 

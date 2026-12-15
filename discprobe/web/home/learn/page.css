@@ -10,14 +10,14 @@
 :root {
   color-scheme: light;
   --paper: #ebe7e0; --paper-2: #e4dfd7; --ink: #1d1b18; --ink-2: #5d5850;
-  --rule: #cfc9bf; --copper: #a8693c;
+  --rule: #cfc9bf; --copper: #a8693c; --copper-text: #8a552e;
   --font: var(--font-body);
   --mono: var(--font-data);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --paper: #0a1114; --paper-2: #121a1e; --ink: #eef0ee; --ink-2: #a6b0b3;
-  --rule: #202d33; --copper: #e0ab5c;
+  --rule: #202d33; --copper: #e0ab5c; --copper-text: #e0ab5c;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.65 var(--font); }
@@ -27,7 +27,7 @@ h1 { margin: .7em 0 .25em; font-size: clamp(2rem, 6vw, 3.25rem); }
 h2 { border-top: 1px solid var(--rule); padding-top: 25px; margin-top: 2em; }
 p { text-wrap: pretty; }
 a { color: var(--ink); text-underline-offset: .2em; }
-a:hover { color: var(--copper); }
+a:hover { color: var(--copper-text); }
 :focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }
 code, pre { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 code { font-size: .9em; }

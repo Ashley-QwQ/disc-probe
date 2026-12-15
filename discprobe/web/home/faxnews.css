@@ -25,7 +25,7 @@
 /* the 6 px corner follows the baked keys under it (a physical shape, not the UI radius token) */
 .fx-keys { position: absolute; inset: 0; pointer-events: none; }
 .fx-key { position: absolute; display: grid; place-items: center; border-radius: 6px; font: 700 22px/1 var(--font); font-style: normal;
-  color: var(--ink-3); transition: background-color 60ms, transform 60ms; }
+  color: var(--ink-3-text); transition: background-color 60ms, transform 60ms; }
 .fx-key.down { background: rgb(0 0 0 / .2); transform: scale(.93); color: var(--ink-2); }
 .fx-key.start.down { border-radius: 50%; }
 :root[data-theme="dark"] .fx-key { color: rgb(7 12 14 / .62); }
@@ -79,12 +79,12 @@
 .fx-swatches > i { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--fx-ink); }
 .fx-ad-price { font: 700 14px/1.3 var(--font) !important; font-stretch: 112%; }
 .fx-ad-act { display: grid; justify-items: center; gap: 4px; margin-top: 8px; min-height: 40px; }
-.fx-ordered { display: inline-block; padding: 4px 14px; border: 2.5px solid var(--copper); border-radius: var(--radius); color: var(--copper);
+.fx-ordered { display: inline-block; padding: 4px 14px; border: 2.5px solid var(--copper); border-radius: var(--radius); color: var(--copper-text);
   font: 800 18px/1.2 var(--font); font-stretch: 120%; transform: rotate(-6deg); }
 :root[data-motion="on"] .fx-ordered { animation: fx-stamp 260ms var(--ease); }
 @keyframes fx-stamp { from { transform: rotate(-6deg) scale(1.6); opacity: 0; } }
 .fx-ad-state { margin: 2px 0 0 !important; font-size: 13px !important; color: var(--fx-ink-2); }
-.fx-ad-state.warn { color: var(--copper); }
+.fx-ad-state.warn { color: var(--copper-text); }
 .fx-ad[data-state="shipping"] .fx-ad-state::after { content: ""; display: inline-block; width: 1em; }
 /* the disc of the day: a printed photo with a fine dot screen over it */
 .fx-art { margin: 0 0 4px; }
@@ -137,7 +137,7 @@
 .fx-src input { min-height: 38px; padding: 0 10px; border: 1px solid var(--fx-ink-2); border-radius: var(--radius); background: transparent; color: var(--fx-ink); font: 14px var(--mono); }
 .fx-src input:focus-visible { outline: 2px solid var(--copper); outline-offset: 1px; }
 .fx-src small { color: var(--fx-ink-2); line-height: 1.5; }
-.fx-src-err { color: var(--copper) !important; }
+.fx-src-err { color: var(--copper-text) !important; }
 .fx-src-err[hidden] { display: none; }
 
 /* the parcel's slip, over the lobby */

@@ -28,7 +28,7 @@
 .burn-speed{border-top:1px solid var(--rule);padding-top:20px;display:grid;grid-template-columns:1fr 116px;gap:8px 16px;align-items:center}
 .burn-speed select{font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--rule-strong);border-radius:4px;background:var(--paper);color:var(--ink)}
 .burn-speed p{grid-column:1/-1;color:var(--ink-2);margin:0 0 16px}
-.burn-warning{margin:8px 0 16px;color:var(--warn)}
+.burn-warning{margin:8px 0 16px;color:var(--warn-text)}
 .burn-consent,.burn-batch-consent{display:flex;align-items:flex-start;gap:12px;min-height:44px;cursor:pointer;padding:12px 0;border-top:1px solid var(--rule)}
 .burn-consent input,.burn-batch-consent input{flex:none;width:20px;height:20px;margin:3px 0;accent-color:var(--copper)}
 .burn-medium{margin:0 0 20px}
@@ -47,11 +47,11 @@
 .burn-page button:disabled{opacity:.5;cursor:default}
 .burn-page :focus-visible,.burn-mini:focus-visible{outline:2px solid var(--copper);outline-offset:3px}
 .burn-cancel-check{margin:16px 0;padding:16px 0;border-block:1px solid var(--rule)}
-.burn-cancel-check p{color:var(--warn);margin:0 0 12px}
+.burn-cancel-check p{color:var(--warn-text);margin:0 0 12px}
 .burn-cancel-check button{margin:0 8px 8px 0}
 .burn-other{margin-top:24px;border-top:1px solid var(--rule);padding-top:8px}
 .burn-page summary{min-height:44px;cursor:pointer;display:list-item;padding:10px 0;transition:color 150ms}
-.burn-page summary:hover{color:var(--copper)}
+.burn-page summary:hover{color:var(--copper-text)}
 .burn-page summary:active{opacity:.7}
 .burn-path{font-family:var(--mono);overflow-wrap:anywhere;user-select:all;padding:12px;background:var(--paper-2)}
 .burn-scene{position:relative;min-height:420px;align-self:stretch;display:flex;flex-direction:column;justify-content:center}

@@ -77,11 +77,11 @@
   overflow-wrap: anywhere;
 }
 .batch-copy .mid, .batch-source { margin: 8px 0 0; font: 14px/1.5 var(--mono); color: var(--ink-2); }
-.batch-copy .in-drive { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; color: var(--copper); }
+.batch-copy .in-drive { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; color: var(--copper-text); }
 .batch-copy .rule { height: 1px; background: var(--rule-strong); margin: 14px 0 12px; }
 .batch-copy .status { display: flex; align-items: start; gap: 8px; font-weight: 700; font-size: 18px; line-height: 1.35; }
 .batch-copy .status .icon { flex: none; }
-.batch-copy .status:is([data-s="narrow"], [data-s="incomplete"], [data-s="photo"]) { color: var(--copper); }
+.batch-copy .status:is([data-s="narrow"], [data-s="incomplete"], [data-s="photo"]) { color: var(--copper-text); }
 .batch-copy .why { margin: 6px 0 0 28px; color: var(--ink-2); font-size: 16px; text-wrap: pretty; }
 .library-more { margin-top: 16px; }
 .library-more summary { color: var(--ink-2); cursor: pointer; width: fit-content; }

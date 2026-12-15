@@ -23,7 +23,7 @@
 .curve-save-help { color: var(--ink-2); font-size: .875rem; }
 .curve-status { overflow-wrap: anywhere; }
 .curve-status[data-passed="true"] { color: var(--good); }
-.curve-status[data-failed="true"] { color: var(--warn); }
+.curve-status[data-failed="true"] { color: var(--warn-text); }
 .curve-edit pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px var(--mono); }
 @media (max-width: 480px) {
   .curve-edit svg text { font-size: 20px; }
