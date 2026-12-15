@@ -88,7 +88,10 @@ try{
     await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
     await click('#job-cancel');
     await shot('slider-locked-'+theme);
-    await check(`getComputedStyle(document.querySelector('.burn-stop-risk')).animationName==='burn-stop-risk'`,'risk flashes '+theme);
+    // the words stay solid (never fade); only a frame round them pulses twice as the card appears
+    await check(`(s=>s.animationName==='burn-stop-risk'&&s.animationIterationCount==='2'&&s.opacity==='1')(getComputedStyle(document.querySelector('.burn-stop-risk')))`,'risk frame pulses twice, words solid '+theme);
+    await new Promise(r=>setTimeout(r,260));
+    await check(`getComputedStyle(document.querySelector('.burn-stop-risk')).opacity==='1'`,'risk words stay solid mid-pulse '+theme);
     await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await check(`getComputedStyle(document.querySelector('.burn-stop-risk')).animationName==='none'`,'reduced motion keeps red without flashing '+theme);
     await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
