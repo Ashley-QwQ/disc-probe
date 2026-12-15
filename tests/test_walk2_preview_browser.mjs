@@ -221,6 +221,10 @@ try {
     check(`13 grating ${lang}`, await text(previewRight), en ? /grating card.*2 viewing angles/i : /光栅卡.*2 个角度/);
     assert.equal(await evaluate(`!!${$('.pv [data-a="photophi"]')}`), false);
 
+    await evaluate(`(() => { if (window.discAt) return; window.discAt = []; const draw = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (...a) {
+        if (a.length === 5 && a[2] > 0 && this.canvas.closest?.('.pv .cv')) window.discAt.push(a.slice(1).map(v => Math.round(v * 10) / 10));
+        return draw.apply(this, a); }; })()`);
     await work('colour');
     const note = words('.pv .cv-note');
     await until(() => evaluate(`${note}.includes(${JSON.stringify(en ? 'Under a lamp' : '灯下的样子')}) && window.lampRequests > 0 && !/Preparing|正在准备/.test(${note})`), 'first lamp frame');
@@ -235,6 +239,12 @@ try {
     await shot(`17-lamp-${lang}`);
     check(`17 frame already visible ${lang}`, await text('.pv .cv-note'), en ? /Refining…/ : /正在细化…/);
     await evaluate('window.holdLamp = false; window.releaseLamp()');
+    // the disc lies between the view switch and the words, and a status that comes and goes never moves it (review 11)
+    const disc = await evaluate(`(() => { const c = document.querySelector('.pv .cv').getBoundingClientRect(), box = s => document.querySelector('.pv ' + s).getBoundingClientRect();
+      const all = [...new Set(window.discAt.map(String))], [, y, , h] = window.discAt.at(-1);
+      return {places: all.length, above: y - (box('.viewsw').bottom - c.top), below: box('.cv-note').top - c.top - y - h}; })()`);
+    assert.equal(disc.places, 1, `the disc moved: ${JSON.stringify(disc)}`);
+    assert.ok(disc.above >= 9.5 && disc.below >= 9.5, `the controls cover the disc: ${JSON.stringify(disc)}`);
 
     await cdp('Page.navigate', {url: `${server.origin}/home/photo-scale-fixture.html?lang=${lang}`});
     await until(() => evaluate(`!!${$('.pc-range text')}`), 'photo scale mounted');

@@ -13,8 +13,10 @@
 .ws.pv .cv { left: calc(var(--edge) + 20px); }
 /* Keep the view switch above the canvas and the caption clear of the zoom control. */
 .ws.pv .viewsw { top: 0; bottom: auto; }
-.ws.pv .cv-note { top: auto; bottom: 42px; left: 50%; right: auto; transform: translateX(-50%); width: max-content;
-  max-width: min(90%, 40em); max-height: none; white-space: normal; text-align: center; pointer-events: none;
+.ws.pv .zoomr { left: 0; }       /* no tool rail here to stand clear of */
+/* on the bottom line, between the zoom control and its mirror; preview.js arrange keeps the disc above it */
+.ws.pv .cv-note { top: auto; bottom: 6px; left: 50%; right: auto; transform: translateX(-50%); width: max-content;
+  max-width: min(calc(100% - 144px), 40em); max-height: none; white-space: normal; text-align: center; pointer-events: none;
   background: color-mix(in srgb, var(--paper) 90%, transparent); }
 /* the checklist before burning: done is a tick in ink, what needs the person a copper dot, not known a ring */
 .pv-list ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
@@ -48,7 +50,6 @@
 .pv-sun[hidden] { display: none; }
 
 /* Optical controls share the page's native controls; the prediction owns the dark stage. */
-.pv-looking .cv-note { max-width: 100%; white-space: normal; pointer-events: none; }
 .pv-looking .col-r { scrollbar-color: var(--rule-strong) var(--paper); }
 .pv-looking .pv-ctl { font-size: 16px; }
 .pv-looking .pv-ctl input { min-height: 28px; }
@@ -63,12 +64,12 @@
 .pv-sun:focus-visible, .pv-phone:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 @media (max-width: 760px) {
-  .ws.pv { --preview-top: calc(var(--top) + 42px); --preview-height: clamp(160px, 38dvh, 320px); }
+  .ws.pv { --preview-top: calc(var(--top) + 42px); --preview-height: clamp(200px, 46dvh, 380px); }
   .ws.pv .cv { top: var(--preview-top); left: var(--edge); right: var(--edge); bottom: auto; height: var(--preview-height); }
   .ws.pv .col-r { top: calc(var(--preview-top) + var(--preview-height) + 12px); left: var(--edge); right: var(--edge); width: auto; }
   .ws.pv .viewsw { max-width: 100%; flex-wrap: wrap; }
   .ws.pv .viewsw button { padding-inline: 8px; font-size: 13px; white-space: normal; }
-  .ws.pv .cv-note { margin-bottom: 0; padding: 4px 8px; font-size: 13px; }
+  .ws.pv .cv-note { left: auto; right: 0; transform: none; max-width: calc(100% - 68px); margin-bottom: 0; padding: 2px 6px; font-size: 12px; text-align: left; }
   :root[data-mode="preview"] .next { padding-inline: 12px; font-size: 16px; white-space: normal; text-align: left; }
   :root[data-mode="preview"] .next-why { position: absolute; bottom: 100%; right: 0; max-width: 100%; padding: 2px 8px; background: var(--paper); }
 }

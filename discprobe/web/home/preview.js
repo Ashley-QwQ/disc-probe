@@ -512,11 +512,34 @@ function cancel() {
 }
 
 // ---------------------------------------------------------------- the canvas
-const fitScale = () => Math.min(V.w, V.h) * 0.92 / 120;
-function fit() { V.s = fitScale(); V.cx = V.w / 2; V.cy = V.h / 2; V.moved = false; draw(); }
+// The disc keeps to the free part of the canvas, between the view switch and the words under it: A is that area's
+// middle and the disc's diameter at its whole size. It follows the two controls' real heights, taken when the window,
+// the language or a font changes. The words are measured at their longest (every view, with every status behind it),
+// so a status that comes or goes never moves the disc.
+const A = { cx: 0, cy: 0, side: 0 }, GAP = 10;
+const statusWords = (t) => [t.simError, t.loading, t.refining].map(word => ` · ${word}`);
+function arrange() {
+  const t = T(), probe = W.note.cloneNode(false);
+  probe.hidden = false; probe.style.visibility = "hidden"; probe.setAttribute("aria-hidden", "true");
+  W.cv.append(probe);
+  const longest = statusWords(t).reduce((a, b) => b.length > a.length ? b : a);
+  let words = 0;
+  for (const say of [...Object.values(t.say), `${bwModeLabel(api.lang())} · ${t.say.look}${longest}`]) {
+    probe.textContent = say; words = Math.max(words, probe.offsetHeight);
+  }
+  const under = V.h - (probe.offsetTop + probe.offsetHeight);   // the words' own distance from the bottom edge
+  probe.remove();
+  const top = W.view.offsetTop + W.view.offsetHeight + GAP, bottom = Math.max(0, under) + words + GAP;
+  const room = Math.max(60, V.h - top - bottom);
+  A.side = Math.min(V.w * .92, room); A.cx = V.w / 2; A.cy = top + room / 2;
+}
+// how far the lamp and the phone go on screen for 1 mm: their furthest stays inside the same free area
+const handleScale = () => (A.side / 2 - 12) / 150;
+const fitScale = () => A.side / 120;
+function fit() { V.s = fitScale(); V.cx = A.cx; V.cy = A.cy; V.moved = false; draw(); }
 // W8: the disc lies on the desk; at the whole-disc size or smaller nothing is to be panned, so it stays centred and
 // whole (a pan or a window change at 8% left it off-centre and cut by the frame). Panning is for a closer look.
-function settle() { if (V.s <= fitScale() + 1e-9) { V.cx = V.w / 2; V.cy = V.h / 2; } }
+function settle() { if (V.s <= fitScale() + 1e-9) { V.cx = A.cx; V.cy = A.cy; } }
 function zoomAt(f, sx, sy) {
   const s = Math.min(Math.max(V.s * f, Math.min(V.w, V.h) * 0.2 / 120), 60), k = s / V.s;
   V.moved = true;
@@ -527,6 +550,11 @@ function resize() {
   const r = W.cv.getBoundingClientRect();
   V.w = r.width; V.h = r.height; V.dpr = devicePixelRatio || 1;
   W.canvas.width = Math.round(V.w * V.dpr); W.canvas.height = Math.round(V.h * V.dpr);
+  place();
+}
+function place() {
+  if (!W || !isOn() || !(V.w > 0 && V.h > 0)) return;
+  arrange();
   if (!V.moved) fit(); else { settle(); draw(); }
 }
 const css = (n) => getComputedStyle(root).getPropertyValue(n).trim();
@@ -548,7 +576,7 @@ function draw() {
   if (view === "look") {
     g.fillStyle = "#000"; g.fillRect(0, 0, V.w, V.h);
     if (ctx.media === "cd") { W.note.textContent = t.cdModel; return; }
-    const side = Math.min(V.w, V.h) * .88, squash = Math.cos(look.tilt * Math.PI / 180), lamp = lampOf();
+    const { cx: ax, cy: ay, side } = A, squash = Math.cos(look.tilt * Math.PI / 180), lamp = lampOf();
     let status;
     if (lamp) {
       const mode = lamp.mode?.();
@@ -557,9 +585,9 @@ function draw() {
       lampView ??= mode !== "bw" && lamp.colour ? new ColourPreview(draw) : new LampPreview({ onChange: draw });
       const pose = lookPose();
       const image = lampView.view({ rev: lamp.revision(), document: () => lamp.document(mode), pose, screen: side * V.dpr, exposure: look.exposure });
-      if (image) g.drawImage(image, (V.w - side) / 2, (V.h - side * squash) / 2, side, side * squash);
+      if (image) g.drawImage(image, ax - side / 2, ay - side * squash / 2, side, side * squash);
       if (lampStage && ctx.media === "dvd" && image) {
-        drawLampStage(g, {...V, cx: V.w/2, cy: V.h/2, s: side/120, squash}, pose,
+        drawLampStage(g, {...V, cx: ax, cy: ay, s: side/120, squash}, pose,
           ctx.project.artworkRange?.(), ctx.project.dataRings?.() ?? [], root.dataset.theme === "dark");
       }
       status = { waiting: image ? "refining" : "loading", refining: "refining", error: "error" }[lampView.phase] ?? "ready";
@@ -569,16 +597,16 @@ function draw() {
         simulation.request(look);
       } catch { if (simulation) simulation.status = "error"; W.note.textContent = t.simError; return; }
       if (simulation.canvas.width && simulation.status !== "loading") g.drawImage(simulation.canvas,
-        (V.w - side) / 2, (V.h - side * squash) / 2, side, side * squash);
+        ax - side / 2, ay - side * squash / 2, side, side * squash);
       status = simulation.status;
     }
     W.note.textContent += status === "error" ? ` · ${t.simError}` : status === "loading" ? ` · ${t.loading}` : status === "refining" ? ` · ${t.refining}` : "";
-    g.save();g.translate(V.w/2,V.h/2);g.scale(1,squash);
+    g.save();g.translate(ax,ay);g.scale(1,squash);
     drawFileGuides(g,{cx:0,cy:0,s:side/120},ctx.project?.fileRegions?.()??[],css);g.restore();
-    const scale = (Math.min(V.w, V.h) / 2 - 26) / 150;
+    const scale = handleScale();
     for (const [el, x, y] of [[W.sun, look.lx, look.ly], [W.phone, look.cx, look.cy]]) {
-      el.style.left = `${V.w / 2 + x * scale}px`;
-      el.style.top = `${V.h / 2 - y * scale}px`;
+      el.style.left = `${ax + x * scale}px`;
+      el.style.top = `${ay - y * scale}px`;
     }
     return;
   }
@@ -625,6 +653,7 @@ function words() {
   W.phone.setAttribute("aria-label", t.camera); W.phone.title = t.camera;
   W.zoom.title = `${t.fit} (0)`;
   buildRight(); draw();          // buildRight words Next (paintNext)
+  place();                       // the switch and the words may be higher in this language
 }
 function bind(signal) {
   const unobserve = observeActivity(W.canvas, active => {
@@ -698,9 +727,9 @@ function bind(signal) {
     on(el, "pointerdown", e => { el.setPointerCapture(e.pointerId); active = true; });
     on(el, "pointermove", e => {
       if (!active) return;
-      const r = W.cv.getBoundingClientRect(), k = (Math.min(V.w, V.h) / 2 - 26) / 150;
-      look[x] = clamp((e.clientX - r.left - V.w / 2) / k);
-      look[y] = clamp(-(e.clientY - r.top - V.h / 2) / k);
+      const r = W.cv.getBoundingClientRect(), k = handleScale();
+      look[x] = clamp((e.clientX - r.left - A.cx) / k);
+      look[y] = clamp(-(e.clientY - r.top - A.cy) / k);
       draw();
     });
     for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) on(el, event, () => { active = false; });
@@ -725,6 +754,7 @@ function bind(signal) {
     if (step === "calibrate") { void detour(); return; }
     if (step === "make" || step === "burn") void advanceToBurn(step);
   }, { capture: true });
+  document.fonts?.ready.then(() => { if (!signal.aborted) place(); });
   const ro = new ResizeObserver(resize); ro.observe(W.cv); signal.addEventListener("abort", () => ro.disconnect());
   const mo = new MutationObserver(draw); mo.observe(root, { attributes: true, attributeFilter: ["data-theme"] }); signal.addEventListener("abort", () => mo.disconnect());
 }
