@@ -2641,7 +2641,7 @@ function paintPhoto() {
       if (u.flow.capacityNeeded) u.notice.before(capacityField(u));
       // No "take another" button: a connected phone's next photo arrives by itself. Kept detached for the old wiring.
       u.retry = document.createElement('button'); u.retry.hidden = true;
-      u.skip = action(u.flow.starterCheck && !u.flow.starterRetake ? liveText('改用测量盘', 'Use a measurement disc') : liveText('跳过，就用现在的结果','Skip and keep the current result'),photoSkip);
+      u.skip = action(u.flow.starterRetake ? liveText('先不拍了', 'Not now') : u.flow.starterCheck ? liveText('改用测量盘', 'Use a measurement disc') : liveText('跳过，就用现在的结果','Skip and keep the current result'),photoSkip);
       u.skip.className = 'pc-text-button pc-skip-link';   // secondary: the one primary action is "Use the result", bottom right
       u.page.ready?.then(() => { if (!photoLive(u)) return; u.page.setListing?.(u.listing); paintReadState(u); if (u.flow.photoResult) showPhotoResult(u,u.flow.photoResult); });
       pollPhotos(u);

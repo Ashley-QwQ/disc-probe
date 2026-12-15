@@ -370,7 +370,10 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None, runs_o
                     import_status=source.get('status') if isinstance(source, dict) else None,
                     geo=str(path.relative_to(root)) if compatible else None))
     from .starter import catalogue as starter_batches
-    groups['dvd'].extend(starter_batches(root, out))
+    for row in starter_batches(root, out):
+        groups['dvd'].append(row)
+        if inventory is not None:
+            inventory.setdefault(row['id'], set()).add(Path(row['geo']).parent.as_posix())
     return groups
 
 

@@ -122,6 +122,23 @@ def test_the_check_disc_is_found_again_by_its_receipt(tmp_path, monkeypatch):
     assert photo_burns.listing(tmp_path, run)['burns'] == []
 
 
+def test_a_burned_check_disc_stays_in_the_library_until_its_photos_agree(tmp_path):
+    from discprobe.library import Library
+    from discprobe.works import Store
+    path, receipt = setup_check(tmp_path)
+    out = tmp_path / 'results'
+    assert list(starter.catalogue(tmp_path, out)) == []              # chosen, never burned
+    starter.save_burn(path, receipt)
+    batch, = starter.catalogue(tmp_path, out)
+    assert (batch['s'], batch['starter_photo'], batch['geo']) == ('incomplete', 'no_photo', path.relative_to(tmp_path).as_posix())
+    library = Library(tmp_path, out, Store(out))
+    assert library.preview(batch['id'])['files'] == [path.parent.relative_to(tmp_path).as_posix()]
+    trashed = library.delete(batch['id'])
+    assert not path.exists() and list(starter.catalogue(tmp_path, out)) == []
+    library.restore(trashed['trash_id'])
+    assert [row['id'] for row in starter.catalogue(tmp_path, out)] == [batch['id']]
+
+
 @pytest.mark.parametrize("version", ["v1-candidate", "v2-candidate", "unknown", "mixed"])
 def test_starter_refuses_unverified_reader(tmp_path, monkeypatch, version):
     path, receipt = setup_check(tmp_path)
@@ -146,6 +163,8 @@ def test_failed_photos_refuse_image_and_return_to_measurement(tmp_path, monkeypa
     starter.save_burn(path, receipt)
     report = photo.analyze(path.parent, 'dvd', shots(tmp_path, monkeypatch, damaged=True), disc_id=receipt['disc_id'])
     assert report['starter'] == dict(written=False, reason='large_residual')
+    batch, = starter.catalogue(tmp_path, tmp_path / 'results')
+    assert (batch['s'], batch['starter_photo']) == ('incomplete', 'large_residual')
     assert 'Return to the measurement disc' in capsys.readouterr().out
     parser, _, _ = cli._build_parser()
     iso = tmp_path / 'picture.iso'

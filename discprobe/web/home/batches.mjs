@@ -36,7 +36,7 @@ export function calibratedBatch(entries, item, disc) {
 export function driveCalibrationCounts(drive, catalogue) {
   const batches = Object.values(catalogue).flat().filter(batch =>
     sameMaker(batch.drive_id, drive.id) || [drive.name, drive.disc?.drive_name].some(model => sameMaker(batch.drive, model)));
-  return { passed: batches.filter(calibrated).length, incomplete: batches.filter(batch => batch.s === "incomplete").length };
+  return { passed: batches.filter(calibrated).length, incomplete: batches.filter(batch => batch.s === "incomplete" && !batch.starter).length };
 }
 
 export const discProfileKind = kind => kind?.replace(/ (?:Sequential|Restricted Overwrite|Jump|SRM|RRM)$/i, "");

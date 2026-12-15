@@ -84,6 +84,20 @@ try {
   await until(`${thumbs}===3`, 'and in again');
   await evaluate(`document.getElementById('back').click()`);
   await returned(good.run, 'Back returns to the disc, not to a new measurement');
+
+  // the disc whose photos could not be read: not usable, but not lost either
+  const bad = ready.bad;
+  await library(); await choose(bad.run);
+  await check(`document.getElementById('status').textContent==='检查盘的照片没通过'&&document.getElementById('library-check').hidden&&document.getElementById('library-design').hidden`, 'the library says its photos did not pass');
+  await shot('failed-library');
+  await photos();
+  await until(`${head}==='还差 2 张'&&${thumbs}===2&&${number}.value===${JSON.stringify(bad.disc)}`, 'its photo page opens with the old photos');
+  await shot('failed-photos');
+  await send(bad.run, 5);
+  await until(`${thumbs}===3&&document.querySelectorAll('.pc-thumb-badge[data-stage="retake"]').length===3`, 'a third unreadable photo is read');
+  await check(`document.documentElement.dataset.mode==='cal'&&${number}?.value===${JSON.stringify(bad.disc)}`, 'and the page stays on this disc');
+  await evaluate(`document.getElementById('back').click()`);
+  await returned(bad.run, 'the disc can be opened again later');
   assert.deepEqual(await evaluate('psErrors'), []);
   console.log(`PASS: a starter check disc is reachable from the library; ${checks.length} checks; ${shots}`);
 } finally {

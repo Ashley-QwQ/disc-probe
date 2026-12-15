@@ -182,9 +182,12 @@ def catalogue(root, out):
             continue
         try:
             doc, _ = read(path)
-            if photo_l(path)['written']:
+            decision = photo_l(path)
+            # Burned, but without photos that agree: nothing can be made from it, only its photos taken again.
+            if decision['written'] or burns(root, path)['burns']:
                 yield dict(id='starter:' + path.parent.name, row='dvd', name=doc['mid'], mid=doc['mid'],
-                           s='good', starter=True, drive=doc['drive_identity']['model'],
+                           s='good' if decision['written'] else 'incomplete', starter=True,
+                           **({} if decision['written'] else {'starter_photo': decision['reason']}), drive=doc['drive_identity']['model'],
                            drive_id=doc['drive_identity']['device_id'], geo=path.relative_to(root).as_posix(),
                            capacity_sectors=doc['capacity_sectors'], measured_mm=doc['source']['measured_span_mm'],
                            checked_mm=list(CHECK_RANGE),
