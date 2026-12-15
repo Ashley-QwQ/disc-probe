@@ -288,7 +288,12 @@
      outermost glyphs sit on the page's content edges (left = the wordmark, right = the next button) */
   .top { position: fixed; z-index: 3; top: var(--edge); left: var(--edge); right: var(--edge); height: var(--row); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
   .top > * { pointer-events: auto; }
-  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > .wordmark { position: absolute; left: 50%; translate: -50% 0; }
+  /* in the library the wordmark stands in the middle of the page, or further left when the tools need the room */
+  @media (min-width: 1101px) {
+    :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top { display: grid; grid-template-columns: 1fr auto minmax(max-content, 1fr); column-gap: 24px; }
+    :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > :is(.back, .wordmark) { justify-self: start; margin-right: 0; }
+    :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > .tools { justify-self: end; }
+  }
   .tools { display: flex; align-items: center; gap: 4px; margin-right: -14px; }
   .tools #presetio-entry { position: static; font-size: 16px; padding-inline: 10px; }
   #quit:disabled { opacity: .45; cursor: default; }
