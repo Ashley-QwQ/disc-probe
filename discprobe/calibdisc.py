@@ -20,6 +20,7 @@ of thing for DVDs); the drive reads it back at exactly the same speed as any oth
 
 from __future__ import annotations
 
+import math
 import os
 
 import numpy as np
@@ -38,6 +39,14 @@ NOMINAL_SECTORS = 12_219_392
 # A blank 25 GB single-layer BD-R holds NOMINAL_SECTORS of data and nothing over for a lead-out,
 # so a burner refuses the whole layer ("1.19 MB over"); leave the last 19 392 sectors to it.
 BURNABLE_SECTORS = 12_200_000
+
+# Radial offsets from the start of the picture area. Leave a light border on both ends.
+CONTRAST_RINGS_MM = ((0.14, 0.42), (0.58, 0.86), (1.02, 1.30))
+CONTRAST_SPOKES_MM = (1.47, 2.25)
+CONTRAST_SPOKE_DEG = (90, 210, 330)
+CONTRAST_TICK_MM = (1.48, 1.80)
+CONTRAST_TICK_DEG = 48   # off the bisector so a flipped disc cannot match by rotating it
+CONTRAST_SPAN_MM = 2.30
 
 
 def design(rings=(26.0, 40.0, 55.0), ring_half_mm: float = 0.35,
@@ -99,11 +108,51 @@ def geometry(r0_mm: float = NOMINAL_R0_MM, pitch_um: float = NOMINAL_PITCH_UM,
     return r0_mm / bit_mm, pitch_um * 1e-3 / bit_mm
 
 
-def write(path: str, *, sectors: int = BURNABLE_SECTORS, r0_mm: float = NOMINAL_R0_MM,
+def contrast_picture(r0_mm: float) -> np.ndarray:
+    """Palette indices: light, full dark (including spokes), half dark, quarter dark."""
+    reach = math.ceil((r0_mm + CONTRAST_SPAN_MM) / CELL_MM)
+    crop = slice(SIZE // 2 - reach, SIZE // 2 + reach)
+    x, y = imagedisc._grid_coords()
+    x, y = x[:, crop], y[crop, :]
+    radius = np.hypot(x, y)
+    offset = radius - r0_mm
+    labels = np.zeros((SIZE, SIZE), dtype=np.uint8)
+    picture = labels[crop, crop]
+    for label, (lo, hi) in enumerate(CONTRAST_RINGS_MM, 1):
+        picture[(offset >= lo) & (offset < hi)] = label
+
+    lo, hi = CONTRAST_SPOKES_MM
+    row, col = np.nonzero((offset >= lo) & (offset < hi))
+    angle = np.degrees(np.arctan2(y[row, 0], x[0, col]))
+    for centre in (*CONTRAST_SPOKE_DEG, CONTRAST_TICK_DEG):
+        delta = np.abs((angle - centre + 180) % 360 - 180)
+        width = radius[row, col] * np.radians(delta)
+        if centre == CONTRAST_TICK_DEG:
+            inner, outer = CONTRAST_TICK_MM
+            marked = (width < 0.17) & (offset[row, col] >= inner) & (offset[row, col] < outer)
+        else:
+            marked = width < 0.25
+        picture[row[marked], col[marked]] = 1
+    return labels
+
+
+def contrast_sectors(r0_mm: float, pitch_um: float, bit_nm: float = 74.5) -> int:
+    """Round the end of the light outer border up to a whole Blu-ray recording unit."""
+    if not 0 < r0_mm <= HALF_MM - CONTRAST_SPAN_MM or not all(
+            math.isfinite(value) and value > 0 for value in (pitch_um, bit_nm)):
+        raise ValueError("Set a positive track pitch and an inner radius that leaves room for the contrast pattern.")
+    bit_mm = bit_nm * 1e-6
+    pitch_mm = pitch_um * 1e-3
+    spiral_area = math.pi * CONTRAST_SPAN_MM * (2 * r0_mm + CONTRAST_SPAN_MM)
+    units = math.ceil(spiral_area / (pitch_mm * bit_mm * imagedisc.BD_RUB_BITS))
+    return units * bd.BLOCK_SECTORS
+
+
+def write(path: str, *, sectors: int | None = None, r0_mm: float = NOMINAL_R0_MM,
           pitch_um: float = NOMINAL_PITCH_UM, bit_nm: float = 74.5, rings=(26.0, 40.0, 55.0),
           line_deg: float = 90.0, split: bool = False, dark: str = "A5", light: str = "B9",
           log=print, preview: str | None = None, disc_id=False, disc_id_code=None,
-          start_psn: int | None = None) -> dict:
+          start_psn: int | None = None, contrast: bool = False) -> dict:
     """Write the calibration picture as a burnable image and say what it is.
 
     With `preview`, the same picture is also saved as a PNG: a disc image bakes in one scrambling
@@ -111,6 +160,41 @@ def write(path: str, *, sectors: int = BURNABLE_SECTORS, r0_mm: float = NOMINAL_
     pictures with, and it costs nothing to keep beside the image."""
     u, v = geometry(r0_mm, pitch_um, bit_nm)
     textures = bd.check_textures(dark, light)
+    if contrast:
+        if split:
+            raise ValueError("Choose either --contrast or --split.")
+        full_sectors = contrast_sectors(r0_mm, pitch_um, bit_nm)
+        sectors = full_sectors if sectors is None else int(sectors)
+        if sectors < 21:
+            raise ValueError("The contrast image needs at least 21 sectors for its file system.")
+        dark, light = textures["dark"]["byte"], textures["light"]["byte"]
+        if dark == light:
+            raise ValueError("Use two different textures for the contrast image.")
+        # MIX chooses a texture independently at each user byte, after sampling its LDC position.
+        # Repeating light in the choice list gives 1/4 dark without a repeating spatial pattern.
+        palette = [light, dark, f"MIX:{dark},{light}", f"MIX:{dark},{light},{light},{light}"]
+        pic = contrast_picture(r0_mm)
+        if preview:
+            from PIL import Image
+            gray = np.array([255, 0, 128, 191], dtype=np.uint8)
+            Image.fromarray(gray[pic]).resize((1200, 1200)).save(preview)
+        meta = {"kind": "blu-ray-contrast", "r0_mm": r0_mm, "pitch_um": pitch_um,
+                "ring_offsets_mm": CONTRAST_RINGS_MM, "dark_byte_fractions": [1, 0.5, 0.25],
+                "spoke_offsets_mm": CONTRAST_SPOKES_MM, "spoke_angles_deg": CONTRAST_SPOKE_DEG,
+                "marker_offsets_mm": CONTRAST_TICK_MM, "marker_angle_deg": CONTRAST_TICK_DEG,
+                "pattern_sectors": full_sectors}
+        if disc_id or disc_id_code is not None:
+            meta.update(identity_command="calibdisc", identity_design="inner-circle contrast test")
+        spec = imagedisc.write_iso(path, pic, u, v, bit_nm, sectors, textures=palette, log=log,
+                                   meta=meta, media="bd", start_psn=start_psn,
+                                   disc_id=disc_id, disc_id_code=disc_id_code)
+        bit_mm = bit_nm * 1e-6
+        end_radius_mm = bit_mm * math.sqrt(u * u + v * (sectors / bd.BLOCK_SECTORS)
+                                           * imagedisc.BD_RUB_BITS / math.pi)
+        return {"path": os.path.abspath(path), "spec": os.path.abspath(spec), "sectors": sectors,
+                "pattern_sectors": full_sectors, "end_radius_mm": end_radius_mm}
+
+    sectors = BURNABLE_SECTORS if sectors is None else sectors
     pic = split_picture(line_deg) if split else design(rings=rings, line_deg=line_deg)
     if preview:
         imagedisc.preview(pic, preview)

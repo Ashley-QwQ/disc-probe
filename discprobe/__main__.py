@@ -2041,12 +2041,33 @@ def cmd_calibdisc(args):
     from . import calibdisc
     from . import discid
     try:
-        with ui.writing(args.output, args.sectors) as log:
-            out = calibdisc.write(args.output, sectors=args.sectors, r0_mm=args.r0_mm, pitch_um=args.pitch_um,
+        sectors = args.sectors
+        if sectors is None:
+            sectors = (calibdisc.contrast_sectors(args.r0_mm, args.pitch_um) if args.contrast
+                       else calibdisc.BURNABLE_SECTORS)
+        with ui.writing(args.output, sectors) as log:
+            out = calibdisc.write(args.output, sectors=sectors, r0_mm=args.r0_mm, pitch_um=args.pitch_um,
                                   rings=args.rings_list, line_deg=90.0, split=args.split, log=log,
-                                  preview=args.preview, start_psn=args.start_psn, **discid.options(args))
+                                  preview=args.preview, start_psn=args.start_psn, contrast=args.contrast,
+                                  **discid.options(args))
     except ValueError as e:
         sys.exit(str(e))
+    if args.contrast:
+        size = sectors * 2048
+        print(i18n.tr("The contrast image has {a} sectors ({b:.2f} GB) and reaches {c:.2f} mm from the centre. "
+                      "Data alone takes about {d:.0f} s at 2x or {e:.0f} s at 4x.")
+              .format(a=f"{sectors:,}", b=size / 1e9, c=out["end_radius_mm"],
+                      d=size / 8_990_000, e=size / 17_980_000))
+        if sectors < out["pattern_sectors"]:
+            print(i18n.tr("This image stops short of the full test area. Use the default size to read the results."))
+        print(i18n.tr("Look at the data side. The three rings go from darkest on the inside to lightest on the outside."))
+        print(i18n.tr("If no rings are visible, this disc or burn shows no contrast. Try another speed or disc before adjusting the geometry."))
+        print(i18n.tr("If only the darkest ring is visible, the disc shows weak contrast. Use the darkest texture for pictures."))
+        print(i18n.tr("Clear rings with bent or missing spokes mean the disc shows contrast and the geometry needs adjusting."))
+        print(i18n.tr("Clear rings and straight spokes verify this inner area. The outer area still needs checking."))
+        print(i18n.tr("Burner setup and closing take extra time. Whether you can append to a BD-R depends on the burning tool."))
+        print(f"  {out['path']}")
+        return
     if args.split:
         print(i18n.tr("{a} sectors ({b:.2f} GB) written with r0 {c} mm and pitch {d} um: half the disc dark, "
                       "half light")
@@ -2311,11 +2332,12 @@ At a terminal, --drive can be left out when there is one drive, and each command
 `python -m discprobe <command> -h` shows a command's options."""
 EXAMPLES = {
     "calibdisc": """\
-experimental: this is what the camera-based route left behind. Burn it to check the writer and to see
-the geometry of one disc; `geo --media bd` on that same disc is what a preset comes from.
+Use --contrast to tell weak contrast from a geometry error on the inner area.
+The full-size experimental patterns can also be timed with `geo --media bd` for calibration.
 examples:
   python -m discprobe calibdisc                                      the whole layer: three rings, a 12 o'clock line, a 3 o'clock tick
   python -m discprobe calibdisc --split                              half dark, half light: the edge stays countable
+  python -m discprobe calibdisc --contrast --output x.iso             test contrast and geometry on the inner area
   python -m discprobe calibdisc --sectors 12200000 --preview p.png    a smaller image, plus a PNG of the picture""",
     "simulate": """examples:
   python -m discprobe simulate --picture my_picture.png --output sim.png
@@ -2990,19 +3012,22 @@ def _build_parser():
 
     sp = sub.add_parser("calibdisc", help="write one Blu-ray that both times itself and shows its own twist")
     sp.add_argument("--output", default="iso/bd-calib.iso")
-    sp.add_argument("--sectors", type=int, default=12_200_000,
-                    help="the blank's capacity less the lead-out a burner needs to close the disc")
+    sp.add_argument("--sectors", type=int,
+                    help="set the image length in sectors (with --contrast, omit this to cover just the test area)")
     sp.add_argument("--r0-mm", type=float, default=24.04,
                     help="the inner radius the picture is laid out for (the standard's 24.0 mm)")
     sp.add_argument("--pitch-um", type=float, default=0.32,
                     help="the track pitch the picture is laid out with (the format's 0.3200 um)")
     sp.add_argument("--rings", default="26,40,55",
-                    help="radii of the rings that make the radius scale readable, in mm")
+                    help="radii of the calibration rings in mm. --contrast uses fixed spacing")
     sp.add_argument("--preview", default="",
-                    help="also save the picture as a PNG, for burning it with a picture disc tool instead")
-    sp.add_argument("--split", action="store_true",
-                    help="half the disc dark and half light instead of rings and a line: the edge "
-                         "survives a wrong preset as a handful of arms, where a thin line does not")
+                    help="also save a PNG of the design")
+    pattern = sp.add_mutually_exclusive_group()
+    pattern.add_argument("--split", action="store_true",
+                         help="half the disc dark and half light instead of rings and a line: the edge "
+                              "survives a wrong preset as a handful of arms, where a thin line does not")
+    pattern.add_argument("--contrast", action="store_true",
+                         help="write a small inner-area test with three shades of rings and three straight spokes")
     sp.add_argument("--bd-re-spare", dest="start_psn", action="store_const", const=0x120000, default=None,
                     help="for a BD-RE (or BD-R) formatted with spare areas: its LBA 0 is physical sector "
                          "0x120000, after the inner spare area, and the scrambling follows it. Leave it off "
