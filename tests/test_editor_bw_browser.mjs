@@ -157,6 +157,7 @@ try {
   await editor(390,844,'en');
   await shot('en-390-editor');
   if (!before) {
+    await touch('.fbar [data-a="more"]');            // the phone's bar keeps the fills under "More actions"
     await touch('.fbar [data-ed-tone-fill="dark"]');
     assert.equal(await run('actions.state().assignments[0].layer'), await run('actions.state().selected'));
     await run('actions.undo()');

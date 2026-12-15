@@ -300,6 +300,23 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .ws .fbar input[type=number]::-webkit-inner-spin-button,.ws .fbar input[type=number]::-webkit-outer-spin-button { appearance:none;margin:0; }
 .ws .fbar label { gap:4px;flex:0 0 auto; }
 .ws .fbar input[type=range].rng { width:64px; }
+.ws .fbar .fb-rest { display:contents; }
+.ws .fbar .fb-more,.ws .fbar .fb-word { display:none; }
+.ws .ed-bw-fill:not([hidden]) { flex:none; }
+/* no room for one row (design.js placeBar): names over the fields, as in the tool options; the rest opens under
+   "more actions" with its words */
+.ws .fbar[data-compact] { width:calc(100% - 56px);max-width:372px;box-sizing:border-box;overflow:visible;padding:4px 6px;gap:6px;align-items:end;flex-wrap:nowrap; }
+.ws .fbar[data-compact] > label { display:grid;gap:2px;flex:1 1 0;min-width:0;font-size:12px;white-space:nowrap; }
+.ws .fbar[data-compact] > label input { box-sizing:border-box;width:100%;flex:none;height:32px;padding:0 4px; }
+.ws .fbar[data-compact] .fb-more { display:inline-flex;flex:none;font-size:12px;padding:0 8px;min-height:32px;white-space:nowrap; }
+.ws .fbar[data-compact] .fb-more[aria-expanded="true"] { border-color:var(--ink-2);background:var(--paper-2); }
+.ws .fbar[data-compact] .fb-rest { display:none;position:absolute;right:0;top:calc(100% + 4px);width:max-content;max-width:100%;box-sizing:border-box;padding:8px;border-radius:8px;background:var(--paper);box-shadow:var(--glass-near,var(--glass-drive)); }
+.ws .fbar[data-compact][data-open] .fb-rest { display:grid;gap:6px; }
+.ws .fbar[data-compact] .fb-rest label { justify-content:space-between;min-height:36px;font-size:14px; }
+.ws .fbar[data-compact] .fb-rest .sep { display:none; }
+.ws .fbar[data-compact] .fb-rest .ib { width:100%;height:36px;flex:none;display:flex;justify-content:flex-start;gap:8px;padding:0 8px;font-size:14px; }
+.ws .fbar[data-compact] .fb-word { display:inline; }
+.ws .fbar[data-compact] .fb-rest .ed-bw-fill .sbtn { flex:1;min-height:36px; }
 .ws .viewsw { top:auto;bottom:0; }
 .ws .viewsw button { min-height:32px;padding:0 10px;font-size:13px; }
 .ws .cv > .ed-view-dock { position:absolute;inset-inline:56px 0;bottom:0;display:grid;gap:8px;pointer-events:none; }
@@ -314,7 +331,8 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .ws .zoomr { left:56px;right:auto;bottom:0; }
 .ws .cv-note { left:112px;right:180px;top:auto;bottom:0;min-height:34px;max-height:44px;transform:none;margin:0;padding:1px 8px;white-space:normal;justify-content:center;text-align:center;font-size:12px;line-height:1.3;background:none;overflow:auto; }
 .ws .ed-view-note .cv-note { position:static;display:block;min-height:0;max-height:none;padding:0; }
-.ws .empty-c { top:62%; }
+/* low on the disc, and always at least 12 px clear of the notes under it (--ed-view-dock-height: design.js resize) */
+.ws .empty-c { top:auto;bottom:max(calc(38% - 50px),calc(var(--ed-view-dock-height,84px) + 14px));transform:translateX(-50%); }
 .ws .empty-c p { color:var(--face-ink);font-size:17px; }
 .ws .empty-c .row { gap:6px; }
 .ws .empty-c .sbtn { color:var(--face-ink);border-color:var(--face-ink);background:var(--face);font-size:13px;padding:0 8px;min-height:36px; }
@@ -419,8 +437,12 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
 .ws .ed-tone input[type=range]::-moz-range-progress { height:2px;background:var(--ink); }
 .ws .ed-tone input[type=range]::-moz-range-thumb { width:14px;height:14px;background:var(--ink);border:0;border-radius:2px; }
 .ws .ed-tone input[type=range]:disabled { cursor:default;opacity:.4; }
-/* Short windows keep the last tools reachable at their full hit size. */
-@media (max-height:850px) { .ws .tools-v { max-height:calc(100% - 64px);overflow-y:auto;overflow-x:hidden;padding-right:8px;scrollbar-width:thin; } }
+/* Short windows: the rail starts at the canvas's top and its buttons give up height together (44 to 32 px), so every
+   tool is in sight down to a 600 px window; only under that does it scroll. */
+@media (max-height:850px) {
+  .ws .tools-v { top:0;height:min(100%,526px);grid-template-rows:repeat(2,minmax(32px,44px)) auto repeat(9,minmax(32px,44px));align-content:start;overflow-y:auto;overflow-x:hidden;padding-right:8px;scrollbar-width:thin; }
+  .ws .tools-v .tb { height:100%;min-height:32px; }
+}
 
 .ed-panel-picker { display: none; }
 @media (max-width: 760px) {
@@ -437,7 +459,7 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
   .ws .ws-title .pname, .ws .ws-title .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ws .ws-title .sub { min-width: 0; }
   .ws:not(.pv) > .cv { top: var(--panel-top); left: var(--edge); right: var(--edge); }
-  .ws .tools-v { top:0;max-height:100%;align-content:start;overflow:hidden auto;padding-right:8px;scrollbar-width:thin;touch-action:pan-y; }
+  .ws .tools-v { top:0;height:auto;max-height:100%;grid-template-rows:none;align-content:start;overflow:hidden auto;padding-right:8px;scrollbar-width:thin;touch-action:pan-y; }
   .ws:not(.pv) .ed-surface { mask-image: none; }
   .ws.on .ed-panel-picker {
     position: fixed; z-index: 2; top: calc(var(--top) + 42px); left: var(--edge); right: var(--edge);
@@ -460,7 +482,8 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
   .ws:not(.pv) .empty-c .row { flex-wrap: wrap; justify-content: center; }
   .ws:not(.pv) .ed-options { overflow-x: auto; }
   .ws:not(.pv) .ed-options.ed-artwork { bottom:calc(var(--ed-view-dock-height,60px) + 12px); }
-  .ws:not(.pv) .fbar { flex-wrap: wrap; }
+  .ws .tools-v .tb { height:44px; }
+  .ws .empty-c p { max-width:12.5em; }   /* its words stay on the disc */
 }
 
 

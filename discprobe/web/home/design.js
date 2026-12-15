@@ -87,7 +87,7 @@ const STR = {
     iccFallback: "无法使用图片内嵌的 ICC 配置文件，已按 sRGB 读取。",
     iccUnavailable: "无法检查图片的 ICC 配置文件，已用浏览器读取。",
     tooMany: "最多 16 个图层。",
-    fb: { x: "X", y: "Y", w: "宽", h: "高", rot: "旋转", op: "不透明" },
+    fb: { x: "X", y: "Y", w: "宽", h: "高", rot: "旋转", op: "不透明", more: "更多操作" },
     sel: { tol: "容差", feather: "柔化", cut: "删掉选区", keep: "只留选区", cancel: "取消", hint: "Shift 加选 · Alt 减选" },
     pro: "PRO-Experimental", proAria: "打开实验功能",
     proNote: "实验功能：只在一台光驱（GH70N）、一种盘（RITEKF1 DVD-R）、一部手机（iPhone 17 Pro）上实刻过。",
@@ -179,7 +179,7 @@ const STR = {
     iccFallback: "Could not use the embedded ICC profile. The picture was read as sRGB.",
     iccUnavailable: "Could not check the picture's ICC profile. The browser read the picture.",
     tooMany: "At most 16 layers.",
-    fb: { x: "X", y: "Y", w: "W", h: "H", rot: "Rotate", op: "Opacity" },
+    fb: { x: "X", y: "Y", w: "W", h: "H", rot: "Rotate", op: "Opacity", more: "More actions" },
     sel: { tol: "Tolerance", feather: "Feather", cut: "Delete selection", keep: "Keep selection", cancel: "Cancel", hint: "Shift adds · Alt removes" },
     pro: "PRO-Experimental", proAria: "Turn on experimental features",
     proNote: "Experimental: burned and photographed with one drive (GH70N), one disc (RITEKF1 DVD-R) and one phone (iPhone 17 Pro).",
@@ -1301,23 +1301,38 @@ function placeBar() {
   if (bar.dataset.mode !== mode || bar.dataset.id !== String(L.id) || bar.dataset.lang !== api.lang()) fillBar(L, mode);
   else syncBar(L);
   bar.querySelector('.ed-bw-fill').hidden = !editor.bwFillTarget()?.layer;
+  // With no room for one row, the position, width and angle stay and the rest goes behind "more actions".
+  // Either way the bar is one row inside TOP_DOCK, so it never lies on the disc.
+  const compact = focus.w - BAR_LEFT < BAR_ROOM;
+  if (bar.hasAttribute("data-compact") !== compact) { bar.toggleAttribute("data-compact", compact); barMore(false); }
   bar.hidden = false;
-  // docked: the middle of the canvas's bottom strip, under the disc, the same place whatever is selected
-  // (above the tilt bar when that one is out)
-  const bw = bar.offsetWidth, bh = bar.offsetHeight, tilt = W.tilt?.offsetParent ? W.tilt.offsetHeight + 8 : 0;
-  const top = 4;
-  const left = 56;
-  bar.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  bar.style.transform = `translate(${BAR_LEFT}px, 4px)`;   // docked at the canvas's top, beside the tools
+}
+const BAR_LEFT = 56, BAR_ROOM = 720;   // px: right of the tool rail; the longest row (English, with the fill buttons) is 715
+function barMore(open, refocus = false) {
+  const bar = W?.bar, button = bar?.querySelector(".fb-more");
+  if (!button) return;
+  bar.toggleAttribute("data-open", open);
+  button.setAttribute("aria-expanded", String(open));
+  if (refocus) button.focus({ preventScroll: true });
 }
 function fillBar(L, mode) {
   const t = T(), bar = W.bar;
+  const open = bar.hasAttribute("data-open") && bar.dataset.id === String(L.id);   // the same layer keeps its open actions
+  const focused = bar.contains(document.activeElement) ? document.activeElement.dataset.a : null;
   bar.dataset.mode = mode; bar.dataset.id = String(L.id); bar.dataset.lang = api.lang();
     const f = t.fb, fx = L.kind === "fx";
     bar.innerHTML = `<label>${f.x}<input type="number" step="0.1" data-k="x"></label><label>${f.y}<input type="number" step="0.1" data-k="y"></label>` +
-      `<label>${f.w}<input type="number" step="0.5" min="1" data-k="width"></label>` + (fx ? `<label>${f.h}<input type="number" step="0.5" min="1" data-k="height"></label>` : "") +
-      `<label>${f.rot}<input class="short" type="number" step="1" data-k="rot"></label>` + (fx ? "" : `<label>${f.op}<input class="short" type="number" step="5" min="0" max="100" data-k="opacity"></label>`) +
-      `<span class="sep"></span><button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}" aria-pressed="${L.locked}">${L.locked ? I.lock : I.unlock}</button>` +
-      `<button class="ib" type="button" data-a="del" aria-label="${t.remove}" title="${t.remove}">${I.trash}</button>` + editor.bwFillHTML(editor.t.layer);
+      `<label>${f.w}<input type="number" step="0.5" min="1" data-k="width"></label>` +
+      `<label>${f.rot}<input class="short" type="number" step="1" data-k="rot"></label>` +
+      `<button class="sbtn fb-more" type="button" data-a="more" aria-expanded="false" aria-controls="fbar-rest">${f.more}</button>` +
+      // one set of controls: in the row when it fits, in the panel under "more actions" when it does not
+      `<div class="fb-rest" id="fbar-rest" role="group" aria-label="${f.more}">` +
+      (fx ? `<label>${f.h}<input type="number" step="0.5" min="1" data-k="height"></label>` : `<label>${f.op}<input class="short" type="number" step="5" min="0" max="100" data-k="opacity"></label>`) +
+      `<span class="sep"></span><button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}" aria-pressed="${L.locked}">${L.locked ? I.lock : I.unlock}<span class="fb-word">${L.locked ? t.unlock : t.lock}</span></button>` +
+      `<button class="ib" type="button" data-a="del" aria-label="${t.remove}" title="${t.remove}">${I.trash}<span class="fb-word">${t.remove}</span></button>` + editor.bwFillHTML(editor.t.layer) + `</div>`;
+  barMore(open);
+  if (focused) bar.querySelector(`[data-a="${focused}"]`)?.focus({ preventScroll: true });
   syncBar(L);
 }
 function syncBar(L) {
@@ -1345,7 +1360,8 @@ function barClick(e) {
   const b = e.target.closest("button[data-a]"), L = sel();
   if (!b || !L) return;
   const a = b.dataset.a;
-  if (a === "lock") { checkpoint(); L.locked = !L.locked; W.bar.dataset.mode = ""; changed(); buildLeft(); }
+  if (a === "more") barMore(b.getAttribute("aria-expanded") !== "true");
+  else if (a === "lock") { checkpoint(); L.locked = !L.locked; W.bar.dataset.mode = ""; changed(); buildLeft(); }
   else if (a === "del") removeLayer(L);
 }
 function removeLayer(L) {
@@ -2856,7 +2872,12 @@ function build() {
   });
   W.bar.addEventListener("input", barInput);
   W.bar.addEventListener("click", barClick);
-  W.bar.addEventListener("keydown", (e) => e.stopPropagation());
+  W.bar.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape" && W.bar.hasAttribute("data-open")) { e.preventDefault(); barMore(false, true); }
+  });
+  W.bar.addEventListener("focusout", (e) => { if (e.relatedTarget && !W.bar.contains(e.relatedTarget)) barMore(false); });
+  on("pointerdown", (e) => { if (!W.bar.contains(e.target)) barMore(false); }, true);
   W.left.addEventListener("click", leftClick);
   layerSelectMedia.addEventListener("change", () => {
     if (!layerSelectMedia.matches && S.selectLayers) setLayerSelectionMode(false);

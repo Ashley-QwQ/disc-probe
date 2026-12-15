@@ -201,6 +201,47 @@ async function openEditor(w, h, language) {
   await ready('getComputedStyle(document.querySelector(".ws")).position === "fixed" && edit.editor.rigData');
 }
 
+// Short of room: one row in the bar, every tool in sight, and the empty state clear of the notes (review 10).
+async function tight(w, h, language) {
+  await openEditor(w, h, language);
+  const gap = await evaluate(`(() => {
+    const notes = [...document.querySelectorAll('.ed-view-note > p')].filter(p => p.offsetParent && p.textContent.trim());
+    return Math.min(...notes.map(p => p.getBoundingClientRect().top)) - document.querySelector('.empty-c .row').getBoundingClientRect().bottom;
+  })()`);
+  assert.ok(gap >= 12, `${label}: the empty state's buttons are ${gap}px above the notes`);
+  await evaluate('pickPicture("picture.png")');
+  await ready('edit.state().layers.length === 1 && !document.querySelector(".fbar").hidden');
+  await state('bar');
+  const bar = await evaluate(`(() => {
+    const b = document.querySelector('.fbar'), r = b.getBoundingClientRect(), t = document.querySelector('.tools-v'), cv = document.querySelector('.cv').getBoundingClientRect();
+    return {compact: b.hasAttribute('data-compact'), over: b.scrollWidth - b.clientWidth, below: r.bottom - cv.top, right: cv.right - r.right,
+      tools: t.scrollHeight - t.clientHeight, shortest: Math.min(...[...t.querySelectorAll('.tb')].map(x => x.offsetHeight)),
+      fields: [...b.querySelectorAll(':scope > label input')].map(i => i.dataset.k).join(), rest: getComputedStyle(b.querySelector('.fb-rest')).display};
+  })()`);
+  assert.deepEqual({compact: bar.compact, over: bar.over, tools: bar.tools, fields: bar.fields, rest: bar.rest},
+    {compact: true, over: 0, tools: 0, fields: 'x,y,width,rot', rest: 'none'}, label);
+  assert.ok(bar.below <= 66 && bar.right >= 0 && bar.shortest >= 32, `${label}: ${JSON.stringify(bar)}`);
+  // keyboard: Enter opens it, Tab goes into it, the same layer keeps it open over a lock, Esc closes and gives focus back
+  const key = async (name, code, text) => {
+    await cdp('Input.dispatchKeyEvent', {type:'keyDown', key:name, code:name, windowsVirtualKeyCode:code, ...(text ? {text} : {})});
+    await cdp('Input.dispatchKeyEvent', {type:'keyUp', key:name, code:name, windowsVirtualKeyCode:code});
+    await frames();
+  };
+  const at = () => evaluate(`(() => { const b = document.querySelector('.fbar'), a = document.activeElement;
+    return [b.querySelector('.fb-more').getAttribute('aria-expanded'), getComputedStyle(b.querySelector('.fb-rest')).display, a.dataset.a ?? a.dataset.k ?? ''].join(); })()`);
+  await evaluate(`document.querySelector('.fb-more').focus()`);
+  await key('Enter', 13, '\r'); assert.equal(await at(), 'true,grid,more', label);
+  await key('Tab', 9); assert.equal(await at(), 'true,grid,opacity', label);
+  await key('Tab', 9); assert.equal(await at(), 'true,grid,lock', label);
+  await key('Enter', 13, '\r'); assert.equal(await at(), 'true,grid,lock', label + ': lock');
+  assert.equal(await evaluate('edit.state().layers[0].locked'), true);
+  await key('Enter', 13, '\r');
+  await key('Escape', 27); assert.equal(await at(), 'false,none,more', label + ': Esc');
+  assert.equal(await evaluate('document.documentElement.dataset.mode'), 'design', 'Esc only closes the actions');
+  assert.equal(await evaluate(`document.querySelector('.fbar [data-a="del"] .fb-word').textContent`), language === 'en' ? 'Delete' : '删除');
+  checks++;
+}
+
 async function walkthrough(w, h, language) {
   routes.delete('/api/editor-colour-palette');
   await openEditor(w, h, language);
@@ -209,6 +250,7 @@ async function walkthrough(w, h, language) {
   await evaluate('pickPicture("自带图片.png")');
   await ready('edit.state().layers.length === 1');
   await state('02-import-and-properties');
+  if (await evaluate(`document.querySelector('.fbar').hasAttribute('data-compact')`)) await press('.fbar [data-a="more"]');
   await press('.fbar [data-ed-tone-fill="dark"]');
   const undo = await pageCall(() => {
     const r = document.querySelector('[data-history="undo"]').getBoundingClientRect();
@@ -411,6 +453,7 @@ try {
   `});
   await walkthrough(1440, 900, 'en');
   await walkthrough(390, 844, 'en');
+  for (const [w, h] of [[1024, 640], [1280, 720], [390, 844]]) for (const language of ['en', 'zh']) await tight(w, h, language);
   if (output) await walkthrough(1440, 900, 'zh');
   if (audit) console.log(problems.join('\n'));
   else assert.deepEqual(problems, []);
