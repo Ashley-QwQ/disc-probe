@@ -605,16 +605,17 @@
   .job-name { min-width: 0; text-align: left; background: none; color: inherit; border: 0; padding: 0; font: inherit;
     font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .job-name:enabled { min-height: 44px; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
-  /* The bar is the core's progress bar (ui.Progress) in the page: the media's colours laid along the whole
-     track, so a colour stays where it is as the fill grows over it; a glint running down the done part every
-     few seconds; a bright tip, and a short flash when the percentage goes up (api.jobProgress sets --p and
-     the flash). Without motion: the fill alone. */
+  /* The bar is the core's progress bar (ui.Progress) in the page. Length is how much of the job is done (--p);
+     colour is where the head is: a disc job that reports its radius fills with the radius rainbow from the inner
+     edge to that radius (ui.js rainbowGradient, the same as the TUI); a job with no radius (reading what is in
+     the drive, erasing, making the image) fills neutral ink (DESIGN.md, the Rainbow-on-Disc Rule). A glint runs
+     down the done part every few seconds; a bright tip, and a short flash when the percentage goes up
+     (api.jobProgress sets --p and the flash). Without motion: the fill alone. */
   @property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
-  .job-bar { --p: 0; --job-grad: var(--dvd); position: relative; height: 6px; border-radius: 2px; background: var(--rule); overflow: hidden;
+  .job-bar { --p: 0; position: relative; height: 6px; border-radius: 2px; background: var(--rule); overflow: hidden;
     transition: --p 450ms var(--ease); }
-  .job-bar[data-media="cd"] { --job-grad: var(--cd); }
-  .job-bar[data-media="bd"] { --job-grad: var(--bd); }
-  .job-fill { position: absolute; inset: 0; background: var(--job-grad); clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
+  .job-fill { position: absolute; inset: 0; background: var(--ink-2); clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
+  .job-bar[data-disc] .job-fill { background: var(--job-rainbow) 0 0 / max(1px, calc(var(--p) * 100%)) 100% no-repeat; }
   .job-fill::after { content: ""; position: absolute; top: 0; bottom: 0; left: -24%; width: 22%;
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .7), transparent); }
   :root[data-motion="on"] .job-fill::after { animation: job-glint 4s cubic-bezier(.4, 0, .3, 1) infinite; }
@@ -920,6 +921,7 @@
   await handshake();
   import * as backend from "./api.js";
   import { flipWatch } from "./kit/flipnum.js";
+  import { rainbowGradient, R_INNER, R_OUTER } from "../ui.js";
   import { statusBars } from "./kit/statusbars.js";
   import { calibrated, discDisplayKind, driveCalibrationCounts, geometryId, importedPresetWords, libraryBatchName, needsCdPhoto, sameMaker } from "./batches.mjs";
   const esc = backend.escapeHTML;
@@ -1907,15 +1909,22 @@
       if (entry) { entry.disc = disc; paintDriveLine(); }
     },
     waitForDiscCheck: (drive) => pendingReads.get(drive)?.catch(() => {}),
-    // the footer bar for the running job: how far (0..1) and on what kind of disc (its colours)
-    jobProgress(p, media = "dvd") {
+    // the footer bar for the running job: how far (0..1), on what kind of disc, and where the head is (mm from
+    // the centre; null when the job has no head position, so the bar stays neutral)
+    jobProgress(p, media = "dvd", radiusMm = null) {
       const bar = document.querySelector(".job-bar");
       const f = Math.max(0, Math.min(1, Number(p) || 0)), pct = Math.floor(f * 100);
       bar.dataset.media = media;
       bar.style.setProperty("--p", f.toFixed(4));
       if (pct > (Number(bar.dataset.pct) || 0)) { bar.classList.remove("grew"); void bar.offsetWidth; bar.classList.add("grew"); }
       bar.dataset.pct = String(pct);
+      const r = radiusMm == null ? NaN : Number(radiusMm);
+      if (Number.isFinite(r)) {
+        bar.dataset.disc = r.toFixed(1);
+        bar.style.setProperty("--job-rainbow", rainbowGradient(R_INNER, Math.max(R_INNER + 0.5, Math.min(R_OUTER, r))));
+      } else { delete bar.dataset.disc; bar.style.removeProperty?.("--job-rainbow"); }
       bar.setAttribute?.("aria-valuenow", String(pct));   // what the bar shows, for a screen reader too
+      bar.setAttribute?.("aria-valuetext", Number.isFinite(r) ? `${pct}% · ${r.toFixed(1)} mm` : `${pct}%`);
     },
     placeDisc(v) { wakeScene(); trayDisc = v; burnerLayer.classList.toggle("has-disc", v); },
     focusDisc: () => discs.find((d) => d.classList.contains("is-on")),

@@ -799,7 +799,7 @@ function runJob(kind, seconds, onTick, onDone) {
     if (flow.job !== job) return;
     job.p = Math.min(1, ((performance.now() - job.started) / 1000) * DEMO / seconds);
     const r = radiusAt(job.p);
-    api.jobProgress(job.p, flow.item?.row || "dvd");
+    api.jobProgress(job.p, flow.item?.row || "dvd", disc ? r : null);   // the head's radius colours the bar; the image job has none
     const leftS = seconds * (1 - job.p);
     jobTime(job, leftS / DEMO);
     job.fraction = job.p;
@@ -2871,6 +2871,10 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       if (event.type === "stopped") f.error = event.reason;
       if (event.type === "progress" && action !== "info") {
         current.p = Math.max(0, Math.min(1, event.fraction || 0)); f.plateP = current.p;
+        // where the head is: the core's radius when it gives one; a burn writes inside out at constant linear
+        // velocity (the plate's radiusAt); a geometry read is at its last measured point
+        current.r = Number.isFinite(event.radius_mm) ? event.radius_mm : f.realPhase === "burning" ? radiusAt(current.p)
+          : (action === "geo" || f.realPhase === "geo") && Number.isFinite(f.head) ? f.head : current.r;
         current.fraction = Number.isFinite(event.fraction) ? current.p : null;
         if (action === "random" && isCal()) imageRing?.progress(current.fraction);
         if (f.realPhase === "burning") {
@@ -2881,7 +2885,7 @@ async function realJob(action, args = {}, extra = {}, following = null) {
             queueMicrotask(() => { paint(); paintJob(); });             // written: the page says the drive is finishing
           }
         }
-        f.stage = event.stage; api.jobProgress(current.p, f.detected?.media || f.item?.row || "dvd");
+        f.stage = event.stage; api.jobProgress(current.p, f.detected?.media || f.item?.row || "dvd", current.r ?? null);
         if (f.realPhase !== "burning" || burnPart() === "write") current.clock.estimate(event.eta_s);
         if (action === "geo" || f.realPhase === "geo") {
           if (isCal() && !st) {

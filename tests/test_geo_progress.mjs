@@ -27,22 +27,38 @@ progress.stop();
 
 // Exercise the actual footer method without booting the scene.
 const html = readFileSync(new URL('../discprobe/web/home/index.html', import.meta.url), 'utf8');
-const footerBody = html.match(/jobProgress\(p, media = "dvd"\) \{([\s\S]*?)\n    \},/)[1];
-const bar = { dataset: {}, style: { setProperty(k, v) { this[k] = v; } }, classList: { remove() {}, add() {} } };
+const footerBody = html.match(/jobProgress\(p, media = "dvd", radiusMm = null\) \{([\s\S]*?)\n    \},/)[1];
+const bar = { dataset: {}, style: { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; } }, classList: { remove() {}, add() {} },
+  attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
 globalThis.document.querySelector = () => bar;
-const footer = new Function('p', 'media', footerBody);
+const ui = await import('../discprobe/web/ui.js');
+const footer = new Function('rainbowGradient', 'R_INNER', 'R_OUTER', 'p', 'media', 'radiusMm', footerBody)
+  .bind(null, ui.rainbowGradient, ui.R_INNER, ui.R_OUTER);
 footer(1.05, 'dvd');
 assert.equal(bar.style['--p'], '1.0000');
 assert.equal(bar.dataset.pct, '100');
 footer(-0.05, 'dvd');
 assert.equal(bar.style['--p'], '0.0000');
 assert.equal(bar.dataset.pct, '0');
+// a disc job with the head's radius: the radius rainbow up to that radius; without one, neutral (no rainbow)
+footer(0.5, 'dvd', 40);
+assert.equal(bar.dataset.disc, '40.0');
+assert.equal(bar.style['--job-rainbow'], ui.rainbowGradient(ui.R_INNER, 40));
+assert.equal(bar.attrs['aria-valuetext'], '50% · 40.0 mm');
+footer(0.5, 'dvd', 30); footer(0.5, 'dvd', 30);
+assert.notEqual(bar.style['--job-rainbow'], ui.rainbowGradient(ui.R_INNER, 40), 'the colour follows the head, not the percentage');
+footer(0.6, 'dvd');
+assert.equal(bar.dataset.disc, undefined);
+assert.equal(bar.style['--job-rainbow'], undefined);
+assert.equal(bar.attrs['aria-valuetext'], '60%');
 
 // Replay an out-of-range event through calibrate's real job handler.
 const calibrate = readFileSync(new URL('../discprobe/web/home/calibrate.js', import.meta.url), 'utf8');
 const normalized = calibrate.replace(/\r\n/g, '\n');
 const eventBody = normalized.match(/const onEvent = event => \{([\s\S]*?)\n  \};\n  try \{/)[1];
-const stageSetup = normalized.match(/^const stepEta = .*;$/m)[0];
+const stageSetup = normalized.match(/^const stepEta = .*;$/m)[0] + '\n' +
+  // the head's radius during a burn comes from the plate's own CLV model
+  normalized.match(/^const R0 = .*$/m)[0] + '\n' + normalized.match(/^const radiusAt = .*$/m)[0];
 const handler = new Function('event', 'flow', 'f', 'current', 'flog', 'api', '$', 'action',
   'imageRing', 'setPlate', 'showInterior', 'updateInterior', 'paintStage', 'paintRuler', 'isCal', 'paint',
   // `lines` is the job's own log buffer, declared just before the handler in realJob
