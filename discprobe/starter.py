@@ -182,9 +182,12 @@ def catalogue(root, out):
             continue
         try:
             doc, _ = read(path)
-            if photo_l(path)['written']:
+            decision = photo_l(path)
+            # Burned, but without photos that agree: nothing can be made from it, only its photos taken again.
+            if decision['written'] or burns(root, path)['burns']:
                 yield dict(id='starter:' + path.parent.name, row='dvd', name=doc['mid'], mid=doc['mid'],
-                           s='good', starter=True, drive=doc['drive_identity']['model'],
+                           s='good' if decision['written'] else 'incomplete', starter=True,
+                           **({} if decision['written'] else {'starter_photo': decision['reason']}), drive=doc['drive_identity']['model'],
                            drive_id=doc['drive_identity']['device_id'], geo=path.relative_to(root).as_posix(),
                            capacity_sectors=doc['capacity_sectors'], measured_mm=doc['source']['measured_span_mm'],
                            checked_mm=list(CHECK_RANGE),
@@ -265,6 +268,25 @@ def receipt(path, doc, sha, disc_id):
             or not all(isinstance(burn.get(k), str) and burn[k].strip() for k in ('burner', 'path', 'mode'))):
         raise ValueError('The check disc does not match this local starter preset and burn path.')
     return dict(**row, burn_sha256=digest(raw))
+
+
+def burns(root, path):
+    """The check discs burned for this preset, newest first. Their receipts beside it are the evidence."""
+    path = Path(path).resolve()
+    doc, sha = read(path)
+    rows = []
+    for saved in path.parent.glob('SP-*.burn.json'):
+        try:
+            row = receipt(path, doc, sha, saved.name.removesuffix('.burn.json'))
+            stamp = saved.stat().st_mtime
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        rows.append(dict(id=row['burn_sha256'], time=stamp, log_path=str(saved), disc_id=row['disc_id'],
+                         source='starter-receipt', **{k: row['burn_path'][k] for k in ('burner', 'path', 'mode')}))
+    rows.sort(key=lambda row: (row['time'], row['id']), reverse=True)
+    return dict(burns=rows, unavailable=[],
+                starter=dict(path=path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path),
+                             mid=doc['mid'], capacity_sectors=doc['capacity_sectors'], checked_mm=list(CHECK_RANGE)))
 
 
 def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None):

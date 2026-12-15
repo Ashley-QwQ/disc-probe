@@ -75,6 +75,13 @@ PNG, JPEG, WebP or BMP body up to 24 MiB and 36 million pixels. It returns
 for a native-grid template preview. Requests without that option keep the
 previous response. These operations are read-only.
 
+For a check disc burned from a starter preset, `GET /api/photo-burns?run=starter-ID`
+lists the verified receipts saved beside `starter.json` and adds `starter`
+(`path`, `mid`, `capacity_sectors`, `checked_mm`). Its photos are listed, sent and read
+without `burn_record`: the receipt named by `disc_id` fixes the burn. A burned check disc
+whose photos are missing or do not agree stays in the DVD catalogue with `s: "incomplete"` and
+the reason in `starter_photo` (`no_photo` before any was read); it cannot be used for pictures.
+
 API 1.6 also adds optional `photo-burn-recovery`. `GET /api/photo-burns?run=ID`
 lists eligible completed DVD check-disc burns for a geo run, newest first.
 Each row contains `id`, `time` (Unix seconds), `burner`, `path`, `mode`,

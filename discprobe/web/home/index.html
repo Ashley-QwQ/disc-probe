@@ -288,7 +288,12 @@
      outermost glyphs sit on the page's content edges (left = the wordmark, right = the next button) */
   .top { position: fixed; z-index: 3; top: var(--edge); left: var(--edge); right: var(--edge); height: var(--row); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
   .top > * { pointer-events: auto; }
-  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > .wordmark { position: absolute; left: 50%; translate: -50% 0; }
+  /* in the library the wordmark stands in the middle of the page, or further left when the tools need the room */
+  @media (min-width: 1101px) {
+    :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top { display: grid; grid-template-columns: 1fr auto minmax(max-content, 1fr); column-gap: 24px; }
+    :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > :is(.back, .wordmark) { justify-self: start; margin-right: 0; }
+    :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > .tools { justify-self: end; }
+  }
   .tools { display: flex; align-items: center; gap: 4px; margin-right: -14px; }
   .tools #presetio-entry { position: static; font-size: 16px; padding-inline: 10px; }
   #quit:disabled { opacity: .45; cursor: default; }
@@ -660,7 +665,7 @@
     :root[data-mode="cal"] .bar:has(.job:not([hidden]) .job-cancel:not(.btn-icon)) > .job {
       grid-column: 1 / -1; grid-template-columns: auto minmax(16px, 1fr) minmax(0, max-content) auto; gap: 8px;
     }
-    :root[data-mode="cal"] .bar:has(.job:not([hidden]) .job-cancel:not(.btn-icon)) > .next:disabled { display: none; }
+    :root[data-mode="cal"] .bar:has(.job:not([hidden]) .job-cancel:not(.btn-icon)) > #next:disabled { display: none; }   /* by id, as footer.css shows it */
     :root[data-mode="cal"] .job:has(.job-cancel:not(.btn-icon)) .job-time { overflow: hidden; text-overflow: ellipsis; }
     :root[data-mode="cal"] .job > .burn-stop { width: min(420px, 100%); max-height: calc(100dvh - var(--foot) - 32px); overflow: auto; }
   }
@@ -1411,7 +1416,7 @@
         button.type = "button"; button.className = "shelf-batch"; button.dataset.index = i;
         button.title = title.textContent = batchName(batch, col);
         const status = batch.s === "measuring" ? w.measuring : needsCdPhoto(batch, col) ? w.photoShort : calibrated(batch) ? w.usable
-          : batch.s === "imported" ? w.imported : ["none", "unknown"].includes(batch.s) ? w.unmeasured : w.incomplete;
+          : batch.s === "imported" ? w.imported : ["none", "unknown"].includes(batch.s) ? w.unmeasured : batch.starter_photo ? starterPhotoStatus(batch, w) : w.incomplete;
         const date = batch.last || w.unknown;
         meta.className = "shelf-batch-meta";
         meta.textContent = `${batch.media_kind || col.toUpperCase()} · ${status} · ${T().last}: ${date}`;
@@ -1483,6 +1488,7 @@
     design:"先去做图", export:"导出 DIS 预设", check:"刻检查盘 / 拍照校准", targetAgain:"重拍标靶盘 / 再刻一张", rename:"改名", remeasure:"重新标定",
     dvdWhy:"可以设计和刻录。第一次用这台光驱和这批盘，建议先刻检查盘并拍照。",
     readyWhy:"可以设计和刻录。", source:"测量记录", exported:"已导出 DIS 预设。", preparing:"正在生成检查盘……",
+    starterNoPhoto:"检查盘还没拍照", starterFailed:"检查盘的照片没通过", starterPhotoWhy:"检查盘还在就继续拍，照片对上了才能用这批盘做图。也可以重新测量。",
     incomplete:"测量不完整", stopped:"测量中途停止。", rejected:"标定未通过。", recent:"最近一次标定未通过。",
     measuring:"测量中", measurementBusy:"测量结束后才能改名或删除。", rotation:"测转速", geometry:"测几何", rung:n => `第 ${n} 级`,
     gaps: ranges => `未测半径 ${ranges}。`, retry:"放回原测量盘，用同一台光驱继续测。", remeasureAdvice:"可以重测或删除这批盘。",
@@ -1498,6 +1504,7 @@
     design:"Design first", export:"Export DIS preset", check:"Burn a check disc / calibrate with photos", targetAgain:"Retake target photos / burn another", rename:"Rename", remeasure:"Recalibrate",
     dvdWhy:"Ready to design and burn. For your first use of this drive and batch, burn a check disc and photograph it.",
     readyWhy:"Ready to design and burn.", source:"Measurement record", exported:"DIS preset exported.", preparing:"Making the check disc…",
+    starterNoPhoto:"Check disc not photographed yet", starterFailed:"Check disc photos did not pass", starterPhotoWhy:"If you still have the check disc, photograph it again. Pictures need photos that agree. Or measure this batch instead.",
     incomplete:"Incomplete measurement", stopped:"Measurement stopped early.", rejected:"Calibration did not pass.", recent:"The latest calibration did not pass.",
     measuring:"Measuring", measurementBusy:"Wait for the measurement to finish before renaming or deleting this batch.", rotation:"Rotation", geometry:"Geometry", rung:n => `Rung ${n}`,
     gaps:ranges => `Unmeasured radii: ${ranges}.`, retry:"Put the original measurement disc back in the same drive to continue.", remeasureAdvice:"Measure again or delete this batch.",
@@ -1508,6 +1515,7 @@
     moved:"Move to bin", deleted:n => `Moved “${n}” to the bin.`, restored:"Batch restored."
   };
 
+  const starterPhotoStatus = (batch, w) => batch.starter_photo === "no_photo" ? w.starterNoPhoto : w.starterFailed;
   function calibrationIssueText(issue, w) {
     const bands = issue.missing_mm?.map(band => band.map(n => n.toFixed(1)).join("–") + " mm").join(" · ");
     const skips = librarySkipBands(issue);
@@ -1603,6 +1611,7 @@
       icon = ICON[key] || "i-none";
       [label, why] = t[key] || [w.incomplete, w.remeasureAdvice];
       if (item.s === "incomplete") [icon, label] = ["i-warn", w.incomplete];
+      if (item.starter_photo) [icon, label, why] = ["i-warn", starterPhotoStatus(item, w), w.starterPhotoWhy];
       if (usable) [icon, label, why] = ["i-good", t.good[0], check ? w.dvdWhy : w.readyWhy];
       if (photo) [icon, label, why] = ["i-warn", w.photoStatus, w.photoWhy];
       if (bent) [icon, label, why] = ["i-warn", w.bent, calibrationIssueText({...item.calibration_issue, using:item.geo}, w)];
@@ -1643,7 +1652,7 @@
     button("library-check", w.check, check);
     // the way back to the photos, also after they were adopted and a picture was burned: add or retake
     const cdTarget = !backend.mock && col === "cd" && usable && !photo && !!item.geo && hasCapability("cd-photo-target");
-    button("library-check-photo", cdTarget ? w.targetAgain : savedBurnWords.again_entry[lang], cdTarget || check && hasCapability("photo-burn-recovery"));
+    button("library-check-photo", cdTarget ? w.targetAgain : savedBurnWords.again_entry[lang], cdTarget || (check || !!item.starter_photo && !backend.mock) && hasCapability("photo-burn-recovery"));
     const ways = document.querySelector(bent ? "#library-first" : "#library-more .library-actions"), resume = $("library-resume");
     if (resume.parentElement !== ways) ways.prepend(resume);
     button("library-resume", bent ? w.goOn : item.calibration_issue?.stopped ? w.continue : w.resume, item.calibration_issue?.can_resume && hasCapability("geo-coverage"));

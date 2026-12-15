@@ -229,6 +229,27 @@ try {
   assert.equal(await evaluate(`document.querySelector('#batch-list').hidden && !document.querySelector('#library-calibrate').hidden`),true);
   assert.equal(await evaluate(`document.querySelector('#batch-position').textContent`),'0 batches');
 
+  // The header: the wordmark in the middle while there is room, never under the tools, in both languages.
+  for (const width of [1110, 1280, 1920]) {
+    await navigate(width,'reduce');
+    for (const lang of ['en','zh']) for (const quit of [false,true]) {
+      const head = await evaluate(`(async()=>{
+        if(document.documentElement.lang.slice(0,2)!=='${lang}')document.getElementById('lang').click();
+        document.getElementById('quit-control').hidden=${!quit};
+        await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const r=s=>document.querySelector(s).getBoundingClientRect(),mark=r('#wordmark'),tools=r('.tools');
+        const lines=[...document.querySelectorAll('.tools .btn, .tools .kind')].filter(b=>b.getClientRects().length).map(b=>b.getBoundingClientRect().height);
+        return {lang:document.documentElement.lang,back:r('#back').right,left:mark.left,right:mark.right,tools:tools.left,height:Math.max(...lines),row:r('.top').height,width:innerWidth};
+      })()`);
+      const said = JSON.stringify({width, quit, ...head});
+      assert.ok(head.lang.startsWith(lang),said);
+      assert.ok(head.back + 16 <= head.left && head.right + 16 <= head.tools,said);
+      assert.ok(head.height <= head.row + 1,said);
+      if (width === 1920) assert.ok(Math.abs((head.left + head.right - head.width) / 2) < 2,said);
+    }
+    await evaluate(`document.documentElement.lang.startsWith('en')||document.getElementById('lang').click()`);
+  }
+
   await navigate(390,'reduce');
   assert.equal(await evaluate(`document.documentElement.scrollWidth`),390);
   const frame = await evaluate(`(()=>{const r=document.querySelector('.stage').getBoundingClientRect();return {x:Math.round(r.left+0.74*r.width), y:Math.round(r.top+r.height/2)};})()`);

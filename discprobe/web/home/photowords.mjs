@@ -13,6 +13,7 @@ export const savedBurnWords = {
   confirm: pair('确认这次刻录', 'Confirm this burn'),
   number: pair('检查盘号', 'Check disc number'),
   numberHint: pair('填写盘上写的号。', 'Enter the number written on the disc.'),
+  numberSaved: pair('这是刻录时记下的编号。照片要拍这张检查盘。', 'The number saved when the disc was burned. Photograph this check disc.'),
   missing: pair('未记录盘号', 'Disc number not recorded'),
   empty: pair('这次测量没有已完成的检查盘刻录。', 'No completed check-disc burn was found for this measurement.'),
   legacy: pair('这张检查盘是 1.0.0 之前用命令行刻的，无法确认刻录方式。请重刻检查盘。',
