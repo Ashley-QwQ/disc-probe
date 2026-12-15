@@ -133,6 +133,29 @@ def test_classify_rotation_from_get_performance():
     assert clv.classify_rotation({})["mode"] == "unknown"
 
 
+# BH10LS30 with a blank LTH BD-R (LTVA, 2026-12-14): one CAV disc over two descriptors.
+BH10LS30 = {"descriptors": [
+    {"start_lba": 0, "start_kBps": 11160, "end_lba": 5394399, "end_kBps": 19740},
+    {"start_lba": 5394400, "start_kBps": 19740, "end_lba": 12219391, "end_kBps": 26927}]}
+
+
+def test_classify_rotation_reads_every_descriptor_against_its_own_radius():
+    got = clv.classify_rotation(BH10LS30)
+    assert got["mode"] == "CAV" and 4780 < got["rpm"] < 4900, got
+    flat = [dict(d, start_kBps=8990, end_kBps=8990) for d in BH10LS30["descriptors"]]
+    assert clv.classify_rotation({"descriptors": flat})["mode"] == "CLV"
+    zoned = [dict(flat[0]), dict(flat[1], start_kBps=17980, end_kBps=17980)]
+    assert clv.classify_rotation({"descriptors": zoned})["mode"] != "CAV"
+
+
+def test_a_clv_run_offers_only_higher_speeds_the_drive_reports():
+    for low in (None, 900, 3295, 6840, 8990):      # every request LTVA made stayed at 2x CLV
+        assert clv.faster_read_speeds(low, BH10LS30) == [17980, 26927]
+    assert clv.faster_read_speeds(17980, BH10LS30) == [26927]
+    assert clv.faster_read_speeds(26927, BH10LS30) == []
+    assert clv.faster_read_speeds(8990, {}) == []
+
+
 # --------------------------------------------------------------- the recorded runs
 
 def _recorded():
@@ -184,8 +207,10 @@ def test_cli_geo_media_bd_on_the_simulated_drive():
         assert fit["zones_used"] == 9
         # Both the claim and the measurement are recorded; on a real BD-RE they can disagree.
         assert summary["rotation_measured"]["mode"] == "CLV"
-        # CLV is the case this measurement is for: say so, so it does not read as a failure (LTVA, 12-14).
-        assert "Constant linear speed is what this measurement uses: timing all 9 zones next." in proc.stdout + proc.stderr
+        # CLV is normal, not a failure, but its result cannot place a picture: say both (LTVA, 12-14).
+        said = proc.stdout + proc.stderr
+        assert "normal for Blu-ray. Timing all 9 zones next." in said
+        assert said.count(clv.BD_CLV_LIMIT) == 2, said
         assert os.path.exists(os.path.join(folder, "zones.csv"))
         assert not os.path.exists(os.path.join(folder, "targets.csv"))
 
@@ -576,3 +601,29 @@ if __name__ == "__main__":
         else:
             print(f"ok    {name}")
     sys.exit(1 if failures else 0)
+
+
+def test_a_clv_preset_export_says_it_cannot_place_a_picture_and_a_cav_one_does_not(tmp_path):
+    """LTVA installed the preset of a CLV run and burned a fine target with it (2026-12-14)."""
+    fit = {"model": "clv", "media": "bd", "r0_mm": 24.105861, "pitch_um": 0.32, "pitch_um_anchor": 0.32,
+           "v_m_s": 9.89021, "r2": 0.99999534, "zones_used": 28, "slope_ms2_per_lba": 9.208561046557072e-05}
+    run = tmp_path / "geo-E-20261214-200646"
+    run.mkdir()
+    (run / "summary.json").write_text(json.dumps({"fit": fit, "setup": {"last_lba": 12219391}}), encoding="utf-8")
+    proc = subprocess.run([sys.executable, "-m", "discprobe", "disexport", "--geo", str(run), "--sectors", "12219392",
+                           "--output", str(tmp_path / "p.json")], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert clv.BD_CLV_LIMIT in proc.stdout
+    from discprobe import guide
+    from types import SimpleNamespace
+    assert guide.bd_clv(SimpleNamespace(summary={"fit": fit}))
+    assert not guide.bd_clv(SimpleNamespace(summary={"fit": {"media": "bd", "u": 1.0, "v": 1.0}}))
+
+
+def test_a_blu_ray_speed_that_looks_like_rpm_is_named(tmp_path):
+    def said(*speed):
+        proc = subprocess.run([sys.executable, "-m", "discprobe", "geo", "--sim", "clv", "--media", "bd", "--bd-zones", "2",
+                               "--out", str(tmp_path), *speed], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        return proc.stdout + proc.stderr
+    assert "--speed is in kB/s, not rpm. 3295 is below" in said("--speed", "3295")
+    assert "not rpm" not in said("--speed", "4x") and "not rpm" not in said()

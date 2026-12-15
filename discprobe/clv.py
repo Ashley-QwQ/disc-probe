@@ -42,6 +42,9 @@ DEFAULT_ZONES = (0.05, 0.15, 0.25, 0.35, 0.5, 0.65, 0.75, 0.85, 0.95)
 
 BD_1X_MM_S = ONE_X_MM_S["bd"]
 MIN_T2_RISE = 1e-3                        # T^2 must rise by this fraction across the zones (see fit_t2)
+# Said at the measurement, after it and at the export: LTVA exported such a run and burned with it (2026-12-14).
+BD_CLV_LIMIT = ("Do not burn a picture from a constant-linear-speed result alone: it gives the radii, but the angle can "
+                "be 100 or more turns off.")
 BD_SECTORS_PER_LAYER = 12_219_392        # 66 Mb/s of channel bits at 74.50 nm
 BREAK_MIN_RMS_MS = 0.005                 # a step smaller than this is under the read timing
 BREAK_MIN_IMPROVEMENT = 0.5              # two lines have to halve what one line leaves
@@ -398,11 +401,29 @@ def classify_rotation(perf: dict, *, media: str = "bd", r_inner_mm: float = 24.0
     rate grows with the radius, so the ratio is the radius ratio (58.0/24.0 = 2.42 on a full
     BD); under CLV it is 1.0000. A real drive is one or the other, and a ratio in between says
     the range spans a speed change (ZCLV), which no single straight line can fit.
+
+    A drive may split one CAV disc over several descriptors (BH10LS30 on a BD-R: 11160 -> 19740 and
+    19740 -> 26927 kB/s, both about 4840 rpm), so with sector numbers every rate is held against the
+    radius of its own sector, over all of them.
     """
     desc = (perf or {}).get("descriptors") or []
     usable = [d for d in desc if d.get("start_kBps") and d.get("end_kBps")]
     if not usable:
         return {"mode": "unknown", "reason": "the drive reported no performance descriptors"}
+    if media in NOMINAL and all(d.get("start_lba") is not None and (d.get("end_lba") or 0) > d["start_lba"]
+                                for d in usable):
+        n = NOMINAL[media]
+        rates = [(d[f"{end}_kBps"], n.radius(d[f"{end}_lba"])) for d in usable for end in ("start", "end")]
+        span = max(r for _, r in rates) / min(r for _, r in rates)
+        turns = [rate / r for rate, r in rates]
+        out = {"ratio": round(rates[-1][0] / rates[0][0], 4), "cav_ratio": round(rates[-1][1] / rates[0][1], 4),
+               "start_kBps": rates[0][0], "end_kBps": rates[-1][0],
+               "range_lba": [usable[0]["start_lba"], usable[-1]["end_lba"]]}
+        if span >= 1.2 and max(turns) / min(turns) < 1.10:
+            from .geo_speed import ONE_X_KBPS
+            rpm = sum(turns) / len(turns) * ONE_X_MM_S[media] / ONE_X_KBPS[media] * 60 / (2 * math.pi)
+            return {"mode": "CAV", **out, "rpm": round(rpm),
+                    "reason": f"the nominal rate follows the radius over the whole range, about {rpm:.0f} rpm"}
     d = usable[0]
     ratio = d["end_kBps"] / d["start_kBps"]
     cav = r_outer_mm / r_inner_mm
@@ -419,6 +440,19 @@ def classify_rotation(perf: dict, *, media: str = "bd", r_inner_mm: float = 24.0
         out["reason"] = (f"the rate grows by {ratio:.3f}, between 1.000 (CLV) and {cav:.3f} (CAV): the range "
                          "probably spans a speed change, so measure a narrower one")
     return out
+
+
+def faster_read_speeds(requested_kbs, perf: dict | None) -> list[int]:
+    """Read speeds (kB/s) above the one just used that are worth trying on a Blu-ray read at CLV.
+
+    A drive can hold the linear speed at a low speed and the rpm at a higher one: the BH10LS30 timed a
+    Ritek BD-R at a constant 3295 rpm at 4x, and held 2x CLV on an LTH disc for every request up to 2x
+    (LTVA, 2026-12). Only speeds the drive itself reports are offered.
+    """
+    rates = [d.get("end_kBps") or 0 for d in (perf or {}).get("descriptors") or []]
+    top = max(rates, default=0)
+    floor = 1.1 * max(requested_kbs or 0, 2 * mmc.BD_1X_KBPS)
+    return sorted({s for s in (4 * mmc.BD_1X_KBPS, top) if floor < s <= top})
 
 
 class ConstantAngularVelocity(RuntimeError):
@@ -496,11 +530,14 @@ class ClvLadder:
         self.summary: dict = {}
         self.fit: ClvFit | None = None
         self.rotation: dict | None = None
+        self.faster: list[int] = []
 
     def precheck(self) -> dict:
         """Ask the drive, before any timing, whether this disc is CLV at all."""
         res = self.tp._cmd(mmc.get_performance(0x10, 0x00), 8 + 16 * 16)
         perf = mmc.parse_get_performance(res.data, 0x00) if res.ok else {}
+        if self.media == "bd":
+            self.faster = faster_read_speeds(self.tp.speed_kbs, perf)
         rotation = classify_rotation(perf, media=self.media)
         rotation["from"] = "GET PERFORMANCE type 00h"
         self.rotation = rotation
@@ -519,14 +556,20 @@ class ClvLadder:
         self.summary["rotation_measured"] = shape
         self.log(f"Rotation by two zones: {shape['mode']}" + (f" ({shape['reason']})" if "reason" in shape else ""))
         if shape["mode"] == "CLV":
-            self.log(f"Constant linear speed is what this measurement uses: timing all {len(self.zones)} zones next.")
+            self.log(f"The drive holds a constant linear speed here, which is normal for Blu-ray. "
+                     f"Timing all {len(self.zones)} zones next." if self.media == "bd" else
+                     f"Constant linear speed is what this measurement uses: timing all {len(self.zones)} zones next.")
+            if self.media == "bd":
+                self.log(BD_CLV_LIMIT)
+                for speed in self.faster[:1]:
+                    self.log(f"A higher read speed may give a constant rpm, which can place a picture. To try it, "
+                             f"press Ctrl+C and run the same command with --speed {speed}")
         if shape["mode"] == "CAV":
             if self.media == "cd":
                 raise ConstantAngularVelocity("The CD is CAV: use geo --media cd without --cd-clv for the angular ladder.")
             raise ConstantAngularVelocity(
                 "the disc turns at a constant angular velocity (" + shape["reason"] + "), so the completion "
-                "period carries no radius and there is no spiral to fit; disc-probe has no angular ladder for "
-                "BD sectors, so this disc cannot be measured with --media bd")
+                "period carries no radius; the angular ladder measures this disc from sector addresses instead")
         return shape
 
     def run(self) -> dict:

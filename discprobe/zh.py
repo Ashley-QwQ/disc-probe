@@ -610,6 +610,18 @@ TEXT = {
     "The read-ahead cache holds at least {n} following sectors. Read strategy is {s}.": "检测到光驱预读，至少缓存 {n} 个后续扇区。读取方式为 {s}。",
     "The drive keeps answering LBA {lba} from its read-ahead cache. These reads cannot measure a disc angle. Try the same disc in another drive.": "光驱反复从预读缓存返回扇区 {lba}，这样的读数测不出盘面角度。请用另一台光驱测量同一张盘。",
     "Spindle steady: T = {t} ms ({r} rpm)": "转速已稳定：转一圈 {t} ms（{r} 转/分）",
+    "The drive holds a constant linear speed here, which is normal for Blu-ray. Timing all {n} zones next.":
+        "光驱在这里保持恒定线速度，蓝光上这很正常。接下来测全部 {n} 个位置。",
+    "Do not burn a picture from a constant-linear-speed result alone: it gives the radii, but the angle can be 100 or more turns off.":
+        "别只凭恒定线速度的结果刻图：它能给出半径，但角度可能差 100 圈以上。",
+    "A higher read speed may give a constant rpm, which can place a picture. To try it, press Ctrl+C and run the same command with --speed {a}":
+        "提高读取速度，光驱也许会改用恒定转速，那样的结果才摆得准图。想试就按 Ctrl+C，同一条命令加 --speed {a} 再跑",
+    "A higher read speed may give a constant rpm, which can place a picture. Next, try the same command with --speed {a}":
+        "提高读取速度，光驱也许会改用恒定转速，那样的结果才摆得准图。下一步，同一条命令加 --speed {a} 再试",
+    "If the drive stays at a constant linear speed, use DiscImageStudio's coarse, boundary and fine calibration for this disc.":
+        "如果光驱始终是恒定线速度，这种盘就用 DiscImageStudio 的粗标、边界、精标来校准。",
+    "Note: --speed is in kB/s, not rpm. {a} is below Blu-ray 2x (8990); many drives read no slower than that. For a multiple, write 4x.":
+        "注意：--speed 的单位是 kB/s，不是转速。{a} 低于蓝光 2 倍速（8990），很多光驱读不了更慢。想按倍速写就写 4x。",
     "Constant linear speed is what this measurement uses: timing all {n} zones next.":
         "恒定线速度正是这项测量要用的：接下来测全部 {n} 个位置。",
     "stopped with Ctrl+C": "已按 Ctrl+C 停止",

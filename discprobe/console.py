@@ -1551,7 +1551,7 @@ class Console:
         task = self.task()
         lines = [self._header(), "", self._task_line(task, True), "", *self._detail_block(task)]
         lines += ["", self._button_line(len(lines) + 1, self._task_buttons(task) + [("Back", "esc")])]
-        if self.plan.media == "bd" and task.key in ("picture", "burn"):
+        if self.plan.media == "bd" and task.key in ("picture", "burn") and (self.plan.geo is None or guide.bd_clv(self.plan.geo)):
             lines += [""]
             for note in ("This preset carries the shape of the spiral, not its scale: the pitch is the 0.3200 um prior "
                          "and the inner radius rides on a timing offset the fit cannot see.",

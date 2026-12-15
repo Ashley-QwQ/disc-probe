@@ -1176,6 +1176,11 @@ def after_cdprobe(project: str) -> list[str]:
             f"  {PROG} geo {drive_flag()} --media cd"]
 
 
+def bd_clv(run) -> bool:
+    """A Blu-ray run fitted from periods: radii only. One read at a constant rpm is an angle ladder."""
+    return run is not None and ((run.summary.get("fit") or {}).get("model") == "clv")
+
+
 def result_verdict(run, media="dvd"):
     if run is None:
         return None
@@ -1405,7 +1410,9 @@ def workflow(media: str = "dvd", out: str = "results", notes: bool = True, *, dr
     if media == "bd" and geo is not None:
         sectors = _sectors_for(geo.summary, out)[0]
         commands = [("Export a DiscImageStudio Blu-ray preset (enter the same --sectors there; `info` on a blank disc gives the count):",
-                     f"{PROG} disexport --media bd --geo latest --sectors {sectors} --output dis_preset.json"),
+                     f"{PROG} disexport --media bd --geo latest --sectors {sectors} --output dis_preset.json")]
+        if bd_clv(geo):
+            commands += [
                     ("This preset carries the shape of the spiral, not its scale: the pitch is the 0.3200 um prior and "
                      "the inner radius rides on a timing offset the fit cannot see.", None),
                     ("Do not burn a picture with it yet. Calibrate against the disc first: one BD-R and one look at the "
@@ -1470,7 +1477,7 @@ def guide_lines(media: str = "dvd", out: str = "results", notes: bool = False) -
                   f"  {PROG} community --media {media}"]
     for note, command in plan.commands:
         lines += ([f"  {note}"] if notes and note else []) + ([f"  {command}"] if command else [])
-    if media == "bd" and plan.geo is not None:
+    if media == "bd" and bd_clv(plan.geo):
         lines += ["", "  This preset gives the shape of the spiral, not its scale (docs/MANUAL.md).",
                   "  Do not burn a picture with it: on one real BD the angle was off by 106 turns."]
     if sys.platform == "linux" and plan.timing is None:

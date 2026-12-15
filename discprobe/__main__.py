@@ -286,13 +286,13 @@ def _identity(args, dev) -> dict | None:
 def _geo_clv(args):
     """`geo --media bd`: the drive holds the linear speed, so fit spindle periods against LBA.
 
-    The angle ladder needs the *angular* rate held constant, which no BD drive offers: MMC has no
-    command that sets a read speed for Blu-ray, and the drive picks CLV for BD-R/BD-RE and CAV for
-    a pressed BD-ROM. Under CLV a turn takes T = 2*pi*r/v, and r^2 grows linearly with the sector,
+    The angle ladder needs the *angular* rate held constant. The drive decides that, not the command:
+    it mostly picks CLV for BD-R/BD-RE at a low read speed and CAV for a pressed BD-ROM, and some
+    (BH10LS30 at 4x) turn a BD-R at CAV too; that disc is handed to the angle ladder. Under CLV a turn takes T = 2*pi*r/v, and r^2 grows linearly with the sector,
     so T^2 is a straight line in LBA and carries (r0, pitch) up to one anchor.
     """
     from . import geo_speed
-    from .clv import DEFAULT_ZONES, ClvLadder, ConstantAngularVelocity, write_outputs
+    from .clv import BD_CLV_LIMIT, DEFAULT_ZONES, ClvLadder, ConstantAngularVelocity, write_outputs
     if args.media == "cd":
         if args.linear_mm_s is None and not getattr(args, "cd_clv_pitch_explicit", False):
             sys.exit("CD CLV needs an independently known --linear-mm-s or an explicit --pitch-um anchor; --speed is only a request.")
@@ -432,6 +432,13 @@ def _geo_clv(args):
                   .format(a=len(dropped), b=shown, c=more))
         print(i18n.tr("zones.csv, summary.json: {a}").format(a=os.path.abspath(out)))
         last = derived.get("last_lba")
+        if args.media == "bd":
+            print(i18n.tr(BD_CLV_LIMIT))
+            for speed in ladder.faster[:1]:
+                print(i18n.tr("A higher read speed may give a constant rpm, which can place a picture. "
+                              "Next, try the same command with --speed {a}").format(a=speed))
+            print(i18n.tr("If the drive stays at a constant linear speed, use DiscImageStudio's coarse, boundary "
+                          "and fine calibration for this disc."))
         if last is not None and args.media == "bd" and not getattr(args, "sim", None):
             print(i18n.tr("For a DiscImageStudio preset: {a} disexport --geo {b} --sectors {c} --install")
                   .format(a=guide.PROG, b=out, c=f"{int(last) + 1}"))
@@ -1643,6 +1650,9 @@ def _disexport_bd(args):
                       "rather than from the periods, and DiscImageStudio solves it from the three numbers above")
               .format(a=f"{derived['pitch_um']:.4f}", b=fit.get("zones_used", "?"),
                       c="?" if chi2 is None else f"{chi2:.2f}"))
+    if fit.get("model") == "clv":
+        from .clv import BD_CLV_LIMIT
+        print(i18n.tr(BD_CLV_LIMIT))
     if derived.get("twist_deg"):
         print(i18n.tr("twisted {a:g} degrees: {b:.3f} turns of the picture over {c:,} turns of spiral, so the "
                       "pitch is {d:+.2f} ppm ({e:.4f} um), the inner radius moves {f:+.3f} um and the outer "
@@ -3159,6 +3169,10 @@ def _main(argv=None):
         args.speed = _SpeedKbs(round(multiple * one_x))
         args.speed.multiple = multiple
         ui.say(f"--speed is {args.speed} kB/s", "dim")
+    elif (media == "bd" and raw_args[0] in ("geo", "timing") and getattr(args, "speed", None)
+          and 100 <= args.speed < 8900):       # LTVA passed rpm figures (3295, 4860) and stayed at 2x CLV
+        print(i18n.tr("Note: --speed is in kB/s, not rpm. {a} is below Blu-ray 2x (8990); many drives read no "
+                       "slower than that. For a multiple, write 4x.").format(a=args.speed))
     elif getattr(args, "speed", None) and args.speed < 100:
         ui.say(f"Note: --speed is in kB/s, so {args.speed} is very slow. For a multiple, write {args.speed}x.", "yellow")
     if raw_args[0] in {"image", "random", "rings", "calib", "tiles", "beacons", "calibdisc", "disexport", "cdprobe", "spokes"}:
