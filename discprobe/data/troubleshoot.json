@@ -20,6 +20,16 @@
     "sources": [{"path": "discprobe/guide.py", "line": 1416, "keyword": "carries the shape of the spiral"}, {"path": "discprobe/guide.py", "line": 1418, "keyword": "Calibrate against the disc first"}, {"path": "docs/MANUAL.en.md", "line": 787, "keyword": "Try for CAV first"}]
   },
   {
+    "id": "bd-burn-no-picture",
+    "symptoms": {"zh": ["蓝光刻完什么都看不见", "蓝光刻完没有图案", "LTH 蓝光盘刻定位图看不见", "BD-R 刻完看不到图"], "en": ["no picture after burning Blu-ray", "nothing visible on my BD-R", "LTH Blu-ray calibration picture missing", "Blu-ray burn shows no contrast"]},
+    "error_patterns": [],
+    "cause": {"zh": "盘面可能不显深浅，也可能是几何不准，把图案拧散了。", "en": "The disc may show too little contrast, or inaccurate geometry may have twisted the picture out of sight."},
+    "steps": {"zh": ["生成蓝光内圈对比测试镜像（默认约 4.3 GB，只算写数据，2x 约 8 分钟，4x 约 4 分钟）。刻好后看数据面的圆环和辐条。", "没有圆环就先换速度或换盘。只见最深的环就用最深纹理。圆环清楚、辐条弯或看不见就调整几何。圆环清楚、辐条直只验证了测试的内圈。"], "en": ["Make the Blu-ray inner-area contrast test image (about 4.3 GB by default, about 8 minutes of data writing at 2x or 4 minutes at 4x). After burning it, look at the rings and spokes on the data side.", "If no rings show, try another speed or disc. If only the darkest ring shows, use the darkest texture. Clear rings with bent or missing spokes point to geometry. Clear rings and straight spokes verify the tested inner area."]},
+    "commands": ["python -m discprobe calibdisc --contrast --output x.iso"],
+    "manual": {"zh": "docs/MANUAL.md#蓝光内圈对比测试", "en": "docs/MANUAL.en.md#blu-ray-inner-area-contrast-test"},
+    "sources": [{"path": "docs/MANUAL.md", "line": 683, "keyword": "### 蓝光内圈对比测试"}, {"path": "docs/MANUAL.en.md", "line": 805, "keyword": "### Blu-ray inner-area contrast test"}]
+  },
+  {
     "id": "blank-recorded-area",
     "symptoms": {"zh": ["空盘不能测几何", "新盘测速说没有可读区", "盘里没数据能测吗"], "en": ["timing sees blank media", "can't time a blank disc", "geometry has no recorded area"]},
     "error_patterns": [{"text": "no readable recorded area; burn a test disc first"}, {"text": "blank media has nothing to read"}, {"text": "no random data found in the recorded area"}, {"text": "已刻录的部分里没有随机数据"}, {"text": "Nothing is recorded on this disc, so timing cannot use it"}, {"text": "这张盘上没有数据，timing 用不了"}, {"text": "nothing is recorded on this blank for timing"}],
@@ -97,7 +107,7 @@
     "steps": {"zh": ["音轨几何可导出 DIS 预设。用已刻直线检查这台光驱的 --read-offset-bytes；要走 image 或 tiles 则用数据轨测量。"], "en": ["Export an audio-track measurement as a DIS preset. Check its --read-offset-bytes once with a burned straight line. For image or tiles, measure a data track."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 912, "keyword": "measured on the audio track"}, {"path": "discprobe/guide.py", "line": 914, "keyword": "--read-offset-bytes"}, {"path": "discprobe/guide.py", "line": 916, "keyword": "counts from another origin"}, {"path": "docs/MANUAL.en.md", "line": 870, "keyword": "For `--sectors`"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 912, "keyword": "measured on the audio track"}, {"path": "discprobe/guide.py", "line": 914, "keyword": "--read-offset-bytes"}, {"path": "discprobe/guide.py", "line": 916, "keyword": "counts from another origin"}, {"path": "docs/MANUAL.en.md", "line": 887, "keyword": "For `--sectors`"}]
   },
   {
     "id": "cd-burn-layout",
@@ -127,7 +137,7 @@
     "steps": {"zh": ["把设计移出内侧文件系统区域，半径 26 mm 以内留背景。"], "en": ["Move the design away from the file system area and leave the inner 26 mm radius as background."]},
     "commands": ["python -m discprobe edit my_picture.png"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/zh.py", "line": 747, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 932, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 919, "keyword": "inside a radius of 26 mm"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 747, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 932, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 936, "keyword": "inside a radius of 26 mm"}]
   },
   {
     "id": "cd-speed-after-clv",
@@ -147,7 +157,7 @@
     "steps": {"zh": ["先导出预设，再走 DiscImageStudio 精细标定。已有独立估值时可用 --along-track-frames。"], "en": ["Export a preset and do fine calibration in DiscImageStudio. Supply --along-track-frames if you have an independent estimate."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 927, "keyword": "one more constant"}, {"path": "discprobe/guide.py", "line": 929, "keyword": "radial lines may come out twisted"}, {"path": "discprobe/guide.py", "line": 1169, "keyword": "fine calibration"}, {"path": "docs/MANUAL.en.md", "line": 889, "keyword": "along-track-frames"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 927, "keyword": "one more constant"}, {"path": "discprobe/guide.py", "line": 929, "keyword": "radial lines may come out twisted"}, {"path": "discprobe/guide.py", "line": 1169, "keyword": "fine calibration"}, {"path": "docs/MANUAL.en.md", "line": 906, "keyword": "along-track-frames"}]
   },
   {
     "id": "colour-hatched-preview",
@@ -357,7 +367,7 @@
     "steps": {"zh": ["只想并列新增时选新 id；确实要更新旧项时才给 --replace。安装后重启 DIS。"], "en": ["Choose a new ID to add a separate preset. Use --replace to update the intended existing entry, then restart DIS."]},
     "commands": ["python -m discprobe disexport --geo <run> --sectors <count> --install --id <id>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "docs/MANUAL.en.md", "line": 878, "keyword": "pass `--replace` when the values differ"}, {"path": "docs/MANUAL.en.md", "line": 880, "keyword": "restart DiscImageStudio"}]
+    "sources": [{"path": "docs/MANUAL.en.md", "line": 895, "keyword": "pass `--replace` when the values differ"}, {"path": "docs/MANUAL.en.md", "line": 897, "keyword": "restart DiscImageStudio"}]
   },
   {
     "id": "dis-no-fit",
@@ -1167,7 +1177,7 @@
     "steps": {"zh": ["用 webui status 查看当前地址、运行模式和任务。要换设置，等任务结束后运行 webui stop，再用新参数启动。", "只有明确指定 --new-instance 才会绕过默认实例复用。"], "en": ["Use webui status to see the current address, mode and tasks. To change the settings, wait for the tasks to finish, run webui stop, then start with the new options.", "An explicit --new-instance bypasses the normal instance reuse."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui stop"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/web_instance.py", "line": 166, "keyword": "previous = None if new_instance else _existing(path)"}, {"path": "discprobe/web_instance.py", "line": 196, "keyword": "Run discprobe webui stop before changing them"}, {"path": "discprobe/web_instance.py", "line": 266, "keyword": "if result[\"tasks\"]:"}, {"path": "discprobe/__main__.py", "line": 3016, "keyword": "without replacing the existing instance"}]
+    "sources": [{"path": "discprobe/web_instance.py", "line": 166, "keyword": "previous = None if new_instance else _existing(path)"}, {"path": "discprobe/web_instance.py", "line": 196, "keyword": "Run discprobe webui stop before changing them"}, {"path": "discprobe/web_instance.py", "line": 266, "keyword": "if result[\"tasks\"]:"}, {"path": "discprobe/__main__.py", "line": 3047, "keyword": "without replacing the existing instance"}]
   },
   {
     "id": "web-offline",
@@ -1197,7 +1207,7 @@
     "steps": {"zh": ["打开当前启动输出里的完整地址，或运行 webui status 查看已登记的 URL。需要更换首选端口时，先等任务结束并停止服务，再用 --port 启动。"], "en": ["Open the full address from the launch output, or use webui status to see the registered URL. To change the preferred port, wait for active tasks and stop the service, then relaunch with --port."]},
     "commands": ["python -m discprobe webui status"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/web_instance.py", "line": 173, "keyword": "exc.errno != errno.EADDRINUSE"}, {"path": "discprobe/web_instance.py", "line": 176, "keyword": "server = factory(0)"}, {"path": "discprobe/web_instance.py", "line": 198, "keyword": "previous[\"port\"]"}, {"path": "discprobe/__main__.py", "line": 3022, "keyword": "uses a free port if occupied"}]
+    "sources": [{"path": "discprobe/web_instance.py", "line": 173, "keyword": "exc.errno != errno.EADDRINUSE"}, {"path": "discprobe/web_instance.py", "line": 176, "keyword": "server = factory(0)"}, {"path": "discprobe/web_instance.py", "line": 198, "keyword": "previous[\"port\"]"}, {"path": "discprobe/__main__.py", "line": 3053, "keyword": "uses a free port if occupied"}]
   },
   {
     "id": "web-port-invalid",
@@ -1207,7 +1217,7 @@
     "steps": {"zh": ["使用一个可用的端口，例如手册示例的 8765，打开服务打印的地址。"], "en": ["Use an available port, such as 8765 from the installation guide, and open the address printed by the server."]},
     "commands": ["python -m discprobe webui --port 8765"],
     "manual": {"zh": "README.md#网页", "en": "README.en.md#web-page"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2085, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 2086, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 3022, "keyword": "preferred HTTP port"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2085, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 2086, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 3053, "keyword": "preferred HTTP port"}]
   },
   {
     "id": "web-startup-error",

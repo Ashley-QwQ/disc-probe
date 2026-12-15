@@ -1134,6 +1134,8 @@ TEXT = {
     "the following arguments are required: {a}": "缺少必需的参数：{a}",
     "unrecognized arguments: {a}": "不认识的参数：{a}",
     "argument {a}: {m}": "参数 {a}：{m}",
+    "argument --split: not allowed with argument --contrast": "--contrast 和 --split 只能选一个。",
+    "argument --contrast: not allowed with argument --split": "--contrast 和 --split 只能选一个。",
     "invalid choice: {v} (choose from {c})": "无效的选择：{v}（可选：{c}）",
     "invalid {t} value: {v}": "无效的 {t} 值：{v}",
     "expected one argument": "需要一个值",
@@ -1426,6 +1428,38 @@ TEXT = {
         "给格式化过、带备用区的 BD-RE（或 BD-R）：它的 LBA 0 在内圈备用区之后的物理扇区 0x120000，扰码跟着变。"
         "BD-R 和没格式化的 BD-RE 不要加",
     "the blank's capacity less the lead-out a burner needs to close the disc": "空白盘的容量减去刻录机收尾需要的 lead-out",
+    "set the image length in sectors (with --contrast, omit this to cover just the test area)":
+        "设定镜像扇区数。用 --contrast 时可省略，只写测试区",
+    "radii of the calibration rings in mm. --contrast uses fixed spacing":
+        "校准环的半径，单位 mm。--contrast 使用固定间距",
+    "also save a PNG of the design": "同时保存一张图案预览 PNG",
+    "test the inner 8.5 mm with three shades of rings and three straight spokes "
+    "(about 4.3 GB with the default geometry)":
+        "在内圈 8.5 mm 写入三档深浅的圆环和三条直辐条（默认几何下约 4.3 GB）",
+    "Set a positive track pitch and an inner radius that leaves room for the contrast pattern.":
+        "请使用大于零的轨距，并留出足够半径放对比测试图案。",
+    "Choose either --contrast or --split.": "--contrast 和 --split 只能选一个。",
+    "The contrast image needs at least 21 sectors for its file system.": "对比测试镜像至少要有 21 个扇区，才能放下文件系统。",
+    "Use two different textures for the contrast image.": "对比测试镜像要用两种不同的纹理。",
+    "The contrast image has {a} sectors ({b:.2f} GB) and reaches {c:.2f} mm from the centre. "
+    "Data alone takes about {d} at 2x or {e} at 4x.":
+        "对比测试写入 {a} 个扇区（{b:.2f} GB），写到离盘心 {c:.2f} mm。只算写数据，2x 约 {d}，4x 约 {e}。",
+    "{s:.0f} s": "{s:.0f} 秒",
+    "{m:.0f} min": "{m:.0f} 分钟",
+    "This image stops short of the full test area. Use the default size to read the results.":
+        "这个镜像没有覆盖完整测试区。请用默认大小来判断结果。",
+    "Look at the data side. The three rings go from darkest on the inside to lightest on the outside.":
+        "请看盘的数据面。三条圆环由内向外依次变浅。",
+    "If no rings are visible, this disc or burn shows no contrast. Try another speed or disc before adjusting the geometry.":
+        "如果圆环都看不见，这种盘或这次刻录不显深浅。先换速度或换盘，再考虑调整几何。",
+    "If only the darkest ring is visible, the disc shows weak contrast. Use the darkest texture for pictures.":
+        "如果只看见最深的环，这张盘能显图，但对比弱。画图时用最深的纹理。",
+    "Clear rings with bent or missing spokes mean the disc shows contrast and the geometry needs adjusting.":
+        "圆环清楚、辐条弯或看不见，说明盘能显图，需要调整几何。",
+    "Clear rings and straight spokes verify this inner area. The outer area still needs checking.":
+        "圆环清楚、辐条直，说明这段内圈正常，外圈还没验证。",
+    "Burner setup and closing take extra time. Whether you can append to a BD-R depends on the burning tool.":
+        "刻录准备和封盘另计。BD-R 能否续写取决于刻录工具。",
     "half the disc dark and half light instead of rings and a line: the edge survives a wrong preset "
     "as a handful of arms, where a thin line does not": "半黑半白，而不是圆环加细线：预设错了的时候这条边还在，变成几道能数清的臂，细线则直接消失",
     "{a} sectors ({b:.2f} GB) written with r0 {c} mm and pitch {d} um: half the disc dark, half light": "写入 {a} 个扇区（{b:.2f} GB），内径 {c} mm、轨距 {d} µm：半张盘深、半张盘浅",
@@ -1824,12 +1858,14 @@ DiscImageStudio 刻的 CD 图（一条音轨）：同一条命令直接测这张
 读取结果文件夹，显示哪些步骤已完成，并打印下一条命令。不会操作光驱。""",
 
     "calibdisc": """\
-实验性：这是那条需要拍照的路线留下的工具，只作离线验证用。
+用 --contrast 在内圈区分对比不足和几何偏差。
+普通模式和 --split 是实验性标定盘，刻好后可用 `geo --media bd` 测量。
 例子：
   python -m discprobe calibdisc                                      整层 25 GB，三条半径环 + 12 点钟线 + 3 点钟短刻度
   python -m discprobe calibdisc --split                              半黑半白：预设错了也看得见分界线被拧成的臂
+  python -m discprobe calibdisc --contrast --output x.iso            只刻内圈，用圆环和辐条检查对比和几何
   python -m discprobe calibdisc --sectors 12200000 --preview p.png  更小的镜像，并顺手存一张预览图
 
-刻好后先用 `geo --media bd` 测这张盘自己的几何。盘上的角度由盘的真实内径和轨距决定，
+普通标定盘上的角度由盘的真实内径和轨距决定，
 而这两个数计时只能弱测，所以先刻细线、再读转角的做法并不成立——这是目前这条路的局限。""",
 }
