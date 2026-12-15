@@ -52,6 +52,8 @@ TEXT = {
     'This ring code cannot be matched reliably. Check it or search by MID.': '这个圈码无法可靠匹配。请核对盘上的字，或按 MID 查找。',
     'Same MID and ring-code prefix': 'MID 和圈码前段都相同',
     'Same ring-code prefix': '圈码前段相同',
+    'The ring codes only partly match. These may be the same kind of disc. Check the markings, then confirm with a short measurement.':
+        '圈码只对上一部分，可能是同一种，也可能不是。先核对盘上的字，再短测确认。',
     'Same MID, no reported ring code. The spiral may be completely different.': 'MID 相同，对方没写圈码，几何可能完全不同。',
     'Different ring code. The spiral may be completely different. Do not use these settings.': '圈码不同，几何可能完全不同，不要用这份参数。',
     'Before using these settings, run a short geo measurement on an ordinary data disc already recorded from your batch and compare the spiral.':

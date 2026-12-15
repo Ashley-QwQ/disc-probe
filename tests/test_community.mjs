@@ -44,6 +44,15 @@ assert.deepEqual(Object.fromEntries(Object.entries(ringCodeResults(rows, query))
   [key, ids(value)])), cases.groups);
 assert.deepEqual(ids(matches(rows, {...query, sectors: 2297888})), ['D-both', 'C-ring', 'J-ring-alias', 'B-unknown']);
 assert.deepEqual(ids(matches(rows, {...query, includeFailed: true})).slice(0, 2), ['D-both', 'E-failed']);
+for (const {media, mid, code, groups: expected} of cases.tier_queries) {
+  const query = {media, mid, ringCode: code};
+  const groups = ringCodeResults(rows, query);
+  assert.deepEqual(Object.keys(groups), Object.keys(cases.groups));
+  assert.deepEqual(Object.fromEntries(Object.entries(groups).filter(([, rows]) => rows.length)
+    .map(([key, rows]) => [key, ids(rows)])), expected, code);
+  assert.deepEqual(ids(matches(rows, query)), Object.entries(expected)
+    .filter(([key]) => key !== 'different_ring').flatMap(([, rows]) => rows), code);
+}
 for (const ringCode of [undefined, '', ' ']) {
   assert.deepEqual(matches(rows, {...filters, sectors: 2297888, ringCode}),
     cases.legacy.map(id => rows.find(row => row.id === id)));
@@ -54,4 +63,6 @@ for (const [ringCode, expected] of cases.suggestions) {
 }
 assert.deepEqual(ringCodeResults(rows, {...filters, ringCode: 'DR5F60-PW104'}).mid_and_ring, []);
 assert.match(ringCodeText().different_ring, /几何可能完全不同.*不要用/);
+assert.equal(ringCodeText().uncertain_ring, '圈码只对上一部分，可能是同一种，也可能不是。先核对盘上的字，再短测确认。');
+assert.match(ringCodeText(false).uncertain_ring, /partly match.*short measurement/);
 console.log('community matching, provenance, failed defaults and safe requests passed');

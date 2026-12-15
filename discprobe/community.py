@@ -18,6 +18,7 @@ WARNING='不是 DP 测的，这批盘还没确认，只当起点。'
 RING_LABELS = {
     'mid_and_ring': 'Same MID and ring-code prefix',
     'ring_only': 'Same ring-code prefix',
+    'uncertain_ring': 'The ring codes only partly match. These may be the same kind of disc. Check the markings, then confirm with a short measurement.',
     'mid_without_ring': 'Same MID, no reported ring code. The spiral may be completely different.',
     'different_ring': 'Different ring code. The spiral may be completely different. Do not use these settings.',
 }
@@ -48,6 +49,7 @@ def _ring_key(value):
 
 _RING_PATTERNS = [(prefix, re.compile(_ring_key(prefix) + f'(?:{suffix})?'))
                   for prefix, suffix in _RING_FAMILIES.items()]
+_RING_STEMS = tuple(_ring_key(prefix) for prefix in _RING_FAMILIES)
 
 
 def ring_code_prefix(value):
@@ -69,6 +71,26 @@ def ring_code_prefix(value):
 def same_ring_code(left, right):
     key = _ring_key(ring_code_prefix(left))
     return bool(key) and key == _ring_key(ring_code_prefix(right))
+
+
+def _ring_alternatives(raw, key):
+    alternatives = set()
+    for i, char in enumerate(raw):
+        group = next((group for group in _RING_CONFUSABLES if char in group), '')
+        for other in group:
+            if other != char:
+                variant = raw[:i] + other + raw[i+1:]
+                alternatives.add(_ring_key(ring_code_prefix(variant)) or variant)
+    alternatives.discard(key)
+    return alternatives
+
+
+def _uncertain_ring(raw, value, alternatives):
+    key = _ring_key(ring_code_prefix(value))
+    other = _ring_key(value) or key
+    return (min(len(raw), len(other)) >= 5 and (raw.startswith(other) or other.startswith(raw))
+            or any(raw.startswith(stem) and other.startswith(stem) for stem in _RING_STEMS)
+            or (key or other) in alternatives)
 
 
 def _discs(entry):
@@ -101,20 +123,24 @@ def list_ring_codes(feed, *, media=None, mid=None, include_failed=False):
 
 
 def ring_code_results(feed, *, ring_code, media=None, mid=None, include_failed=False):
-    """Return the three search tiers and the same-MID rows with a different code."""
+    """Group entries by ring-code agreement and MID."""
     key = _ring_key(ring_code_prefix(ring_code))
+    raw = _ring_key(ring_code) or key
     code = mid_code(mid)
     groups = {group: [] for group in RING_LABELS}
-    if not key:
+    if not raw:
         return groups
+    alternatives = _ring_alternatives(raw, key)
     for entry in sorted(_ring_entries(feed, media, include_failed), key=lambda e: e['id']):
         discs = _discs(entry)
         same_mid = [d for d in discs if code and mid_code(d.get('mid')) == code]
-        if any(key == _ring_key(ring_code_prefix(d.get('ring_code'))) for d in same_mid):
+        if key and any(key == _ring_key(ring_code_prefix(d.get('ring_code'))) for d in same_mid):
             groups['mid_and_ring'].append(entry)
+        elif any(_uncertain_ring(raw, d.get('ring_code'), alternatives) for d in same_mid):
+            groups['uncertain_ring'].append(entry)
         elif any(str(d.get('ring_code') or '').strip() for d in same_mid):
             groups['different_ring'].append(entry)
-        elif any(key == _ring_key(ring_code_prefix(d.get('ring_code'))) for d in discs):
+        elif key and any(key == _ring_key(ring_code_prefix(d.get('ring_code'))) for d in discs):
             groups['ring_only'].append(entry)
         elif same_mid:
             groups['mid_without_ring'].append(entry)
@@ -124,11 +150,7 @@ def ring_code_results(feed, *, ring_code, media=None, mid=None, include_failed=F
 def suggest_ring_codes(feed, *, ring_code, media=None, mid=None, include_failed=False):
     """Offer single-character lookalikes for the caller to confirm."""
     key = _ring_key(ring_code_prefix(ring_code))
-    raw = _ring_key(ring_code) or key
-    alternatives = {_ring_key(ring_code_prefix(raw[:i] + other + raw[i+1:]))
-                    for i, char in enumerate(raw) for group in _RING_CONFUSABLES if char in group
-                    for other in group if other != char}
-    alternatives.discard(key)
+    alternatives = _ring_alternatives(_ring_key(ring_code) or key, key)
     choices = list_ring_codes(feed, media=media, mid=mid, include_failed=include_failed)
     return [choice for choice in choices if _ring_key(choice['prefix']) in alternatives]
 
@@ -184,7 +206,7 @@ def search(feed, *, media=None, mid=None, sectors=None, search=None, include_fai
     if sectors is not None and (type(sectors) is not int or sectors<=0): raise ValueError('sectors must be positive')
     if ring_code and ring_code.strip():
         groups = ring_code_results(feed, ring_code=ring_code, media=media, mid=mid, include_failed=include_failed)
-        return groups['mid_and_ring'] + groups['ring_only'] + groups['mid_without_ring']
+        return groups['mid_and_ring'] + groups['ring_only'] + groups['uncertain_ring'] + groups['mid_without_ring']
     mid=mid_code(mid); query=(search or '').strip().casefold()
     rows=[]
     for e in feed['entries']:
@@ -244,7 +266,7 @@ def run(args):
     ring_code=args.ring_code
     if args.list_ring_codes and (not args.media or not mid_code(args.mid)):
         raise SystemExit(tr('--list-ring-codes needs both --media and --mid.'))
-    if ring_code and ring_code.strip() and not ring_code_prefix(ring_code):
+    if ring_code and ring_code.strip() and not (_ring_key(ring_code) or ring_code_prefix(ring_code)):
         raise SystemExit(tr('This ring code cannot be matched reliably. Check it or search by MID.'))
     got=get_community(); feed=got['feed']
     filters=dict(media=args.media, mid=args.mid, include_failed=args.include_failed)
@@ -256,7 +278,7 @@ def run(args):
         got['matches']=groups
         got['labels']={key:tr(label) for key,label in RING_LABELS.items()}
         got['suggestions']=suggest_ring_codes(feed, ring_code=ring_code, **filters)
-        if groups['mid_and_ring'] or groups['ring_only']:
+        if groups['mid_and_ring'] or groups['ring_only'] or groups['uncertain_ring']:
             got['hint']=tr(RING_CHECK)
     else:
         return _run_legacy(args, got, filters)

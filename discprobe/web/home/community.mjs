@@ -42,6 +42,7 @@ const ringKey = value => {
 };
 const ringPatterns = Object.entries(ringFamilies).map(([prefix, suffix]) =>
   [prefix, new RegExp(`^${ringKey(prefix)}(?:${suffix})?$`)]);
+const ringStems = Object.keys(ringFamilies).map(ringKey);
 const confusables = ['0O', '1IL', '2Z', '5S', '6G', '8B'];
 
 export function ringCodePrefix(value) {
@@ -55,6 +56,26 @@ const prefixKey = value => ringKey(ringCodePrefix(value));
 export function sameRingCode(left, right) {
   const key = prefixKey(left);
   return Boolean(key) && key === prefixKey(right);
+}
+function ringAlternatives(raw, key) {
+  const alternatives = new Set();
+  for (const [i, char] of Array.from(raw).entries()) {
+    const group = confusables.find(group => group.includes(char)) || '';
+    for (const other of group) {
+      if (other !== char) {
+        const variant = raw.slice(0, i) + other + raw.slice(i + 1);
+        alternatives.add(prefixKey(variant) || variant);
+      }
+    }
+  }
+  alternatives.delete(key);
+  return alternatives;
+}
+function uncertainRing(raw, value, alternatives) {
+  const key = prefixKey(value), other = ringKey(value) || key;
+  return (Math.min(raw.length, other.length) >= 5 && (raw.startsWith(other) || other.startsWith(raw)))
+    || ringStems.some(stem => raw.startsWith(stem) && other.startsWith(stem))
+    || alternatives.has(key || other);
 }
 export function listRingCodes(entries, {media, mid, includeFailed = false} = {}) {
   const code = midCode(mid), choices = new Map();
@@ -74,34 +95,32 @@ export function listRingCodes(entries, {media, mid, includeFailed = false} = {})
 }
 export function ringCodeResults(entries, {ringCode, media, mid, includeFailed = false} = {}) {
   const key = prefixKey(ringCode), code = midCode(mid);
-  const groups = {mid_and_ring: [], ring_only: [], mid_without_ring: [], different_ring: []};
-  if (!key) return groups;
+  const raw = ringKey(ringCode) || key;
+  const groups = {mid_and_ring: [], ring_only: [], uncertain_ring: [], mid_without_ring: [], different_ring: []};
+  if (!raw) return groups;
+  const alternatives = ringAlternatives(raw, key);
   const eligible = entries.filter(e => available(e, media, includeFailed));
   eligible.sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id));
   for (const entry of eligible) {
     const sources = discs(entry), sameMid = sources.filter(d => code && midCode(d.mid) === code);
-    if (sameMid.some(d => key === prefixKey(d.ring_code))) groups.mid_and_ring.push(entry);
+    if (key && sameMid.some(d => key === prefixKey(d.ring_code))) groups.mid_and_ring.push(entry);
+    else if (sameMid.some(d => uncertainRing(raw, d.ring_code, alternatives))) groups.uncertain_ring.push(entry);
     else if (sameMid.some(d => d.ring_code?.trim())) groups.different_ring.push(entry);
-    else if (sources.some(d => key === prefixKey(d.ring_code))) groups.ring_only.push(entry);
+    else if (key && sources.some(d => key === prefixKey(d.ring_code))) groups.ring_only.push(entry);
     else if (sameMid.length) groups.mid_without_ring.push(entry);
   }
   return groups;
 }
 export function suggestRingCodes(entries, {ringCode, ...filters} = {}) {
   const key = prefixKey(ringCode);
-  const raw = ringKey(ringCode) || key, alternatives = new Set();
-  for (const [i, char] of Array.from(raw).entries()) {
-    const group = confusables.find(group => group.includes(char)) || '';
-    for (const other of group) {
-      if (other !== char) alternatives.add(prefixKey(raw.slice(0, i) + other + raw.slice(i + 1)));
-    }
-  }
-  alternatives.delete(key);
+  const alternatives = ringAlternatives(ringKey(ringCode) || key, key);
   return listRingCodes(entries, filters).filter(({prefix}) => alternatives.has(ringKey(prefix)));
 }
 export const ringCodeText = (zh = true) => ({
   mid_and_ring: zh ? 'MID 和圈码前段都相同' : 'Same MID and ring-code prefix',
   ring_only: zh ? '圈码前段相同' : 'Same ring-code prefix',
+  uncertain_ring: zh ? '圈码只对上一部分，可能是同一种，也可能不是。先核对盘上的字，再短测确认。'
+    : 'The ring codes only partly match. These may be the same kind of disc. Check the markings, then confirm with a short measurement.',
   mid_without_ring: zh ? 'MID 相同，对方没写圈码，几何可能完全不同。'
     : 'Same MID, no reported ring code. The spiral may be completely different.',
   different_ring: zh ? '圈码不同，几何可能完全不同，不要用这份参数。'
@@ -118,7 +137,7 @@ export const ringCodeText = (zh = true) => ({
 export function matches(entries, {media, mid, sectors, includeFailed = false, ringCode} = {}) {
   if (ringCode?.trim()) {
     const groups = ringCodeResults(entries, {ringCode, media, mid, includeFailed});
-    return [...groups.mid_and_ring, ...groups.ring_only, ...groups.mid_without_ring];
+    return [...groups.mid_and_ring, ...groups.ring_only, ...groups.uncertain_ring, ...groups.mid_without_ring];
   }
   const code = midCode(mid);
   return entries.filter(e => {

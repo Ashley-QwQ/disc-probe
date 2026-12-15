@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from discprobe import community, news, zh
+from discprobe import community, i18n, news, zh
 from discprobe.__main__ import _build_parser
 from test_news import mirror
 
@@ -130,6 +130,13 @@ def test_ring_code_shared_cases():
     assert {key: ids(rows) for key, rows in community.ring_code_results(feed, **query).items()} == cases['groups']
     assert ids(community.search(feed, sectors=2297888, **query)) == ['D-both', 'C-ring', 'J-ring-alias', 'B-unknown']
     assert ids(community.search(feed, **query, include_failed=True))[:2] == ['D-both', 'E-failed']
+    for case in cases['tier_queries']:
+        query = dict(media=case['media'], mid=case['mid'], ring_code=case['code'])
+        groups = {key: ids(rows) for key, rows in community.ring_code_results(feed, **query).items()}
+        assert list(groups) == list(cases['groups'])
+        assert {key: rows for key, rows in groups.items() if rows} == case['groups'], query
+        assert ids(community.search(feed, **query)) == [
+            id_ for key, rows in case['groups'].items() if key != 'different_ring' for id_ in rows]
     for extra in ({}, {'ring_code': ''}, {'ring_code': ' '}):
         assert community.search(feed, sectors=2297888, **filters, **extra) == [
             next(row for row in entries if row['id'] == id_) for id_ in cases['legacy']]
@@ -139,12 +146,14 @@ def test_ring_code_shared_cases():
     assert not community.ring_code_results(feed, ring_code='DR5F60-PW104', **filters)['mid_and_ring']
 
 
-def test_cli_ring_code_modes(monkeypatch, feed, capsys):
+@pytest.mark.parametrize('language', ['en', 'zh'])
+def test_cli_ring_code_modes(monkeypatch, feed, capsys, language):
+    monkeypatch.setattr(i18n, '_lang', language)
     monkeypatch.setattr(community, 'get_community', lambda: dict(feed=feed, source=community.BUNDLED_SOURCE,
         date=feed['date'], count=feed['count'], **{'from': 'bundled'}))
     parser = _build_parser()[0]
     base = ['community', '--media', 'dvd', '--mid', 'RITEKF1']
-    for flags in (['--list-ring-codes'], ['--ring-code', 'DR5F6O-PW104'], ['--ring-code', 'DR5F60-PW104']):
+    for flags in (['--list-ring-codes'], ['--ring-code', 'DR5F6O-PW104'], ['--ring-code', 'dr5f60 pw104']):
         args = parser.parse_args(base + flags + ['--json'])
         assert args.func(args) == 0
         output = json.loads(capsys.readouterr().out)
@@ -155,3 +164,16 @@ def test_cli_ring_code_modes(monkeypatch, feed, capsys):
             assert 'geo' in output['hint']
         else:
             assert not output['matches']['mid_and_ring'] and output['suggestions'][0]['prefix'] == 'DR5F6O-PW104'
+            assert 'I87-1' in [row['id'] for row in output['matches']['uncertain_ring']]
+            assert 'I87-1' not in [row['id'] for row in output['matches']['different_ring']]
+            assert 'geo' in output['hint']
+            assert output['labels']['uncertain_ring'] == (
+                '圈码只对上一部分，可能是同一种，也可能不是。先核对盘上的字，再短测确认。' if language == 'zh'
+                else community.RING_LABELS['uncertain_ring'])
+    args = parser.parse_args(['community', '--media', 'cd', '--mid', '97m34s23f',
+                              '--ring-code', 'ZE6778-CDR-A80A AZO', '--include-failed', '--json'])
+    assert args.func(args) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert [row['id'] for row in output['matches']['uncertain_ring']] == ['I25-1']
+    assert not output['matches']['mid_and_ring']
+    assert 'geo' in output['hint']
