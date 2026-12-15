@@ -44,7 +44,8 @@
       "mid": null,
       "brand": "威宝 CD-R AZO (43438)（实测）",
       "type": "威宝 CD-R AZO (43438)（实测）",
-      "capacity_sectors": 359848
+      "capacity_sectors": 359848,
+      "ring_code": "ZE6778-CDR-A80A AZO"
      },
      "drive": {
       "model": null,
@@ -83,7 +84,8 @@
       "mid": "97m34s23f",
       "brand": "威宝 CD-R AZO (43438)（实测）",
       "type": "威宝 CD-R AZO (43438)（实测）",
-      "capacity_sectors": 359848
+      "capacity_sectors": 359848,
+      "ring_code": "ZE6778-CDR-A80A AZO"
      },
      "drive": {
       "model": null,
@@ -203,7 +205,8 @@
       "mid": null,
       "brand": "威宝 DVD-R AZO (43533)（实测）",
       "type": "威宝 DVD-R AZO (43533)（实测）",
-      "capacity_sectors": 2297888
+      "capacity_sectors": 2297888,
+      "ring_code": "ZE5788-DVR-J47F4"
      },
      "drive": {
       "model": null,
@@ -245,7 +248,8 @@
       "mid": "MCC 03RG20",
       "brand": "威宝 DVD-R AZO (43533)（实测）",
       "type": "威宝 DVD-R AZO (43533)（实测）",
-      "capacity_sectors": 2297888
+      "capacity_sectors": 2297888,
+      "ring_code": "ZE5788-DVR-J47F4"
      },
      "drive": {
       "model": null,
@@ -290,7 +294,8 @@
     "mid": null,
     "brand": "RiTEK 12x (also sold under other brands), inner ring RBD6R027 009",
     "type": "BD-R",
-    "capacity_sectors": 12219392
+    "capacity_sectors": 12219392,
+    "ring_code": "RBD6R027 009"
    },
    "drive": {
     "model": null,
@@ -323,7 +328,8 @@
       "mid": null,
       "brand": "铼德 BD-R 12x（实测）",
       "type": "铼德 BD-R 12x（实测）",
-      "capacity_sectors": 12219392
+      "capacity_sectors": 12219392,
+      "ring_code": "RBD6R027 009"
      },
      "drive": {
       "model": null,
@@ -365,7 +371,8 @@
     "mid": "CMC MAG-M01-00",
     "brand": "PHILIPS",
     "type": "DVD+R (stamper CPDR47G-CSMWP03-1239 L304, from a reply)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "CPDR47G-CSMWP03-1239 L304"
    },
    "drive": {
     "model": null,
@@ -433,7 +440,8 @@
       "mid": null,
       "brand": "PHILIPS DVD+R（实测）",
       "type": "PHILIPS DVD+R（实测）",
-      "capacity_sectors": 2295104
+      "capacity_sectors": 2295104,
+      "ring_code": "CPDR47G-CSMWP03-1239 L304"
      },
      "drive": {
       "model": null,
@@ -627,7 +635,8 @@
     "mid": "RITEKF1",
     "brand": "RiTEK Arita",
     "type": "DVD-R (inner label dr5f6o-pw104)",
-    "capacity_sectors": 2298496
+    "capacity_sectors": 2298496,
+    "ring_code": "dr5f6o-pw104"
    },
    "drive": {
     "model": null,
@@ -663,7 +672,8 @@
       "mid": null,
       "brand": "铼德 DVD-R E时代系列（实测）",
       "type": "铼德 DVD-R E时代系列（实测）",
-      "capacity_sectors": 2298496
+      "capacity_sectors": 2298496,
+      "ring_code": "DR5F6O-PW104"
      },
      "drive": {
       "model": null,
@@ -895,7 +905,8 @@
     "mid": "MCC 01RW4X",
     "brand": "Verbatim (威宝)",
     "type": "DVD-RW 43284, sequential recording",
-    "capacity_sectors": 2298496
+    "capacity_sectors": 2298496,
+    "ring_code": "cd2260-dvrw-e47b2"
    },
    "drive": {
     "model": null,
@@ -931,7 +942,8 @@
     "mid": "MCC 01RW4X",
     "brand": "Verbatim (威宝)",
     "type": "DVD-RW 43284, sequential recording",
-    "capacity_sectors": 2298496
+    "capacity_sectors": 2298496,
+    "ring_code": "CA7240-DVRW-E47B2"
    },
    "drive": {
     "model": "two burners (not named)",
@@ -1005,7 +1017,8 @@
     "mid": "MKM/A02/48",
     "brand": "Verbatim (威宝)",
     "type": "DVD+RW 94520 (inner label ze5852-dvrw-q47g)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "ze5852-dvrw-q47g"
    },
    "drive": {
     "model": null,
@@ -1041,7 +1054,8 @@
     "mid": "MCC-004-00",
     "brand": "Verbatim",
     "type": "DVD+R sold in purple boxes (code ZE4302-DVR-T47D)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "ZE4302-DVR-T47D"
    },
    "drive": {
     "model": null,
@@ -1345,7 +1359,8 @@
     "mid": "CMC MAG. AM3 (per later comment)",
     "brand": "Verbatim",
     "type": "DVD-R (marking CMDR47G-CFMWM03-5001)",
-    "capacity_sectors": 2297888
+    "capacity_sectors": 2297888,
+    "ring_code": "CMDR47G-CFMWM03-5001"
    },
    "drive": {
     "model": null,
@@ -1589,7 +1604,8 @@
     "mid": "CMC MAG. AE1",
     "brand": "Mr.DATA 8X",
     "type": "DVD-R (hub CMDR47G-CAEMM07-002), dark-blue dye, sold in Japan",
-    "capacity_sectors": 2297888
+    "capacity_sectors": 2297888,
+    "ring_code": "CMDR47G-CAEMM07-002"
    },
    "drive": {
     "model": "ASUS SDRW-08D2S-U",
@@ -1625,7 +1641,8 @@
     "mid": "97m34s23f/79m59s74f (ATIP)",
     "brand": "Verbatim (Mitsubishi Chemical)",
     "type": "CD-RW 95161 (inner label ze6236-cdrw-q80d)",
-    "capacity_sectors": 359847
+    "capacity_sectors": 359847,
+    "ring_code": "ze6236-cdrw-q80d"
    },
    "drive": {
     "model": null,
@@ -1661,7 +1678,8 @@
     "mid": "97m34s23f/79m59s74f (ATIP)",
     "brand": "Verbatim (Mitsubishi Chemical)",
     "type": "CD-RW 95161 (inner label ze6236-cdrw-q80d)",
-    "capacity_sectors": 359847
+    "capacity_sectors": 359847,
+    "ring_code": "ze6236-cdrw-q80d"
    },
    "drive": {
     "model": null,
@@ -1866,7 +1884,8 @@
     "mid": "RITEKF1",
     "brand": "RiTEK RiDATA printable white",
     "type": "DVD-R 16x inkjet (batch DR5F6O-PW104)",
-    "capacity_sectors": 2297888
+    "capacity_sectors": 2297888,
+    "ring_code": "DR5F6O-PW104"
    },
    "drive": {
     "model": null,
@@ -2541,7 +2560,8 @@
     "mid": "CMC MAG-M01-00",
     "brand": "PHILIPS (new batch)",
     "type": "DVD+R (stamper CPDR47G-CSMWP03-6849 49CA0316)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "CPDR47G-CSMWP03-6849 49CA0316"
    },
    "drive": {
     "model": null,
@@ -2577,7 +2597,8 @@
     "mid": null,
     "brand": "Verbatim",
     "type": "DVD+R ZE0460-DVR-T47D (UK)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "ZE0460-DVR-T47D"
    },
    "drive": {
     "model": null,
@@ -3473,7 +3494,8 @@
     "mid": "RITEK-004-48",
     "brand": "RiTEK (铼德) Excellent X",
     "type": "DVD+RW 4x 4.7GB",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "VW47H-01062"
    },
    "drive": {
     "model": null,
@@ -3653,7 +3675,8 @@
     "mid": "CMC MAG. AM3",
     "brand": "RONEVER",
     "type": "DVD-R 16X (ring code CMDR47G-CFMWM03-6865 65GR1817)",
-    "capacity_sectors": 2297888
+    "capacity_sectors": 2297888,
+    "ring_code": "CMDR47G-CFMWM03-6865 65GR1817"
    },
    "drive": {
     "model": "Transcend TS8XDVDS-K",
@@ -3903,7 +3926,8 @@
     "mid": "MKM-A02-00",
     "brand": "Mitsubishi Verbatim",
     "type": "DVD+RW (inner ring ZE5152-DVDRW-Q47G)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "ZE5152-DVDRW-Q47G"
    },
    "drive": {
     "model": null,
@@ -3940,7 +3964,8 @@
     "mid": null,
     "brand": "Lenovo thinkplus",
     "type": "DVD+R 4.7GB (glass master CPDR47G-CSMWP03-1239, full ring code 393U0204)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "CPDR47G-CSMWP03-1239 393U0204"
    },
    "drive": {
     "model": null,
@@ -4051,7 +4076,8 @@
     "mid": "CMC MAG-M01-00",
     "brand": "HP (惠普)",
     "type": "DVD+R 4.7GB 16x 120min Video",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "CPDR47G-CSMWP03-5001 13AA0206"
    },
    "drive": {
     "model": "HP GP70N external (reports HL-DT-ST DVDRAM GP60NB50 / GP60NB50HP, Hitachi-LG OEM)",
@@ -4158,7 +4184,8 @@
     "mid": "RITEKF1",
     "brand": "Lalasan",
     "type": "DVD-R 16X (hub DR5F6O-PW104)",
-    "capacity_sectors": 2297888
+    "capacity_sectors": 2297888,
+    "ring_code": "DR5F6O-PW104"
    },
    "drive": {
     "model": "hp CDDVDW SN-208FB",
@@ -4227,7 +4254,8 @@
     "mid": "RITEKF1",
     "brand": "Lenovo thinkplus",
     "type": "DVD-R (hub DR5F6O-PW104)",
-    "capacity_sectors": 2297888
+    "capacity_sectors": 2297888,
+    "ring_code": "DR5F6O-PW104"
    },
    "drive": {
     "model": "hp CDDVDW SN-208FB",
@@ -4778,7 +4806,8 @@
     "mid": null,
     "brand": "imation (Ritek) DR5F6O-PW104 17E",
     "type": "DVD-R",
-    "capacity_sectors": 2297888
+    "capacity_sectors": 2297888,
+    "ring_code": "DR5F6O-PW104 17E"
    },
    "drive": {
     "model": null,
@@ -4815,7 +4844,8 @@
       "mid": null,
       "brand": "imation (Ritek) DR5F6O-PW104 17E",
       "type": "DVD-R",
-      "capacity_sectors": 2297888
+      "capacity_sectors": 2297888,
+      "ring_code": "DR5F6O-PW104 17E"
      },
      "drive": {
       "model": null,
@@ -5001,7 +5031,8 @@
     "mid": "RITEK/BR3/0",
     "brand": "RITEK Pro Excellent",
     "type": "BD-R (inner ring rbd6r027 010)",
-    "capacity_sectors": 12219392
+    "capacity_sectors": 12219392,
+    "ring_code": "rbd6r027 010"
    },
    "drive": {
     "model": null,
@@ -5077,7 +5108,8 @@
     "mid": "VERBAT/IM1/0",
     "brand": "Verbatim (Mitsubishi Kagaku Media)",
     "type": "BD-RE DL 43759",
-    "capacity_sectors": 12219392
+    "capacity_sectors": 12219392,
+    "ring_code": "cc7250-mk-bw2b051"
    },
    "drive": {
     "model": null,
@@ -5222,7 +5254,8 @@
     "mid": null,
     "brand": "(hub code CD-R 80 CWLHT-1744)",
     "type": "CD-R 80 min",
-    "capacity_sectors": 359846
+    "capacity_sectors": 359846,
+    "ring_code": "CD-R 80 CWLHT-1744"
    },
    "drive": {
     "model": "Slimtype DVD A DS8A5SH",
@@ -5508,7 +5541,8 @@
     "mid": "97m10s00f (Ritek Co.)",
     "brand": "RiTEK (铼德) Excellent X",
     "type": "CD-RW 4-12x 700MB",
-    "capacity_sectors": 359849
+    "capacity_sectors": 359849,
+    "ring_code": "RWD80A-02044"
    },
    "drive": {
     "model": null,
@@ -5544,7 +5578,8 @@
     "mid": "MCC 004-00",
     "brand": "Banana (香蕉)",
     "type": "DVD+R 16x 4.7GB 120min",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "PR25014-P16"
    },
    "drive": {
     "model": null,
@@ -5581,7 +5616,8 @@
     "mid": "SONY-D21-00",
     "brand": "SONY",
     "type": "DVD+R Ver.1.3 1x-16x 4.7GB",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "DRP5GG0001"
    },
    "drive": {
     "model": "ASUS BW-16D1HT",
@@ -5664,7 +5700,8 @@
     "mid": null,
     "brand": "Verbatim",
     "type": "DataLifePlus DVD+R Inkjet Printable White 94917 (inner marking ZE6383-DVR-T47D)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "ZE6383-DVR-T47D"
    },
    "drive": {
     "model": null,
@@ -5997,7 +6034,8 @@
     "mid": "SONY-D21-00",
     "brand": "SONY",
     "type": "DVD+R Ver.1.3 1x-16x 4.7GB (ring DRP5GG0001)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "DRP5GG0001"
    },
    "drive": {
     "model": "ASUS BW-16D1HT",
@@ -6108,7 +6146,8 @@
     "mid": null,
     "brand": "RiTEK",
     "type": "Excellent DVD+RW 4X (inner ring VW47H-01062)",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "VW47H-01062"
    },
    "drive": {
     "model": null,
@@ -6147,7 +6186,8 @@
       "mid": null,
       "brand": "RITEK Excellent DVD+RW 4X VW47H-01062",
       "type": "RITEK Excellent DVD+RW 4X VW47H-01062",
-      "capacity_sectors": 2295104
+      "capacity_sectors": 2295104,
+      "ring_code": "VW47H-01062"
      },
      "drive": {
       "model": null,
@@ -6723,7 +6763,8 @@
     "mid": "MCC 03RG20",
     "brand": "VPL 魏派乐 DVD-R 白梅花 0190929091502B",
     "type": "VPL 魏派乐 DVD-R 白梅花 0190929091502B",
-    "capacity_sectors": 2297888
+    "capacity_sectors": 2297888,
+    "ring_code": "0190929091502B"
    },
    "drive": {
     "model": "MATSHITA DVD+-RW UJ8B1 D.03",
@@ -7038,7 +7079,8 @@
     "mid": null,
     "brand": "铼德 BD-R 10x（实测）",
     "type": "铼德 BD-R 10x（实测）",
-    "capacity_sectors": 12219392
+    "capacity_sectors": 12219392,
+    "ring_code": "RBD4R015D 001"
    },
    "drive": {
     "model": null,
@@ -7077,7 +7119,8 @@
       "mid": "RITEK-BR2",
       "brand": "铼德 BD-R 10x（实测）",
       "type": "铼德 BD-R 10x（实测）",
-      "capacity_sectors": 12219392
+      "capacity_sectors": 12219392,
+      "ring_code": "RBD4R015D 001"
      },
      "drive": {
       "model": null,
@@ -7158,7 +7201,8 @@
     "mid": null,
     "brand": "威宝 BD-R (64099)（实测）",
     "type": "威宝 BD-R (64099)（实测）",
-    "capacity_sectors": 12219392
+    "capacity_sectors": 12219392,
+    "ring_code": "CMBR6DV5.3 S-0525 002"
    },
    "drive": {
     "model": null,
@@ -7268,7 +7312,8 @@
       "mid": "CMCMAG-BA5",
       "brand": "威宝 BD-R (64099)（实测）",
       "type": "威宝 BD-R (64099)（实测）",
-      "capacity_sectors": 12219392
+      "capacity_sectors": 12219392,
+      "ring_code": "CMBR6DV5.3 S-0525 002"
      },
      "drive": {
       "model": null,
@@ -7497,7 +7542,8 @@
     "mid": null,
     "brand": "铼德医疗水蓝盘（实测）",
     "type": "铼德医疗水蓝盘（实测）",
-    "capacity_sectors": 359845
+    "capacity_sectors": 359845,
+    "ring_code": "RSD80M-00009 80"
    },
    "drive": {
     "model": null,
@@ -7536,7 +7582,8 @@
       "mid": "97m15s17f",
       "brand": "铼德医疗水蓝盘（实测）",
       "type": "铼德医疗水蓝盘（实测）",
-      "capacity_sectors": 359845
+      "capacity_sectors": 359845,
+      "ring_code": "RSD80M-00009 80"
      },
      "drive": {
       "model": null,
@@ -7620,7 +7667,8 @@
     "mid": "MKM A02",
     "brand": "威宝 DVD+RW (94520 / 95043)（实测）",
     "type": "威宝 DVD+RW (94520 / 95043)（实测）",
-    "capacity_sectors": 2295104
+    "capacity_sectors": 2295104,
+    "ring_code": "CC5410-DVRW-Q47H"
    },
    "drive": {
     "model": null,
