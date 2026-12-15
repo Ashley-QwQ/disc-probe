@@ -1,0 +1,63 @@
+{
+  "pairs": [
+    ["dr5f6o – pw104 L6 10S", "DR5F6O-PW104", true],
+    ["DR5F6O-PW104-17E", "dr5f6opw104", true],
+    ["DR5F60-PW104", "DR5F6O-PW104", false],
+    ["DR5F6O-PW104", "DR5F6O-00779", false],
+    ["DR5F6O-PW104", "DR5F6O-PW104 UNKNOWN", false],
+    ["DR5F6O-PW104", "DR5F6O-PW104 LE 10S", false],
+    ["CPDR47G-CSMWP03-1239 393T1411", "CPDR47G-CSMWP03-1239 AS114", true],
+    ["CPDR47G-CSMWP03-1239 V601", "CPDR47G-CSMWP03-1239 L304", false],
+    ["CPDR47G-CSMWP03-1239 V601", "CPDR47G-CSMWP03-1239 393T1511", false],
+    ["CPDR47G-CSMWP03-6849 49CA0316", "cpdr47g csmwp03 6849 49b00013", true],
+    ["CPDR47G-CSMWP03-6813", "CPDR47G-CSMWP03-6813 13AA0578", true],
+    ["CPDR47G-CSMWP03-6849", "CPDR47G-CSMWP03-6813", false],
+    ["CPDR47G-CSMWP03-792", "CPDR47G-CSMWP03-1239", false],
+    ["CMDR47G-CFMWM03-0237 M424", "CMDR47G-CFMWM03-0237 L110", true],
+    ["CMDR47G-CFMWM03-0237", "CMDR47G-CFMWM05-0083", false],
+    ["CMDR47G-CFMWM03-5001", "CMDR47G-CFMWM13-5001", false],
+    ["CMDR47G-CFMWM03-6865", "CMDR47G-CFMWM03-6865 65GR1817", false],
+    ["ZE5788-DVR-J47F4 88AA0806", "ZE5788-DVR-J47F4", true],
+    ["ZE5788-DVR-J47F4", "111102-S1", false],
+    ["DVD-R 111102-S1", "111102‐S1", true],
+    ["VR5F16‑01294", "vr5f16 01294", true],
+    ["VR5F16-01294", "UL0505100", false],
+    ["UL0505100 (next serial digit varies)", "ul0505100", true],
+    ["RBD6R027 009", "RBD6R027 010", false],
+    ["CD-R 80 CWLHT-1579 A034", "CD-R 80 CWLHT-1744", false],
+    ["ZE6778-CDR-A80A AZO", "ZE6778-CDR-A80A AZO", false],
+    ["AB.12 − 3", "ab.12　3", true],
+    ["", null, false],
+    ["- ‐ —", "—", false]
+  ],
+  "rows": [
+    {"id": "A-different", "mid": "RITEKF1", "ring_code": "DR5F6O-00779"},
+    {"id": "B-unknown", "mid": "RITEKF1"},
+    {"id": "C-ring", "mid": "OTHER", "ring_code": "DR5F6O-PW104"},
+    {"id": "D-both", "mid": "RITEKF1 · dye", "ring_code": "DR5F6O-PW104 L6 10S",
+     "also": [{"disc": {"mid": "RITEKF1", "ring_code": "DR5F6O-PW104"}}]},
+    {"id": "E-failed", "mid": "RITEKF1", "ring_code": "DR5F6O-PW104", "result": "failed"},
+    {"id": "F-cd", "media": "cd", "mid": "RITEKF1", "ring_code": "DR5F6O-PW104"},
+    {"id": "G-split", "mid": "RITEKF1", "ring_code": "DR5F6O-00779",
+     "also": [{"disc": {"mid": "DIFFERENT-MID", "ring_code": "DR5F6O-PW104"}}]},
+    {"id": "H-conflict", "mid": "RITEKF1",
+     "also": [{"disc": {"mid": "RITEKF1", "ring_code": "DR5F6O-00779"}}]},
+    {"id": "I-sectors-only", "mid": "OTHER", "capacity_sectors": 2297888},
+    {"id": "J-ring-alias", "mid": "OTHER",
+     "also": [{"disc": {"mid": "DIFFERENT-MID", "ring_code": "DR5F6O-PW104"}}]}
+  ],
+  "groups": {
+    "mid_and_ring": ["D-both"],
+    "ring_only": ["C-ring", "J-ring-alias"],
+    "mid_without_ring": ["B-unknown"],
+    "different_ring": ["A-different", "G-split", "H-conflict"]
+  },
+  "legacy": ["A-different", "B-unknown", "D-both", "G-split", "H-conflict", "I-sectors-only"],
+  "choices": [{"prefix": "DR5F6O-00779", "count": 3}, {"prefix": "DR5F6O-PW104", "count": 1}],
+  "suggestions": [
+    ["DR5F60-PW104", ["DR5F6O-PW104"]],
+    ["DR5F60-PW104 L6 10S", ["DR5F6O-PW104"]],
+    ["DR5F60-PW1O4", []],
+    ["DR5F6O-PW105", []]
+  ]
+}

@@ -73,6 +73,8 @@ Choose **News fax** in the lobby to fetch the paper. If the download fails, the 
 
 Run `community --media dvd --mid RITEKF1` to look up community hints by disc type and MID. The records come from community reports or DiscImageStudio built-in presets and serve as starting points for calibration. Browsing leaves the preset library as it was. Use `community --import ID` to import a specific record, or `--include-failed` to include reports where the settings failed.
 
+Look for the ring code in the narrow band around the centre hole. The lettering reads in reverse from the data side. DVD markings can be faint. Lay the disc over black paper, shine a light from the side, and turn the disc slowly until the lettering shows. Add `--list-ring-codes` to list known prefixes and record counts for the MID. Then use `--ring-code "DR5F6O-PW104"` with just the prefix shown. Confirm any lookalike letters or digits on the disc before searching again. If the code is missing or hard to read, skip it and search by MID. Discs with the same MID can have completely different spirals.
+
 ## Safety
 
 - The measurement path allows only a defined set of SCSI commands, including read-speed adjustment. `selftest` checks that this path rejects WRITE, CLOSE TRACK and FORMAT UNIT.

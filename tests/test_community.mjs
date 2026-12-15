@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {matches,notice,resultText,safeGithub,receive,hint} from '../discprobe/web/home/community.mjs';
+import {matches,notice,resultText,safeGithub,receive,hint,sameRingCode,listRingCodes,ringCodeResults,
+  suggestRingCodes,ringCodeText} from '../discprobe/web/home/community.mjs';
 const feed=JSON.parse(readFileSync(new URL('../news/community.json',import.meta.url),'utf8'));
 for(const bad of ['http://github.com/a','https://github.com.evil.test/a','https://user@github.com/a','javascript:alert(1)','https://github.com/a?b=1','https://github.com/\\evil']) assert.equal(safeGithub(bad),false);
 assert.equal(safeGithub('https://github.com/a/b#comment-1'),true);
@@ -28,4 +29,29 @@ assert.equal((await receive({refresh:true,fetcher:async(url,opts)=>{call={url,op
 assert.equal(call.url,'/api/community?refresh=1'); assert.equal(call.opts.credentials,'omit'); assert.equal(call.opts.method,'GET');
 await assert.rejects(receive({fetcher:async()=>new Response('{}')}),/invalid/);
 await assert.rejects(receive({fetcher:async()=>new Response('x',{status:500})}),/HTTP 500/);
+
+const cases = JSON.parse(readFileSync(new URL('data/community-ring-codes.json', import.meta.url), 'utf8'));
+for (const [left, right, expected] of cases.pairs) {
+  assert.equal(sameRingCode(left, right), expected, `${left} / ${right}`);
+  assert.equal(sameRingCode(right, left), expected, `${right} / ${left}`);
+}
+const rows = cases.rows.map(({id, media = 'dvd', result = 'worked', also = [], ...disc}) =>
+  ({id, media, result, also, disc})).reverse();
+const filters = {media: 'dvd', mid: 'RITEKF1'};
+const query = {...filters, ringCode: 'DR5F6O-PW104'};
+const ids = entries => entries.map(row => row.id);
+assert.deepEqual(Object.fromEntries(Object.entries(ringCodeResults(rows, query)).map(([key, value]) =>
+  [key, ids(value)])), cases.groups);
+assert.deepEqual(ids(matches(rows, {...query, sectors: 2297888})), ['D-both', 'C-ring', 'J-ring-alias', 'B-unknown']);
+assert.deepEqual(ids(matches(rows, {...query, includeFailed: true})).slice(0, 2), ['D-both', 'E-failed']);
+for (const ringCode of [undefined, '', ' ']) {
+  assert.deepEqual(matches(rows, {...filters, sectors: 2297888, ringCode}),
+    cases.legacy.map(id => rows.find(row => row.id === id)));
+}
+assert.deepEqual(listRingCodes(rows, filters), cases.choices);
+for (const [ringCode, expected] of cases.suggestions) {
+  assert.deepEqual(suggestRingCodes(rows, {...filters, ringCode}).map(choice => choice.prefix), expected);
+}
+assert.deepEqual(ringCodeResults(rows, {...filters, ringCode: 'DR5F60-PW104'}).mid_and_ring, []);
+assert.match(ringCodeText().different_ring, /几何可能完全不同.*不要用/);
 console.log('community matching, provenance, failed defaults and safe requests passed');

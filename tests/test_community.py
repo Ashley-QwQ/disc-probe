@@ -113,3 +113,45 @@ def test_cli_and_chinese_help(monkeypatch,tmp_path,feed,capsys):
 def test_mid_ignores_dye_note():
     from discprobe.community import mid_code
     assert mid_code('MCC 004 · AZO') == mid_code('mcc  004') == 'mcc 004'
+
+
+def test_ring_code_shared_cases():
+    cases = json.loads(Path(__file__).with_name('data').joinpath('community-ring-codes.json').read_text(encoding='utf-8'))
+    for left, right, expected in cases['pairs']:
+        assert community.same_ring_code(left, right) == expected, (left, right)
+        assert community.same_ring_code(right, left) == expected, (right, left)
+    entries = [dict(id=row['id'], media=row.get('media', 'dvd'), result=row.get('result', 'worked'),
+                    disc={k: row[k] for k in ('mid', 'ring_code', 'capacity_sectors') if k in row},
+                    also=row.get('also', [])) for row in cases['rows']]
+    feed = dict(entries=entries[::-1])
+    filters = dict(media='dvd', mid='RITEKF1')
+    query = dict(**filters, ring_code='DR5F6O-PW104')
+    ids = lambda rows: [row['id'] for row in rows]
+    assert {key: ids(rows) for key, rows in community.ring_code_results(feed, **query).items()} == cases['groups']
+    assert ids(community.search(feed, sectors=2297888, **query)) == ['D-both', 'C-ring', 'J-ring-alias', 'B-unknown']
+    assert ids(community.search(feed, **query, include_failed=True))[:2] == ['D-both', 'E-failed']
+    for extra in ({}, {'ring_code': ''}, {'ring_code': ' '}):
+        assert community.search(feed, sectors=2297888, **filters, **extra) == [
+            next(row for row in entries if row['id'] == id_) for id_ in cases['legacy']]
+    assert community.list_ring_codes(feed, **filters) == cases['choices']
+    for code, expected in cases['suggestions']:
+        assert [choice['prefix'] for choice in community.suggest_ring_codes(feed, ring_code=code, **filters)] == expected
+    assert not community.ring_code_results(feed, ring_code='DR5F60-PW104', **filters)['mid_and_ring']
+
+
+def test_cli_ring_code_modes(monkeypatch, feed, capsys):
+    monkeypatch.setattr(community, 'get_community', lambda: dict(feed=feed, source=community.BUNDLED_SOURCE,
+        date=feed['date'], count=feed['count'], **{'from': 'bundled'}))
+    parser = _build_parser()[0]
+    base = ['community', '--media', 'dvd', '--mid', 'RITEKF1']
+    for flags in (['--list-ring-codes'], ['--ring-code', 'DR5F6O-PW104'], ['--ring-code', 'DR5F60-PW104']):
+        args = parser.parse_args(base + flags + ['--json'])
+        assert args.func(args) == 0
+        output = json.loads(capsys.readouterr().out)
+        if '--list-ring-codes' in flags:
+            assert {'prefix': 'DR5F6O-PW104', 'count': 5} in output['ring_codes']
+        elif 'DR5F6O-PW104' in flags:
+            assert 'I87-1' in [row['id'] for row in output['matches']['mid_and_ring']]
+            assert 'geo' in output['hint']
+        else:
+            assert not output['matches']['mid_and_ring'] and output['suggestions'][0]['prefix'] == 'DR5F6O-PW104'
