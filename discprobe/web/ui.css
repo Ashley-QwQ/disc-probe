@@ -137,24 +137,6 @@ input, textarea { caret-color: var(--primary); }
 .bar[data-disc] .bar-fill { background: var(--rainbow, var(--primary)); background-size: var(--bar-width, 100%) 100%; }
 .progress-time { color: var(--text-secondary); font-size: var(--fs-small); }
 
-/* ---------- hold to confirm (burn) ---------- */
-.hold {
-  position: relative; display: inline-grid; place-items: center;
-  width: 168px; height: 168px; border-radius: 50%;
-  border: 1px solid var(--line-control); background: var(--panel); color: var(--text);
-  font: 600 var(--fs-title)/1.3 var(--font); cursor: pointer; user-select: none; touch-action: none;
-}
-.hold:hover { border-color: var(--text-faint); }
-.hold-ring { /* the rainbow runs round the circumference; --deg reveals it */
-  position: absolute; inset: -6px; border-radius: 50%; z-index: 0; pointer-events: none;
-  background: var(--ring, var(--primary));
-  -webkit-mask: conic-gradient(#000 var(--deg, 0deg), transparent 0); mask: conic-gradient(#000 var(--deg, 0deg), transparent 0);
-}
-.hold::before { content: ""; position: absolute; inset: -1px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line-control); z-index: 1; }
-.hold:hover::before { border-color: var(--text-faint); }
-.hold > span { position: relative; z-index: 2; text-align: center; }
-.hold small { display: block; font: 400 var(--fs-small)/1.4 var(--font); color: var(--text-secondary); }
-
 /* ---------- empty and loading ---------- */
 .empty { display: grid; justify-items: start; gap: var(--s-3); padding: var(--s-8); border: 1px dashed var(--line-strong); border-radius: var(--r-card); }
 .empty p { margin: 0; color: var(--text-secondary); }

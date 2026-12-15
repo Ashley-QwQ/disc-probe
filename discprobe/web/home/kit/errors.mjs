@@ -79,7 +79,7 @@ export const errorRules = [
     '改用默认速度，或在光驱提供的列表里选较低的速度，再确认。', 'Use the default speed or pick a lower speed from the drive list and confirm again.'],
   [/valid burn token required|burn token does not match|^disc_changed$/i,
     '刻录确认已失效，或光驱里的盘变了。', 'The burn confirmation expired or the disc in the drive changed.',
-    '重新检查光盘和刻录文件，再按住确认。', 'Check the disc and burn file again, then hold to confirm.'],
+    '重新检查光盘和刻录文件，再滑动确认。', 'Check the disc and burn file again, then slide to confirm.'],
   [/not an ISO in iso\/|no such ISO|missing.*(?:self.check|verification).*image|镜像缺少当前文件的自检/i,
     '找不到可以刻录的镜像，或镜像没有通过自检。', 'The burn image is missing or has no valid self-check.',
     '回到预览，重新生成刻录文件。', 'Return to Preview and make the burn file again.'],

@@ -92,7 +92,8 @@ if (!edge) {
     <link rel="stylesheet" href="${new URL('kit.css', kit)}">
     <style>:root{--ink:#1d1b18;--ink-2:#5d5850;--paper:#ebe7e0;--paper-2:#e4dfd7;--rule:#cfc9bf;--rule-strong:#a9a297;--copper:#a8693c;--font:system-ui;--mono:monospace}body{margin:24px}#slide{width:320px}iframe{width:100%;height:900px;border:0}</style>
     </head><body><div id="flip">62%</div><div id="bars"></div><div id="devices"></div><div id="slide"></div><button id="ring"><b>处理照片</b></button>
-    <iframe id="preview" style="width:__PREVIEW_WIDTH__px" src="${new URL('kit-preview.html', kit)}"></iframe><pre id="result">PENDING</pre>
+    <iframe id="preview" style="width:__PREVIEW_WIDTH__px" src="${new URL('kit-preview.html', kit)}"></iframe>
+    <iframe id="samples" style="width:__PREVIEW_WIDTH__px" src="${new URL('../../samples.html', kit)}"></iframe><pre id="result">PENDING</pre>
     <script type="module">
     import {flipNumber,flipWatch,flipValue} from '${new URL('flipnum.js', kit)}';
     import {statusBars} from '${new URL('statusbars.js', kit)}';
@@ -220,6 +221,17 @@ if (!edge) {
       sheets[0].querySelector('[data-action=progress-reset]').click();check(!sheets[0].querySelector('[data-ring]').dataset.kitProgress,'preview reset progress');
       pdoc.getElementById('language').click();check(pdoc.documentElement.lang==='en','preview English toggle');overflow();
       pdoc.documentElement.dataset.motion='on';pdoc.getElementById('motion').click();await flush();check(pdoc.documentElement.dataset.motion==='off','preview motion toggle');
+      // The component sheet teaches the product's burn gesture (DESIGN.md Do's): the slider, never a round hold button.
+      const samples=$('samples');if(samples.contentDocument?.readyState!=='complete')await new Promise(resolve=>samples.addEventListener('load',resolve,{once:true}));
+      const sdoc=samples.contentDocument;let sknob;
+      for(let i=0;i<100&&!(sknob=sdoc.querySelector('#slide-burn .kit-slide-knob'));i++)await new Promise(resolve=>setTimeout(resolve,20));
+      check(sknob?.getAttribute('role')==='slider','samples mount the burn slider');
+      check(!sdoc.querySelector('.hold, .hold-ring'),'samples carry no round hold button');
+      check(sdoc.querySelector('#slide-burn .kit-slide-help').textContent.includes('空格或回车'),'samples slider takes the burn page keys');
+      let held=false;sknob.setPointerCapture=()=>{held=true};sknob.hasPointerCapture=()=>held;sknob.releasePointerCapture=()=>{held=false};
+      const SP=samples.contentWindow.PointerEvent,spointer=(type,x)=>sknob.dispatchEvent(new SP(type,{pointerId:9,isPrimary:true,button:0,clientX:x,bubbles:true,cancelable:true}));
+      spointer('pointerdown',20);spointer('pointermove',60);spointer('pointerup',60);check(sknob.getAttribute('aria-valuenow')==='0','samples slider springs back short of the end');
+      spointer('pointerdown',20);spointer('pointermove',2000);spointer('pointerup',2000);check(sdoc.querySelector('#slide-burn .kit-slide-track').dataset.confirmed==='true','samples slider confirms at the end');
       $('result').textContent='PASS: UI kit DOM, cancellation, focus and bilingual preview';
     } catch(error) { $('result').textContent='FAIL: '+error.stack; }
     </script></body></html>`;
@@ -237,6 +249,10 @@ if (!edge) {
     const lines = (text) => text.replace(/\r\n/g, '\n');
     const index = lines(readFileSync(new URL('../discprobe/web/home/index.html', import.meta.url), 'utf8'));
     const preview = lines(readFileSync(new URL('kit-preview.html', kit), 'utf8'));
+    const samplesPage = readFileSync(new URL('../../samples.html', kit), 'utf8');
+    assert.ok(samplesPage.includes('slideConfirm') && !samplesPage.includes('holdToConfirm'), 'samples.html shows the burn slider');
+    const design = readFileSync(new URL('../DESIGN.md', import.meta.url), 'utf8');
+    assert.ok(!design.includes('圆周填满') && design.includes('刻录用滑块确认'), 'DESIGN.md describes the burn slider');
     for (const selector of [':root', ':root[data-theme="dark"]']) {
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const block = index.match(new RegExp(`^  ${escaped} \\{[\\s\\S]*?^  \\}`, 'm'))?.[0];
