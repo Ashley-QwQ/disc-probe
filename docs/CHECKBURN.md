@@ -13,7 +13,7 @@ python -m discprobe checkburn --drive E: --json
 - 有些盘用相似的标识，找到同标识的测量后还要核对是不是同一批。盘上身份记录里的 DIS 名义预设可自动识别。知道用了名义预设而盘上没有这项记录时，可以加 `--dis-nominal`。回读正常、盘上也有图案数据时，再看光照和标定。
 - 写入完成、但刻完后的抽查没通过时（页面写着「刻录检查未通过」），在页面上点「再读一次这张盘」，或运行 `python -m discprobe reread --drive E: --iso iso/picture.iso`。它只读不写，用同样的抽样再读一次：这次全部读得出，这次刻录就算通过，测量和拍照都能用它；还读不出，就换一张盘、换个刻录速度重刻。
 
-在网页的「新手引导」里看「光怎么变成图」的示意动画。也可以看[看盘和拍照](../README.md#第-6-步看盘和拍照)的示意图。
+打光的姿势见网页「新手引导」里的「刻完后看不到图？」。也可以看[看盘和拍照](../README.md#第-6-步看盘和拍照)的示意图。
 
 [刻图前为什么要标定？](why-calibrate.zh.md)
 
@@ -32,6 +32,6 @@ python -m discprobe checkburn --drive E: --json
 - When the write went through but the check after burning failed (the page says “Burn check failed”), press “Read this disc again” on the page, or run `python -m discprobe reread --drive E: --iso iso/picture.iso`. It only reads, with the same sample. If every block reads now, the burn counts and measuring and photos can use it; if not, burn another disc at a different speed.
 - A media code can be shared by different batches. If a matching calibration record exists, check the batch and the preset used to make the image. The tool recognizes nominal DIS presets named in a disc identity record. Pass `--dis-nominal` if you used one and the disc does not carry that information. If the read-back matches and pattern data is present, check the light and calibration.
 
-See “How light becomes a picture” in the web Start guide or the diagram in [Look at the disc and photograph it](../README.en.md#step-6-look-at-the-disc-and-photograph-it).
+For how to hold the light, see “Can’t see the picture after burning?” in the web Start guide, or the diagram in [Look at the disc and photograph it](../README.en.md#step-6-look-at-the-disc-and-photograph-it).
 
 [Why calibrate before burning a picture?](why-calibrate.md)

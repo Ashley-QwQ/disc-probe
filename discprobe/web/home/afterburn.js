@@ -110,7 +110,7 @@ function render() {
   if(choice==='correct')branch.append(el('h2','',L('已存进作品库','Saved in the library')),el('p','',L('已记录你看到了图，位置正确。以后同批盘可以复用这次测量。','Your observation is saved. Reuse this measurement for later discs from the same batch.')));
   if(choice==='invisible'){
     branch.append(el('h2','',L('先看光照，再看报告','Check the light, then the report')),el('p','',words(afterBurn[0])),
-      button('打开光照说明（带图）','Open illustrated lighting guide',async b=>(await loadModule('./guide.js', import.meta.url)).open(b)));
+      button('看怎么打光','See how to light the disc',async b=>(await loadModule('./guide.js', import.meta.url)).openTrouble(b)));
   }
   if(choice==='distorted'){
     branch.append(el('h2','',L('先核对这条路径','Check this path first')),el('p','',words(troubleChecks[2].body)));

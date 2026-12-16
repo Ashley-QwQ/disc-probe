@@ -107,7 +107,7 @@ try{
   await evaluate(`${panel}.querySelector('.burn-actions button').click()`);
   await until(`${panel}.textContent.includes('随机数据')`,'optional live check reads the current random ISO in the virtual drive');
   await evaluate(`${panel}.querySelector('dd button').click()`);
-  await until(`document.querySelector('.startguide:not([hidden]) .sg-anim svg')`,'checklist opens the light diagram');
+  await until(`document.querySelector('.startguide:not([hidden]) .sg-trouble .ga-look')`,'checklist opens how to look');
   await evaluate(`(async()=>{(await import('./guide.js')).close();${panel}.querySelector('summary').click();})()`);
   for(const choice of ['correct','invisible','distorted','gaps']){
     for(const theme of ['paper','dark']){
@@ -118,8 +118,8 @@ try{
     await check(`!!document.querySelector('.ab-branch')`,'branch '+choice+' has next actions');
     if(choice==='invisible'){
       await evaluate(`document.querySelector('.ab-branch button').click()`);
-      await until(`!!document.querySelector('.sg-sheet:not([hidden])') || !!document.querySelector('#sg-title')`,'lighting guide opens');
-      await check(`!!document.querySelector('.sg-anim svg')`,'lighting guide includes diagram');
+      await until(`!!document.querySelector('.startguide:not([hidden]) .sg-trouble .ga-look')`,'lighting guide opens with its drawing');
+      await check(`!document.querySelector('[data-act=steps]')`,'lighting guide is the only view there');
       await evaluate(`(async()=>{(await import('./guide.js')).close()})()`);
     }
     if(choice==='distorted'){

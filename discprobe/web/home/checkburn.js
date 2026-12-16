@@ -99,7 +99,7 @@ export function burnChecklist(api, workId, burnId, signal) {
         if (item.link?.id === 'start-guide-light') {
           const guide = el('button', words(item.link.label));
           guide.type = 'button';
-          guide.onclick = async () => (await loadModule('./guide.js', import.meta.url)).open(guide);
+          guide.onclick = async () => (await loadModule('./guide.js', import.meta.url)).openTrouble(guide);
           detail.append(el('br'), guide);
         }
         checks.append(label, detail);

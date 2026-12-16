@@ -1131,7 +1131,7 @@ AFTER_BURN = ("How to look at it, not straight on, which only shows your own ref
               "  The burn failed or stopped: a DVD+R, DVD-R or CD-R can't be used again, so take a new blank. Failing again? Try another burn speed; slower is not always better.")
 
 
-# The web page's start-here guide (web/home/guidance.mjs) says the same four things in the same order.
+# The web page's start guide (web/home/guide.js) shows only the three discs; the disc goal here is the same.
 def tutorial_lines() -> list[str]:
     return ["Before you start, four things:",
             "  How the picture forms: the data side is a tight spiral of tracks, like a diffraction grating. Light on it spreads into a rainbow by angle,",

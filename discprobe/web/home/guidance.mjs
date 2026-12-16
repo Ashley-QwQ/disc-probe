@@ -326,41 +326,40 @@ export function jobFailureText(lines = []) {
 // What a newcomer has to know before the first disc: why not burn the picture straight away, what to have
 // ready, and what each of the three discs is for. How light makes the picture is in learn/, one link away.
 export const firstDisc = {
-  title: pair('刻出第一张图，要三张盘', 'Your first picture takes three discs'),
-  why: pair('每批空白盘的轨道都有细微差别，直接刻上去，图会扭得认不出来。所以先用两张盘量准，第三张刻你的图。',
-    'The tracks differ slightly from one batch of blanks to the next. Burn a picture straight away and it comes out twisted beyond recognition, so two discs get the measurements right and the third takes your picture.'),
+  title: pair('第一次刻图，通常要用三张光盘', 'Your first picture usually takes three discs'),
+  why: pair('同一种盘，每批都有肉眼看不出的差别。直接刻，图会扭得认不出来。先用一张盘测量，再用一张检查图案的位置。偏得多就得再查一次，第四张才刻你的图。', 'Every batch of discs is slightly different, so a picture burned straight away comes out too distorted to recognise. The first disc is for measuring, the second for checking, and the third gets your picture.'),
   need: media => media === 'bd'
-    ? pair('蓝光还在试验，要用几张盘说不准。第一次建议用 DVD-R。', 'Blu-ray is experimental and the number of discs is not known. Start with DVD-R.')
-    : pair(`准备好：能刻盘的光驱、同一盒的 4 张空白 ${media === 'cd' ? 'CD-R' : 'DVD-R'}（1 张备用）、一部手机。`,
-      `Have ready: a disc burner, 4 blank ${media === 'cd' ? 'CD-R' : 'DVD-R'} discs from one box (1 spare) and a phone.`),
-  after: pair('量好的结果会留着，以后同一批盘直接刻图。', 'The measurements are kept: later discs from the same batch go straight to the picture.')};
+    ? pair('用蓝光盘刻图需要蓝光刻录机、手机和同一盒的空白蓝光盘。这项功能还在试验中，需要几张盘还不确定。第一次建议用 DVD。', 'We recommend DVDs for your first picture. Blu-ray support is experimental, so we don’t know how many discs you’ll need. To try it, you’ll need a Blu-ray burner, a phone and blank Blu-ray discs from the same pack.')
+    : media === 'cd' ? pair('准备一台能刻录 CD 的光驱、一部手机和同一盒里的四张空白 CD-R。留一张备用。刻过的盘不能擦除。', 'You’ll need a CD burner, a phone and four blank CD-R discs from the same pack. The fourth is a spare.')
+    : pair('准备一台能刻录 DVD 的光驱、一部手机和同一盒里的四张空白 DVD-R 或 DVD+R。留一张备用。刻过的盘不能擦除。', 'You’ll need a DVD burner, a phone and four blank DVD-R or DVD+R discs from the same pack. The fourth is a spare.'),
+  after: pair('以后用同一批光盘，就能直接刻图，不用再量。', 'After that, discs from the same batch go straight to your picture.')};
 const firstDiscSteps = [
-  {id: 'measure', title: pair('测量盘', 'Measurement disc'), time: pair('约 20–45 分钟', 'About 20–45 min'),
-    body: pair('放进空白盘，开始刻录。刻好后光驱自己测，你等着就行。', 'Put in a blank and start the burn. The drive then measures the disc by itself; just wait.'),
-    go: pair('从测量盘开始', 'Start with the measurement disc')},
-  {id: 'check', title: pair('检查盘', 'Check disc'), time: pair('约 15 分钟，另加拍照', 'About 15 min, plus photos'),
-    body: pair('再刻一张，用手机拍几张照片。电脑从照片里看出图偏了多少，自动改正。照片拍坏了重拍就行，不用重刻。',
-      'Burn another and take a few photos with your phone. The computer sees in them how far off the picture is and corrects it. A bad photo is simply taken again.'),
-    go: pair('去刻检查盘', 'Make the check disc')},
-  {id: 'picture', title: pair('你的图', 'Your picture'), time: pair('约 15 分钟', 'About 15 min'),
-    body: pair('选一张图刻上去。关掉灯，用手机手电照着盘慢慢转，图就出来了。', 'Choose a picture and burn it. Turn off the lights, shine your phone torch on the disc and turn it slowly: there it is.'),
-    go: pair('去做你的图', 'Make your picture')}];
+  {id: 'measure', title: pair('测量盘', 'Measurement disc'), time: pair('约 20 到 45 分钟', 'About 20 to 45 minutes'),
+    body: pair('放入一张空白盘，点击确认。光驱会刻入测量用的数据，再自动测量，你不用守着。', 'Insert a blank disc and confirm the burn. The drive then measures it by itself, so you can step away.'),
+    go: pair('刻录测量盘', 'Burn measurement disc')},
+  {id: 'check', title: pair('检查盘', 'Check disc'), time: pair('刻录约 15 分钟，拍照的时间另算', 'About 15 minutes, plus photos'),
+    body: pair('软件会刻一个测试图案。取出盘，用手机拍两三张照片，传到电脑。软件会算出偏了多少，刻图时自动纠正。没拍好就重拍，不用重刻。', 'The app burns a test pattern. Take two or three photos of it with your phone, and the app works out how far off it is. If a photo fails, retake it; the disc is still good.'),
+    go: pair('刻录检查盘', 'Burn check disc')},
+  {id: 'picture', title: pair('你的图', 'Your picture'), time: pair('刻录约 15 分钟', 'About 15 minutes'),
+    body: pair('选一张图刻在光盘发亮的那面。平时只能看到彩虹色的反光。关灯，把手电放在眼睛旁照着光盘。慢慢转动光盘，角度对了就能看见图。', 'Burn any picture onto the shiny side. To see it, turn off the lights, shine a torch from beside your eye and turn the disc slowly.'),
+    go: pair('选图并刻录', 'Choose a picture to burn')}];
 // The three discs with what `journey` knows about each: done, now, or a problem in the calibration page's
-// own words. A disc the program cannot see (a check disc, a burned picture) is never marked done.
-export function threeDiscs(state = {}, media) {
+// own words. `photographed` is whether the saved batch holds usable photos of a check disc. A disc the program
+// cannot see (an unphotographed check disc, a burned picture) is never marked done.
+export function threeDiscs(state = {}, media, {photographed = false} = {}) {
   const g = journey(state, {media}), row = Object.fromEntries(g.rows.map(r => [r.id, r]));
   const done = id => row[id]?.status === 'done';
-  const measured = ['disc1', 'timing', 'geo'].every(done);
-  const checked = !!(state.steps || []).find(s => s.id === 'photo_l')?.done;
-  const now = g.offline ? null : !measured ? 'measure' : done('picture') || checked ? 'picture' : 'check';
+  const measured = ['disc1', 'timing', 'geo'].every(done), checked = measured && photographed;
+  // No Blu-ray check disc on the page, so none is asked for.
+  const now = g.offline ? null : !measured ? 'measure' : checked || done('picture') || media === 'bd' ? 'picture' : 'check';
   const problem = ['timing', 'geo'].map(id => row[id]).find(r => r?.status === 'problem');
   return {
     steps: firstDiscSteps.map(s => ({...s, now: s.id === now, done: s.id === 'measure' ? measured : s.id === 'check' && checked,
       problem: s.id === 'measure' && problem ? problem.unknown : null})),
     // what stands in the way before any disc
-    stop: g.offline ? pair('读不到电脑上的进度：本机服务没有回应。', 'Cannot read your progress: the local service did not answer.') : done('ready') ? null : row.ready.unknown,
-    next: g.offline || !done('ready') ? {kind: 'refresh', label: g.offline ? pair('重新读取进度', 'Read the progress again') : pair('重新检查光驱', 'Check the drive again')}
-      : {kind: 'newwork', label: firstDiscSteps.find(s => s.id === now).go}};
+    stop: g.offline ? pair('软件后台没有响应，暂时读不到进度。请稍后再试。', 'The background service isn’t responding, so the app can’t load your progress. Try again in a moment.') : done('ready') ? null : row.ready.unknown,
+    next: g.offline || !done('ready') ? {kind: 'refresh', label: g.offline ? pair('重新读取进度', 'Reload progress') : pair('重新查找光驱', 'Scan for drives again')}
+      : {kind: now, label: problem ? pair('重新测量这张盘', 'Measure this disc again') : firstDiscSteps.find(s => s.id === now).go}};
 }
 export const disShortcut = {
   button: pair('导入 DIS 预设', 'Import a DIS preset'),
@@ -369,9 +368,6 @@ export const disShortcut = {
 // Where the person is, from what is on disk. Programs can only check files and drive answers: a burn that
 // ended, a disc in the drive and a picture seen under a lamp are the person's, so those rows say "unknown"
 // instead of "done". `state` is /api/state.
-export const statusWords = {
-  done: pair('已完成', 'Done'), now: pair('现在', 'Now'), todo: pair('还没到', 'Not yet'),
-  unknown: pair('还不知道', 'Not known'), problem: pair('要处理', 'Needs attention')};
 export function journey(state = {}, {media} = {}) {
   media = media || state.media || 'dvd';
   const cd = media === 'cd', bd = media === 'bd';
@@ -438,20 +434,17 @@ export function journey(state = {}, {media} = {}) {
 // What to check when no picture shows, in the order that costs least. Another disc is only suggested with
 // its reason stated (`reburn`); nothing here starts a burn.
 export const troubleChecks = [
-  {id: 'light', title: pair('先查光照', 'First, the light'),
-    body: pair('关灯，小光源放在眼睛旁边，盘离眼睛约一米，倾斜避开灯和自己的倒影，慢慢转。换一个光源、换几个角度，再看一遍。多数“没出图”到这里就解决了。',
-      'Lights off, a small light beside your eyes, the disc about a metre away, tilted away from the light and your reflection, turning slowly. Try another light and a few angles. Most "no picture" ends here.'),
+  {id: 'light', title: pair('先换个角度照一照', 'Try adjusting the light and angle first'),
+    body: pair('刻在光盘上的图平时看不见，要有光从合适的角度照着才会显出来。多数时候，看不到图是因为光线或角度不对。关灯，把光盘拿到离眼睛约一米的地方，发亮的那面朝着你。打开手机手电，放在眼睛旁边，照向光盘。把盘稍微倾斜，别让盘面映出手电和你的脸。然后慢慢转动光盘，直到图案显出来。', 'The picture only shows in a beam of light at the right angle, so this is usually the reason. Turn off the lights. Hold the disc about a metre away, shiny side facing you, and shine a torch at it from beside your eye. Tilt it until you can’t see the torch or your face in it, then turn it slowly until the picture appears.'),
     reburn: null},
-  {id: 'burn', title: pair('再看读写结果', 'Then the burn report'),
-    body: pair('刻录页给出四项：写入、关盘、回读、图案。写入或关盘没成功，或回读有很多坏块，说明数据没有写对。回读只有零星坏块时，先看图，图不对再说。',
-      'The burn page reports four things: written, closed, read back, picture. If writing or closing failed, or many blocks did not read back, the data was not written properly. With only a few bad blocks, look at the disc first.'),
-    reburn: pair('只有写入或关盘失败，这张盘才作废，要换空白盘并换个速度（慢不一定更好）。原因：盘上的数据不对，光照再好也看不到。', 'Only if writing or closing failed is this disc spoiled: use a fresh blank at another speed (slower is not always better). Why: the data on the disc is wrong, and no light will show it.')},
-  {id: 'geo', title: pair('最后查几何', 'Last, the geometry'),
-    body: pair('线条扭曲或断开：核对是不是同一批盘、同一台刻录机、同一个光驱的测量。都是的话，几何可能不准，回到测量，看覆盖范围和检查结果，并拍检查盘的照片看偏差。',
-      'Twisted or broken lines: check it was the same batch, the same burner and a measurement from the same drive. If so, the geometry may be off: go back to the measurement, look at its coverage and checks, and photograph the check disc to see the error.'),
-    reburn: pair('只有光照和刻录报告都没问题、线条仍然扭曲时，才刻一张网格盘。原因：直线能分清是几何不准还是图本身的问题。', 'Only when the light and the burn report are fine and lines still twist, burn a grid disc. Why: straight lines tell a wrong geometry from a wrong picture.')},
+  {id: 'burn', title: pair('再看刻录报告', 'Check the burn report'),
+    body: pair('刻录报告有四项，分别是“写入”“关盘”“回读”和“图案”。写入是把数据刻到盘上，关盘是光驱完成刻录的最后一步。回读时，光驱会把刻好的数据再读一遍，读不出来的地方叫“坏块”。如果写入和关盘都成功，只有零星几个坏块，不要紧，先看看盘上的图对不对。', 'The burn report has four entries called Written, Closed, Read back and Picture. The first two tell you whether the drive wrote the data and finished the disc properly. During read back, the drive checks whether it can read what it wrote. Areas it can’t read are called bad blocks. If writing and closing succeeded, a few scattered bad blocks are usually fine. Check how the picture looks first.'),
+    reburn: pair('如果写入或关盘失败，或者回读时发现很多坏块，就得重刻，因为盘上的数据有错，怎么照也看不到图。换一张空白盘，试试别的刻录速度。刻得慢不一定刻得好。', 'If writing or closing failed, or the drive found many bad blocks during read back, you’ll need to burn again because the data on the disc is wrong. Changing the lighting won’t help. Use a fresh disc and try a different burn speed. Slower isn’t always better.')},
+  {id: 'geo', title: pair('看得见图，但线条扭曲或断开了？', 'Can you see the picture, but the lines look warped or broken?'),
+    body: pair('先确认这张盘和测量盘是同一批的，刻录用的光驱和测量用的光驱也都没换过。如果都没换，说明之前量得还不够准。用手机给检查盘拍几张照片，传到电脑，让软件算出图案偏了多少。', 'Check that this disc came from the same batch as the measurement disc. Are you still using the same drive for burning and the same drive for measuring? If nothing has changed, the measurement wasn’t accurate enough. Take photos of the check disc and transfer them to your computer so the app can work out how far off the pattern is.'),
+    reburn: pair('只有看图的方法没问题、刻录报告也正常，线条却还是扭曲时，才需要刻一张网格盘。盘上的网格由直线组成，能帮你找出原因。如果网格线也弯了，说明测量不够准。如果网格线是直的，问题就出在原图上。', 'Burn a grid disc only if you’ve checked the lighting and angle, the burn report looks good and the lines still look warped. The grid helps because every line should be straight. If the grid lines bend too, the measurement was off. If they’re straight, the problem is in the original picture.')},
 ];
-export const troubleNote = pair('disc-probe 不会自动让你再刻一张。要再刻，页面会先写明原因。', 'disc-probe never asks you to burn again on its own. If another disc is needed, the page says why first.');
+export const troubleNote = pair('先别急着再刻一张。真需要再刻时，软件会告诉你为什么。', 'Hold off on burning another disc. If you need one, the app will tell you why.');
 
 // What each calibration phase can say besides its own progress: what is not known yet, and what to do
 // next. The progress itself is the page's (a job's real percent and time); a wait that has no measure of its
