@@ -43,6 +43,9 @@ def parse_args(argv=None):
                         help='separate read-only Windows embed ZIP directory; defaults to --cache')
     parser.add_argument('--neo', type=Path, default=os.environ.get('DISC_NEO_DIR'),
                         help='read-only staged Disc Neo folder; or DISC_NEO_DIR; omitted means skipped')
+    parser.add_argument('--speed-base', help='version the speed check compares with; default: the last full release')
+    parser.add_argument('--speed-limit', type=float, default=1.25,
+                        help='how many times as long something may take; raise it only for a slowdown that is understood')
     return parser, parser.parse_args(argv)
 
 
@@ -359,6 +362,10 @@ def main(argv=None):
                    '--out', str(out/'wheel-proof')], out, logs/'wheel-verify.log', env, checks)
         test_env = dict(env, PYTHONPATH=str(dependencies),
                         DISCPROBE_SEALED_PHOTOS=str(snapshot / 'tests/data'))
+        # Before the long suite, and alone, so nothing of ours disturbs the timing.
+        run_check([*python, str(snapshot / 'tools/speed_check.py'), '--out', str(out / 'speed.json'),
+                   '--limit', str(args.speed_limit), *(['--base', args.speed_base] if args.speed_base else [])],
+                  snapshot, logs / 'speed.log', test_env, checks)
         run_check([*python, '-m', 'pytest', '-q', '-p', 'xdist', '-n', '2', 'tests', 'tests/scipy_oracle_checks.py',
                    '-p', 'no:cacheprovider', '--ignore-glob=*b[l]ind*'], snapshot, logs / 'pytest.log', test_env, checks)
         scripts = sorted(p for p in (snapshot / 'tests').iterdir() if allowed(p.name)

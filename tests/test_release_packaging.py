@@ -426,7 +426,7 @@ def test_orchestration_packages_and_gates(rehearsal, tmp_path, with_packages):
         argv += ['--neo', str(neo)]
     release.main(argv)
     expected = ['pack-inputs.log', 'source-build.log', 'sdist-equivalence.log', 'wheel-venv.log', 'wheel-dependencies.log',
-                'wheel-install.log', 'wheel-pip-check.log', 'wheel-verify.log', 'pytest.log',
+                'wheel-install.log', 'wheel-pip-check.log', 'wheel-verify.log', 'speed.log', 'pytest.log',
                 'test_smoke.mjs.log', 'selftest.log', 'winpack-build.log']
     if with_packages:
         expected += ['disc-lab-pytest.log']
@@ -456,7 +456,7 @@ def test_orchestration_packages_and_gates(rehearsal, tmp_path, with_packages):
 
 @pytest.mark.parametrize('failure', ['pack-inputs.log', 'source-build.log', 'sdist-equivalence.log', 'wheel-venv.log',
     'wheel-dependencies.log', 'wheel-install.log', 'wheel-pip-check.log', 'wheel-verify.log',
-    'pytest.log', 'test_smoke.mjs.log', 'selftest.log', 'winpack-build.log', 'disc-lab-pytest.log', 'final-clean'])
+    'speed.log', 'pytest.log', 'test_smoke.mjs.log', 'selftest.log', 'winpack-build.log', 'disc-lab-pytest.log', 'final-clean'])
 def test_failed_gate_never_promotes_assets(rehearsal, failure):
     release, out, argv, state = rehearsal
     state.update(lab=True, failure=failure)
