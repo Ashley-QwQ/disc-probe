@@ -157,7 +157,7 @@ export const controls={
       if (group) { if (state.tab !== 'grating') state.beforeGrating = state.tab; state.tab = 'grating'; }
       else if (state.tab === 'grating') state.tab = state.beforeGrating ?? 'tone';
     }
-    const selected=holo?.enabled()&&this.s.layers.find(l=>l.id===this.s.selected&&l.holo);
+    const selected=holo?.supported()&&this.s.layers.find(l=>l.id===this.s.selected&&l.holo);
     if((selected?.id??null)!==(state.holoLayer??null)){
       state.holoLayer=selected?.id??null;
       if(selected){if(state.tab!=='holo')state.beforeHolo=state.tab;state.tab='holo';}
@@ -166,7 +166,6 @@ export const controls={
     holo?.unmount();
     w.right.innerHTML=this.materialsHTML();
     if(this.rigOpen?.())this.swatches();const content=w.right.querySelector('.ed-material-scroll');
-    holo?.mountAdd(w.right.querySelector('.holo-add'));
     holo?.mount(content.querySelector('#ed-holo-panel:not([hidden])'));
     this.h.mountGratingPanel?.(content.querySelector('#ed-grating-panel:not([hidden])'), group);
     content.scrollTop=previousTab===state.tab?scroll:0;
@@ -311,7 +310,6 @@ export const controls={
     return `<section class="ed-materials"><div class="seg ed-panel-tabs" role="group" aria-label="${zh?'编辑':'Edit'}">
       ${dvd?button('colour-picture',this.colourWords.label):''}${button('tone',t.toneH)}${dvd?'':button('colour',w.title)}
       ${state.holoLayer==null?'':button('holo',holo.t.name)}${state.gratingGroup==null?'':button('grating',this.h.gratingPanelName())}</div>
-      ${holo?.supported()?this.h.proSwitch():''}${holo?.enabled()?'<div class="holo-add"></div>':''}
       <div class="ed-material-scroll">${picture}<div id="ed-tone-panel" ${tab==='tone'?'':'hidden'}>
       ${this.toneSection()||`<p class="note quiet">${zh?'先选一张图片，再调整影调。':'Select a picture to adjust its tone.'}</p>`}</div>
       ${state.holoLayer==null?'':`<section id="ed-holo-panel" class="holo-panel" aria-label="${holo.t.name}" ${tab==='holo'?'':'hidden'}></section>`}

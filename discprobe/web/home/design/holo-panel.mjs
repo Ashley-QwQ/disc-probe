@@ -66,7 +66,6 @@ export class HoloPanel {
 
   get t() { return words[this.host.lang()] ?? words.zh; }
   supported() { return this.host.plan().media === 'dvd' && this.host.supported(); }
-  enabled() { return this.supported() && this.host.plan().pro; }
 
   async load() {
     if (this.model) return this.model;
@@ -86,7 +85,7 @@ export class HoloPanel {
   canPlace(layer) { return !!this.model && usable(layer, this.model, this.host.rings()); }
 
   paint(g, v, inner, outer, force = false) {
-    if (!this.map || (!force && (!this.element?.isConnected || !this.enabled()))) return;
+    if (!this.map || (!force && (!this.element?.isConnected || !this.supported()))) return;
     g.save();
     g.beginPath();
     g.arc(v.cx, v.cy, outer * v.s, 0, 2 * Math.PI);
@@ -103,10 +102,10 @@ export class HoloPanel {
     parent.firstElementChild.onclick = async () => {
       try {
         await this.load();
-        if (this.host.plan() !== plan || !this.enabled()) return;
+        if (this.host.plan() !== plan || !this.supported()) return;
         const settings = {...HOLO_DEFAULT, text:t.defaultText};
         const picture = await textFace(settings);
-        if (this.host.plan() === plan && this.enabled()) this.host.add(settings, picture);
+        if (this.host.plan() === plan && this.supported()) this.host.add(settings, picture);
       } catch (error) { this.host.error(error.message); }
     };
   }

@@ -115,9 +115,6 @@ try {
       {newPlan:true, name:${JSON.stringify(defaultPreview ? '立体字样例' : 'Two-line sample')}, fly:false});
     window.edit = editorActions(); window.makeBurnFile = makeBurnFile;
   })()`);
-  assert.equal(await evaluate(`document.querySelector('[data-a=pro]').getAttribute('aria-checked')`), 'false');
-  assert(await evaluate(`!document.querySelector('[data-holo-add], [data-ed-tab=holo]')`));
-  await press('[data-a=pro]');
   assert(await evaluate(`!document.querySelector('[data-ed-tab=holo]')`));
   await press('[data-holo-add]');
   await until(() => evaluate('edit.state().layers.some(layer => layer.holo)'), 'Text layer was not created');
@@ -145,9 +142,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('${holoTab}').getAttribute('aria-pressed')`), 'true');
   await press('[data-ed-tab=tone]');
   assert.equal(await evaluate(`document.querySelector('[data-ed-tab=tone]').getAttribute('aria-pressed')`), 'true');
-  await press('[data-a=pro]');
-  assert(await evaluate(`!document.querySelector('[data-holo-add], [data-ed-tab=holo], .holo-panel')`));
-  await press('[data-a=pro]');
+  await press(holoTab);
   assert.equal(await evaluate(`document.querySelector('${holoTab}').getAttribute('aria-pressed')`), 'true');
   await evaluate(`(() => {
     window.change = (selector, value, type='change') => {

@@ -1,5 +1,5 @@
 /* The design page (design.js): a mode of the home page. Left column: layers, import, files on the
-   disc. Middle: the disc, face on. Right column: tone, and the PRO-Experimental panels. Properties
+   disc. Middle: the disc, face on. Right column: colour picture and tone. Properties
    float under the selected layer. Same tokens as the home page; square corners (3 / 4 px). */
 
 /* The disc is a thing on the desk: in both themes a light face with dark lines on it (on the ink page it is
@@ -124,14 +124,6 @@ details.more[open] > summary::before { transform: rotate(45deg); }
 details.more > div { display: grid; gap: 12px; padding-top: 8px; }
 select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong); border-radius: 4px; background: var(--paper); color: var(--ink); font: inherit; font-size: 15px; }
 
-/* PRO switch */
-.pro-sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding-bottom: 12px; }
-.pro-sw .lbl { font-size: 16px; font-weight: 650; font-stretch: 110%; }
-.pro-sw .lbl .pr { color: var(--ink); }   /* gradient type is the wordmark's alone */
-.sw { position: relative; width: 44px; height: 24px; border: 1px solid var(--rule-strong); border-radius: 4px; background: none; cursor: pointer; padding: 0; }
-.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 2px; background: var(--ink-3); transition: transform 180ms var(--ease), background-color 180ms; }
-.sw[aria-checked="true"] { border-color: var(--ink); }
-.sw[aria-checked="true"]::after { transform: translateX(20px); background: var(--ink); }
 .pro-only { display: none !important; }
 .ws.pro-on .pro-only { display: grid !important; }
 
@@ -532,7 +524,8 @@ select.sel { height: 34px; padding: 0 8px; border: 1px solid var(--rule-strong);
   font-weight: 200 900;
   font-display: swap;
 }
-.ws .holo-add { flex: none; padding-bottom: 10px; }
+.ws .holo-add { margin-top: 8px; }
+.ws .holo-add .sbtn { width: 100%; }
 .ws .holo-panel:not([hidden]), .holo-view-controls, [data-holo-preview] { display: grid; gap: 10px; }
 .holo-panel p { margin: 0; text-wrap: pretty; }
 .holo-inputs, .holo-fades { display: grid; gap: 8px; }

@@ -91,7 +91,6 @@ const STR = {
     tooMany: "最多 16 个图层。",
     fb: { x: "X", y: "Y", w: "宽", h: "高", rot: "旋转", op: "不透明", more: "更多操作" },
     sel: { tol: "容差", feather: "柔化", cut: "删掉选区", keep: "只留选区", cancel: "取消", hint: "Shift 加选 · Alt 减选" },
-    pro: "PRO-Experimental", proAria: "打开实验功能",
     proNote: "实验功能：只在一台光驱（GH70N）、一种盘（RITEKF1 DVD-R）、一部手机（iPhone 17 Pro）上实刻过。",
     colour: "颜色", colourEv: "实刻：红、蓝、紫",
     colourNote: "红色在设计位置接近红，手机差约 1 cm 会变橙或变绿；蓝色暗，偏蓝紫；玫瑰盘拍出过整片紫，还不统一。",
@@ -183,7 +182,6 @@ const STR = {
     tooMany: "At most 16 layers.",
     fb: { x: "X", y: "Y", w: "W", h: "H", rot: "Rotate", op: "Opacity", more: "More actions" },
     sel: { tol: "Tolerance", feather: "Feather", cut: "Delete selection", keep: "Keep selection", cancel: "Cancel", hint: "Shift adds · Alt removes" },
-    pro: "PRO-Experimental", proAria: "Turn on experimental features",
     proNote: "Experimental: burned and photographed with one drive (GH70N), one disc (RITEKF1 DVD-R) and one phone (iPhone 17 Pro).",
     colour: "Colour", colourEv: "Burned: red, blue, purple",
     colourNote: "Red is close to red at the design position and turns orange or green about 1 cm away; blue is dim and leans violet; the rose disc showed a purple patch, not yet even.",
@@ -1686,6 +1684,7 @@ function buildLeft() {
       : `<p class="empty-l">${t.noLayers}</p>`) +
     `<div class="grp-ctl">${groupControls()}</div>` +
     `<button class="sbtn wide" type="button" data-a="import">${I.image}${t.import}</button>` +
+    (holo?.supported() ? `<div class="holo-add"></div>` : "") +
     templateControls() + `</section>` +
     burnSection() +
     // files on the disc: the core cannot write them yet (`image` has no files, the ISO no entries), so the page
@@ -1702,6 +1701,7 @@ function buildLeft() {
     const L = layerRow(li);
     if (L.kind === "image") li.querySelector(".th").replaceWith(thumb(L));
   }
+  holo?.mountAdd(W.leftContent.querySelector(".holo-add"));
   editor?.left();
   mountFilesStep(W.leftContent, {getFiles:()=>S.files, setFiles:value=>{S.files=value;queueMicrotask(refreshFilesHelp);},
     context:async()=>{const state=await api.backend.state();return {media:S.media,geo:planGeo(state).path,r_max:range()[1]};},
@@ -1861,10 +1861,6 @@ function slider(id, label, min, max, step, value) {
   return `<div class="ctl"><label for="${id}">${label}</label><input class="num" id="${id}-n" type="number" min="${min}" max="${max}" step="${step}" value="${esc(value)}" data-k="${id}">` +
     `<input class="rng" id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${esc(value)}" data-k="${id}"></div>`;
 }
-function proSwitch() {
-  return `<div class="pro-sw"><span class="lbl"><span class="pr">PRO</span>-Experimental</span>` +
-    `<button class="sw" type="button" role="switch" aria-checked="${S.pro}" aria-label="${T().proAria}" data-a="pro"></button></div>`;
-}
 function buildRight() {
   if(editor){editor.right();return;}
   if (!W) return;
@@ -1916,7 +1912,7 @@ function buildRight() {
     `<p class="note">${t.precNote[um]}</p>` + (um < 20 ? `<p class="note quiet">${t.precCost(cells)}</p>` : "") +
     `<label class="chk"><input type="checkbox" data-k="loupe" ${S.loupe ? "checked" : ""}>${t.loupe}</label></section>`;
 
-  W.right.innerHTML = proSwitch() + toneS + `<p class="note quiet pro-only" style="padding:0 0 12px">${t.proNote}</p>` + colourS + fxS + precS;
+  W.right.innerHTML = toneS + `<p class="note quiet pro-only" style="padding:0 0 12px">${t.proNote}</p>` + colourS + fxS + precS;
   W.ws.classList.toggle("pro-on", S.pro);
   bindScene();
   updateTilt();
@@ -1953,15 +1949,6 @@ function rightInput(e) {
 function rightClick(e) {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.a === "pro") {
-    S.pro = !S.pro;
-    S.dirty = true;
-    W.dirty.classList.add("on");
-    W.ws.classList.toggle("pro-on", S.pro);
-    buildRight(); draw();
-    W.right.querySelector('[data-a="pro"]')?.focus({preventScroll:true});
-    return;
-  }
   if (b.dataset.lv) { S.tone.levels = Number(b.dataset.lv); buildRight(); queueCompose(); return; }
   if (b.dataset.a === "reset") { S.tone = { ...DEFAULT_TONE }; buildRight(); queueCompose(); return; }
   if (b.dataset.a === "auto") {
@@ -2964,7 +2951,7 @@ function build() {
       buildRight();
     }}, holo);
   editor ??= new Editor({state:()=>S,dom:()=>W,lang:()=>api.lang(),view:()=>V,colour:cssVar,active:isOn,source:rasterSource,
-    holo, proSwitch, gratingPanelGroup, gratingPanelName:()=>gratingWords(api.lang()).title,
+    holo, gratingPanelGroup, gratingPanelName:()=>gratingWords(api.lang()).title,
     mountGratingPanel:(el, group)=>W?.gratingPanel?.mount(el, group),
     checkpoint, changed, draw, status:viewNote, annulus, fit, undo, redo, selectionEdit, rollback:history=>{const snap=S.past.pop();if(snap)restore(snap);Object.assign(S,history);W.dirty.classList.toggle('on',S.dirty);refreshLayerRows();}, rename:id=>{const row=W.left.querySelector(`[data-id="${id}"]`);if(row)leftDbl({target:row.querySelector(".nm")});}, error:toast,tool:setTool,rebuild:()=>{buildLeft();buildRight();},
     raster:g=>rasterise(-60,-60,60,60,g.width/120,false),
