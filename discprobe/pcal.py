@@ -568,15 +568,18 @@ def polar_sample(lg, H, radii, nt=NT, thetas=None):
     """Log colour on (radius, angle). Out of frame or clipped samples are NaN."""
     th = thetas if thetas is not None else np.arange(nt) * 2 * np.pi / nt
     x, y = _polar_lattice(np.asarray(radii, float).tobytes(), np.asarray(th, float).tobytes())
-    w = H[2, 0] * x + H[2, 1] * y + H[2, 2]
-    u = ((H[0, 0] * x + H[0, 1] * y + H[0, 2]) / w).astype(np.float32)
-    v = ((H[1, 0] * x + H[1, 1] * y + H[1, 2]) / w).astype(np.float32)
+    u, v = np.empty((2, *x.shape), np.float32)
+    step = max(1, 20000 // x.shape[1])                                   # rows at a time that stay in the cache
+    for a in range(0, len(x), step):
+        xs, ys = x[a:a + step], y[a:a + step]
+        w = H[2, 0] * xs + H[2, 1] * ys + H[2, 2]
+        u[a:a + step] = (H[0, 0] * xs + H[0, 1] * ys + H[0, 2]) / w
+        v[a:a + step] = (H[1, 0] * xs + H[1, 1] * ys + H[1, 2]) / w
     if isinstance(lg, _LogImage):
         lg, u, v = lg.part(u, v)
     out = cv2.remap(lg, u, v, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(-1e3, -1e3, -1e3))
-    bad = (out[..., 0] < -100) | (out.max(-1) > math.log(250.0))
-    out = out.astype(np.float32)
-    out[bad] = np.nan
+    top = np.maximum(np.maximum(out[..., 0], out[..., 1]), out[..., 2]) if out.shape[-1] == 3 else out.max(-1)
+    out[(out[..., 0] < -100) | (top > math.log(250.0))] = np.nan
     return out
 
 
@@ -610,20 +613,24 @@ def refine_with_rings(lg, H, design, log=lambda *_: None):
             lo = np.searchsorted(radii, R - win - (half + guard))
             hi = np.searchsorted(radii, R + win + (half + guard))
             seg = pol6[lo:hi]
-            for j in range(seg.shape[1]):
-                col = seg[:, j]
-                if np.isfinite(col).mean() < 0.9:
-                    continue
-                col = np.nan_to_num(col - np.nanmean(col, axis=0))
-                # remove a slow radial trend, keeps the ring response
-                col = col - uniform_filter1d(col, size=2 * n + 41, axis=0, mode="nearest")
-                resp = np.stack([np.convolve(col[:, c], k, mode="same") for c in range(3)], 1)
-                mag = np.linalg.norm(resp, axis=1)
-                mag[:n] = 0
-                mag[-n:] = 0
-                i = int(mag.argmax())
-                noise = 1.4826 * np.median(np.abs(mag - np.median(mag))) + 1e-5
-                if mag[i] < np.median(mag) + 4 * noise or i < 1 or i >= len(mag) - 1:
+            # every sector with enough pixels, side by side: (radius, sector, colour)
+            sectors = np.flatnonzero(np.isfinite(seg).mean((0, 2)) >= 0.9)
+            if not len(sectors):
+                continue
+            col = seg[:, sectors]
+            col = np.nan_to_num(col - np.nanmean(col, axis=0))
+            # remove a slow radial trend, keeps the ring response
+            col = col - uniform_filter1d(col, size=2 * n + 41, axis=0, mode="nearest")
+            lines = np.ascontiguousarray(col.transpose(1, 2, 0), np.float64)
+            power = [[np.convolve(line, k, mode="same") for line in colours] for colours in lines]
+            power = np.square(power)
+            mags = np.sqrt(power[:, 0] + power[:, 1] + power[:, 2])
+            mags[:, :n] = 0
+            mags[:, -n:] = 0
+            floors = np.median(mags, axis=1)
+            noises = 1.4826 * np.median(np.abs(mags - floors[:, None]), axis=1) + 1e-5
+            for j, mag, floor, noise, i in zip(sectors, mags, floors, noises, mags.argmax(1)):
+                if mag[i] < floor + 4 * noise or i < 1 or i >= len(mag) - 1:
                     continue
                 a, b, c_ = mag[i - 1], mag[i], mag[i + 1]
                 off = 0.5 * (a - c_) / (a - 2 * b + c_) if (a - 2 * b + c_) != 0 else 0
@@ -1123,8 +1130,10 @@ class _LogImage:
         h, w = self.rgb8.shape[:2]
         need = []
         for p, size in ((u, w), (v, h)):
-            inside = p[np.isfinite(p)]
-            lo, hi = (float(inside.min()), float(inside.max())) if inside.size else (0.0, 0.0)
+            lo, hi = float(p.min()), float(p.max())
+            if not (math.isfinite(lo) and math.isfinite(hi)):
+                inside = p[np.isfinite(p)]
+                lo, hi = (float(inside.min()), float(inside.max())) if inside.size else (0.0, 0.0)
             need.append((int(np.clip(math.floor(lo) - 1, 0, size - 1)), int(np.clip(math.ceil(hi) + 2, 1, size))))
         (x0, x1), (y0, y1) = need
         b = self.box

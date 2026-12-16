@@ -1,4 +1,5 @@
 """The photo reader's faster sums give the very numbers the plain ones gave."""
+import cv2
 import numpy as np
 import pytest
 from scipy.ndimage import uniform_filter1d
@@ -39,3 +40,18 @@ def test_ring_means_match_the_running_mean(missing):
     d = uniform_filter1d(m.astype(np.float32), size=30, axis=1, mode="wrap")
     plain, fast = np.where(d > .5, s / np.maximum(d, 1e-3), np.nan)[:, ::15], pcal._ring_means(pol)
     assert fast.dtype == plain.dtype and np.array_equal(plain, fast, equal_nan=True)
+
+
+def test_polar_sample_matches_one_whole_projection():
+    """The projection is made a few rows at a time; positions, gaps and clipped samples stay the same."""
+    rng = np.random.default_rng(5)
+    image = np.log(rng.uniform(0, 255, (300, 400, 3)) + 2).astype(np.float32)
+    H = np.array([[3.1, .2, 190], [-.1, 2.9, 160], [1e-4, -2e-4, 1.]])
+    for radii, n in ((np.arange(23.5, 60., .05), 720), (np.arange(25.5, 58., .25), 3600)):
+        th = np.arange(n) * 2 * np.pi / n
+        x, y = radii[:, None] * np.cos(th), radii[:, None] * np.sin(th)
+        w = H[2, 0] * x + H[2, 1] * y + H[2, 2]
+        u, v = (((H[i, 0] * x + H[i, 1] * y + H[i, 2]) / w).astype(np.float32) for i in (0, 1))
+        plain = cv2.remap(image, u, v, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(-1e3,) * 3)
+        plain[(plain[..., 0] < -100) | (plain.max(-1) > np.log(250.))] = np.nan
+        assert np.isnan(plain).any() and np.array_equal(plain, pcal.polar_sample(image, H, radii, thetas=th), equal_nan=True)
