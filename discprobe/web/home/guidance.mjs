@@ -323,52 +323,62 @@ export function jobFailureText(lines = []) {
 }
 
 // ---------------------------------------------------------------- the start guide (guide.js)
-// The same four things, in the same order, as guide.py tutorial_lines. Nothing here is measured: it is what
-// the tool is for and how it is meant to be used, so each line says "goal" or "needs" and never "done".
-export const introCards = [
-  {id: 'how', title: pair('图案是怎么出来的', 'How the picture forms'),
-    body: pair('盘的数据面是一条很密的螺旋轨道，像衍射光栅：光照上去，会按角度散成彩虹。disc-probe 决定每一处写什么，让图在合适的角度显出来。所以要在暗处，用一个小光源，倾斜着看；彩虹扇面是轨道本身，不是你的图。',
-      'The data side is a tight spiral of tracks, like a diffraction grating: light on it spreads into a rainbow by angle. disc-probe decides what is written where, so the picture shows at the right angle. Look in the dark, under one small light, tilting the disc. The rainbow fan is the tracks themselves, not your picture.')},
-  {id: 'need', title: pair('要什么盘和光驱', 'What discs and drive you need'),
-    body: pair('一台既能刻又能读盘的光驱（Windows 或 Linux，DVD 试得最多；CD 在 Windows 上要用另一条刻录命令，BD 仍在试验），同一盒的几张空白 DVD-R、DVD+R 或 CD-R（刻了就不能擦），再加一部手机拍照。',
-      'A drive that can both burn and read discs (Windows or Linux; DVD is the most tried, CD on Windows needs a separate burn command, BD is experimental), a few blank DVD-R, DVD+R or CD-R from one box (they cannot be erased once burned), and a phone for the photos.')},
-  {id: 'discs', title: pair('要几张盘', 'How many discs'), body: discGoal, list: discRoute},
-  {id: 'retake', title: pair('照片拍坏了怎么办', 'If a photo goes wrong'),
-    body: pair('照片拍坏了只要重拍，同一张盘可以拍很多次，不用重刻。页面会说是哪里不行：没拍全、条纹太弱、光线不对。只有盘本身没刻好，才需要换盘。',
-      'A bad photo only needs retaking. The same disc can be photographed as often as you like. The page says what was wrong: not the whole disc, a faint pattern, the light. Only a disc that was not burned properly needs replacing.')},
-];
+// What a newcomer has to know before the first disc: why not burn the picture straight away, what to have
+// ready, and what each of the three discs is for. How light makes the picture is in learn/, one link away.
+export const firstDisc = {
+  title: pair('刻出第一张图，要三张盘', 'Your first picture takes three discs'),
+  why: pair('每批空白盘的轨道都有细微差别，直接刻上去，图会扭得认不出来。所以先用两张盘量准，第三张刻你的图。',
+    'The tracks differ slightly from one batch of blanks to the next. Burn a picture straight away and it comes out twisted beyond recognition, so two discs get the measurements right and the third takes your picture.'),
+  need: media => media === 'bd'
+    ? pair('蓝光还在试验，要用几张盘说不准。第一次建议用 DVD-R。', 'Blu-ray is experimental and the number of discs is not known. Start with DVD-R.')
+    : pair(`准备好：能刻盘的光驱、同一盒的 4 张空白 ${media === 'cd' ? 'CD-R' : 'DVD-R'}（1 张备用）、一部手机。`,
+      `Have ready: a disc burner, 4 blank ${media === 'cd' ? 'CD-R' : 'DVD-R'} discs from one box (1 spare) and a phone.`),
+  after: pair('量好的结果会留着，以后同一批盘直接刻图。', 'The measurements are kept: later discs from the same batch go straight to the picture.')};
+const firstDiscSteps = [
+  {id: 'measure', title: pair('测量盘', 'Measurement disc'), time: pair('约 20–45 分钟', 'About 20–45 min'),
+    body: pair('放进空白盘，开始刻录。刻好后光驱自己测，你等着就行。', 'Put in a blank and start the burn. The drive then measures the disc by itself; just wait.'),
+    go: pair('从测量盘开始', 'Start with the measurement disc')},
+  {id: 'check', title: pair('检查盘', 'Check disc'), time: pair('约 15 分钟，另加拍照', 'About 15 min, plus photos'),
+    body: pair('再刻一张，用手机拍几张照片。电脑从照片里看出图偏了多少，自动改正。照片拍坏了重拍就行，不用重刻。',
+      'Burn another and take a few photos with your phone. The computer sees in them how far off the picture is and corrects it. A bad photo is simply taken again.'),
+    go: pair('去刻检查盘', 'Make the check disc')},
+  {id: 'picture', title: pair('你的图', 'Your picture'), time: pair('约 15 分钟', 'About 15 min'),
+    body: pair('选一张图刻上去。关掉灯，用手机手电照着盘慢慢转，图就出来了。', 'Choose a picture and burn it. Turn off the lights, shine your phone torch on the disc and turn it slowly: there it is.'),
+    go: pair('去做你的图', 'Make your picture')}];
+// The three discs with what `journey` knows about each: done, now, or a problem in the calibration page's
+// own words. A disc the program cannot see (a check disc, a burned picture) is never marked done.
+export function threeDiscs(state = {}, media) {
+  const g = journey(state, {media}), row = Object.fromEntries(g.rows.map(r => [r.id, r]));
+  const done = id => row[id]?.status === 'done';
+  const measured = ['disc1', 'timing', 'geo'].every(done);
+  const checked = !!(state.steps || []).find(s => s.id === 'photo_l')?.done;
+  const now = g.offline ? null : !measured ? 'measure' : done('picture') || checked ? 'picture' : 'check';
+  const problem = ['timing', 'geo'].map(id => row[id]).find(r => r?.status === 'problem');
+  return {
+    steps: firstDiscSteps.map(s => ({...s, now: s.id === now, done: s.id === 'measure' ? measured : s.id === 'check' && checked,
+      problem: s.id === 'measure' && problem ? problem.unknown : null})),
+    // what stands in the way before any disc
+    stop: g.offline ? pair('读不到电脑上的进度：本机服务没有回应。', 'Cannot read your progress: the local service did not answer.') : done('ready') ? null : row.ready.unknown,
+    next: g.offline || !done('ready') ? {kind: 'refresh', label: g.offline ? pair('重新读取进度', 'Read the progress again') : pair('重新检查光驱', 'Check the drive again')}
+      : {kind: 'newwork', label: firstDiscSteps.find(s => s.id === now).go}};
+}
 export const disShortcut = {
-  title: pair('已经在用 DiscImageStudio（DIS）？', 'Already use DiscImageStudio (DIS)?'),
-  body: pair('导入 DIS 预设，直接做图，跳过前面的测量盘。导入的几何是从 DIS 转换来的，不是 disc-probe 自己测的：刻出来的位置准不准，要看第一张盘。',
-    'Import a DIS preset and make your picture straight away, skipping the measurement disc. The geometry is converted from DIS, not measured by disc-probe: how accurate the first disc comes out is for the first disc to show.'),
   button: pair('导入 DIS 预设', 'Import a DIS preset'),
   missing: pair('这个版本的核心没有提供预设导入。', 'This core does not offer preset import.')};
-// The teaching animation: four scenes, each with its caption. The captions are also the plain list shown
-// when motion is off, the page is in the background or the animation is skipped.
-export const lightScenes = [
-  pair('盘面是一圈圈很密的轨道，像一把梳子。', 'The disc surface is a spiral of very fine tracks, like a comb.'),
-  pair('一束光照到轨道上。', 'A beam of light lands on the tracks.'),
-  pair('轨道把光按波长折向不同方向，散成彩虹。', 'The tracks bend each colour of the light in a different direction, spreading a rainbow.'),
-  pair('倾斜盘，让进入眼睛的那束光落在图案所在的位置，图就显出来。', 'Tilt the disc until the beam that reaches your eye comes from where the picture is, and it shows.')];
 
 // Where the person is, from what is on disk. Programs can only check files and drive answers: a burn that
 // ended, a disc in the drive and a picture seen under a lamp are the person's, so those rows say "unknown"
-// instead of "done". `state` is /api/state; `intro` is whether this browser has been through the four things
-// (a convenience kept locally, never a measurement).
+// instead of "done". `state` is /api/state.
 export const statusWords = {
   done: pair('已完成', 'Done'), now: pair('现在', 'Now'), todo: pair('还没到', 'Not yet'),
   unknown: pair('还不知道', 'Not known'), problem: pair('要处理', 'Needs attention')};
-export function journey(state = {}, {intro = false, media, withIntro = true} = {}) {
+export function journey(state = {}, {media} = {}) {
   media = media || state.media || 'dvd';
   const cd = media === 'cd', bd = media === 'bd';
   const steps = Object.fromEntries((state.steps || []).map(s => [s.id, s]));
   const offline = !(state.steps || []).length;
   const rows = [];
   const add = (id, status, zh, en, known, unknown, next, extra = {}) => rows.push({id, status, title: pair(zh, en), known, unknown, next, ...extra});
-  if (withIntro) add('intro', intro ? 'done' : 'todo', '读完开始之前的四件事', 'Read the four things first',
-    intro ? pair('你在这个浏览器里读过了。这只是个提醒，不代表盘和光驱已经准备好。', 'You have read them in this browser. That is only a reminder; it says nothing about the discs or the drive.')
-      : pair('图案怎么出来、要什么盘、要几张、拍坏了怎么办。', 'How the picture forms, what you need, how many discs, what to do about a bad photo.'),
-    null, {kind: 'read', label: pair('读开始之前的四件事', 'Read the four things')});
   if (offline) {
     const gone = pair('读不到电脑上的进度：本机服务没有回应。', 'Cannot read progress: the local service did not answer.');
     const gonest = pair('这一步是否完成还不知道。启动 webui 后再看。', 'Whether this step is done is not known. Start webui and look again.');
