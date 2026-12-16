@@ -31,7 +31,7 @@
 {"case":31,"kind":"error","expected":"cd-inner-margin","query":"ISO 9660 sectors overlap the drawing; leave an inner background margin"}
 {"case":32,"kind":"error","expected":"photo-weak-peak","query":"{\"status\":\"weak_peak\",\"verdict\":\"retake\"}"}
 {"case":33,"kind":"error","expected":"photo-radius-coverage","query":"{\"status\":\"poor_radius_coverage\",\"verdict\":\"retake\"}"}
-{"case":34,"kind":"error","expected":"photo-rings-not-found","query":"拍全盘：找不到标靶的圆环。拍全盘、对好焦，确认拍的是这次刻的标靶盘。"}
+{"case":34,"kind":"error","expected":"photo-rings-not-found","query":"拍全盘：找不到标靶的圆环。核对标靶盘，对焦后拍全盘。"}
 {"case":35,"kind":"error","expected":"photo-duplicate","query":"{\"error\":\"this photo was already sent\",\"code\":\"duplicate_photo\"}"}
 {"case":36,"kind":"error","expected":"photo-group-check","query":"L moves when one photo is left out"}
 {"case":37,"kind":"error","expected":"photo-same-pose","query":"{\"status\":\"unknown\",\"reason\":\"same_pose\"}"}
@@ -41,7 +41,7 @@
 {"case":41,"kind":"error","expected":"colour-materials-file","query":"colour materials file not found: D:\\Design Work\\custom.json; use --materials JSON or DISCPROBE_COLOUR_MATERIALS"}
 {"case":42,"kind":"error","expected":"colour-pose","query":"colour picture needs a phone and shooting height in scene.rig"}
 {"case":43,"kind":"error","expected":"editor-raster-fallback","query":"SVG requires the page raster fallback beside the original"}
-{"case":44,"kind":"error","expected":"photo-target-id","query":"这张 ISO 没有用照片 L：没填标靶盘号，不会用到出图上。在上面填这张标靶盘的编号，再读一次。"}
+{"case":44,"kind":"error","expected":"photo-target-id","query":"ISO 未用照片修正：没填标靶盘号，出图不会用这次修正。填好编号再读一次。"}
 {"case":45,"kind":"error","expected":"web-offline","query":"连接不到后端。启动本机 webui 服务，再点重试。"}
 {"case":46,"kind":"symptom","expected":"unreadable-after-burn","query":"刻完读不出来"}
 {"case":47,"kind":"symptom","expected":"colour-wrong","query":"颜色不对"}

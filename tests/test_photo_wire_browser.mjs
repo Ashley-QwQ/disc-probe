@@ -198,7 +198,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
         local.guide.includes(en ? 'Take at least 2 photos. We recommend 3.' : '至少拍 2 张，建议拍 3 张。'),
       ];
       await walkShot('local-photo-' + lang);
-      const scan = en ? 'Scan the code' : '扫下面的码';
+      const scan = en ? 'Scan to take photos' : '用手机扫码拍照';
       await run(`wire.init({lang:'${lang}',phone:'http://lan/phone/token'}); wire.enter();`);
       await waitFor("document.querySelector('.pc-qr')");
       const qrTip = await run("return document.querySelector('.pc-status-tip').textContent;");
@@ -315,7 +315,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.equal(await run(`return wire.state().realPhase;`),'saved');
     assert.equal(await run(`return window.jobs.find(j=>j.action==='disexport').args.sectors;`),2295104);
     assert.equal(await run(`return ${photoRuler}.dataset.s;`),'done');
-    assert.match(await run("return document.querySelector('#cal').textContent;"), /出图会用 L .*0\.024 扇区/);
+    assert.match(await run("return document.querySelector('#cal').textContent;"), /出图时校正 .*0\.024 扇区/);
     // Local file uploads carry the session token and become the job's photo id.
     await run(`wire.init();wire.enter();`);await waitFor("wire.ui()?.status==='ready'");
     await run(`const canvas=document.createElement('canvas');canvas.width=canvas.height=600;const img=await new Promise(r=>canvas.toBlob(r,'image/png'));await wire.page().addPhotos([new File([img],'上传.png',{type:'image/png'})]);window.photoResult={verdict:'rejected',per_photo:[{id:'uploaded',verdict:'rejected',reason:'不是照片'}]};await wire.next();`);

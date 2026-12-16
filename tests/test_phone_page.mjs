@@ -60,7 +60,7 @@ for(const code of [...py.match(/REASONS = \{([\s\S]*?)\n\}/)[1].matchAll(/"([\w]
 }
 // The actions the task names map to the statuses that cause them.
 assert.equal(words.photoReasons.no_rim.act.zh,'拍全盘');
-assert.equal(words.photoReasons.too_few_votes.act.zh,'换个角度');assert.match(words.photoReasons.too_few_votes.why.zh,/倾斜角度.*闪光灯的白斑/);
+assert.equal(words.photoReasons.too_few_votes.act.zh,'换个角度');assert.match(words.photoReasons.too_few_votes.why.zh,/调整倾角.*闪光灯的白斑/);
 assert.equal(words.photoReasons.poor_angle_coverage.act.zh,'转一下盘');
 assert.equal(words.photoReasons.poor_radius_coverage.act.zh,'补内外圈');
 // A future status keeps the core's own reason, after a plain "retake".
@@ -83,7 +83,7 @@ for(const st of ['retake','ok','reading','queued','waiting'])assert.doesNotMatch
 // ---- adoption: adopted / provisional / disagree / none ------------------------------------------------------
 assert.equal(words.adoptionWords({state:'adopted',n_agree:2,spread_mm:.012}).title.zh,'已采用');
 assert.match(words.adoptionWords({state:'adopted',n_agree:2,spread_mm:.012}).body.zh,/2 张不同角度的照片读数一致，采用它们的中位数/);
-assert.match(words.adoptionWords({state:'provisional'}).body.zh,/临时 L，尚未采用.*再拍一张不同角度.*不用重刻/);
+assert.match(words.adoptionWords({state:'provisional'}).body.zh,/只有一张读出偏移，尚未采用.*再拍一张不同角度.*两张一致才采用.*不用重刻/);
 assert.match(words.adoptionWords({state:'disagree',spread_mm:.4}).body.zh,/对不上.*0.400 mm.*不用重刻/);
 assert.equal(words.adoptionWords({},[]).title.zh,'还没有照片');
 assert.equal(words.adoptionWords({},[{id:'a'}]).title.zh,'等待读取');
@@ -108,11 +108,11 @@ assert.equal(words.deskWords({photos:[{id:'a'}],desk_age:2}).state,'open');
 assert.equal(words.deskWords({photos:[{id:'a'}],desk_age:40}).state,'closed');
 assert.equal(words.deskWords({photos:[{id:'a'}],desk_age:null}).state,'closed');
 assert.equal(words.deskWords({photos:[{id:'a',verdict:'ok'}],desk_age:40}).state,'open','nothing waits: nothing to say');
-assert.match(words.deskWords({desk_elsewhere:true}).words.zh,/另一次标定.*不会挂到新的上/);
+assert.match(words.deskWords({desk_elsewhere:true}).words.zh,/另一次标定.*重新扫码.*照片仍归上一次/);
 assert.ok(words.shootingTips.some(t=>/背对/.test(t.zh))&&words.shootingTips.some(t=>/白色圆形反光/.test(t.zh)));
 // The core's two-pose rule: provisional shows its value as provisional, refusals say which check failed.
-assert.match(words.adoptionWords({state:'provisional',provisional_mm:-2.1234}).body.zh,/临时 L −2.123 mm，尚未采用.*转一下盘/);
-assert.doesNotMatch(words.adoptionWords({state:'provisional'}).body.zh,/L 0|0\.000/,'no value is never shown as zero');
+assert.match(words.adoptionWords({state:'provisional',provisional_mm:-2.1234}).body.zh,/只有一张读出偏移 −2.123 mm，尚未采用.*转盘再拍/);
+assert.doesNotMatch(words.adoptionWords({state:'provisional'}).body.zh,/偏移 0|0\.000/,'no value is never shown as zero');
 for (const reason of ['same_pose','duplicate_photo','unknown_spread_or_pose','unknown_photo_input','group_not_ok']) {
   const w=words.adoptionWords({state:'refused',reason});assert.equal(w.title.zh,'不采用');assert.ok(w.body.zh&&w.body.en,reason);
 }
@@ -124,9 +124,9 @@ assert.match(words.applicationWords({written:true,L_mm:-2.12,frames:-12.985,sect
 assert.match(words.applicationWords({written:true,L_mm:.5,frames:3,sectors:.012},'dvd').words.en,/\+0.500 mm · 0.012 sectors/);
 assert.doesNotMatch(words.applicationWords({written:true,L_mm:.5,frames:3,sectors:.012},'dvd').words.en,/frames/,'DVD never in CD frames');
 assert.match(words.applicationWords({written:false,reason:'unknown_disc'}).words.zh,/标靶盘号/);
-assert.match(words.applicationWords({written:false,reason:'unknown_burn_path'}).words.zh,/不能说已修正/);
-assert.match(words.photoLWords({written:true,L_mm:1,sectors:.5,reader_version:'v1'},'dvd',{reopened:true}).zh,/沿用此 ISO 已保存的 L \+1.000 mm/);
-assert.match(words.photoLWords({written:false,reason:'opted_out'}).zh,/没有用照片 L：.*不用照片修正/);
+assert.match(words.applicationWords({written:false,reason:'unknown_burn_path'}).words.zh,/缺刻录器、程序或模式，不能确认修正/);
+assert.match(words.photoLWords({written:true,L_mm:1,sectors:.5,reader_version:'v1'},'dvd',{reopened:true}).zh,/沿用 ISO 保存的偏移 \+1.000 mm/);
+assert.match(words.photoLWords({written:false,reason:'opted_out'}).zh,/ISO 未用照片修正：.*不用照片修正/);
 
 // ---- the page itself, with a small DOM ----------------------------------------------------------------------
 class Element {
@@ -194,7 +194,7 @@ const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
   assert.equal(nodes.empty.hidden,true);
   // The computer's photo step is closed: say so instead of "reading".
   state.answer.body={...state.answer.body,analysis:null,desk_age:60};await context.poll();
-  assert.match(nodes.overall.innerText,/拍照”这一步没打开/);
+  assert.match(nodes.overall.innerText,/照片已存在电脑上.*拍照”这一步没打开.*自动读取/);
   // The run moved on: the old link never joins the new run.
   state.answer.body={...state.answer.body,desk_elsewhere:true};await context.poll();
   assert.match(nodes.overall.innerText,/另一次标定/);

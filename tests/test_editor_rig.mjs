@@ -138,7 +138,7 @@ assert(rigSteps({},null,'en',{state:'error',error:'404'}).includes('did not load
   assert.equal(tab('dvd',[{id:1,kind:'image'}],true),'colour-picture');
   assert.equal(tab('cd',[{id:1,kind:'image'}],false),'tone');
   const ed=editor(null);ed.s.media='dvd';ed.s.layers=[];
-  assert.match(ed.materialsHTML(),/只刻黑白图不用这一步/);
+  assert.match(ed.materialsHTML(),/刻黑白图可直接去“影调”/);
   ed.s.layers=[{id:1,kind:'image'}];ed.s.assignments=[{layer:1,colour:{table:{}}}];ed.panelState().tab='colour-picture';
-  assert.doesNotMatch(ed.materialsHTML(),/只刻黑白图不用这一步/);}
+  assert.doesNotMatch(ed.materialsHTML(),/刻黑白图可直接去“影调”/);}
 console.log('editor rig: locked until phone and height; 5 + 255 palettes load; scene and lamp pose follow the rig');

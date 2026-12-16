@@ -74,11 +74,11 @@ const words = {
     back: '上一步', prepare: '准备测量盘', speed: '测转速', geometry: '测几何', photo: '拍照', needed: '这次需要',
     title: '拍一张照，补上外圈', why: (a,b) => `光驱计时测到了 ${a}–${b} mm，这一段可以直接用。${b < 58 ? `最外面 ${+(58-b).toFixed(1)} mm 读到的点太少，范围偏窄。` : '可以用照片再检查条纹。'}`,
     measured: '实心：已测到', narrow: '斜线：范围偏窄', after: '拍了以后',
-    afterBody: '照片留在这里，拖动方形把手，让同心圆对上照片里的条纹。',
-    reader: '照片读取尚未接入；这里先保留照片和你调整的圆环。',
-    skipTitle: '不拍也可以', skipBody: '继续用计时测量的结果。外圈的误差尚未估计，图案靠近边缘时请留意。',
+    afterBody: '拖动方形把手，让圆环对准条纹。',
+    reader: '这里只能调整圆环，不能读取照片。',
+    skipTitle: '不拍也可以', skipBody: '沿用测量结果，外圈可能有偏差。',
     skip: '跳过，就用现在的结果', phone: '用手机扫，直接拍', phoneSmall: '手机扫码，直接拍',
-    phoneOffline: '手机上传尚未接入，请从这台电脑添加照片。', openPhone: '打开手机拍照链接',
+    phoneOffline: '请从这台电脑添加照片。', openPhone: '打开手机拍照链接',
     phoneSteps: ['手机和电脑连同一个 Wi-Fi', '扫码，在手机上按“拍照”', '拍好后回到这里继续'],
     phoneLinkStep: '用手机打开链接，再按“拍照”',
     computerAddress: '电脑地址', phoneHelp: '手机打不开链接？',
@@ -87,30 +87,30 @@ const words = {
     otherAddress: '试试上面的另一个地址。',
     local: '照片只在这台电脑的浏览器里打开，不会上传。', shoot: '这样拍',
     phoneAbove: '手机拍整张盘', lamp: '吸顶灯在身后', avoidLight: '盘上别有灯的白斑', disc: '盘朝你转 20–30°',
-    drop: '没有手机，或者照片已经在电脑里：把文件拖到这里。', add: '从电脑添加照片', addMore: '再加一张照片',
+    drop: '也可以把照片拖到这里。', add: '从电脑添加照片', addMore: '再加一张照片',
     removeOne: n => `删除第 ${n} 张`, removeAll: '全部删除', removeAllSure: '确认',
     removeBusy: '照片正在读，读完再删。',
     photos: '照片', count: n => `${n} 张`, current: '正在对', alignment: '对齐', manual: '手动调整', manualSummary: '手动调整',
     rings: '圆环', ringCount: n => `${n} 条参考圆`, offset: '平均偏差', unknown: '尚未测量',
-    unregistered: '参考圆预览 · 盘缘识别尚未接入', registered: '盘缘位置由程序提供',
+    unregistered: '参考圆预览 · 未识别盘缘', registered: '盘缘位置由程序提供',
     auto: '自动对齐', busy: '正在对齐…', reset: '重来', use: '下一步：用这张照片', first: '先加一张照片',
     next: '下一步：对齐', select: '拖把手', pan: '拖动画面', out: '缩小', in: '放大', fit: '整张盘', curves: '曲线',
     enhance: '增强条纹', focus: '专注', focusMode: '专注模式', space: '空格', wheel: '滚轮', zoom: '缩放', exit: '退出',
     offsetShort: '偏', adjust: '调整半径', ring: '圆环半径', resetView: '点击小地图回到整张盘',
-    badFile: '照片打不开。请换一张 JPEG、PNG 或 WebP 图片，再添加一次。',
+    badFile: '打不开照片。请换 JPEG、PNG 或 WebP 再试。',
     autoError: '自动对齐没有完成。可以重试，或继续拖动圆环。', autoInvalid: '自动对齐未返回有效的圆环和偏差，请重试。',
-    noUse: '等待主页面接入“使用照片”', callbackError: '操作未完成，请重试。',
+    noUse: '此处暂不能使用照片。', callbackError: '操作未完成，请重试。',
     loading: '正在打开照片…', radiusTip: '拖动把手，或用方向键每次调整 0.1 mm；Shift 每次调整 1 mm。',
   },
   en: {
     back: 'Back', prepare: 'Prepare test disc', speed: 'Measure speed', geometry: 'Measure geometry', photo: 'Photo', needed: 'Needed this time',
     title: 'A photo to fill in the outer edge', why: (a,b) => `Drive timing measured ${a}–${b} mm. That range is ready to use. ${b < 58 ? `The outer ${+(58-b).toFixed(1)} mm has too few readings.` : 'A photo can help check the bands.'}`,
     measured: 'Solid: measured', narrow: 'Hatched: narrow coverage', after: 'After taking the photo',
-    afterBody: 'Keep the photo here. Drag the square handles to match the concentric rings to its bands.',
-    reader: 'The photo reader is not connected yet; this page keeps your photo and adjusted rings.',
-    skipTitle: 'You can skip the photo', skipBody: 'Use the timing results as they are. Outer-edge error has not been estimated; take care with artwork near the edge.',
+    afterBody: 'Drag the square handles to line up the rings with the bands.',
+    reader: 'You can adjust the rings here. Photo readings are unavailable.',
+    skipTitle: 'You can skip the photo', skipBody: 'Keep the current measurement. The outer edge may be off.',
     skip: 'Skip, use the current results', phone: 'Scan with your phone to take a photo', phoneSmall: 'Scan to take a photo',
-    phoneOffline: 'Phone upload is not connected yet. Add a photo from this computer.', openPhone: 'Open the phone camera link',
+    phoneOffline: 'Add photos from this computer.', openPhone: 'Open the phone camera link',
     phoneSteps: ['Connect phone and computer to the same Wi-Fi', 'Scan, then tap “Take photo” on your phone', 'Return here after taking the photo'],
     phoneLinkStep: 'Open the link on your phone, then tap “Take photo”',
     computerAddress: 'Computer address', phoneHelp: "Phone can't open the link?",
@@ -119,19 +119,19 @@ const words = {
     otherAddress: 'Try the other address above.',
     local: 'Photos open only in this computer’s browser. Nothing is uploaded.', shoot: 'How to shoot',
     phoneAbove: 'Phone on the whole disc', lamp: 'Ceiling lamp behind you', avoidLight: 'No white lamp glare on the disc', disc: 'Disc tilted 20–30° to you',
-    drop: 'No phone, or the photo is already on your computer? Drop the file here.', add: 'Add a photo from this computer', addMore: 'Add another photo',
+    drop: 'You can also drop photos here.', add: 'Add a photo from this computer', addMore: 'Add another photo',
     removeOne: n => `Remove photo ${n}`, removeAll: 'Remove all', removeAllSure: 'Confirm',
     removeBusy: 'The photos are being read. Remove them when the read has finished.',
     photos: 'Photos', count: n => `${n} photo${n === 1 ? '' : 's'}`, current: 'Aligning', alignment: 'Alignment', manual: 'Manual adjustment', manualSummary: 'Adjust by hand',
     rings: 'Rings', ringCount: n => `${n} reference rings`, offset: 'Mean offset', unknown: 'Not measured',
-    unregistered: 'Guide preview · rim detection not connected', registered: 'Disc rim supplied by the program',
+    unregistered: 'Guide preview · Disc edge unknown', registered: 'Disc rim supplied by the program',
     auto: 'Auto-align', busy: 'Aligning…', reset: 'Start over', use: 'Next: use this photo', first: 'Add a photo first',
     next: 'Next: align', select: 'Drag handles', pan: 'Pan image', out: 'Zoom out', in: 'Zoom in', fit: 'Whole disc', curves: 'Guides',
     enhance: 'Enhance bands', focus: 'Focus', focusMode: 'Focus mode', space: 'Space', wheel: 'Wheel', zoom: 'Zoom', exit: 'Exit',
     offsetShort: 'offset', adjust: 'Adjust radius', ring: 'Ring radius', resetView: 'Click the minimap to fit the whole disc',
-    badFile: 'This photo could not be opened. Try adding a JPEG, PNG or WebP image.',
+    badFile: 'Can’t open this photo. Try a JPEG, PNG or WebP file.',
     autoError: 'Auto-align did not finish. Try again, or keep adjusting the rings.', autoInvalid: 'Auto-align did not return valid rings and an offset. Please retry.',
-    noUse: 'Waiting for the host to connect “Use photo”', callbackError: 'The action did not finish. Please try again.',
+    noUse: 'This photo can’t be applied here.', callbackError: 'The action did not finish. Please try again.',
     loading: 'Opening photo…', radiusTip: 'Drag a handle, or use arrow keys for 0.1 mm steps; hold Shift for 1 mm.',
   },
 };
@@ -155,57 +155,57 @@ export function photoPage(host, opts = {}) {
   // the hand-guided reading (pcal_assist): the person checks or fixes the registration and picks the arrow;
   // the program scans and reads. A person can never pass a photo, only steer the reading.
   const G = en ? {
-    title: 'If the automatic read fails: calibrate by hand', why: 'Two checks only you can make; the program does the searching and the reading. A photo that cannot be read this way needs retaking.',
+    title: 'If the automatic read fails: calibrate by hand', why: 'Check the rings and arrow. If the photo still fails, retake it.',
     start: 'Start with the selected photo',
     s1: '1 · Rings', s1how: 'Do the thin green circles lie on the fine rings burned on the disc, all the way round?',
     ringsOk: 'They match', ringsClick: 'No, I will mark them', ringsNone: 'The program did not find the disc in this photo: mark it.',
-    clickHow: 'Zoom in and click the outermost burned ring about 8 times, spread all round; Shift-click the centre.',
+    clickHow: 'Zoom in. Click about 8 evenly spaced points on the outermost burned ring, then Shift-click the centre.',
     register: 'Fit the rings', undo: 'Undo last click', clear: 'Clear clicks', reset: 'Use the program\u2019s fit',
     outside: 'Click inside the photo.',
-    locked: '\u2713 The rings lock onto the disc.', notLocked: 'The rings do not lock: the scale may be off, and L with it. Click the outermost ring again, more carefully.',
+    locked: '\u2713 The rings lock onto the disc.', notLocked: 'The rings don’t line up. Mark the outermost ring again for a better reading.',
     s2: '2 · Where is the arrow', s2how: 'The program finds the likeliest positions and draws each as an arrow outline A\u2013D. Pick the one on the real 12 o\u2019clock arrow.',
     find: 'Let the program look', onArrow: k => `${k} sits on the arrow`, noArrow: 'Cannot see the arrow: use the strongest',
     s3: '3 · Reading', save: 'Use this reading',
     ok: (L, f) => `Read: L = ${L} mm${f ? ` (${f} frames)` : ''}. Another photo from a different angle must agree before it counts.`,
-    okUnlocked: 'Read, but the rings did not lock, so it cannot be used. Fit the rings again.',
-    retake: s => ({too_few_votes: 'Too few places show the pattern. This photo does not have enough signal; retake it.', poor_angle_coverage: 'The pattern shows on one side only. Turn the disc and take another.'}[s] || 'The parts of the photo disagree. Retake it.'),
+    okUnlocked: 'Reading unusable. Fit the rings again.',
+    retake: s => ({too_few_votes: 'Too few bands are visible. Retake the photo.', poor_angle_coverage: 'The pattern shows on one side only. Turn the disc and take another.'}[s] || 'The parts of the photo disagree. Retake it.'),
     busy: 'Working\u2026', clicks: n => `Ring clicks ${n} / ${MIN_RIM_CLICKS}–${MAX_RIM_CLICKS}`, hubSet: ' · centre set', saved: 'Saved.', legacy: 'Sliders (for debugging)'
   } : {
-    title: '自动读不出时：手动校准', why: '你只做两件人眼擅长的检查，搜索和读数都由程序做。这样也读不出的照片，就需要重拍。',
+    title: '自动读不出时：手动校准', why: '先检查圆环和箭头。仍然读不出就重拍。',
     start: '用选中的这张开始',
     s1: '1 · 套圈', s1how: '看照片上的绿色细圈，是不是整圈都压在盘上刻出来的细环上。',
     ringsOk: '对上了', ringsClick: '没对上，我来点', ringsNone: '程序没在这张照片里找到盘，请你来标。',
-    clickHow: '放大照片，沿最外圈刻出来的细环点 8 下左右，绕一整圈分散开；按住 Shift 点一下盘心。',
+    clickHow: '放大后沿最外圈细环均匀点约 8 下，再按住 Shift 点盘心。',
     register: '重新套圈', undo: '撤销最后一点', clear: '清空点', reset: '用程序的定位',
     outside: '请在照片内点选。',
-    locked: '\u2713 细环锁住了。', notLocked: '细环没锁住：比例可能不准，读出的 L 也会跟着偏。再仔细点一遍最外圈细环。',
+    locked: '\u2713 细环锁住了。', notLocked: '细环没对准，读数可能偏。请重新点最外圈细环。',
     s2: '2 · 找箭头', s2how: '程序找出最可能的几个位置，各画成一个箭头轮廓 A\u2013D。选压在盘上真实 12 点箭头上的那个。',
     find: '让程序找', onArrow: k => `${k} 压在箭头上`, noArrow: '看不到箭头，用最强的',
     s3: '3 · 读取', save: '用这个结果',
     ok: (L, f) => `读出来了：L = ${L} mm${f ? `（${f} 帧）` : ''}。还要另一张不同角度的照片读出一致的数，才算数。`,
-    okUnlocked: '读出来了，但细环没锁住，不能用。请重新套圈。',
-    retake: s => ({too_few_votes: '能读出条纹的地方太少。这张照片信号不够，人工也补不出来，请重拍。', poor_angle_coverage: '读出条纹的地方只在盘的一边。转一下盘，再拍一张。'}[s] || '照片各处读出的位置对不上，请重拍。'),
+    okUnlocked: '细环没对准，读数不能用。请重新套圈。',
+    retake: s => ({too_few_votes: '能读出的条纹太少，请重拍。', poor_angle_coverage: '读出条纹的地方只在盘的一边。转一下盘，再拍一张。'}[s] || '照片各处读出的位置对不上，请重拍。'),
     busy: '正在算\u2026', clicks: n => `已点 ${n} / ${MIN_RIM_CLICKS}–${MAX_RIM_CLICKS}`, hubSet: ' · 已点盘心', saved: '已保存。', legacy: '滑块（调试用）'
   };
   const sliderEnabled = typeof opts.manualAlignment === 'function' && typeof opts.onManualSaved === 'function';
   if (opts.paperHost) {
-    t.phoneOffline = en ? 'This computer is not reachable from your phone. Add a photo from this computer.' : '手机暂时连不到这台电脑，请从电脑添加照片。';
+    t.phoneOffline = en ? 'Phone can’t connect. Add photos from this computer.' : '手机连不上，请从电脑添加照片。';
     t.local = en ? 'Photos are sent to this computer on your local network.' : '照片通过局域网发到这台电脑。';
     if (typeof opts.autoAlign === 'function') t.reader = en ? 'Auto-align reads the photo. If it is unclear, the reason is shown below.' : '自动对齐会读取照片；读不准时，会在下面说明原因。';
     if (cd) {
-      t.title = en ? 'Read the along-track constant from photos' : '拍照，读出沿轨常数';
-      t.why = () => en ? 'This drive and disc batch need photos to read the along-track constant. Keep the whole target disc in frame.' : '这台光驱和这批盘还需要靠照片读出沿轨常数。把整张标靶盘拍进画面。';
+      t.title = en ? 'Correct alignment with photos' : '拍照校正位置';
+      t.why = () => en ? 'Photograph the whole target disc to check alignment.' : '拍下整张标靶盘，检查图案偏移。';
     } else if (opts.purpose === 'check') {
       // DVD: the drive's timing already gives a usable geometry; the photo checks it, and corrects it when it is off.
       t.title = en ? 'Check the measurement with photos' : '拍照检查测量结果';
-      t.why = () => en ? 'The drive’s timing is not always exact. Photos of the check disc read the along-track constant; if it disagrees with the measurement, the photo’s value corrects it. Keep the whole check disc in frame.'
-        : '光驱计时测出的位置不一定完全准。给检查盘拍几张照，照片会读出沿轨常数；和测量对不上时，就用照片的值修正。把整张检查盘拍进画面。';
+      t.why = () => en ? 'Photograph the whole check disc to correct alignment.'
+        : '拍下整张检查盘，用照片校正位置。';
     }
   }
   if (opts.automaticRead) {
-    t.afterBody = en ? `Up to ${MAX_READ_PHOTOS} photos are read together automatically. Turn the disc between shots.`
-      : `一次最多自动读取 ${MAX_READ_PHOTOS} 张照片。每张之间转动一下盘。`;
-    t.reader = en ? 'Keep the whole disc in frame. If a photo needs retaking, its reason appears below.' : '把整张盘拍进画面。需要重拍时，原因会显示在下面。';
+    t.afterBody = en ? `Up to ${MAX_READ_PHOTOS} photos are read automatically per batch.`
+      : `每次自动读取最多 ${MAX_READ_PHOTOS} 张。`;
+    t.reader = en ? 'If you need to retake a photo, you’ll see why.' : '需要重拍时会提示原因。';
   }
   const abort = new win.AbortController(), ownedUrls = new Set();
   const initialRings = validRings(opts.ringsMm);

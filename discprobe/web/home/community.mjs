@@ -119,16 +119,16 @@ export function suggestRingCodes(entries, {ringCode, ...filters} = {}) {
 export const ringCodeText = (zh = true) => ({
   mid_and_ring: zh ? 'MID 和圈码前段都相同' : 'Same MID and ring-code prefix',
   ring_only: zh ? '圈码前段相同' : 'Same ring-code prefix',
-  uncertain_ring: zh ? '圈码只对上一部分，可能是同一种，也可能不是。先核对盘上的字，再短测确认。'
-    : 'The ring codes only partly match. These may be the same kind of disc. Check the markings, then confirm with a short measurement.',
-  mid_without_ring: zh ? 'MID 相同，对方没写圈码，几何可能完全不同。'
-    : 'Same MID, no reported ring code. The spiral may be completely different.',
-  different_ring: zh ? '圈码不同，几何可能完全不同，不要用这份参数。'
-    : 'Different ring code. The spiral may be completely different. Do not use these settings.',
-  check: zh ? '先用这批盘里已经刻有普通数据的一张做一次 geo 短测，核对螺旋后再用这份参数。'
-    : 'Before using these settings, run a short geo measurement on an ordinary data disc already recorded from your batch and compare the spiral.',
-  skip: zh ? '圈码看不清或没有，可以跳过。MID 相同的盘，几何可能完全不同。'
-    : 'If the code is missing or hard to read, skip it. Discs with the same MID can have completely different spirals.',
+  uncertain_ring: zh ? '圈码部分相符。先核对盘上的字，再短测确认。'
+    : 'Ring codes partly match. Check the lettering, then confirm with a short measurement.',
+  mid_without_ring: zh ? 'MID 相同，缺圈码，盘仍可能不同。'
+    : 'Same MID, no ring code. The discs may differ.',
+  different_ring: zh ? '圈码不同，盘面轨道可能完全不同，不要用这份参数。'
+    : 'Different ring code. Tracks may differ completely. Don’t use these settings.',
+  check: zh ? '先用同批普通数据盘做 geo 短测，核对后再用。'
+    : 'Run a short geo check on a recorded data disc from this batch before using these settings.',
+  skip: zh ? '圈码不清或没有，可以跳过。MID 相同也可能是不同的盘。'
+    : 'Skip missing or unreadable codes. The same MID can cover different discs.',
   unreliable: zh ? '这个圈码无法可靠匹配。请核对盘上的字，或按 MID 查找。'
     : 'This ring code cannot be matched reliably. Check it or search by MID.',
   suggest: prefix => zh ? `是不是 ${prefix}？请对照盘上的字确认。` : `Could the code be ${prefix}? Check it on the disc.`,

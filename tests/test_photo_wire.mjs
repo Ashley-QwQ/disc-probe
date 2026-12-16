@@ -99,8 +99,8 @@ const flush=async()=>{for(let i=0;i<20;i++) await Promise.resolve();};
                        {verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:bent},
                        {verdict:'unsure', status:'shape_not_1_over_r', phi:bent}]) {
     assert.equal(photowords.reasonOf(photo), photowords.bentRetake);
-    assert.match(photowords.photoReasonWords(photo).zh, /不是拍法问题.*重拍没用/);
-    assert.match(photowords.photoStage(photo).why.en, /like < or >.*retaking will not help/);
+    assert.match(photowords.photoReasonWords(photo).zh, /不是拍法问题.*重拍也没用/);
+    assert.match(photowords.photoStage(photo).why.en, /< or > shapes.*Retaking won’t help/);
   }
   // not for a disc or pattern that was not seen, or one too faint, nor without a bent reading
   for (const photo of [{verdict:'unsure', status:'rings_not_found', reject_stage:'geometry', phi:bent},
@@ -220,8 +220,8 @@ for(const missing of ['/api/phone-link','/api/photos']) {
   assert.match(unknown,/这张照片没读出来/);
   assert.match(unknown,/<details[^>]*><summary>详情<\/summary><span>反光强 &lt;script&gt;<\/span>/);
   // Adopted, then the core's own application gate: applied with its value, or why not.
-  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:true,L_mm:-2.12,frames:-12.98,disc_id:'T1'}}),/出图会用 L −2.120 mm · -12.98 frames（标靶盘 T1）/);
-  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:false,reason:'unknown_disc'}}),/<dd class="act">没填标靶盘号/);
+  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:true,L_mm:-2.12,frames:-12.98,disc_id:'T1'}}),/出图时校正 −2.120 mm · -12.98 frames（标靶盘 T1）/);
+  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:false,reason:'unknown_disc'}}),/<dd class="act">没填标靶盘号，出图不会用这次修正。填好编号再读一次/);
   // the photos' angle correction is named on the card only when it exists and a photo was bent
   const bentOk = {id:'p1',verdict:'ok',status:'ok',phi:{status:'bent',bend_rms_deg:.28}};
   assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[bentOk],adoption:{state:'adopted'},phi:{status:'ok',correction:true}}),/角度修正.*用照片读出的角度修正.*默认不用/s);

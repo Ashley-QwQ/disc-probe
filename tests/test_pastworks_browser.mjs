@@ -149,7 +149,7 @@ try {
   check(p2.querySelector('[data-filter="status"]').hidden && p2.querySelector('.pw-import').hidden, 'no library tools without a library');
   await demo.setMode({ empty: true });
   p2 = demo.page.page;
-  check(p2.querySelectorAll('.pw-cell').length === 1 && p2.querySelector('.pw-empty').textContent.includes('第一步'), 'empty library says the first step');
+  check(p2.querySelectorAll('.pw-cell').length === 1 && p2.querySelector('.pw-empty').textContent.includes('新作品') && p2.querySelector('.pw-empty').textContent.includes('放入图片'), 'empty library says the first step');
   await demo.setMode({});
   report.textContent='PASS: archive DOM, assets, focus, callbacks, motion, keyboard and library management';
 } catch (e) { report.textContent='FAIL: '+e.stack; }

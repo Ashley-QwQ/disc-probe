@@ -254,8 +254,8 @@ export const controls={
     });
     // Black-and-white burns need none of this (novice walk 1, #5): say so before the phone setup.
     const skip=hasColourPicture(s)?'':`<p class="note quiet ed-bw-skip">${lang==='zh'
-      ?'只刻黑白图不用这一步：在画布上选区后点“填深色 / 填浅色”，或到“影调”里选纯黑白、调灰度。'
-      :'Burning black and white only? Skip this: select an area and choose Fill dark / Fill light, or go to Tone for pure black and white and for the greys.'}</p>`;
+      ?'刻黑白图可直接去“影调”。'
+      :'For black and white, go straight to Tone.'}</p>`;
     return skip+steps+`<section class="ed-rig-step">
       <h3>${w.preview}</h3>
       <button class="sbtn ed-apply" type="button" data-ed-action="fill" data-ed-colour-preview
@@ -295,7 +295,7 @@ export const controls={
       `<div class="ed-pattern-options" ${this.options.fillKind==='pattern'?'':'hidden'}><select data-ed="pattern" aria-label="${t.pattern}">${['diamond','dots','stripes'].map(k=>`<option value="${k}" ${this.options.pattern===k?'selected':''}>${t[k]}</option>`).join('')}</select><select data-ed="coordinates" aria-label="${t.pattern}">${['cartesian','polar'].map(k=>`<option value="${k}" ${this.options.coordinates===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.fillNumber('pitch_mm',t.pitch,MIN_PATTERN_PITCH,MAX_PATTERN_PITCH)}${this.fillNumber('size_mm',t.size,undefined,MAX_PATTERN_PITCH/2)}${this.fillNumber('angle_deg',t.angle,-MAX_PATTERN_ANGLE,MAX_PATTERN_ANGLE)}</div></div>`+
       `<div class="ed-effect-options" ${this.options.fillKind==='effect'?'':'hidden'}><select data-ed="effect" aria-label="${t.effect}">${['flow','ox','merge','sync'].map(k=>`<option value="${k}" ${this.options.effect===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.fillNumber('y1',t.y1,0,EFFECT_MAX_MM)}${this.fillNumber('y2',t.y2,0,EFFECT_MAX_MM)}</div></div>`;
     if(!open)colour+=fill;
-    if(open)colour+=`<div class="ed-rig-colours"><div class="ed-colour-explanation"><span>${zh?'颜色是模型预测，还没逐块对照':'Colours are model predictions, not yet checked swatch by swatch'}</span><details class="ed-help"><summary>${info}</summary><p class="ed-model-note">${esc(w.pose(rigLabel(this.rig(),this.rigData,lang)))}</p><p class="note quiet">${esc(w.model)}</p></details></div>`+
+    if(open)colour+=`<div class="ed-rig-colours"><div class="ed-colour-explanation"><span>${zh?'预计颜色':'Estimated colours'}</span><details class="ed-help"><summary>${info}</summary><p class="ed-model-note">${esc(w.pose(rigLabel(this.rig(),this.rigData,lang)))}</p><p class="note quiet">${esc(w.model)}</p></details></div>`+
       (this.palette?.source==='texlib'?`<div class="seg" role="group" aria-label="${zh?'观看方式':'Viewing mode'}">${['camera','held'].map(k=>`<button type="button" data-ed-choice="viewMode" data-value="${k}" aria-pressed="${(this.options.viewMode??'camera')===k}">${k==='held'?(zh?'拿在手里看':'Held in hand'):(zh?'固定机位拍照':'Fixed camera')}</button>`).join('')}</div>`:'')+
       `<input data-ed-search type="search" aria-label="${zh?'查找颜色':'Find a colour'}" placeholder="${zh?'查找颜色，如“红”':'Find a colour, e.g. red'}" value="${esc(this.search??'')}">`+
       `<div class="ed-swatches ed-shown" role="group" aria-label="${w.title}"></div><p class="note quiet ed-hidden-note"></p>`+
@@ -352,14 +352,14 @@ export const controls={
     const button=({m,light,count=1})=>{const note=lib?warning(m,zh):'',title=[this.materialName(m,light),note,count>1?(zh?`${count} 种近似颜色`:`${count} similar colours`):''].filter(Boolean).join(' · ');return `<button type="button" data-ed-material="${esc(m.id)}" aria-label="${esc(title)}" title="${esc(title)}" aria-pressed="${m.id===this.material}"><svg viewBox="0 0 64 48" aria-hidden="true"><path fill="rgb(${light.rgb})" d="M5 40 A38 38 0 0 1 59 40 L45 47 A19 19 0 0 0 19 47 Z"/><path d="M8 39 A34 34 0 0 1 56 39 M11 41 A30 30 0 0 1 53 41 M14 43 A26 26 0 0 1 50 43" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width=".65"/></svg></button>`;};
     const shown=lib?curated(list,this.options.viewMode??'camera'):list.filter(v=>!v.light.dark),hidden=lib?all.filter(({m})=>(this.options.viewMode==='camera'?!visible(m):!held(m))).length:all.filter(v=>v.light.dark).length;
     w.right.querySelector('.ed-shown').innerHTML=shown.map(button).join('')||`<p class="note">${all.some(v=>!v.light.dark)?this.t.empty:rw.none}</p>`;
-    w.right.querySelector('.ed-hidden-note').textContent=(lib&&this.options.viewMode==='held'?(zh?'拿在手里转着看时，只有这几种颜色不怎么变，适合单色调的图；彩色图要按上面的机位拍。':'Held and tilted, only these colours stay put: good for a one-tone picture. A colour picture needs the camera position above.')+' ':'')+(hidden?(lib?(zh?`${hidden} 种可在“全部材质”中查找和使用。`:`Find and use ${hidden} more in All materials.`):rw.hidden(hidden)):'');
+    w.right.querySelector('.ed-hidden-note').textContent=(lib&&this.options.viewMode==='held'?(zh?'转动时这些颜色较稳定。看彩色图请用选好的机位。':'These colours change least when tilted. View full colour from your chosen camera position.')+' ':'')+(hidden?(lib?(zh?`${hidden} 种可在“全部材质”中查找和使用。`:`Find and use ${hidden} more in All materials.`):rw.hidden(hidden)):'');
     w.right.querySelector('.ed-all-swatches').innerHTML=list.map(button).join('');w.right.querySelector('.ed-all summary span').textContent=all.length;
     const m=[...materials,...(this.s.materials??[])].find(m=>m.id===this.material);
     if(m){
       const light=this.light(m);
       w.right.querySelector('.ed-colour-name').textContent=this.materialName(m,light);
       w.right.querySelector('.ed-current-chip').style.background=`rgb(${light.rgb})`;
-      w.right.querySelector('.ed-material-detail p').textContent=m.id==='background'||pair.includes(m)?m.spec:lib?`${m.tested?(zh?'实刻过':'Burned before'):(zh?'模型预测':'Model prediction')} · ${zh?'手持稳定：':'Held stability: '}${held(m)?(zh?'好':'good'):m.stability==null?(zh?'未知':'unknown'):m.stability<=25&&!m.fades?(zh?'一般':'fair'):(zh?'差':'poor')} · ${warning(m,zh)} · ${m.spec} · ${zh?'LED 灯下模型预测，实际亮度与颜色可能不同。':'LED model prediction; actual brightness and colour may differ.'}`:`${m.period_um??m.periods_um?.[0]} µm · ${m.spec} · ${m.risk??''}${m.period_conflict?' · period conflict':''}${light.dark?(zh?' · 这个机位下看不出颜色':' · no colour at this position'):''}`;
+      w.right.querySelector('.ed-material-detail p').textContent=m.id==='background'||pair.includes(m)?m.spec:lib?`${m.tested?(zh?'实刻过':'Burned before'):(zh?'模型预测':'Model prediction')} · ${zh?'手持稳定：':'Held stability: '}${held(m)?(zh?'好':'good'):m.stability==null?(zh?'未知':'unknown'):m.stability<=25&&!m.fades?(zh?'一般':'fair'):(zh?'差':'poor')} · ${warning(m,zh)} · ${m.spec} · ${zh?'LED 灯下估色':'Estimated under LED light'}`:`${m.period_um??m.periods_um?.[0]} µm · ${m.spec} · ${m.risk??''}${m.period_conflict?' · period conflict':''}${light.dark?(zh?' · 这个机位下看不出颜色':' · no colour at this position'):''}`;
     }
   }
 };

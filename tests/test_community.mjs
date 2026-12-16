@@ -62,8 +62,8 @@ for (const [ringCode, expected] of cases.suggestions) {
   assert.deepEqual(suggestRingCodes(rows, {...filters, ringCode}).map(choice => choice.prefix), expected);
 }
 assert.deepEqual(ringCodeResults(rows, {...filters, ringCode: 'DR5F60-PW104'}).mid_and_ring, []);
-assert.match(ringCodeText().different_ring, /几何可能完全不同.*不要用/);
-assert.equal(ringCodeText().uncertain_ring, '圈码只对上一部分，可能是同一种，也可能不是。先核对盘上的字，再短测确认。');
+assert.match(ringCodeText().different_ring, /盘面轨道可能完全不同.*不要用/);
+assert.equal(ringCodeText().uncertain_ring, '圈码部分相符。先核对盘上的字，再短测确认。');
 assert.match(ringCodeText(false).uncertain_ring, /partly match.*short measurement/);
 { // what the New work slip says for a code (ringHint)
   const base = structuredClone(feed.entries.find(e => e.media === 'dvd' && e.result !== 'failed'));

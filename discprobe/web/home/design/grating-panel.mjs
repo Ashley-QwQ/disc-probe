@@ -25,7 +25,7 @@ const WORDS = {
     cropEdges: ['左边', '上边', '右边', '下边'], clear: '清除框选',
     fades: '各视角亮度', place: '请把整幅主图移到可显示全部视角的区域。',
     loading: '正在读取可用区域…', solve: '求解预览', solving: '正在求解…', cancel: '取消求解',
-    model: '模型预测，不是照片。', drag: '拖动预览，左右转盘。', play: '来回播放', pause: '暂停', flat: '放平',
+    model: '模拟效果', drag: '拖动预览，左右转盘。', play: '来回播放', pause: '暂停', flat: '放平',
   },
   en: {
     title: 'Grating group', effects: 'Choose an effect', edit: 'Edit', preview: 'Preview', frames: 'Frames', main: 'Main picture',
@@ -45,7 +45,7 @@ const WORDS = {
     cropEdges: ['Left', 'Top', 'Right', 'Bottom'], clear: 'Clear rectangle',
     fades: 'Brightness by view', place: 'Move the entire main picture into an area with all views.',
     loading: 'Loading usable areas…', solve: 'Solve preview', solving: 'Solving…', cancel: 'Cancel solve',
-    model: 'Model prediction, not a photo.', drag: 'Drag the preview to turn the disc left and right.', play: 'Play back and forth', pause: 'Pause', flat: 'Lay flat',
+    model: 'Simulated view', drag: 'Drag the preview to turn the disc left and right.', play: 'Play back and forth', pause: 'Pause', flat: 'Lay flat',
   },
 };
 export const gratingWords = lang => WORDS[lang] ?? WORDS.zh;

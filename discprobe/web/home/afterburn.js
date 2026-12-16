@@ -47,7 +47,7 @@ export async function fromBurn(homeApi,context) {
   const matches=list.flatMap(work=>(work.discs??[]).filter(r=>r.type==='burn' && (String(r.iso_path).replaceAll('\\','/')===path || String(r.iso_path).replaceAll('\\','/').endsWith('/'+path))).map(record=>({work,record})));
   const jobId=context.iso.burnResult?.job;
   const found=(jobId && matches.find(x=>x.record.job_id===jobId)) || matches.sort((a,b)=>Date.parse(b.record.time)-Date.parse(a.record.time))[0];
-  if (!found) throw Object.assign(Error(homeApi.lang()==='en'?'No saved burn record was found. Keep the burn log and save the work before leaving.':'没有找到已保存的刻录记录。请保留刻录日志，存好作品后再离开。'),{code:'burn_record_missing'});
+  if (!found) throw Object.assign(Error(homeApi.lang()==='en'?'Burn record missing. Keep the log and save the work before leaving.':'找不到刻录记录。请保留日志，保存作品再离开。'),{code:'burn_record_missing'});
   // Load before stepping aside so an I/O error leaves the existing result accessible.
   await c.afterBurn(found.work.id,found.record.burn_id);
   const setup=context.iso.grating_view?{grating:context.iso.grating_view}:context.iso.colourGuide??null;
@@ -82,7 +82,7 @@ export async function open(homeApi,id,burnId=null,setup=undefined) {
     const blob=await client.burnThumb(id,data.record.burn_id);
     if(signal.aborted)return;
     thumbURL=URL.createObjectURL(blob);const img=page.querySelector('.ab-disc');img.src=thumbURL;img.hidden=false;
-  } catch {if(!signal.aborted)page.querySelector('.ab-preview-note').textContent=L('这次刻录没有保存预览。当前设计仍可从作品库打开。','No preview was saved with this burn. The current design is still in the library.');}
+  } catch {if(!signal.aborted)page.querySelector('.ab-preview-note').textContent=L('没有刻录预览。可从作品库打开当前设计。','No burn preview. Open the current design in the library.');}
 }
 export function leave() {
   life?.abort();life=null;if(page){page.hidden=true;page.replaceChildren();}
@@ -96,7 +96,7 @@ function render() {
   page.replaceChildren();
   const layout=el('div','burn-layout'), hero=el('section','ab-hero'), img=el('img','ab-disc');
   img.alt=L('本次刻录保存的设计预览','Design preview saved with this burn');img.hidden=!thumbURL;if(thumbURL)img.src=thumbURL;
-  hero.append(img,el('p','ab-preview-note',L('本次刻录的设计缩略图 · 512 像素，不是实物照片','Saved design thumbnail · 512 pixels, not a physical photograph')));
+  hero.append(img,el('p','ab-preview-note',L('刻录时的设计缩略图 · 512 像素','Design at burn time · 512 pixels')));
   const sheet=el('section','burn-panel ab-sheet');
   sheet.append(el('h1','',L('结果怎么样？','How did it look?')),el('p','ab-name',data.name));
   if(colourSetup)sheet.insertAdjacentHTML('beforeend',colourShootGuide(colourSetup,api.lang(),guideOpen));
@@ -107,7 +107,7 @@ function render() {
   sheet.append(group,el('p','ab-message',''));
   const troubleshooter=checkPanel();if(troubleshooter)sheet.append(troubleshooter);
   const branch=el('section','ab-branch');branch.setAttribute('aria-live','polite');
-  if(choice==='correct')branch.append(el('h2','',L('已存进作品库','Saved in the library')),el('p','',L('已记录你看到了图，位置正确。以后同批盘可以复用这次测量。','Your observation is saved. Reuse this measurement for later discs from the same batch.')));
+  if(choice==='correct')branch.append(el('h2','',L('已存进作品库','Saved in the library')),el('p','',L('同批盘可以复用这次测量。','Reuse this measurement for the same batch.')));
   if(choice==='invisible'){
     branch.append(el('h2','',L('先看光照，再看报告','Check the light, then the report')),el('p','',words(afterBurn[0])),
       button('打开光照说明（带图）','Open illustrated lighting guide',async b=>(await loadModule('./guide.js', import.meta.url)).open(b)));
@@ -117,14 +117,14 @@ function render() {
     const geo=r.geo_run;
     branch.append(button('回到这次测量看覆盖和检查','Review this measurement and its coverage',()=>attempt(measurement)));
     if(data.media==='dvd'&&geo&&hasCapability('photo-burn-recovery'))branch.append(
-      el('p','',L('检查盘还在，就转几个角度重拍，不用重刻。新照片会换掉以前的照片结果，至少要两张对得上才会用。','Still have the check disc? Retake its photos from other angles; no new burn is needed. New photos replace the earlier photo result, which is used once at least two agree.')),
+      el('p','',L('转动原检查盘重拍，不用重刻。新结果会替换旧结果，至少两张一致才采用。','Turn the same check disc and retake. No new burn needed. New results replace the old ones once at least two agree.')),
       button('重拍检查盘的照片','Retake the check disc photos',()=>attempt(async()=>{
         const current=data, cal=await loadModule('./calibrate.js', import.meta.url), back=()=>open(api,current.work_id,r.burn_id);
         leave();cal.photographSaved(api,{geo,returnTo:back,burnAgain:back});
       })));
-    if(data.media==='dvd')branch.append(el('p','',L('DVD：换同批空白盘刻检查盘，拍照修正沿轨偏移，再打开作品重新生成。','DVD: burn a check disc on a fresh blank from this batch, photograph it to correct the along-track offset, then regenerate the work.')),
+    if(data.media==='dvd')branch.append(el('p','',L('DVD 用同批空白盘刻检查盘，拍照校正后重新生成作品。','For DVD, burn a check disc on a blank from this batch. Photograph it, then regenerate the work.')),
       button('生成检查盘并去刻录','Generate a check disc and review burning',()=>attempt(checkDisc)));
-    else branch.append(el('p','',words(cdPhoto)),button('拍照读取这次测量的沿轨偏移','Read the along-track offset from photos',()=>attempt(async()=>{
+    else branch.append(el('p','',words(cdPhoto)),button('拍照检查位置偏移','Check alignment with photos',()=>attempt(async()=>{
       if(!geo)throw Error(L('这次刻录没有关联测量，先从作品库核对。','No measurement is linked to this burn. Check the work first.'));
       const current=data, cal=await loadModule('./calibrate.js', import.meta.url);
       leave();cal.photograph(api,{media:'cd',geo,burnCheck:r.report,returnTo:()=>open(api,current.work_id,r.burn_id)});
@@ -132,14 +132,14 @@ function render() {
     branch.append(button('打开作品，修正后重新生成','Open the work to regenerate after correction',()=>attempt(edit)),
       el('p','',words(troubleChecks[2].reburn)));
     const last=el('details');last.append(el('summary','',L('前面都没问题，才重新测量','Remeasure only after those checks pass')),
-      el('p','',L('保留测量盘；先核对光照、报告、盘批次和光驱。仅在这些都没问题且线条仍扭曲时，才继续检查几何。','Keep the measurement disc. Check lighting, reports, batch and drive first. Investigate the geometry further only if all those are fine and lines still twist.')),
+      el('p','',L('保留测量盘。先核对光照、报告、批次和光驱。线条仍扭曲再重测。','Keep the measurement disc. Check lighting, report, batch and drive. Remeasure only if lines still twist.')),
       button('核对后进入标定','Open calibration after checking',()=>attempt(async()=>{const cal=await loadModule('./calibrate.js', import.meta.url);leave();cal.start(api,{returnTo:()=>open(api,data.work_id,r.burn_id)});})));branch.append(last);
   }
   if(choice==='gaps')branch.append(el('h2','',L('查看刻录报告','Review the burn report')),el('p','',words(troubleChecks[1].body)),el('p','',words(afterBurn[2])),
     button('打开作品，换速度重新准备刻录','Open the work to prepare another write speed',()=>attempt(edit)));
   if(choice)sheet.append(branch);
   const report=el('details','ab-report');report.open=['invisible','gaps'].includes(choice);
-  report.append(el('summary','',L('刻录报告：写入、关盘、回读、图案','Burn report: written, closed, read back, picture')));
+  report.append(el('summary','',L('刻录报告','Burn report')));
   const checks=el('dl','burn-checks');
   for(const [label,status,text] of afterChecks(reviewTask(r),api.lang()==='en')) {const dd=el('dd','',text);dd.dataset.s=status;checks.append(el('dt','',label),dd);}
   if(r.result!=='completed') {checks.children[1].dataset.s='warn';checks.children[1].textContent=L('写入或检查没有完成。请查看原始报告。','The write or its checks did not complete. Read the original report.');}

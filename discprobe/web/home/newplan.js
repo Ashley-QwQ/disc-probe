@@ -28,39 +28,39 @@ const [{driveTarget, prepareLobby, pushLobby}, presets] = await Promise.all([
 const STR = {
   zh: {
     title: "新作品", name: "作品名", nameHelp: "这件作品叫什么", tab: "Tab 采用",
-    disc: "盘类型", discHelp: "例如：Verbatim DVD-R 16x", noBatch: "没选盘：画好后要刻时再选",
+    disc: "盘类型", discHelp: "例如：Verbatim DVD-R 16x", noBatch: "可先画，刻前选盘",
     left: (l, o) => `还剩 ${l} / ${o} 张`, newPack: "新开一包 · 登记", kinds: "盘的种类", subs: "盘的类型",
     next: "下一步：放进图片", library: "去盘库看这批盘",
-    calOk: (d) => `已标定 · ${d}`, calNone: "这批还没有参数：可以先画；要刻之前标定一次，或者带上已有参数", calGo: "标定这批",
+    calOk: (d) => `已标定 · ${d}`, calNone: "这批盘还没标定。可先画，刻前标定或导入参数", calGo: "标定这批",
     months: ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"],
     suggest: (m, d, w) => `${m}${d} 的 ${w}`, soon: "这一项以后接上",
-    reading: "正在读光驱里的盘…", readFail: "没读到光驱里的盘，可以手动选。", trayOpen: "光驱托盘开着。",
+    reading: "正在读光驱里的盘…", readFail: "没读到盘，请手动选。", trayOpen: "光驱托盘开着。",
     noDisc: "光驱里没有盘。", later: "稍后再定", batches: "可选批次",
-    readingStateUnknown: "没读出光驱托盘或盘的状态，可以手动选。",
+    readingStateUnknown: "盘状态未知，请手动选。",
     unknownBlank: (disc) => `没读出光驱里这张盘是不是空白的${disc ? `（${disc}）` : ""}。`,
-    blank: (disc) => `光驱里认出的是空白盘 · ${disc}`,
-    closed: (disc) => `光驱里这张盘已封盘（${disc}），不能再刻图案。可以先设计，刻之前换一张空白盘。`,
-    written: (disc) => `光驱里这张盘已经刻过（${disc}），不能再刻图案。可以先设计，刻之前换一张空白盘。`,
-    openSession: (disc) => `光驱里这张盘已经刻过，尚未封盘（${disc}）。可以先设计，刻之前换一张空白盘。`,
-    rom: (disc) => `光驱认出的是只读盘（${disc}），不能刻图案。可以先设计，刻之前换一张空白盘。`,
+    blank: (disc) => `空白盘 · ${disc}`,
+    closed: (disc) => `已封盘（${disc}），不能再刻。可先画，刻前换空白盘。`,
+    written: (disc) => `已刻过（${disc}），不能再刻。可先画，刻前换空白盘。`,
+    openSession: (disc) => `已有内容，尚未封盘（${disc}）。可先画，刻前换空白盘。`,
+    rom: (disc) => `只读盘（${disc}）。可先画，刻前换空白盘。`,
     rwWritten: (disc) => `这张可擦写盘上有数据（${disc}），刻之前要先擦除。`,
   },
   en: {
     title: "New work", name: "Name", nameHelp: "What is this work called?", tab: "Tab to use",
-    disc: "Disc type", discHelp: "For example: Verbatim DVD-R 16x", noBatch: "No disc selected: choose one when you are ready to burn",
+    disc: "Disc type", discHelp: "For example: Verbatim DVD-R 16x", noBatch: "Choose a disc before burning",
     left: (l, o) => `${l} / ${o} left`, newPack: "Opened a new pack? Register it", kinds: "Disc kind", subs: "Disc type",
     next: "Next: add a picture", library: "View this batch in the library",
-    reading: "Reading the disc in the drive…", readFail: "Couldn't read the drive; choose by hand.", trayOpen: "The drive's tray is open.",
+    reading: "Reading the disc in the drive…", readFail: "Can’t read the disc. Choose one manually.", trayOpen: "The drive's tray is open.",
     noDisc: "No disc in the drive.", later: "Choose later", batches: "Available batches",
-    readingStateUnknown: "Couldn't tell whether the tray holds a disc. You can choose by hand.",
+    readingStateUnknown: "Disc status unknown. Choose one manually.",
     unknownBlank: (disc) => `Couldn't tell whether the disc in the drive is blank${disc ? ` (${disc})` : ""}.`,
-    blank: (disc) => `The drive recognised a blank disc · ${disc}`,
-    closed: (disc) => `The disc in the drive is finalized (${disc}) and can't take a picture. You can design now. Swap in a blank disc before burning.`,
-    written: (disc) => `The disc in the drive already has data (${disc}) and can't take a picture. You can design now. Swap in a blank disc before burning.`,
-    openSession: (disc) => `The disc in the drive already has data and is still open (${disc}). You can design now. Swap in a blank disc before burning.`,
-    rom: (disc) => `The drive recognised a read-only disc (${disc}). You can design now. Swap in a blank disc before burning.`,
+    blank: (disc) => `Blank disc · ${disc}`,
+    closed: (disc) => `Finalized (${disc}). Design now and switch to a blank before burning.`,
+    written: (disc) => `Already recorded (${disc}). Design now and switch to a blank before burning.`,
+    openSession: (disc) => `Recorded but still open (${disc}). Design now and switch to a blank before burning.`,
+    rom: (disc) => `Read-only disc (${disc}). Design now and switch to a blank before burning.`,
     rwWritten: (disc) => `This rewritable disc has data (${disc}). Erase it before burning.`,
-    calOk: (d) => `Calibrated · ${d}`, calNone: "This batch has no parameters yet: draw first; calibrate before burning, or bring your existing parameters", calGo: "Calibrate this batch",
+    calOk: (d) => `Calibrated · ${d}`, calNone: "Batch uncalibrated. Design now, then calibrate or import settings before burning.", calGo: "Calibrate this batch",
     months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
     suggest: (m, d, w) => `${m}${d}'s ${w}`, soon: "Not connected yet",
   },
@@ -107,10 +107,10 @@ function calibrationNotice() {
   const it = chosen(), zh = api.lang() !== "en";
   if (!it) return T().noBatch;
   const text = calibrated(it) ? T().calOk((it.last || "—").slice(0, 10))
-    : imported(it) ? (zh ? `参数来自 DIS 预设“${it.name}”：不是 DP 测的，没有实测范围（DIS 只给标称半径），这批盘还没确认`
-      : `Parameters from the DIS preset “${it.name}”: not measured by DP, no measured range (DIS gives nominal radii only), this batch not confirmed yet`) : T().calNone;
+    : imported(it) ? (zh ? `DIS 预设“${it.name}”，只有标称范围，这批盘未经 DP 实测`
+      : `DIS preset “${it.name}” · Nominal range only. DP hasn’t measured this batch.`) : T().calNone;
   return text + (state.kind === "cd" && !it.along_track?.known
-    ? (zh ? "；沿轨常数未知" : "; along-track constant unknown") : "");
+    ? (zh ? "，位置偏移未知" : " · Offset unknown") : "");
 }
 
 async function loadWords() {

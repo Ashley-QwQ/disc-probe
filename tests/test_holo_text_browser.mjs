@@ -198,7 +198,7 @@ try {
   })()`);
   assert.equal(modal.count, 2);
   assert(modal.focused && modal.width / modal.canvas > .95 && modal.img > panel.width * 1.5);
-  assert.match(await evaluate(`document.querySelector('.holo-dialog').textContent`), /模型预测，不是照片/);
+  assert.match(await evaluate(`document.querySelector('.holo-dialog').textContent`), /模拟效果.*两端视角偏蓝或偏黄/);
   await capture('holo-text-expanded');
   await evaluate(`change('.holo-dialog [data-holo-view]', '0', 'input')`);
   assert.equal(await evaluate(`document.querySelector('[data-holo-view]').value`), '0');

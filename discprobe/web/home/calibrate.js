@@ -30,11 +30,11 @@ const R0 = 22, R1 = 58.5;             // data area, mm: the radius the head swee
 
 const STR = {
   zh: {
-    steps: ["准备测量盘", "测转速", "测几何", "拍照"],
+    steps: ["准备测量盘", "测转速", "测盘面", "拍照"],
     prepare: "准备一张测量盘",
-    prepareLede: (d) => `测量要用一张刻满随机数据的 ${d}。刻一次，测量就能开始。`,
-    optBurn: "刻一张测量盘", optBurnSub: "放入一张同批次的空白盘；耗盘和时间见上面的预算。",
-    optHave: "用已刻好的数据盘", optHaveSub: "同批次、刻满随机数据的盘也可以，省一张盘。",
+    prepareLede: (d) => `用一张刻满随机数据的 ${d} 来测量。`,
+    optBurn: "刻一张测量盘", optBurnSub: "放入同批次的空白盘。",
+    optHave: "用已刻好的数据盘", optHaveSub: "同批次、刻满随机数据就能用。",
     putBlank: (d) => `把一张空白 ${d} 放到托盘上。`, putData: "把刻好的测量盘放到托盘上。",
     placed: "我放好了", placedAgain: "我换好了", wrongDemo: "（样稿）放一张不对的盘",
     checking: "正在看托盘里的盘……",
@@ -48,25 +48,25 @@ const STR = {
     genJob: "生成镜像",
     recheck: "开刻之前，再确认一次托盘里还是那张空白盘……",
     notBlankNow: ["托盘里不是空盘了", "可能被换过。这次没有开始刻录，放一张空白盘再来。"],
-    readyBurn: "镜像好了，可以刻", readyLede: "滑动右下角的确认条开始刻录。刻的时候托盘会关上；耗盘和时间见下面的预算。",
+    readyBurn: "镜像好了，可以刻", readyLede: "滑动后托盘会关闭，刻录不能撤销。",
     holdBurn: "滑动确认刻测量盘",
     burning: "正在刻测量盘", burningLede: "托盘关着，别动光驱。刻完会自动接着测量。",
     burnJob: "刻测量盘",
     burned: "测量盘刻好了",
     startMeasure: "下一步：开始测量",
-    nameH: "先认一下这张新盘", newPut: (k) => `把这种盘的一张空白 ${k} 放进光驱，先读出它的类型和厂商编号。`,
-    identified: (k, mid) => [`读出来了：空白 ${k}`, `厂商编号 ${mid}。页面会复用这个编号以前的测量（如果有）；编号相同也可能几何不同。先在另一张同批空盘上刻网格，检查线是否笔直。`],
+    nameH: "先认一下这张新盘", newPut: (k) => `放入空白 ${k}，读取盘种和厂商编号。`,
+    identified: (k, mid) => [`读出来了：空白 ${k}`, `厂商编号 ${mid} 相同，盘也可能不同。复用测量前，先用同批空白盘试刻网格，看线直不直。`],
     nameLabel: "给这种盘起个名字", nameUse: "下一步：就叫这个", newDiscPrint: "新盘",
     timing: "正在测转速", timingLede: "确认这台光驱读盘时转速稳定，1 到 3 分钟。",
     timingJob: "测转速",
     rpm: "转速", jitter: "抖动", mode: "转法",
-    geo: "正在测几何", geoLede: "光头在不同半径读出螺旋的位置。每测完一处，图上就添一个点。",
-    geoJob: "测几何", geoDone: "几何测好了",
+    geo: "正在测量盘面", geoLede: "每个点代表一次测量。",
+    geoJob: "测盘面", geoDone: "盘面测好了",
     points: "测点", span: "覆盖", sigma: "角度不确定度",
-    photo: "拍几张照片", photoLede: "第一次用这台光驱配这批盘，还差一个沿轨常数，要靠照片读出来。刻一张标靶盘，再用手机拍照。" + photoCountAdvice.zh,
+    photo: "拍几张照片", photoLede: "第一次用这台光驱刻这批盘，请刻标靶盘后拍照校正。" + photoCountAdvice.zh,
     photoScan: "用手机扫这个码，打开拍照页", photoGot: (n) => `已收到 ${n} 张`, photoDemo: "（样稿）收到一张照片",
-    photoRead: "读出来了：沿轨常数 −2.12 mm", next: "下一步",
-    done: "标定好了", doneLede: "曲线是拟合的几何，色带是它的不确定范围。点太偏的话可以去掉再拟合。",
+    photoRead: "测得偏移 −2.12 mm", next: "下一步",
+    done: "标定好了", doneLede: "色带表示误差范围。可去掉偏得太远的点再拟合。",
     source: "来源：自动", leftQ: "这一桶还剩", leftUnit: "张",
     save: "保存，回到首页",
     cancel: "取消", leaveNote: "离开这一页，任务也会接着跑。",
@@ -81,11 +81,11 @@ const STR = {
     remeasure: "下一步：重新测量", retry: "下一步：换速度重测", waitBusy: "等光驱空出来", trayOk: "下一步：打开托盘",
   },
   en: {
-    steps: ["Measurement disc", "Speed", "Geometry", "Photos"],
+    steps: ["Measurement disc", "Speed", "Disc layout", "Photos"],
     prepare: "Prepare a measurement disc",
-    prepareLede: (d) => `Measuring needs a ${d} filled with random data. Burn it once and measuring can start.`,
-    optBurn: "Burn a measurement disc", optBurnSub: "Put in a blank from the same batch; see the disc and time budget above.",
-    optHave: "Use a data disc you already burned", optHaveSub: "A disc from the same batch filled with random data works too, and saves a blank.",
+    prepareLede: (d) => `Use a ${d} filled with random data.`,
+    optBurn: "Burn a measurement disc", optBurnSub: "Insert a blank from this batch.",
+    optHave: "Use a data disc you already burned", optHaveSub: "Use one from this batch filled with random data.",
     putBlank: (d) => `Put a blank ${d} on the tray.`, putData: "Put the burned measurement disc on the tray.",
     placed: "It's in", placedAgain: "Swapped it", wrongDemo: "(mock) Put in the wrong disc",
     checking: "Looking at the disc in the tray…",
@@ -99,25 +99,25 @@ const STR = {
     genJob: "Image",
     recheck: "Before burning, checking once more that the tray still holds the blank…",
     notBlankNow: ["The disc is no longer blank", "It may have been swapped. Burning didn't start; put in a blank and try again."],
-    readyBurn: "The image is ready to burn", readyLede: "Slide the confirmation at the bottom right to start. The tray closes while it burns; see the disc and time budget below.",
+    readyBurn: "The image is ready to burn", readyLede: "Sliding closes the tray and starts an irreversible burn.",
     holdBurn: "Slide to burn the measurement disc",
     burning: "Burning the measurement disc", burningLede: "The tray stays closed; leave the drive alone. Measuring follows on its own.",
     burnJob: "Burning",
     burned: "Measurement disc burned",
     startMeasure: "Next: start measuring",
-    nameH: "First, identify the new disc", newPut: (k) => `Put a blank ${k} of this kind in the drive; its type and maker code are read first.`,
-    identified: (k, mid) => [`Found a blank ${k}`, `Maker code ${mid}. The page reuses an earlier measurement for this code, if one exists. Geometry can still differ: burn a grid on another blank from this batch and check for straight lines.`],
+    nameH: "First, identify the new disc", newPut: (k) => `Insert a blank ${k} to check its type and maker code.`,
+    identified: (k, mid) => [`Found a blank ${k}`, `Discs marked ${mid} can vary. Before reusing a measurement, burn a grid on a blank from this batch and check for straight lines.`],
     nameLabel: "Name this kind of disc", nameUse: "Next: use this name", newDiscPrint: "New disc",
     timing: "Measuring the speed", timingLede: "Checks the drive spins the disc steadily. 1 to 3 minutes.",
     timingJob: "Speed",
     rpm: "Speed", jitter: "Jitter", mode: "Mode",
-    geo: "Measuring the geometry", geoLede: "The drive reads the spiral at different radii. Each completed reading adds a point to the chart.",
-    geoJob: "Geometry", geoDone: "Geometry measured",
+    geo: "Measuring the disc", geoLede: "Each point marks a reading.",
+    geoJob: "Disc layout", geoDone: "Disc measured",
     points: "Points", span: "Covers", sigma: "Angle uncertainty",
-    photo: "Take a few photos", photoLede: "First time with this drive and this batch: one constant along the track is still missing, and only a photo can read it. Burn a target disc and photograph it with your phone. " + photoCountAdvice.en,
+    photo: "Take a few photos", photoLede: "For this drive and batch, burn a target disc and photograph it to correct alignment. " + photoCountAdvice.en,
     photoScan: "Scan this with your phone to open the camera page", photoGot: (n) => `${n} received`, photoDemo: "(mock) A photo arrives",
-    photoRead: "Read: along-track constant −2.12 mm", next: "Next",
-    done: "Calibrated", doneLede: "The curve is the fitted geometry; the band is how sure it is. Points far off can be removed and the fit redone.",
+    photoRead: "Measured offset: −2.12 mm", next: "Next",
+    done: "Calibrated", doneLede: "The band shows uncertainty. You can remove outliers and refit.",
     source: "Source: automatic", leftQ: "Left in this spindle", leftUnit: "",
     save: "Save and go home",
     cancel: "Cancel", leaveNote: "Leaving this page keeps the job running.",
@@ -260,8 +260,8 @@ async function burnCheckDisc() {
     const ctx = { media, item: { name: f.savedBatch?.name ?? f.detected?.mid ?? "" }, iso, drive, preflight: !otherOnly,
       otherOnly, otherCommand,
       ...(otherOnly ? {
-        otherNote: () => liveText('换一张同批空白盘，在终端运行下面的命令。命令显示写完后，再点右下角去拍照。',
-          'Put in another blank from the same batch and run the command below in Terminal. Once it reports completion, continue to photos.'),
+        otherNote: () => liveText('换一张同批空白盘，在终端运行下面的命令。写完再拍照。',
+          'Insert another blank from the same batch. Run this command in Terminal and wait for the burn to finish before taking photos.'),
         otherNext: () => liveText('标靶盘已刻好，去拍照', 'Target burned: take photos'),
       } : {}),
       back: finish, done: () => ctx.photograph(),
@@ -1450,7 +1450,7 @@ function realPaint() {
   let html = "", disabled = !!flow.job;
   let hold = false;
   if (phase === "inspect") {
-    text = liveText('放入这种盘，再点检测。检测只读，不会打开托盘。', 'Insert this disc, then check it. Checking is read-only and leaves the tray alone.');
+    text = liveText('放入光盘再检测。只读，不开托盘。', 'Insert the disc. This check only reads it and leaves the tray closed.');
     button = liveText('检测光盘', 'Check disc');
     if (api.platform?.() === "darwin") {
       text = liveText('Mac 暂不支持接光驱。可以导入测量结果，继续编辑和出图。',
@@ -1458,14 +1458,14 @@ function realPaint() {
       disabled = true;
     } else if (!api.selectedDrive?.()) {
       // no drive to check with: the first step is getting one (or importing), not inserting a disc
-      text = liveText('还没有发现光驱。接上光驱、等电脑认出它，这里会换成放盘的说明。没有光驱也可以导入已有的测量结果。',
-        'No drive found yet. Connect one and wait for the computer to see it; this step then asks for the disc. Without a drive you can import a measurement instead.');
+      text = liveText('没找到光驱。请接好光驱，或导入测量结果。',
+        'No drive found. Connect one or import a measurement.');
       disabled = true;
     }
     if (flow.starterFailure) html = note('warn', [esc(flow.starterFailure), '']);
   } else if (phase === "capacityBlank") {
     title = liveText('读取空白盘容量', 'Read blank disc capacity');
-    text = liveText('放入一张同批次的空白盘，再点检测。检测只读，不会打开托盘。', 'Insert a blank from the same batch, then check it. Checking is read-only and leaves the tray alone.');
+    text = liveText('放入同批空白盘再检测。只读，不开托盘。', 'Insert a blank from this batch. The check is read-only and leaves the tray closed.');
     button = liveText('检测光盘', 'Check disc');
   } else if (phase === "capacityWritten") {
     title = liveText('放回测量盘', 'Put the measurement disc back');
@@ -1489,17 +1489,17 @@ function realPaint() {
           const measured = source.measured_span_mm?.join('–');
           const from = ({same_drive:liveText('同一台光驱', 'Same drive'), same_model:liveText('同型号光驱', 'Same drive model'),
             community:liveText('社区', 'Community')})[source.kind];
-          const warning = source.kind === 'same_drive' ? '' : liveText(' · 未验证：跨机器/跨批次没有实测数据', ' · Unverified: no measurements across machines or batches');
+          const warning = source.kind === 'same_drive' ? '' : liveText(' · 跨光驱或批次未验证', ' · Untested across drives or batches');
           return `${from} · ${source.name} · ${source.drive} · ${measured ? `${measured} mm` : liveText('测量范围未知', 'Measured range unknown')}${warning}`;
         };
         // The route is the first decision on this page, so it sits above the name, as cards like the
         // measuring-disc choice rather than a menu. The measuring disc stays first and chosen by default.
         const card = (value, head, sub) => `<label class="choice"><input type="radio" name="starter-choice" value="${esc(value)}"${(flow.starterChoice || '') === value ? ' checked' : ''}><b>${head}</b><span>${sub}</span></label>`;
         html = `<div class="choices" id="starter-choice" role="radiogroup" aria-label="${esc(liveText('用起步预设，跳过测量盘', 'Use a starter preset and skip the measurement disc'))}">${
-          card('', liveText('先刻测量盘', 'Burn a measurement disc first'), liveText('原来的路线：测量盘、检查盘、成品。', 'The usual route: measurement disc, check disc, picture.'))}${
-          flow.starterCandidates.map(s => card(s.id, s.kind === 'same_drive' ? liveText('跳过测量盘，用这台光驱的已有标定', 'Skip it: start from this drive’s calibration')
-            : liveText('跳过测量盘，用别处的标定（未验证）', 'Skip it: start from another calibration (unverified)'), esc(sourceText(s)))).join('')}</div>
-          <p>${liveText('这批盘还没确认。选择起步预设后，仍要刻检查盘并拍照。', 'This batch is unconfirmed. A starter preset still needs a burned check disc and photos.')}</p>` + html;
+          card('', liveText('先刻测量盘', 'Burn a measurement disc first'), liveText('测完再刻检查盘和成品。', 'Measure first, then burn the check disc and the picture.'))}${
+          flow.starterCandidates.map(s => card(s.id, s.kind === 'same_drive' ? liveText('沿用这台光驱的标定，跳过测量盘', 'Skip measurement with this drive’s calibration')
+            : liveText('用其他标定跳过测量盘', 'Skip measurement with another calibration'), esc(sourceText(s)))).join('')}</div>
+          <p>${liveText('这批盘尚未确认。用预设也要刻检查盘并拍照。', 'Batch unconfirmed. Even with a preset, burn and photograph a check disc.')}</p>` + html;
         if (flow.starterChoice) button = liveText('刻检查盘', 'Burn the check disc');
       }
     }
@@ -1507,7 +1507,7 @@ function realPaint() {
       html += `<label><input id="measurement-confirm" type="checkbox" ${flow.measureConfirmed ? "checked" : ""}>${liveText('这是同批次、刻满随机数据的测量盘', 'This is a full random-data measurement disc from this batch')}</label>`;
       button = liveText('测转速', 'Measure rotation'); disabled = !flow.measureConfirmed;
       if (flow.measureConfirmed && needsBlankCapacity()) {
-        html += `<p>${liveText('这批盘的空白容量未知。推荐放一张同批空白盘读容量，再换回这张测量盘。', 'The blank capacity for this batch is unknown. We recommend reading a blank from the same batch, then putting this measurement disc back.')}</p>
+        html += `<p>${liveText('容量未知。先读同批空白盘，再放回测量盘。', 'Capacity unknown. Read a blank from this batch, then put the measurement disc back.')}</p>
           <button id="real-capacity-check" type="button" class="btn">${liveText('放一张同批空白盘读容量', 'Read a blank from the same batch')}</button>
           <label class="name-field">${liveText('或手动输入空白盘扇区数', 'Or enter the blank disc sector count')}
             <input id="real-capacity" type="number" inputmode="numeric" min="1" max="${MAX_SECTORS}" step="1"
@@ -1521,19 +1521,19 @@ function realPaint() {
     // the core cannot write CDs on Windows yet (burner.WindowsDVD): Windows' own image burner, as guide.py says
     title = liveText('刻测量盘', 'Burn the measurement disc');
     cdCommand();
-    text = liveText('这台电脑上还不能从页面刻 CD。光驱里放着这批的空白 CD 时，在 PowerShell 里运行下面这条命令，用仓库里的刻录脚本以 8x 刻（Windows 自带的“刻录光盘映像”会用 40x，在 GH70N 上刻便宜的 CD-R 失败过）。刻完托盘弹出又收回，再点“检测刻好的盘”。',
-      "This computer cannot burn CDs from the page yet. With a blank CD from this batch in the drive, run the command below in PowerShell. The repo's script burns at 8x (Windows' own Burn disc image picks 40x, which failed on a GH70N with cheap CD-R). The tray opens and closes again when it is done. Then press Check the burned disc.");
+    text = liveText('放入同批空白 CD，在 PowerShell 运行下面的命令以 8x 刻录。Windows 默认的 40x 可能刻坏盘。等托盘弹出又收回后再检测。',
+      "Insert a blank CD from this batch. Run this PowerShell command to burn at 8x. The Windows burner may fail at 40x. Check the disc once the tray reopens and closes.");
     html = flow.cdCommand ? `<pre class="cal-cmd">${esc(flow.cdCommand)}</pre><button id="real-copy" type="button" class="btn">${liveText('复制刻录命令', 'Copy the burn command')}</button>`
       : flow.cdCommand === "" ? `<p>${liveText('没取到刻录命令。在终端运行 guide --media cd，它会打印同一条命令。', 'Could not get the burn command. In Terminal, guide --media cd prints the same command.')}</p><p><code>${esc(flow.iso)}</code></p>`
       : `<p><code>${esc(flow.iso)}</code></p>`;
     button = liveText('检测刻好的盘', 'Check the burned disc');
   } else if (phase === "burn") {
     title = liveText('刻测量盘', 'Burn the measurement disc');
-    text = liveText('光驱里放着同批次的空白盘。滑动右下角确认刻录：托盘会关上，刻录不能撤销，DVD 约 14 分钟。刻完会自己检查这张盘，接着开始测量。',
-      'The drive holds a blank from this batch. Slide the confirmation at the bottom right to burn: the tray closes, burning cannot be undone, about 14 minutes for a DVD. When it is done the disc is checked and measuring starts on its own.');
+    text = liveText('滑动后托盘会关闭，刻录不能撤销。DVD 约 14 分钟，刻完自动检查并测量。',
+      'Sliding closes the tray and starts the burn. You can’t undo it. A DVD takes about 14 minutes. Checks and measurement follow automatically.');
     html = `<p class="cal-aside">${liveText('也可以用别的刻录程序把', 'Or burn')} <code>${esc(flow.iso)}</code> ${flow.eraseRequested ? liveText('擦除后刻到这张盘上，放进光驱后', 'to this disc with another program after erasing it, put it in, and') : liveText('刻到同批次的空白盘上，放进光驱后', 'to a blank from this batch with another program, put it in, and')} <button id="real-have" type="button" class="btn">${liveText('检测刻好的盘', 'check the burned disc')}</button></p>`;
     button = flow.eraseRequested?liveText('滑动确认擦除后重刻','Slide to erase and burn again'):liveText('滑动确认刻测量盘', 'Slide to burn the measurement disc');
-    if(flow.eraseRequested)text=liveText('盘上的内容会被清掉。滑动右下角确认擦除后重刻；擦除完成后才开始刻录。','The disc contents will be cleared. Slide to confirm erasing and burning again; burning starts only after erasing succeeds.');
+    if(flow.eraseRequested)text=liveText('滑动后盘上的内容会被清掉，擦除成功才重刻。','Sliding erases all contents. Burning starts only if erasing succeeds.');
     const lang=api.lang(), report=flow.burnInspection, gate=report?.gate;
     const mismatch=gate?.code==='other_batch', blocked=!report || !!(gate&&!mismatch) || !!report.error;
     const status=discText(report?.disc,lang), message=measurementGateText(gate,lang,report?.disc);
@@ -1559,8 +1559,8 @@ function realPaint() {
     // are for logs: untranslated, and meaningless to a person.
     const stage = rung ? liveText(`第 ${rung[1]} 处，共 ${rung[2]} 处。`, `Place ${rung[1]} of ${rung[2]}. `) : "";
     text = stage + (phase === 'random' ? liveText('可以关掉这个网页，文件在后台继续生成。', 'You can close this page. The file is still being generated in the background.')
-      : phase === 'erasing' ? liveText('可以关掉这个网页，擦除和之后的刻录在后台继续。', 'You can close this page; erasing and the burn after it go on.') : phase === 'burning' ? ({verify: liveText('从盘上抽样读回来，和镜像核对，大约一分钟。可以关掉这个网页。', 'Reading samples back from the disc to compare with the image; about a minute. You can close this page.'),
-        finish: liveText('写完了。光驱正在封盘，之后自动抽查回读。可以关掉这个网页。', 'Written. The drive is finishing the disc; the read-back check follows on its own. You can close this page.')}[burnPart()]
+      : phase === 'erasing' ? liveText('可以关掉这个网页，擦除和之后的刻录在后台继续。', 'You can close this page; erasing and the burn after it go on.') : phase === 'burning' ? ({verify: liveText('正在抽查盘上数据，约一分钟。可以关掉网页。', 'Checking samples on the disc takes about a minute. You can close this page.'),
+        finish: liveText('封盘后自动抽查。可以关掉网页。', 'A spot check follows automatically. You can close this page.')}[burnPart()]
         ?? liveText('大约 14 分钟。可以关掉这个网页，刻录在后台继续。', 'About 14 minutes. You can close this page; the burn keeps going.')) : liveText('可以关掉这个网页，测量在后台继续。', 'You can close this page; the work goes on.'));
     disabled = true;
     if (flow.job) {
@@ -1596,8 +1596,8 @@ function realPaint() {
     // the measurement disc's own read-back after it was burned here: a bad sample is said, never hidden
     const v = flow.burnCheck?.verification;
     if (v && v.status !== "skipped" && (v.status !== "completed" || v.differing || v.unreadable))
-      html += note("warn", [liveText(`刻好的测量盘抽样回读：${v.unreadable} 块读不出、${v.differing} 块不对。测量结果照上面的判断用；若几何停在这些地方，换一张同批空白盘、换个速度再刻测量盘。`,
-        `Read-back of the measurement disc burned here: ${v.unreadable} sampled blocks unreadable, ${v.differing} differing. Use the result as judged above; if measuring stops there, burn another measurement disc from this batch at another speed.`), ""]);
+      html += note("warn", [liveText(`抽查发现 ${v.unreadable} 处读不出、${v.differing} 处不符。若测量停在这些位置，换同批空白盘，用别的速度重刻。`,
+        `Spot check: ${v.unreadable} unreadable, ${v.differing} mismatched. If measurement stalls there, burn another blank from this batch at a different speed.`), ""]);
     const ok = recovery.id === 'save';
     const retryPart = ok ? (flow.timing?.measurement?.retry_kind === 'noisy' ? flow.timing : null) : part;
     if (retryPart) {
@@ -1606,19 +1606,19 @@ function realPaint() {
       if (!ok && !['coverage', 'correction'].includes(kind)) html += `<p>${usbRetryWords()}</p>`;
       if (kind === 'media') html += checkMeasurementDisc();
       if (recovery.id === 'coverage' && part?.measurement?.retry_kind === 'rung') html += `<p>${liveText(
-        '继续测时，请使用同一张盘、同一台光驱和原来的读取速度。换速度会重新检查转速并开始新一次测量。',
-        'To continue, use the same disc, drive and read speed. Picking a different speed checks rotation and starts a new measurement.')}</p>`;
+        '续测请用原盘、原光驱和原读速。换速会重新检查转速并重测。',
+        'Resume with the same disc, drive and read speed. Changing speed restarts the rotation check and measurement.')}</p>`;
       html += diagnosticOptions();
     }
     if (flow.coverageNotice) html += `<div role="alert">${note("warn", [errorHTML(explain(flow.coverageNotice,api.lang()),api.lang()), ""])}</div>`;
     const skipped = flow.detected.media === "cd" && flow.photoSkipped;
     button = ok ? (skipped ? liveText('保存测量（不含照片修正）', 'Save without the photo correction')
       : flow.detected.media === "cd" && !cdTargetSupported() ? liveText('查看 CD 标定下一步', 'CD calibration: next step') : returnTo || ["dvd", "cd"].includes(flow.detected.media) ? liveText('保存测量', 'Save the measurement') : T().save) : recovery.label[api.lang()];
-    if (ok && skipped) html += note("info", [liveText('这一轮跳过了拍照：保存的预设只有计时测得的几何，沿轨常数 L 未知，外圈可能偏。保存后可以导出给 DIS，或之后再拍照补上。',
-      'You skipped the photo for this measurement: the saved preset has the timing geometry only, the along-track constant L is unknown and the outer rings may be off. After saving you can export it to DIS, or take the photo later.'), ""]);
+    if (ok && skipped) html += note("info", [liveText('已跳过拍照，外圈可能偏。保存后可导出到 DIS 或补拍校正。',
+      'Photo correction skipped. The outer edge may be off. Save to export to DIS or add photos later.'), ""]);
     const details = ok
-      ? liveText('想把这次测量用于同批光盘，点右下角继续。', 'To use this measurement for discs from the same batch, continue with the button at the bottom right.')
-      : liveText(`要继续，点右下角的“${button}”。如果需要重测，先留着这张测量盘。`, `To continue, choose “${button}” at the bottom right. If you need to measure again, keep this measurement disc.`);
+      ? liveText('保存后可用于同批盘。', 'Save to reuse this measurement for the same batch.')
+      : liveText(`选择“${button}”继续。留好测量盘，方便重测。`, `Choose “${button}” to continue. Keep the disc for retesting.`);
     const reason = kind === 'correction' || ['media', 'slow'].includes(part?.measurement?.retry_kind) ? '' : kind === 'coverage' && flow.calibrationReason === 'the preset was not written'
       ? liveText('补齐空档后才能保存预设。', 'The preset can be saved once the gaps have been measured.')
       : flow.calibrationReason ? stopText(flow.calibrationReason) : '';
@@ -1628,8 +1628,8 @@ function realPaint() {
     html += `<details class="cal-details"><summary>${liveText('详情', 'Details')}</summary><p>${esc(details)}</p>` +
       (kind === 'coverage' ? `<p>${esc(measurementRecovery(flow)[api.lang()])}</p>` : "") +
       (reason ? `<p>${esc(reason)}</p>` : "") +
-      (part?.measurement?.correction ? `<p>${liveText('这次带轨距修正：导出给 DIS 的预设未必能完全复现这条曲线，导出前先看转换误差；测量范围以外仍是外推。',
-        'This measurement carries a pitch correction: a DIS preset may not reproduce the curve exactly, so check the conversion error before exporting. Outside the measured radii is extrapolation.')}</p>` : "") +
+      (part?.measurement?.correction ? `<p>${liveText('DIS 预设可能无法还原轨距修正。导出前查看转换误差，实测范围外为估算值。',
+        'Check conversion error before exporting. DIS may approximate the pitch correction. Values beyond the measured range are estimates.')}</p>` : "") +
       (chart ? `<p>${liveText('下图显示光驱在盘面哪些位置检查过。', 'The chart shows where the drive checked the disc.')}</p>${chart}` : "") +
       (recovery.id === 'skip' ? `<button id="real-skip-radii" class="placed" type="button">${esc(recovery.label[api.lang()])}</button>` : '') +
       (recovery.id === 'skip' && part?.measurement?.can_resume ? `<button id="real-resume-radii" class="placed" type="button">${liveText('从中断处续测', 'Resume measurement')}</button>` : '') +
@@ -1655,8 +1655,8 @@ function realPaint() {
     button = onward ? liveText('继续做图，刻成品', 'Make the picture and burn it') : later;
     if (onward) html += `<button type="button" class="pc-text-button" id="cal-saved-back">${esc(later)}</button>`;
     if (checkDiscOffered() && cdTargetSupported()) {
-      html += `<p>${liveText(`换一张同批空白盘，刻一张标靶盘，再用手机拍照。${photoCountAdvice.zh}程序会从照片读出沿轨方向的偏差。`,
-        `Use another blank from the same batch to burn a target disc, then photograph it with your phone. ${photoCountAdvice.en} The photos show how far positions are off along the track.`)}</p>` +
+      html += `<p>${liveText(`换一张同批空白盘刻标靶盘，再拍照校正位置。${photoCountAdvice.zh}`,
+        `Burn the target on another blank from the same batch. Photograph it to correct alignment. ${photoCountAdvice.en}`)}</p>` +
         (flow.checkError ? note('error', [esc(flow.checkError), '']) : '') +
         // Also straight after measuring: the target may already be burned (outside the core, or earlier).
         (!flow.checkMaking ? `<button type="button" class="pc-text-button" id="cal-cd-photo">${liveText('标靶盘已刻好？去拍照', 'Already burned a target disc? Take photos')}</button>` : '') +
@@ -1665,9 +1665,9 @@ function realPaint() {
       if (flow.checkMaking) disabled = true;
     } else if (checkDiscOffered()) {
       const mid = flow.detected?.mid || flow.savedBatch?.mid || "";
-      html += `<p>${liveText(`下一步刻一张检查盘（8 倍速约 7 分钟），再用手机拍照。${photoCountAdvice.zh}程序从照片读出位置偏差，之后刻的图都会自动修正。`,
-        `Next, burn a check disc (about 7 minutes at 8×) and photograph it with your phone. ${photoCountAdvice.en} The photos show how far positions are off, and every picture burned afterwards is corrected.`)}</p>` +
-        (/RITEKF1/i.test(mid) ? "" : `<p class="cal-aside">${liveText('检查盘的纹理是按 RITEKF1 挑的，这批盘还没试过，照片可能读不出来。', 'The check disc’s textures were chosen for RITEKF1; this batch is untried and the photos may not read.')}</p>`) +
+      html += `<p>${liveText(`刻检查盘（8 倍速约 7 分钟），再拍照校正位置。${photoCountAdvice.zh}`,
+        `Burn a check disc (about 7 minutes at 8×). Photograph it to correct alignment. ${photoCountAdvice.en}`)}</p>` +
+        (/RITEKF1/i.test(mid) ? "" : `<p class="cal-aside">${liveText('纹理按 RITEKF1 选的。这批盘未试过，照片可能读不出。', 'Textures chosen for RITEKF1. Photos of this untested batch may not read.')}</p>`) +
         (flow.checkError ? note("error", [errorHTML(explain(flow.checkError,api.lang()),api.lang()), ""]) : '') +
         (flow.checkMaking ? '' : (hasCapability("photo-burn-recovery")
           ? `<button type="button" class="pc-text-button" id="cal-check-photo">${savedBurnWords.entry[api.lang()]}</button>` : '') +
@@ -1685,7 +1685,7 @@ function realPaint() {
     disabled ||= !!flow.checkMaking;
   }
   if (["prepare", "burn"].includes(phase)) html = (flow.detected.rewritable
-    ? `<p class="cal-aside">${liveText('可擦写盘可以重复使用。快速擦除约 1 分钟；完全擦除约为 1× 刻满一张盘的时间。擦除完成后才会开始重刻。','Rewritable discs can be reused. Quick erase takes about a minute; full erase takes about as long as filling a disc at 1x. Burning starts after erasing completes.')}</p>`
+    ? `<p class="cal-aside">${liveText('快速擦除约 1 分钟，完全擦除约需 1× 刻满整盘的时间。擦完再重刻。','A quick erase takes about 1 minute, a full erase about as long as writing at 1x. Burning follows erasure.')}</p>`
     : budgetHTML(flow.detected.media, api.lang(), {showMeasurementBurn:flow.detected.media !== 'cd'})) + html;
   if (flow.ask) {
     html += `<p role="status">${esc(flow.ask.question)}</p><button id="real-yes">${liveText('继续', 'Continue')}</button><button id="real-no">${liveText('取消这一步', 'Decline')}</button>`;
@@ -1717,8 +1717,8 @@ function realPaint() {
     const lang=api.lang(), gate=flow.burnFailureGate;
     text=(rereadable&&readBackText(flow.burnCheck.verification,lang))||measurementGateText(gate && {...gate,detail:null},lang)||burnStop;
     html=(keepDiscForReview(flow.burnFailureGate) ? checkMeasurementDisc() : `<p>${liveText(
-      '换盘或擦除后，可以从新盘支持的档位里选一个较低的刻录速度。测量盘可以用低速刻。',
-      'After replacing or erasing the disc, choose a lower write speed from the speeds the drive reports. A measurement disc can be burned at low speed.')}</p>`);
+      '换盘或擦除后，可选这张盘支持的较低刻速。',
+      'After swapping or erasing, try a lower speed supported by this disc.')}</p>`);
     const reason=flow.burnCheck?.reason || flow.error || (gate && {burnGate:gate});
     if (reason) html += detailHTML(explainBurnFailure(reason,lang,{started:true,readBack:rereadable}),lang);
     html += diagnosticOptions();
@@ -1734,8 +1734,8 @@ function realPaint() {
   if (!burnStop && !badBurn && flow.error && !flow.job && ['timing', 'geo'].includes(phase))
     html += retryButton('real-remeasure', liveText('检查转速并重测', 'Check rotation and remeasure')) + diagnosticOptions();
   if (flow.job && phase === 'burning' && flow.burnStarted && burnPart() === 'write')
-    html += `<p>${liveText('进度很久不动，就点“停止刻录”，换一张盘用低一点的速度重刻。',
-      'If progress stops moving for a long time, choose Stop burn and use a fresh disc at a lower speed.')}</p>`;
+    html += `<p>${liveText('进度长时间不动就停止刻录，换盘降速重刻。',
+      'If progress stalls, stop the burn and retry on a fresh disc at a lower speed.')}</p>`;
   paintRuler(); paintStage();
   sideButton(flow.job && ["burning", "checking", "timing", "geo"].includes(phase)
     ? returnTo ? liveText("先回大厅，测好了叫我", "Go to the lobby; call me when done")
@@ -2083,9 +2083,9 @@ function photoStamp(result, saved = null) {
   const head = held ? held.title[api.lang()] : ok ? liveText('已采用','Adopted') : result.verdict === 'rejected' ? liveText('照片读不出','Photo unreadable') : adoptionWords(adoption, result.per_photo || []).title[api.lang()];
   return `<div class="cal-stamp" role="status" data-adoption="${esc(adoption.state)}"><b>${esc(head)}</b><dl>` +
     row('意思','Means', reasons || (ok ? liveText('照片读完了。','Photo read.') : liveText('照片还不能给出可信的结果。','The photo cannot give a trusted result yet.'))) +
-    row('对你的图','For the picture', ok ? liveText('已保留照片结果；现有几何的覆盖限制仍按测量结果判断。','Photo result retained; the measured geometry still determines its coverage limits.') : liveText('保留现有测量，不用这次照片改它。','Keep the existing measurement; this photo does not change it.')) +
-    (held ? row('沿轨常数','Along-track constant', held.body[api.lang()], true) : '') +
-    (majority ? row('沿轨常数','Along-track constant', majority.body[api.lang()], !!adoption.outliers?.length) : '') +
+    row('对你的图','For the picture', ok ? liveText('照片结果已保留，可刻范围仍由测量决定。','Photo result saved. The measurement still sets the usable area.') : liveText('保留现有测量，不用这次照片改它。','Keep the existing measurement; this photo does not change it.')) +
+    (held ? row('位置偏移','Offset', held.body[api.lang()], true) : '') +
+    (majority ? row('位置偏移','Offset', majority.body[api.lang()], !!adoption.outliers?.length) : '') +
     (applied ? row('出图','Pictures', applied.words[api.lang()], !applied.applied) : '') +
     // the photos also read the angle ring band by ring band and found a bend: offered at the burn file, off by default
     (result.phi?.correction && (result.per_photo || []).some(isBent) ? row('角度修正','Angle correction', photoPhiWords[lang], false) : '') +
@@ -2219,8 +2219,8 @@ function paintStatus(u) {
   if (!g.count) {
     head = liveText('等第一张照片', 'Waiting for the first photo');
     const route = u.page?.phoneRoute?.();
-    tip = route === 'qr' ? liveText('用手机扫下面的码拍，拍完会自动传到这里。', 'Scan the code below with your phone. Photos arrive here automatically.')
-      : route === 'link' ? liveText('用手机打开拍照链接，拍完会自动传到这里。', 'Open the camera link on your phone. Photos arrive here automatically.')
+    tip = route === 'qr' ? liveText('用手机扫码拍照，照片会自动传来。', 'Scan to take photos. They appear here automatically.')
+      : route === 'link' ? liveText('用手机打开链接拍照，照片会自动传来。', 'Open the link on your phone. Photos arrive automatically.')
       : liveText('从这台电脑添加照片，或把照片拖到这里。', 'Add a photo from this computer or drag it here.');
   }
   else if (g.adopted) { head = liveText('可以采用了', 'Ready to use'); tip = liveText(`${g.usable} 张照片读数一致。`, `${g.usable} photos agree.`); }
@@ -2669,7 +2669,7 @@ function runningPaper(phase) {
   if (phase === "burning") return say("随机数据从内圈往外刻。刻完自动抽查回读，然后开始测量。",
     "Random data goes on from the inside out. Then a sample is read back and measuring starts.");
   if (phase === "checking") return say("读一下刚刻好的盘：是不是这批、刻满了没有。几秒钟。", "Reading the disc just burned: the right batch, filled. A few seconds.");
-  if (phase === "timing") return say("在盘的三个位置各读几十次，看光驱转得稳不稳。稳了才能测几何。", "Reading at three places on the disc, many times each, to see whether the drive turns steadily. Geometry needs that.") + tape;
+  if (phase === "timing") return say("正在检查盘上三个位置的转速是否稳定。", "Checking for steady rotation at three points on the disc.") + tape;
   if (phase === "geo") return say("图上的点越贴近中线，读数越一致。", "Points nearer the middle line agree more closely.")
     // wrapped: as a bare grid item the SVG's row collapsed to 0 and the stamp below sat on the chart
     + `<div class="cal-chart">${calchart.liveChart(flow.points || [], { head: flow.head, zh: api.lang() === "zh" })}</div>` + soFar(flow.points || []) + tape;
@@ -2744,7 +2744,7 @@ function sideButton(words) {
 const RULER = [
   { key: "disc", min: 14, zh: ["准备测量盘", "约 14 分"], en: ["Measurement disc", "~14 min"] },
   { key: "spin", min: 2.5, zh: ["测转速", "1–3 分"], en: ["Rotation", "1–3 min"] },
-  { key: "geo", min: 5, zh: ["测几何", "5–30 分"], en: ["Geometry", "5–30 min"] },   // min: the bar's length only
+  { key: "geo", min: 5, zh: ["测盘面", "5–30 分"], en: ["Disc layout", "5–30 min"] },   // min: the bar's length only
   { key: "photo", min: 3.5, dashed: true, zh: ["拍照", "需要时"], en: ["Photo", "if needed"] },
 ];
 const RULER_AT = { inspect: 0, prepare: 0, capacityBlank: 0, capacityWritten: 0, random: 0, burn: 0, burning: 0, checking: 1, timing: 1, geo: 2, saving: 2, review: 2, photo: 3, saved: 4 };
@@ -2852,7 +2852,7 @@ const STEP_PHASE = { burn: "burning", check: "checking", timing: "timing", geo: 
 // the core's step names (calibrate.py, info, random) in the page's words, for the job bar
 const STEP_WORDS = {
   info: ["检测光盘", "Checking the disc"], random: ["生成测量图", "Making the image"], burn: ["刻测量盘", "Burning"],
-  check: ["检查刻好的盘", "Checking the burn"], timing: ["测转速", "Rotation"], geo: ["测几何", "Geometry"],
+  check: ["检查刻好的盘", "Checking the burn"], timing: ["测转速", "Rotation"], geo: ["测盘面", "Disc layout"],
   preset: ["保存预设", "Saving the preset"], calibrate: ["标定", "Calibrating"], photo: ["读照片", "Reading photo"],
   checkdisc: ["生成检查盘", "Making the check disc"], reread: ["再读一次", "Reading again"],
   starter: ["检查起步预设", "Checking starter presets"],

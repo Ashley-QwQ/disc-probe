@@ -6,15 +6,15 @@ import {sweep} from './sweep.mjs';
 
 const WORDS = {
   zh: {
-    tilt: '盘片倾角', target: '目标', model: '模型预测，不是照片。', estimate: '已自动提亮。串扰和对比度来自模型。',
+    tilt: '盘片倾角', target: '目标', model: '模拟效果', estimate: '已提亮，串扰和对比度为估算值。',
     solving: '正在求解光栅纹理…', quick: '快帧', fine: '精细帧', waiting: '正在计算这一角度…',
     frame: i => `第 ${i} 张`, contrast: n => `对比度 ${n}%`, low: '对比度偏低。',
     leak: (i, n) => `第 ${i} 张 ${n}%`, leakage: '串扰', ghost: (i, j) => `第 ${i} 张在 ${j} 号角度会透出来。`,
     retry: '重试', play: '来回播放', pause: '暂停', flat: '放平', drag: '拖动预览，改变盘片倾角。',
   },
   en: {
-    tilt: 'Disc tilt', target: 'Target', model: 'Model prediction, not a photo.',
-    estimate: 'Auto-brightened. Crosstalk and contrast are model estimates.',
+    tilt: 'Disc tilt', target: 'Target', model: 'Simulated view',
+    estimate: 'Brightened preview. Crosstalk and contrast are estimates.',
     solving: 'Solving grating textures…', quick: 'Quick frame', fine: 'Fine frame', waiting: 'Rendering this angle…',
     frame: i => `Picture ${i}`, contrast: n => `Contrast ${n}%`, low: 'Low contrast.',
     leak: (i, n) => `picture ${i} ${n}%`, leakage: 'Crosstalk', ghost: (i, j) => `Picture ${i} may show through at angle ${j}.`,

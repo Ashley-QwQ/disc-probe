@@ -151,7 +151,7 @@ try {
   }
   await click('#next');
   await ready(`document.documentElement.dataset.mode === 'preview' && lampFrames.some(f=>f.fine)`);
-  if (!before) assert.match(await run('document.querySelector(".ws.pv").textContent'), /刻成深浅两种纹理，纯黑白/);
+  if (!before) assert.match(await run('document.querySelector(".ws.pv").textContent'), /纯黑白，深浅两色/);
   await shot('zh-1440-lamp');
   if (!before) {
     assert.deepEqual(await run('[...new Set(lampDocs.at(-1).materials.map(m=>m.spec))].sort()'), ['A5','B9']);

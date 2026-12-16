@@ -180,7 +180,7 @@ try {
     await until(() => evaluate(`!!${$('.pv-checkdisc h3')}`), 'check disc status appeared');
     await evaluate(`${$('.pv [data-v=design]')}.click()`);
     await shot(`15-adopted-${lang}`);
-    check(`15 adopted ${lang}`, await text('.pv-checkdisc'), en ? /Check complete.*along-track correction.*make another check disc/is : /检查完成.*沿轨修正.*重新生成检查盘/s);
+    check(`15 adopted ${lang}`, await text('.pv-checkdisc'), en ? /Check complete.*Photo correction applied to this batch.*make another check disc/is : /检查完成.*已用照片校正这批盘的偏移.*重新生成检查盘/s);
     check(`15 same batch ${lang}`, (await evaluate('previewRequests')).join(','), /^run-one$/);
     if (!en) {
       // ticked, the burn file asks for the photos' correction; unticked, it does not
@@ -205,14 +205,14 @@ try {
     await work('mono');
     await until(() => evaluate(`!!${$('.pv-checkdisc h3')}`), 'unchecked status appeared');
     check(`15 unchecked ${lang}`, await text('.pv-checkdisc h3'), en ? /Burn a check disc first/ : /先刻一张检查盘/);
-    check(`13 monochrome ${lang}`, await text(previewRight), en ? /greys come from dithering/ : /灰度靠抖动/);
+    check(`13 monochrome ${lang}`, await text(previewRight), en ? /Two tones with dithering for greys/ : /深浅两色，抖动模拟灰度/);
     // the photos' angle correction: offered for this measurement, unticked; ticking it is kept for the burn file
     check(`phi offered ${lang}`, await text('.pv-phi'), en ? /^Use the angle correction from the photos \(optional\)$/ : /^用照片读出的角度修正（可选）$/);
     assert.equal(await evaluate(`${$('.pv [data-a="photophi"]')}.checked`), false);
     await evaluate(`${$('.pv [data-a="photophi"]')}.click()`);
     await until(() => evaluate(`${$('.pv [data-a="photophi"]')}?.checked === true`), 'photo correction ticked');
     check(`phi details ${lang}`, await evaluate(`${$('.pv-phi + .pv-more .note')}.textContent`),
-      en ? /about 0\.28° rms.*already includes.*off by default/ : /约 0\.28° rms.*已经包含.*默认不用/);
+      en ? /about 0\.28° rms.*includes the automatic adjustment.*untested.*off by default/ : /约 0\.28° rms.*已含自动修正.*未验证.*默认不用/);
     await evaluate(`${$('.pv [data-a="photophi"]')}.click()`);
 
     await work('grating');
@@ -227,11 +227,11 @@ try {
         return draw.apply(this, a); }; })()`);
     await work('colour');
     const note = words('.pv .cv-note');
-    await until(() => evaluate(`${note}.includes(${JSON.stringify(en ? 'Under a lamp' : '灯下的样子')}) && window.lampRequests > 0 && !/Preparing|正在准备/.test(${note})`), 'first lamp frame');
+    await until(() => evaluate(`${note}.includes(${JSON.stringify(en ? 'Simulated light' : '模拟灯光')}) && window.lampRequests > 0 && !/Preparing|正在准备/.test(${note})`), 'first lamp frame');
     await shot(`13-colour-${lang}`);
     check(`13 colour ${lang}`, await text(previewRight), en ? /selected textures.*3/i : /所选纹理.*3/);
     await evaluate(`document.querySelector('.pv [data-a="experimental"]').click()`);
-    check(`13 colour switched to mono ${lang}`, await text(previewRight), en ? /greys come from dithering/ : /灰度靠抖动/);
+    check(`13 colour switched to mono ${lang}`, await text(previewRight), en ? /Two tones with dithering for greys/ : /深浅两色，抖动模拟灰度/);
     await evaluate(`document.querySelector('.pv [data-a="experimental"]').click()`);
     await until(() => evaluate(`!(/Preparing|正在准备/.test(${note}))`), 'colour lamp frame restored');
     await evaluate(`window.holdLamp = true; ${$('.pv .pv-sun')}.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))`);

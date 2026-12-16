@@ -8,12 +8,12 @@ export const savedBurnWords = {
   entry: pair('检查盘已经刻好？去拍照', 'Check disc burned already? Photograph it'), again_entry: pair('检查盘已经刻好？去拍照 / 重拍', 'Check disc burned already? Photograph it / retake'),
   title: pair('选这张检查盘的刻录记录', 'Choose this check disc’s burn'),
   loading: pair('正在查找刻录记录…', 'Looking for saved burns…'),
-  choose: pair('选你手上这张盘对应的那次刻录。盘号写在盘上。', 'Choose the burn that matches the disc in your hand. The number is written on the disc.'),
+  choose: pair('按盘上的编号选刻录记录。', 'Match the burn record to the number on the disc.'),
   select: pair('选一次刻录', 'Select a burn'),
   confirm: pair('确认这次刻录', 'Confirm this burn'),
   number: pair('检查盘号', 'Check disc number'),
   numberHint: pair('填写盘上写的号。', 'Enter the number written on the disc.'),
-  numberSaved: pair('这是刻录时记下的编号。照片要拍这张检查盘。', 'The number saved when the disc was burned. Photograph this check disc.'),
+  numberSaved: pair('请拍这个编号的检查盘。', 'Photograph the check disc with this number.'),
   missing: pair('未记录盘号', 'Disc number not recorded'),
   empty: pair('这次测量没有已完成的检查盘刻录。', 'No completed check-disc burn was found for this measurement.'),
   legacy: pair('这张检查盘是 1.0.0 之前用命令行刻的，无法确认刻录方式。请重刻检查盘。',
@@ -26,8 +26,8 @@ export const savedBurnWords = {
   // a check disc burned with another program has no saved burn: the person says how it was burned
   manual: pair('用别的程序刻的？手动填写', 'Burned it with another program? Enter it by hand'),
   manualTitle: pair('这张检查盘是怎么刻的', 'How this check disc was burned'),
-  manualNote: pair('这几项会和照片一起保存，记下这张盘是怎么刻的。按实际情况填。',
-    'These are saved with the photos as how this disc was burned. Fill them in as it really happened.'),
+  manualNote: pair('按实际刻录方式填，和照片一起保存。',
+    'Enter the burn settings you used. They’re saved with the photos.'),
   manualDrive: pair('刻录用的光驱', 'Drive it was burned in'),
   manualProgram: pair('刻录程序', 'Burn program'),
   manualProgramHint: pair('例如 ImgBurn，或 Windows 自带的刻录', 'For example ImgBurn, or Windows’ own burner'),
@@ -39,47 +39,47 @@ export const savedBurnWords = {
 export const photoReasons = {
   ok: {act: pair('可以用', 'Usable'), why: pair('这张照片读出来了。', 'This photo was read.')},
   not_read: {act: pair('还没读', 'Not read yet'),
-    why: pair('前面几张都没读出来，先停下了，这张还没读。可以重拍，也可以在电脑上接着读。', 'The photos before it could not be read, so reading stopped here. Retake, or read on from the computer.')},
+    why: pair('前几张都没读出，已暂停。可重拍或在电脑上继续读。', 'Paused after earlier photos failed. Retake or resume reading on the computer.')},
   no_rim: {act: pair('拍全盘', 'Show the whole disc'),
-    why: pair('没找到整张盘的边。把整张盘拍进画面，四周留一点边。', 'The disc edge was not found. Get the whole disc in frame, with a little margin.')},
+    why: pair('没找到整张盘的边。拍全盘，四周留边。', 'The disc edge was not found. Leave a margin around it.')},
   too_few_votes: {act: pair('换个角度', 'Change the angle'),
-    why: pair('能读的彩色条纹太少。换个倾斜角度再拍（盘朝自己多转或少转一点），别让闪光灯的白斑压在条纹上。', 'Too little readable colour pattern. Retake at another tilt (a little more or less towards you), with the flash’s white spot off the pattern.')},
+    why: pair('能读的彩色条纹太少。调整倾角，避开闪光灯的白斑再拍。', 'Too little readable colour pattern. Tilt to avoid flash glare and retake.')},
   weak_peak: {act: pair('换个角度', 'Change the angle'),
-    why: pair('条纹太淡，读不准。换个倾斜角度让彩色条纹更亮，别让闪光灯的白斑压在条纹上。', 'The pattern is too faint to read. Change the tilt until the colour bands are brighter, with the flash’s white spot off them.')},
+    why: pair('条纹太淡，读不准。调整倾角，让条纹变亮，避开白斑。', 'The pattern is too faint to read. Tilt for brighter bands without glare.')},
   few_inliers: {act: pair('转一下盘', 'Turn the disc'),
     why: pair('条纹里对得上的部分太少。转一下盘，换个角度再拍。', 'Too few parts of the pattern agree. Turn the disc and shoot from another angle.')},
   rings_not_found: {act: pair('拍全盘', 'Show the whole disc'),
-    why: pair('找不到标靶的圆环。拍全盘、对好焦，确认拍的是这次刻的标靶盘。', 'The target rings were not found. Show the whole disc in focus, and check it is the target disc burned for this run.')},
+    why: pair('找不到标靶的圆环。核对标靶盘，对焦后拍全盘。', 'The target rings were not found. Check the target and focus on the whole disc.')},
   two_peaks: {act: pair('转一下盘', 'Turn the disc'),
-    why: pair('有两种对法都说得通。转一下盘，再拍一张不同角度的。', 'Two alignments both look possible. Turn the disc and take another from a different angle.')},
+    why: pair('有两种对法都说得通。转盘重拍。', 'Two alignments both look possible. Turn the disc and retake.')},
   poor_angle_coverage: {act: pair('转一下盘', 'Turn the disc'),
-    why: pair('彩色条纹只盖住盘的一小块。转一下盘或换个角度，让条纹绕得更全。', 'The colour pattern covers only a small part of the disc. Turn the disc or change the angle so it reaches further round.')},
+    why: pair('彩色条纹只盖住盘的一小块。转盘或换角度重拍。', 'The colour pattern covers only a small part of the disc. Tilt until it reaches further round.')},
   poor_radius_coverage: {act: pair('补内外圈', 'Cover inner and outer rings'),
-    why: pair('条纹没从内圈铺到外圈。调一下倾斜角度，让内圈和外圈都出现彩色条纹。', 'The pattern does not reach from the inner to the outer rings. Change the tilt so both show colour.')},
+    why: pair('条纹没从内圈铺到外圈。调整倾角，让两圈都显色。', 'The pattern does not reach from the inner to the outer rings. Tilt for colour on both.')},
   large_residual: {act: pair('拍全盘', 'Show the whole disc'),
-    why: pair('条纹位置和预期对不上。拍全盘、别被手或物体挡住，确认拍的是这次刻的标靶盘。', 'The pattern does not fit the expected positions. Show the whole, unobstructed disc, and check it is this run’s target disc.')},
+    why: pair('条纹位置和预期对不上。核对标靶盘，拍全盘，别遮挡。', 'The pattern does not fit the expected positions. Check the target and keep it fully in view.')},
   unstable_L: {act: pair('转一下盘', 'Turn the disc'),
     why: pair('同一张照片里不同部分读数不一致。转一下盘重拍。', 'Different parts of this photo disagree. Turn the disc and retake.')},
   shape_not_1_over_r: {act: pair('转一下盘', 'Turn the disc'),
-    why: pair('内外圈给出的结果对不上。确认是这次刻的标靶盘，转一下盘重拍。换了几个角度都这样，就不是拍的问题：这台光驱刻出的图可能本身是 S 形弯的，照片修不了，按手册的网格盘方法标定。', 'Inner and outer rings disagree. Check it is this run’s target disc, turn it and retake. If several angles all say this, the photos are not the problem: this drive may burn pictures with an S-shaped bend, which photos cannot correct. Calibrate with the grid disc method in the manual.')},
+    why: pair('内外圈给出的结果对不上。核对标靶盘，转盘重拍。多角度都失败，图案可能弯成 S 形，改用手册里的网格盘标定。', 'Inner and outer rings disagree. Check the target, turn it and retake. If several angles fail, the pattern may have an S-bend. Use the manual’s grid disc method.')},
   unreadable_image: {act: pair('重新发送', 'Send again'),
     why: pair('这张图片打不开。重新拍，或在相册里导出 JPEG 再发。', 'The image could not be opened. Retake, or export a JPEG from your photos and send that.')},
   duplicate_photo: {act: pair('换个角度', 'Change the angle'),
-    why: pair('这张和另一张是同一张照片。转一下盘，拍一张新的。', 'This is the same picture as another one. Turn the disc and take a new one.')},
+    why: pair('这张和另一张是同一张照片。转盘重拍。', 'This is the same picture as another one. Turn the disc and retake.')},
 };
 const unknownReason = photo => ({act: pair('重拍', 'Retake'),
   why: pair(photo.reason || '读不准这张照片。转一下盘再拍一张。', photo.reason || 'This photo could not be read reliably. Turn the disc and take another.')});
 const ringsRetake = {act: pair('正对一点', 'Face the disc more directly'),
   why: pair('这张没认出圆环。正对一点、离远一点重拍。', 'The rings could not be found. Face the disc more directly and move back a little, then retake.')};
 const angleRetake = {act: pair('转一下盘', 'Turn the disc'),
-  why: pair('彩色条纹只有半边看得清。把盘转四分之一圈，或换个光源方向再拍。', 'The colour pattern is only clear on one side. Turn the disc a quarter turn or move the light, then retake.')};
+  why: pair('只有半边清楚。转四分之一圈或换个光照方向再拍。', 'Only one side is clear. Turn the disc a quarter turn or move the light and retake.')};
 const radiusRetake = {act: pair('补内外圈', 'Cover inner and outer rings'),
-  why: pair('内圈或外圈太暗。调一下倾斜角度，让内圈和外圈都出现彩色条纹。', 'The inner or outer rings are too dark. Change the tilt until both show the colour pattern.')};
+  why: pair('有一圈太暗。调到内外圈都显色再拍。', 'One ring is too dark. Tilt until both show colour and retake.')};
 // The core read the pattern band by band (photo --phi-correction) and found it bent inside a ring band, like < or >:
 // one along-track constant cannot describe it, so the shape checks refuse it however the disc is photographed.
 export const bentRetake = {act: pair('不是拍法问题', 'Not a shooting problem'),
-  why: pair('条纹读到了，但图案在环带里弯了（像 < 或 >），一个沿轨常数描述不了。这不是拍法问题，重拍没用。',
-    'The pattern was read, but it bends inside the ring bands (like < or >), so one along-track constant cannot describe it. This is not a shooting problem; retaking will not help.')};
+  why: pair('条纹弯成了 < 或 >，无法统一校正，重拍也没用。',
+    'The bands bend into < or > shapes. One correction can’t fix them. Retaking won’t help.')};
 // Refusals a bend explains: the pattern was found, but its shape did not fit. Not for a disc that was not found or
 // a pattern too faint or too small to see, where another photo can still help.
 const BENT_EXPLAINS = ['geometry', 'consistency'];
@@ -163,7 +163,7 @@ export function photoStage(photo = {}, listing = {}) {
     const own = a?.state === 'done' && inRead && Number.isFinite(a.seconds) ? seconds(a.seconds) : null;
     const outlier = ok && outliersOf(listing).some(o => o.id === photo.id);
     if (outlier) return {stage: 'outlier', act: pair('和多数不一致', 'Outside the majority'),
-      why: pair('这张自己读得出来，但读数和多数照片对不上，没参与取值。建议转一下盘重拍这张。', 'This photo reads fine on its own, but its value does not match the majority, so it was left out. Turn the disc and retake it.'),
+      why: pair('这张和多数读数不符，未采用。转盘重拍。', 'This reading differs from the majority and was excluded. Turn the disc and retake.'),
       seconds: took, when: after ? pair(`收到后 ${after.zh} 读完`, `read ${after.en} after it arrived`) : pair('', '')};
     return {stage: ok ? 'ok' : 'retake', act: r.act, why: r.why, seconds: took,
       when: after ? pair(`收到后 ${after.zh} 读完${own ? `（读取本身 ${own.zh}）` : ''}`, `read ${after.en} after it arrived${own ? ` (the read itself took ${own.en})` : ''}`) : pair('', '')};
@@ -185,12 +185,12 @@ export function photoStage(photo = {}, listing = {}) {
 // Whether the computer's photo step is open on this run. Only that page starts a read.
 export function deskWords(listing = {}) {
   if (listing.desk_elsewhere) return {state: 'elsewhere', words: pair(
-    '电脑已经换到另一次标定。在电脑上重新扫码；这个页面发的照片只算到原来那一次，不会挂到新的上。',
-    'The computer has moved to another calibration. Scan its new code; photos sent here stay with the earlier run and never join the new one.')};
+    '电脑已换到另一次标定。请重新扫码，否则照片仍归上一次。',
+    'Calibration changed on the computer. Scan its new code or photos will go to the previous session.')};
   const waiting = (listing.photos || []).some(p => !p.verdict) && listing.analysis?.state !== 'reading';
   if (waiting && (listing.desk_age === null || listing.desk_age === undefined || listing.desk_age > 12)) return {state: 'closed', words: pair(
-    '照片已存在电脑上，但电脑上的“拍照”这一步没打开，所以还没开始读。在电脑上回到标定的拍照步骤，会自动读取。',
-    'Your photos are saved on the computer, but its photo step is not open, so nothing is being read. Open the calibration’s photo step on the computer and it reads them by itself.')};
+    '照片已存在电脑上，但电脑上的“拍照”这一步没打开。打开后会自动读取。',
+    'Your photos are saved on the computer, but its photo step is not open. Open the calibration’s photo step to start reading.')};
   return {state: 'open', words: pair('', '')};
 }
 
@@ -215,11 +215,11 @@ const mm = v => Number.isFinite(v) ? `${v >= 0 ? '+' : '−'}${Math.abs(v).toFix
 export const sliderWords = {
   open: pair('手动对齐', 'Align manually'),
   advanced: pair('自动读不出时：手动对齐（进阶）', 'If the automatic read fails: align by hand (advanced)'),
-  why: pair('大多数时候用不到。只有照片都读不出来时才用：在选中的照片上叠一层圆环，拖下面两个滑块，让圆环和盘上的彩色条纹重合，就能手动得到沿轨常数。照片要先读完才能叠图。', 'Most people never need this. Use it only when no photo can be read: an overlay of rings is drawn on the selected photo, and you drag the two sliders until the rings sit on the disc’s colour bands. That gives the along-track constant by hand. The photo has to finish reading first.'),
+  why: pair('等照片读完。都读不出时，拖动两个滑块，让圆环对准条纹。', 'Wait for reading to finish. If all photos fail, use both sliders to line up the rings with the bands.'),
   close: pair('关闭手动对齐', 'Close manual alignment'),
   save: pair('保存人工沿轨常数', 'Save manual L'),
   loading: pair('正在取这张照片的盘缘和圆环位置…', 'Getting the disc edge and ring positions…'),
-  unavailable: pair('这张照片还不能叠图。等读取完成，或换一张拍全盘的照片再试。', 'The overlay is unavailable for this photo. Wait for the read, or try another photo that shows the whole disc.'),
+  unavailable: pair('请等读取完成，或换张拍全盘的照片。', 'Wait for reading to finish or try a photo of the whole disc.'),
   scoreError: pair('暂时读不到对齐分数。', 'Alignment score is temporarily unavailable.'),
   saving: pair('正在保存人工沿轨常数…', 'Saving manual L…'),
   saveError: pair('人工值没能保存。请再试一次。', 'Could not save the manual value. Try again.'),
@@ -246,13 +246,13 @@ export function manualSavedWords(decision) {
 
 // Why the core did not accept a group of photos (photo.photo_agreement), as what to do next.
 export const agreementReasons = {
-  same_pose: pair('几张照片的角度太接近（盘面转角相差不到 10°），不能互相印证。把盘转四分之一圈再拍一张。',
-    'The photos are too close in angle (less than 10° of disc rotation apart), so they cannot check each other. Turn the disc a quarter turn and take another.'),
+  same_pose: pair('盘面转角相差不到 10°。把盘转四分之一圈再拍。',
+    'The photos are too close in angle (under 10°). Turn the disc a quarter turn and take another.'),
   duplicate_photo: pair('有两张其实是同一张原图。转一下盘，拍一张新的。', 'Two of them are the same original picture. Turn the disc and take a new one.'),
   unknown_spread_or_pose: pair('读数缺少一致性范围或盘面转角，不能判断。再拍一张不同角度的。', 'A reading lacks its spread or disc angle, so agreement cannot be checked. Take another from a different angle.'),
   unknown_photo_input: pair('有照片的原图记录不完整。重新发送原图再读一次。', 'A photo’s original is not recorded. Send the original again and reread.'),
-  ambiguous_majority: pair('读数分成了两派，各占一样多，没有多数。请再拍几张不同角度的。', 'The readings split into two equal camps with no majority. Take a few more from different angles.'),
-  group_not_ok: pair('两张一致，但读取器的整组检查没有通过。再拍一张不同角度的。', 'The photos agree, but the reader’s group check did not pass. Take another from a different angle.'),
+  ambiguous_majority: pair('两组读数一样多。换几个角度再拍。', 'Tie, no majority. Take more photos at different angles.'),
+  group_not_ok: pair('两张一致，但整组没通过。换个角度再拍一张。', 'Two agree but failed the reader’s group check. Try another angle.'),
 };
 
 // Whether the along-track constant (L) is adopted from this read. States follow the core's majority rule:
@@ -274,8 +274,8 @@ export function adoptionWords(adoption = {}, photos = []) {
     case 'provisional': {
       const v = mm(adoption.provisional_mm);
       return {state: 'provisional', title: pair('暂定', 'Provisional'),
-        body: pair(`临时 L${v ? ' ' + v : ''}，尚未采用。只有一张照片读出来；转一下盘，再拍一张不同角度的，两张一致才采用。用同一张盘，不用重刻。`,
-          `Provisional L${v ? ' ' + v : ''}, not adopted. Only one photo was read; turn the disc and take another from a different angle. Two that agree are adopted. Same disc, no new burn.`)};
+        body: pair(`只有一张读出偏移${v ? ' ' + v : ''}，尚未采用。转盘再拍一张不同角度的照片，两张一致才采用。不用重刻。`,
+          `Only one photo was read. Offset${v ? ' ' + v : ''} is provisional until two angles agree. Turn and retake. Same disc, no new burn.`)};
     }
     case 'disagree': {
       const two = okCount === 2;
@@ -296,8 +296,8 @@ export function adoptionWords(adoption = {}, photos = []) {
     default: {
       const any = photos.length, read = photos.filter(p => p.verdict).length;
       return {state: 'none', title: pair(any ? (read ? '还没有可用的' : '等待读取') : '还没有照片', any ? (read ? 'Nothing usable yet' : 'Waiting to read') : 'No photos yet'),
-        body: any ? (read ? pair('按每张下面写的做，再拍一张。需要至少两张不同角度、读数一致的照片。', 'Follow the advice under each photo and take another. At least two photos from different angles that agree are needed.')
-          : pair('电脑收到照片后才读，读完才知道能不能用。', 'The computer reads each photo after it arrives; only then is it known whether it can be used.'))
+        body: any ? (read ? pair('按提示重拍。至少两张不同角度的照片读数要一致。', 'Follow the advice under each photo. At least two photos from different angles must agree.')
+          : pair('等电脑读完照片。', 'Wait for the computer to finish reading the photos.'))
           : pair('拍第一张。至少要两张不同角度、读数一致的照片。', 'Take the first photo. At least two from different angles that agree are needed.')};
     }
   }
@@ -308,9 +308,9 @@ export function adoptionWords(adoption = {}, photos = []) {
 export const applicationReasons = {
   no_photo: pair('还没有照片结果。', 'No photo result yet.'),
   verdict_not_ok: pair('照片还没有被采用。', 'The photos are not adopted yet.'),
-  unknown_disc: pair('没填标靶盘号，不会用到出图上。在上面填这张标靶盘的编号，再读一次。', 'No target disc number, so it is not used for pictures. Enter this target disc’s number above and read again.'),
+  unknown_disc: pair('没填标靶盘号，出图不会用这次修正。填好编号再读一次。', 'No target disc number. Enter this target disc’s number and reread to apply the correction.'),
   different_disc: pair('这些照片属于不同的标靶盘，不能合在一起。', 'These photos belong to different target discs and cannot be combined.'),
-  unknown_burn_path: pair('不知道这张标靶盘是用哪台刻录器、什么程序和模式刻的，所以不能说已修正。用这一页刻标靶盘，刻录信息会自动记下。', 'It is not known which burner, program and mode burned this target disc, so no correction can be claimed. Burn the target from this page and the details are recorded.'),
+  unknown_burn_path: pair('缺刻录器、程序或模式，不能确认修正。用此页面刻标靶盘可自动记录。', 'It is not known which burner, program and mode were used. Correction unconfirmed. Burn the target from this page to record them.'),
   unknown_drive: pair('测量记录里没有光驱身份，不能确认是同一台光驱。', 'The measurement does not record the drive, so it cannot be matched.'),
   different_drive: pair('照片对应的是另一台光驱或另一台电脑。', 'The photos belong to another drive or computer.'),
   different_run: pair('照片对应的是另一次测量，或测量已经改过。', 'The photos belong to another measurement, or the measurement changed.'),
@@ -319,12 +319,12 @@ export const applicationReasons = {
   unsupported_model: pair('这种测量模型（CLV）没有可修正的角度映射。', 'This measurement model (CLV) has no angle map to correct.'),
   unknown_reader: pair('读取器版本对不上，不采用。', 'The reader version does not match, so it is not used.'),
   unknown_channel_bit_length: pair('测量里缺少通道位长度，DVD 换算不了。', 'The measurement lacks the channel bit length needed for DVD.'),
-  missing_L: pair('结果里没有 L。', 'The result has no L.'),
-  inconsistent_L: pair('记录里的 L 前后不一致，不采用。', 'The recorded L is inconsistent, so it is not used.'),
+  missing_L: pair('缺少位置偏移值。', 'Missing offset.'),
+  inconsistent_L: pair('偏移记录不一致，不采用。', 'Conflicting offsets. No correction applied.'),
   invalid_photo: pair('照片记录读不出或不完整。', 'The photo record is unreadable or incomplete.'),
-  invalid_manual_L: pair('人工沿轨常数超出了这次测量可以用的范围。', 'The manual along-track constant is outside the range this measurement can use.'),
+  invalid_manual_L: pair('手动调整超出测量范围。', 'Manual offset outside the measured range.'),
   opted_out: pair('这次出图选择了不用照片修正。', 'This picture opted out of the photo correction.'),
-  invalid_saved_photo_L: pair('ISO 旁保存的 L 记录校验不通过，没有沿用。', 'The L saved beside the ISO failed its check and was not reused.'),
+  invalid_saved_photo_L: pair('ISO 旁的偏移记录未通过检查，未使用。', 'The offset saved with the ISO failed its check and was skipped.'),
   missing_image_record: pair('没有找到这张 ISO 的出图记录。', 'This ISO’s image record was not found.'),
   ...agreementReasons,
   one_photo_provisional: pair('只有一张照片，临时值不会用。', 'Only one photo; a provisional value is never used.'),
@@ -350,16 +350,16 @@ export function applicationWords(app = {}, media = 'cd') {
     const zh = lUnits(app, media, 'zh'), en = lUnits(app, media, 'en');
     const disc = app.disc_id ? `（${dvd ? '检查盘' : '标靶盘'} ${app.disc_id}）` : '', discEn = app.disc_id ? ` (${dvd ? 'check' : 'target'} disc ${app.disc_id})` : '';
     const source = manualSourceWords(app.origin);
-    if (source) return {applied: true, words: pair(`出图会用 L ${zh}（${source.zh}）。`, `Pictures will use L ${en} (${source.en}).`)};
+    if (source) return {applied: true, words: pair(`出图时校正 ${zh}（${source.zh}）。`, `Pictures will use an offset of ${en} (${source.en}).`)};
     if (dvd && app.completion_blocks && Number.isInteger(app.suggested_completion_sectors)) {
       const timing = completionWords(app.completion_blocks), option = `--completion-sectors ${app.suggested_completion_sectors}`;
       return {applied: true, words: pair(
-        `${timing.zh}照片已把这段偏移计入 L ${zh}，这张盘可以直接出图。以后用这台光驱测量时，加 ${option}，也可以把这个值登记到 presets/drives.json 的 dvd_read_completion 里。`,
-        `${timing.en} The measured L ${en} includes this offset. You can generate the picture now. For future measurements use ${option} or record it under dvd_read_completion in presets/drives.json.`)};
+        `${timing.zh}偏移 ${zh} 已含修正，可直接出图。下次用此光驱测量，加 ${option}，或在 presets/drives.json 里设置 dvd_read_completion。`,
+        `${timing.en} The offset ${en} accounts for this. You can make the picture now. Next time, use ${option} or set dvd_read_completion in presets/drives.json.`)};
     }
-    return {applied: true, words: pair(`出图会用 L ${zh}${disc}。`, `Pictures will use L ${en}${discEn}.`)};
+    return {applied: true, words: pair(`出图时校正 ${zh}${disc}。`, `Pictures will use an offset of ${en}${discEn}.`)};
   }
-  const why = applicationReasons[app.reason] || pair('出图不会用这次的照片 L。', 'Pictures will not use this photo L.');
+  const why = applicationReasons[app.reason] || pair('出图时不使用这次照片修正。', 'This photo correction won’t be applied.');
   // DVD calls its photographed disc the check disc
   const named = media !== 'cd' ? pair(why.zh.replaceAll('标靶盘', '检查盘'), why.en.replaceAll('target disc', 'check disc')) : why;
   return {applied: false, words: named};
@@ -370,32 +370,32 @@ export function photoLWords(photoL = {}, media = 'cd', {reopened = false} = {}) 
     const zh = lUnits(photoL, media, 'zh'), en = lUnits(photoL, media, 'en');
     const version = photoL.reader_version ? ` · reader ${photoL.reader_version}` : '';
     const source = manualSourceWords(photoL.origin);
-    if (source) return pair(`这张 ISO 使用 L ${zh}（${source.zh}）。`, `This ISO uses L ${en} (${source.en}).`);
-    return reopened ? pair(`沿用此 ISO 已保存的 L ${zh}${version}。`, `Reusing the L saved with this ISO: ${en}${version}.`)
-      : pair(`这张 ISO 用了照片 L ${zh}${version}。`, `This ISO uses photo L ${en}${version}.`);
+    if (source) return pair(`ISO 已用偏移 ${zh}（${source.zh}）。`, `ISO offset: ${en} (${source.en}).`);
+    return reopened ? pair(`沿用 ISO 保存的偏移 ${zh}${version}。`, `Reusing the saved ISO offset of ${en}${version}.`)
+      : pair(`ISO 已用照片修正 ${zh}${version}。`, `Photo correction applied to ISO: ${en}${version}.`);
   }
-  const why = applicationReasons[photoL?.reason] || pair('这张 ISO 没有用照片修正。', 'This ISO has no photo correction.');
-  return pair(`这张 ISO 没有用照片 L：${why.zh}`, `This ISO has no photo L: ${why.en}`);
+  const why = applicationReasons[photoL?.reason] || pair('原因未知。', 'Reason unknown.');
+  return pair(`ISO 未用照片修正：${why.zh}`, `No photo correction in this ISO: ${why.en}`);
 }
 
-const wholeDisc = pair('整张盘都在画面里，四周留一点边。', 'Keep the whole disc in frame, with a little margin.');
-const sameDisc = pair('重拍用同一张标靶盘，不用重新刻。', 'Retakes use the same target disc; nothing is burned again.');
+const wholeDisc = pair('拍下整张盘，四周留边。', 'Leave a margin around the whole disc.');
+const sameDisc = pair('重拍用原盘，不用重刻。', 'Retake with the same disc. No new burn needed.');
 
 // The shooting method that works in an ordinary room (from users' own shots).
 export const shootingTips = [
-  pair('打开闪光灯：在相机里把闪光灯设成“开”，不要用“自动”。房间的灯可以开着。', 'Turn the flash on: set it to On in the camera, not Auto. Room lights can stay on.'),
-  pair('房间有吸顶灯：背对它站，让灯在你身后。', 'With a ceiling lamp: stand with your back to it, so it is behind you.'),
-  pair('盘数据面朝上，朝自己转 20–30°，让彩色条纹出来。', 'Data side up, tilt the disc 20–30° towards you until the colour bands show.'),
-  pair('盘上出现吸顶灯的白色圆形反光，就微调角度避开它。', 'If the lamp makes a round white glare on the disc, tilt a little to move it off.'),
+  pair('闪光灯设为“开”，别用“自动”。室内灯可开。', 'Turn the flash on. Avoid Auto. Room lights can stay on.'),
+  pair('背对吸顶灯站。', 'Stand with the ceiling lamp behind you.'),
+  pair('数据面朝上，朝自己倾斜 20–30°，直到出现彩色条纹。', 'Data side up, tilt 20–30° towards you until colour bands appear.'),
+  pair('微调角度，避开白色圆形反光。', 'Tilt slightly to avoid round white reflections.'),
   wholeDisc,
-  pair('每拍一张都转一下盘，换个角度。' + photoCountAdvice.zh, 'Turn the disc between shots. ' + photoCountAdvice.en),
+  pair('每拍一张转一下盘。' + photoCountAdvice.zh, 'Rotate between shots. ' + photoCountAdvice.en),
   sameDisc,
 ];
 
 export const cdShootingTips = [
-  pair('打开闪光灯：在相机里把闪光灯设成“开”，不要用“自动”。房间的灯可以开着。', 'Turn the flash on: set it to On in the camera, not Auto. Room lights can stay on.'),
-  pair('房间有吸顶灯：背对它站，让灯在你身后。', 'With a ceiling lamp: stand with your back to it, so it is behind you.'),
-  pair('标靶盘数据面朝上，朝自己转 20–30°，让彩色条纹出来；盘上有灯的白色圆形反光就微调避开。', 'Target disc data side up, tilted 20–30° towards you until the colour bands show; nudge it so no round white glare sits on the disc.'),
+  pair('闪光灯设为“开”，别用“自动”。室内灯可开。', 'Turn the flash on. Avoid Auto. Room lights can stay on.'),
+  pair('背对吸顶灯站。', 'Stand with the ceiling lamp behind you.'),
+  pair('标靶盘数据面朝上，朝自己倾斜 20–30°，让条纹显色，避开白斑。', 'Target data side up, tilt 20–30° towards you for clear colour bands without glare.'),
   wholeDisc,
   pair('每张之间把盘转 60–120°。' + photoCountAdvice.zh, 'Rotate the disc 60–120° between shots. ' + photoCountAdvice.en),
   sameDisc,

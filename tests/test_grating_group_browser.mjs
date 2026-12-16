@@ -149,7 +149,7 @@ async function checkAnglePreview() {
   for (const [index, angle] of [0, 6].entries()) {
     await settledPreview(angle);
     assert.deepEqual(await evaluate(`[...${preview}.querySelectorAll('figcaption')].map(node => node.textContent)`),
-      [`目标 · 第 ${index+1} 张`, '模型预测，不是照片。']);
+      [`目标 · 第 ${index+1} 张`, '模拟效果']);
     await checkCaptionAlignment();
     await evaluate(`${preview}.scrollIntoView({block:'center', behavior:'instant'})`);
     await captureThemes(index ? 'grating-preview-angle2' : 'grating-preview');
@@ -160,7 +160,7 @@ async function checkAnglePreview() {
   await evaluate(`document.querySelector('.ed-panel-picker [data-panel="tone"]').click()`);
   await until(`${preview}.querySelector('img').getBoundingClientRect().width > 0`, 'visible phone preview');
   await checkCaptionAlignment();
-  assert.equal(await evaluate(`${preview}.querySelectorAll('figcaption')[1].textContent`), 'Model prediction, not a photo.');
+  assert.equal(await evaluate(`${preview}.querySelectorAll('figcaption')[1].textContent`), 'Simulated view');
   await evaluate(`${preview}.scrollIntoView({block:'center', behavior:'instant'})`);
   await capture('grating-preview-narrow-en');
   await evaluate(`document.querySelector('.ed-panel-picker [data-panel="tone"]').click()`);
@@ -245,7 +245,7 @@ async function checkMotion(third) {
   await click('.ed-panel-picker [data-panel="tone"]');
   await until(`document.querySelector('[data-motion-flat]')?.textContent === 'Lay flat'`, 'narrow English motion preview');
   await click('[data-motion-flat]');
-  assert.match(await evaluate(`document.querySelector('.grating-motion-preview').textContent`), /Model prediction, not a photo/);
+  assert.match(await evaluate(`document.querySelector('.grating-motion-preview').textContent`), /Simulated view/);
   await capture('grating-motion-preview-narrow-en');
   await click('[data-grating-view="edit"]');
   await capture('grating-motion-edit-narrow-en');

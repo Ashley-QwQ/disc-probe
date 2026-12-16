@@ -17,8 +17,8 @@ export const needsCdPhoto = (item, media) => media === "cd" && calibrated(item) 
 
 export function importedPresetWords(lang) {
   return lang === "en"
-    ? "You can make the burn file directly from this preset. To make a check disc, first measure this batch with DP."
-    : "可以用这个预设直接生成成品。想刻检查盘，先用 DP 实测这批盘。";
+    ? "You can make the burn file directly. For a check disc, measure this batch with DP first."
+    : "可直接生成成品。刻检查盘前请用 DP 实测这批盘。";
 }
 
 export function sameMaker(a, b) {

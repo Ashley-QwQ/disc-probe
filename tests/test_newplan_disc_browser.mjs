@@ -19,8 +19,8 @@ const edge = selectBrowser({legacy: ['KIT_TEST_BROWSER']});
 const profile = join(temp, 'edge');
 const cases = [
   {key: 'blank', lang: 'zh', theme: 'light', words: /空白盘.*RITEKF1/, disc: {kind: 'DVD-R Sequential', blank: true, mid: 'RITEKF1'}},
-  {key: 'rom', lang: 'en', theme: 'dark', words: /finalized \(DVD-ROM\).*Swap in a blank/, disc: {kind: 'DVD-ROM', blank: false, closed: true}},
-  {key: 'written', lang: 'zh', theme: 'dark', words: /已经刻过，尚未封盘.*换一张空白盘/, disc: {blank: false, closed: false}},
+  {key: 'rom', lang: 'en', theme: 'dark', words: /Finalized \(DVD-ROM\).*switch to a blank/, disc: {kind: 'DVD-ROM', blank: false, closed: true}},
+  {key: 'written', lang: 'zh', theme: 'dark', words: /已有内容，尚未封盘.*换空白盘/, disc: {blank: false, closed: false}},
   {key: 'rw', lang: 'en', theme: 'light', words: /rewritable disc has data.*Erase it/, disc: {blank: false, rewritable: true}},
   {key: 'empty', lang: 'en', theme: 'light', words: /No disc in the drive/, disc: {present: false, tray: 'empty'}},
   {key: 'tray-open', lang: 'zh', theme: 'dark', words: /光驱托盘开着/, disc: {present: false, tray: 'open'}},

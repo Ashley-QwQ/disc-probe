@@ -67,10 +67,11 @@ try{
   const notice=q('.fx-notice');
   check(!notice.hidden,'first visit shows the note');
   check(qa('.fx-notice h3').length===3,'three parts');
-  check(/永远不做/.test(notice.textContent)&&/不上传/.test(notice.textContent),'says it never uploads');
+  check(/只下载，不上传任何信息，不计数、不追踪，不自动拨号/.test(notice.textContent),'says it never uploads');
   check(calls.length===0,'nothing fetched before the note is answered');
   check(q('.fx-src input').value===''&&q('.fx-src input').placeholder==='默认（GitHub 仓库）','Chinese default source');
   language='en'; dispatchEvent(new Event('dp-lang'));
+  check(/Downloads only.*No personal information is sent.*No tracking, counting or automatic calls/.test(notice.textContent),'English privacy notice');
   check(q('.fx-src input').value===''&&q('.fx-src input').placeholder==='Default (GitHub repository)','English default source');
   language='zh'; dispatchEvent(new Event('dp-lang'));
   const input=q('.fx-src input');

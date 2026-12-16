@@ -112,7 +112,7 @@ try {
     window.disc={present:true,media:'dvd',kind:'DVD-R Sequential',mid:'MCC 004 · AZO',sectors:2297888,blank:true};
     review.api.driveDisc=()=>disc;review.api.readDisc=async()=>({...disc});
     document.documentElement.dataset.motion='off';await review.newplan.start(review.api);`);
-  await until('document.querySelector(".np-disc-help").textContent.includes("光驱里认出")','recognised drive');
+  await until('document.querySelector(".np-disc-help").textContent.includes("空白盘 ·")','recognised drive');
   await check('!document.querySelector(".np-choice") && !document.querySelector(".np-dial").inert && getComputedStyle(document.querySelector(".np-dial")).visibility==="visible" && document.querySelector(".np-face-text").textContent==="DVD-R"','dial always available, starts from drive');
   const typeBatch=async name=>evaluate(`document.querySelector('.np-batch').value=${JSON.stringify(name)};document.querySelector('.np-batch').dispatchEvent(new Event('input'));`);
   const batchKey=async key=>evaluate(`document.querySelector('.np-batch').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},bubbles:true,cancelable:true}));`);
@@ -140,7 +140,7 @@ try {
     await check(`const r=await import('./design/export-rules.mjs');const it=review.newplan.currentItem();
       const cat=[{id:'b-same-mid',mid:it.readMid||'RITEKF1',s:'good',geo:'results/geo-same/summary.json'}];
       return it.id.startsWith('new:') && !('mid' in it) && r.hasBatch(it) && r.geoChoice({item:it},cat,'results/geo-same/summary.json').source==='none';`,'new batch: own id, no mid, geoChoice none despite a same-MID measured batch');
-    await check('document.querySelector(".np-cal-text").textContent==="这批还没有参数：可以先画；要刻之前标定一次，或者带上已有参数" && document.querySelector(".np-cal-go").textContent==="标定这批" && !document.querySelector(".np-own").hidden && document.querySelector(".np-library").hidden && document.querySelector(".np-disc-help").textContent.includes("MCC 004 · AZO")','new batch status, links and MID');
+    await check('document.querySelector(".np-cal-text").textContent==="这批盘还没标定。可先画，刻前标定或导入参数" && document.querySelector(".np-cal-go").textContent==="标定这批" && !document.querySelector(".np-own").hidden && document.querySelector(".np-library").hidden && document.querySelector(".np-disc-help").textContent.includes("MCC 004 · AZO")','new batch status, links and MID');
     await until('!document.querySelector(".np-community").hidden','community hint for an unmeasured batch');
     await check('((n)=>n.textContent.includes("同 MID") && !n.textContent.includes("容量相同") && n.textContent.includes("不是 DP 测的") && n.textContent.includes("这批盘还没确认") && n.querySelector("a").href.startsWith("https://github.com/"))(document.querySelector(".np-community"))','MID hint (not capacity) with provenance and source link');
     await shot('new-batch-typed-'+theme,'disc');
@@ -170,7 +170,7 @@ try {
     await evaluate(`disc.mid='MCC 004 · AZO';await review.newplan.start(review.api);`);
     await until('document.querySelector(".np-disc-help").textContent.includes("MCC 004")','first disc again');
     await typeBatch('');
-    await check('document.querySelector(".np-cal-text").textContent==="没选盘：画好后要刻时再选" && document.querySelector(".np-cal-go").hidden && document.querySelector(".np-library").hidden && document.querySelector(".np-batch").placeholder===""','empty field sentence and no batch');
+    await check('document.querySelector(".np-cal-text").textContent==="可先画，刻前选盘" && document.querySelector(".np-cal-go").hidden && document.querySelector(".np-library").hidden && document.querySelector(".np-batch").placeholder===""','empty field sentence and no batch');
     await shot('empty-field-'+theme,'disc');
     await typeBatch('rItEk');
     await check(`Array.from(document.querySelectorAll('.np-matches [role=option] > span'), row => row.textContent).join('|')
@@ -247,7 +247,7 @@ try {
   await until('document.querySelector(".presetio-status").textContent.includes("已导入：4")','imports complete');
   await evaluate('document.getElementById("back").click()');
   await check('document.documentElement.dataset.mode==="newplan"&&document.querySelector(".np-batch").value==="DIS DVD 1"&&document.querySelector(".np-name").value==="我的作品"','first imported preset of current kind selected, name kept');
-  await check('/^参数来自 DIS 预设“.+”：不是 DP 测的，没有实测范围（DIS 只给标称半径），这批盘还没确认$/.test(document.querySelector(".np-cal-text").textContent)&&document.querySelector(".np-cal-go").hidden','import has its own unmeasured status without calibration nag');
+  await check('/^DIS 预设“.+”，只有标称范围，这批盘未经 DP 实测$/.test(document.querySelector(".np-cal-text").textContent)&&document.querySelector(".np-cal-go").hidden','import has its own unmeasured status without calibration nag');
   await evaluate('document.querySelector(".np-batch").focus()');
   await check('!document.querySelector(".np-matches").hidden && document.querySelector(".np-matches").textContent.includes("DIS DVD 1") && !document.querySelector(".np-matches").textContent.includes("DIS DVD 3")','archive-only batch not offered as geometry');
   await batchKey('Escape');
@@ -260,11 +260,11 @@ try {
   await evaluate(`await review.newplan.start(review.api);
     document.querySelector('[data-kind=cd]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
     const batch=document.querySelector('.np-batch');batch.value='DIS CD 0';batch.dispatchEvent(new Event('input'));`);
-  await check('document.querySelector(".np-cal-text").textContent.includes("沿轨常数未知")&&document.querySelector(".np-cal-go").hidden','CD import leaves along-track constant unknown');
+  await check('document.querySelector(".np-cal-text").textContent.includes("位置偏移未知")&&document.querySelector(".np-cal-go").hidden','CD import leaves along-track constant unknown');
   // New page keeps route tests isolated from animation/session tests.
   await open();
   await evaluate('await review.newplan.start(review.api);await import(new URL("design.js",document.baseURI));document.querySelector("[data-motion=on]").click()');
-  await until('document.querySelector(".np-disc-help").textContent.includes("光驱里认出")','read completed');
+  await until('document.querySelector(".np-disc-help").textContent.includes("空白盘 ·")','read completed');
   await evaluate('window.bagStart=performance.now();document.getElementById("next").click()');
   await check('getComputedStyle(document.querySelector(".np")).getPropertyValue("--bag-file").trim()==="640ms" && getComputedStyle(document.querySelector(".np")).getPropertyValue("--bag-drop").trim()==="360ms"','first bag is one second even with system reduced motion');
   await until('document.documentElement.dataset.mode==="design"','first bag finishes');

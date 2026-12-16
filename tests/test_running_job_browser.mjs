@@ -80,7 +80,7 @@ const navigationReady = `document.documentElement?.dataset.navigation === 'ready
 const inCal = `document.documentElement?.dataset.mode === 'cal'`;
 const inLobby = `!document.documentElement?.dataset.mode && document.documentElement?.dataset.home === 'lobby'`;
 const inLibrary = `!document.documentElement?.dataset.mode && document.documentElement?.dataset.home === 'library'`;
-const inGeometry = `${inCal} && ['Geometry', '测几何'].includes(document.querySelector('#job-name')?.textContent)`;
+const inGeometry = `${inCal} && ['Disc layout', '测盘面'].includes(document.querySelector('#job-name')?.textContent)`;
 const reopen = `!document.querySelector('#next').disabled && ['Return to calibration', '回到校准'].includes(document.querySelector('#next-text').textContent)`;
 
 async function screenshot(page, name) {
