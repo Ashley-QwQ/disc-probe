@@ -19,6 +19,7 @@ Reader:
 """
 from __future__ import annotations
 
+import functools
 import math
 import os
 
@@ -272,6 +273,40 @@ def _radial_profile(lg_small, H, radii):
     return prof, coh, float(m.mean())
 
 
+def _line_votes(x, y, dx, dy, ts, x0, y0, cell, nx, ny, block=64):
+    """How many points (x + dx t, y + dy t) fall in each cell of an ny by nx grid, as float32.
+
+    Cell numbers are made a few lines at a time, so the work stays in the processor cache. Only the cells the
+    lines can reach are counted, inside the grid or not, so no point needs a test; the grid is cut out after."""
+    reach = float(np.abs(ts).max())
+
+    def span(p, d, start):
+        first = math.floor(((p - np.abs(d) * reach).min() - start) / cell) - 1
+        return first, math.ceil(((p + np.abs(d) * reach).max() - start) / cell) + 2 - first
+
+    (left, width), (top, height) = span(x, dx, x0), span(y, dy, y0)
+    cells = np.empty((len(x), len(ts)), np.intp)
+    buf = np.empty((block, len(ts)), np.float32)
+    row, col = np.empty((2, block, len(ts)), np.int32)
+    for a in range(0, len(x), block):
+        n = min(block, len(x) - a)
+        for p, d, start, into in ((y, dy, y0, row[:n]), (x, dx, x0, col[:n])):
+            v = np.multiply(d[a:a + n, None], ts, out=buf[:n])
+            v += p[a:a + n, None]
+            v -= start
+            v /= cell
+            into[:] = v                                                  # towards zero, like astype(int)
+        row[:n] -= top
+        row[:n] *= width
+        row[:n] += col[:n]
+        np.subtract(row[:n], left, out=cells[a:a + n])
+    count = np.bincount(cells.ravel(), minlength=width * height).reshape(height, width)
+    acc = np.zeros((ny, nx), np.float32)
+    inside = count[max(0, -top):max(0, ny - top), max(0, -left):max(0, nx - left)]
+    acc[max(0, top):max(0, top) + inside.shape[0], max(0, left):max(0, left) + inside.shape[1]] = inside
+    return acc
+
+
 def concentric_hough(grey, max_edges=7000, seed=2):
     """Centre and shape of the concentric circles of a disc, from any arcs that show. An ellipse family with
     the right aspect and direction becomes circles under an affine map, and then every edge normal passes
@@ -304,14 +339,9 @@ def concentric_hough(grey, max_edges=7000, seed=2):
         gyr = (-sa * ux + ca * uy) * q
         n = np.hypot(gxr, gyr)
         gxr, gyr = gxr / n, gyr / n
-        X = rx[:, None] + gxr[:, None] * ts[None, :]
-        Y = ry[:, None] + gyr[:, None] * ts[None, :]
         x0, y0 = -2.0 * max(h, w), -4.0 * max(h, w)
-        ix = ((X - x0) / cell).astype(np.int32).ravel()
-        iy = ((Y - y0) / cell).astype(np.int32).ravel()
         nx, ny = int(4 * max(h, w) / cell), int(8 * max(h, w) / cell)
-        ok = (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny)
-        acc = np.bincount(iy[ok] * nx + ix[ok], minlength=nx * ny).reshape(ny, nx).astype(np.float32)
+        acc = _line_votes(rx, ry, gxr, gyr, ts, x0, y0, cell, nx, ny)
         acc = cv2.GaussianBlur(acc, (0, 0), 1.2)
         j = int(acc.argmax())
         jy, jx = np.unravel_index(j, acc.shape)
@@ -511,11 +541,33 @@ def initial_h(rgb_small, lg_small, design, focal_small, log=lambda *_: None):
     return out, info
 
 
+@functools.lru_cache(4)
+def _polar_lattice(radii, thetas):
+    """x and y of every (radius, angle), read-only; the arguments are the two float64 arrays' bytes."""
+    rr, tt = np.meshgrid(np.frombuffer(radii), np.frombuffer(thetas), indexing="ij")
+    x, y = rr * np.cos(tt), rr * np.sin(tt)
+    x.flags.writeable = y.flags.writeable = False
+    return x, y
+
+
+def _ring_means(pol):
+    """Mean over 30 samples (15 degrees) around every 15th of the 720 angles, NaN where half or more are missing.
+
+    The numbers are those of uniform_filter1d(size=30, mode="wrap") at [::15]: its running sums are exact here."""
+    m = np.isfinite(pol)
+
+    def mean(a):
+        part = a.reshape(len(a), 48, 15, -1).sum(2, dtype=np.float64)     # exact: 30 float32 logs fit a double
+        return ((part + np.roll(part, 1, 1)) / 30).astype(np.float32)
+
+    s, d = mean(np.where(m, pol, 0).astype(np.float32)), mean(m)
+    return np.where(d > 0.5, s / np.maximum(d, 1e-3), np.nan)
+
+
 def polar_sample(lg, H, radii, nt=NT, thetas=None):
     """Log colour on (radius, angle). Out of frame or clipped samples are NaN."""
     th = thetas if thetas is not None else np.arange(nt) * 2 * np.pi / nt
-    rr, tt = np.meshgrid(radii, th, indexing="ij")
-    x, y = rr * np.cos(tt), rr * np.sin(tt)
+    x, y = _polar_lattice(np.asarray(radii, float).tobytes(), np.asarray(th, float).tobytes())
     w = H[2, 0] * x + H[2, 1] * y + H[2, 2]
     u = ((H[0, 0] * x + H[0, 1] * y + H[0, 2]) / w).astype(np.float32)
     v = ((H[1, 0] * x + H[1, 1] * y + H[1, 2]) / w).astype(np.float32)
@@ -547,11 +599,7 @@ def refine_with_rings(lg, H, design, log=lambda *_: None):
     thetas = np.arange(720) * 2 * np.pi / 720
     for it, win in enumerate((2.6, 1.0, 0.5, 0.3)):
         pol = polar_sample(lg, H, radii, thetas=thetas)                  # (nr, 720, 3)
-        # sector means over 6 degrees: spokes average away, rings stay
-        m = np.isfinite(pol)
-        s = uniform_filter1d(np.where(m, pol, 0).astype(np.float32), size=30, axis=1, mode="wrap")
-        d = uniform_filter1d(m.astype(np.float32), size=30, axis=1, mode="wrap")
-        pol6 = np.where(d > 0.5, s / np.maximum(d, 1e-3), np.nan)[:, ::15]   # (nr, 48, 3): 15 degree means
+        pol6 = _ring_means(pol)                                          # (nr, 48, 3): spokes average away, rings stay
         th6 = thetas[::15]
         obs = []
         for R, half, guard in design.rings:
