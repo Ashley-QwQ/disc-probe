@@ -245,8 +245,8 @@ for(const missing of ['/api/phone-link','/api/photos']) {
   await x.wire.next();
   assert.equal(x.f.realPhase,'saved'); assert.equal(x.f.photoResult.L_frames,2.5);
   assert.equal(x.calls.filter(c=>c.action==='photo').length,1);
-  assert.match(x.nodes.get('cal').innerHTML,/L = 2.5 frames/);
-  assert.match(x.nodes.get('cal').innerHTML,/沿轨常数已写入/);
+  assert.match(x.nodes.get('cal').innerHTML,/2.5 frames/);
+  assert.match(x.nodes.get('cal').innerHTML,/已保存照片偏移量/);
   assert.doesNotMatch(x.nodes.get('cal').innerHTML,/尚未写入预设|CD photo calibration is not ready/);
   const save=x.calls.find(c=>c.action==='disexport');
   assert.equal(save.args.photo,'results/run-one/photo.json');
@@ -270,8 +270,8 @@ for (const reason of ['different_run','different_drive','verdict_not_ok','missin
   x.wire.enterPhoto(); await flush(); await x.wire.next();
   assert.equal(x.f.realPhase,'saved');
   assert.ok(x.calls.some(c=>c.action==='disexport'),'an existing preset must be re-exported for photo L');
-  assert.match(x.nodes.get('cal').innerHTML,/沿轨常数没写进去/);
-  assert.doesNotMatch(x.nodes.get('cal').innerHTML,/沿轨常数已写入|尚未写入预设/);
+  assert.match(x.nodes.get('cal').innerHTML,/未保存照片偏移量/);
+  assert.doesNotMatch(x.nodes.get('cal').innerHTML,/已保存照片偏移量|尚未写入预设/);
 }
 for(const photoVerdict of ['unsure','rejected']) {
   const x=fixture({photoVerdict,photos:[{id:'p1',url:'/1'}]}); x.wire.enterPhoto(); await flush(); await x.wire.next();

@@ -6,7 +6,6 @@ import { drawLampStage, lampStage } from "./design/lamp-stage.mjs";
 import { olderInUse, skippedRadiiWords } from "./guidance.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { cleanupWords, jobCleanup, remake, remakeWords } from "./iso-recipes.mjs";
-import { photoCountAdvice } from "./photowords.mjs";
 import { geometryId, importedPresetWords } from "./batches.mjs";
 import {loadModule} from "./kit/load-module.mjs";
 ﻿// The preview page: look at the disc as it will be written, then make the burn file. A mode of the
@@ -73,7 +72,7 @@ const STR = {
     v: { design: "设计稿", off: "标定有偏差时", look: "灯下的样子" },
     say: { design: "暗下来的内外圈不刻图。", off: "越靠边，图案扭得越明显。",
       look: "模拟灯光 · 角度变，颜色也会变。" },
-    checkH: "刻之前", checkDiscH: "先刻一张检查盘", checkDiscNote: "首次用这台光驱刻这批盘，建议拍照校正。" + photoCountAdvice.zh + "照片通过后，新生成的文件会自动校正偏移。", checkDiscGo: "生成检查盘并去刻录", checkDiscMaking: "正在生成检查盘…", nextMake: "下一步：生成并去刻录", nextCal: "下一步：先标定这批盘", making2: (p) => `正在生成${p == null ? "…" : ` ${p}%`}`,
+    checkH: "刻之前", checkDiscH: "先刻一张检查盘", checkDiscNote: "首次用这台光驱刻这批盘？拍照校正位置，再生成刻录文件。", checkDiscGo: "生成检查盘并去刻录", checkDiscMaking: "正在生成检查盘…", nextMake: "下一步：生成并去刻录", nextCal: "下一步：先标定这批盘", making2: (p) => `正在生成${p == null ? "…" : ` ${p}%`}`,
     checkDiscDone: "检查完成", checkDiscApplied: "已用照片校正这批盘的偏移。", checkDiscAgain: "重新生成检查盘",
     whyMaking: "生成中，可以回大厅",
     carryOn: "文件在后台生成。回到预览查看进度或去刻录。",
@@ -83,7 +82,7 @@ const STR = {
     eta: (s) => s >= 90 ? `约还要 ${Math.round(s / 60)} 分钟` : `约还要 ${Math.max(5, Math.round(s / 5) * 5)} 秒`,
     checkSummary: (n, warn) => warn ? `刻之前：${n} 项里 ${warn} 项要看` : `刻之前：${n} 项都好`,
     doneAway: "刻录文件生成好了：回到这件作品的预览就能去刻。", checkReady: "检查盘的刻录文件已生成。", checkBurn: "去刻检查盘", whyLevels: "灰阶要选 2 级才能刻", whyEmpty: "先放一张图",
-    ck: { imported_corrected: "DIS 预设，含转换修正，未经实测", imported: "DIS 预设，未经实测", batch: "这批盘标定过了", latest: "未选批次，用同类盘最近的测量", saved: "未选批次，沿用上次测量", none: "没有可用记录，先标定这批盘",
+    ck: { imported_corrected: "DIS 预设，含转换修正，未经实测", imported: "DIS 预设，未经实测", batch: "这批盘已标定", latest: "未选批次，用同类盘最近的测量", saved: "未选批次，沿用上次测量", none: "没有可用记录，先标定这批盘",
       incompatible: "这个 DIS 预设不能生成镜像。请标定或回设计页换批次。",
       range: "DIS 预设与可刻区重叠太少。请标定或回设计页换批次。",
       nominalRange: "图在 DIS 预设的名义范围内", nominalCut: "超出 DIS 预设范围的部分会裁掉",
@@ -100,15 +99,15 @@ const STR = {
       cell: (u) => `格子 ${u} µm`,
       inRange: "图都在可刻区内", outRange: "超出可刻区的部分会裁掉", measured: (r) => `（只刻实测范围 ${r[0].toFixed(1)}–${r[1].toFixed(1)} mm）`, lv2: "深浅两色，抖动模拟灰度", lv2pure: "纯黑白，深浅两色", lv4: "灰阶是 4 级，只能预览",
       blank: (n) => `光驱里是空白盘${n ? `（${n}）` : ""}`, written: "盘已刻过，到刻录页换空白盘", other: (n) => `批次不同（${n}），到刻录页换盘`,
-      kind: "盘种不符，到刻录页换盘", nodisc: "光驱空着，刻录时再放盘",
-      time: (m) => `刻录约 ${m} 分钟`, timeLater: "生成后估算用时", size: (b) => `文件 ${b}` },
+      kind: "盘种不符，到刻录页换盘", nodisc: "刻录时再放盘",
+      time: (m) => `刻录约 ${m} 分钟`, size: (b) => `文件 ${b}` },
     file: "刻录文件", fileNote: "先生成文件，再确认刻录。",
     make: "生成刻录文件", again: "重新生成", calibrate: "先标定这批盘", cancel: "取消", making: "正在生成…", made: "刻录文件已生成", madeExp: "实验纹理的刻录文件已生成：颜色没有验证过。", geoUsed: "几何",
     cancelled: "已取消，可以重新生成。", failed: "没有生成出来。", sectors: "扇区", where: "保存位置",
     details: "详细信息",
     cd: "CD 还没用照片校正，线条可能扭曲。回标定页拍照，或导出预设到 DIS 精细标定。",
     offH: "差一点会怎样", offNote: "调整外圈偏差，看图案怎么扭曲。",
-    offAt: "外圈偏多少", lookH: "灯下的样子", lookNote: "拖动太阳和手机调整光照和视角。",
+    offAt: "外圈偏多少", lookH: "灯下的样子", lookNote: "拖动太阳调光，拖动手机换视角。",
     photoLook: "照片感", flash: "闪光灯（关闭用室内灯）", wear: "灰尘和划痕", background: "背后是什么", hand: "手心", table: "暗桌面", roughNote: "按实拍照片加了反光、划痕和手机成像的瑕疵。",
     rotate: "转动盘片", exposure: "曝光", camera: "手机", height: "相机高度", lightHeight: "灯的高度", resetLook: "恢复默认位置",
     loading: "正在准备设计…", refining: "正在细化…", simError: "模拟没有完成，请返回设计页再试。", cdModel: "此模型适用于 DVD，暂不预测 CD 的外观。",
@@ -122,7 +121,7 @@ const STR = {
     say: { design: "The dimmed rings stay clear of artwork.",
       off: "The twist grows towards the edges.",
       look: "Simulated light · Colours shift with the angle." },
-    checkH: "Before burning", checkDiscH: "Burn a check disc first", checkDiscNote: "New drive or batch? Photograph the check disc to correct alignment. " + photoCountAdvice.en + " Corrections apply to new burn files once the photos pass.", checkDiscGo: "Make the check disc and burn it", checkDiscMaking: "Making the check disc…", nextMake: "Next: make the file and burn", nextCal: "Next: calibrate this batch first", making2: (p) => `Making the file${p == null ? "…" : ` ${p}%`}`,
+    checkH: "Before burning", checkDiscH: "Burn a check disc first", checkDiscNote: "New drive or batch? Photograph the check disc to correct alignment before making the burn file.", checkDiscGo: "Make the check disc and burn it", checkDiscMaking: "Making the check disc…", nextMake: "Next: make the file and burn", nextCal: "Next: calibrate this batch first", making2: (p) => `Making the file${p == null ? "…" : ` ${p}%`}`,
     checkDiscDone: "Check complete", checkDiscApplied: "Photo correction applied to this batch.", checkDiscAgain: "Make another check disc",
     whyMaking: "You can leave while the file is being made.",
     carryOn: "The file is being made in the background. Return to Preview for progress or to burn.",
@@ -149,15 +148,15 @@ const STR = {
       cell: (u) => `${u} µm grid`,
       inRange: "The picture is inside the burnable range", outRange: "Artwork outside the writable area will be cropped", measured: (r) => ` (measured area only, ${r[0].toFixed(1)}–${r[1].toFixed(1)} mm)`, lv2: "Two tones with dithering for greys", lv2pure: "Two tones, pure black and white", lv4: "4 grey levels: preview only",
       blank: (n) => `A blank disc is in the drive${n ? ` (${n})` : ""}`, written: "Recorded disc. Swap in a blank before burning.", other: (n) => `Different batch (${n}). Swap discs before burning.`,
-      kind: "Wrong disc type. Swap discs before burning.", nodisc: "Drive empty. Insert a disc at the burn step.",
-      time: (m) => `Burning takes about ${m} min`, timeLater: "Burn time available after generation", size: (b) => `File ${b}` },
+      kind: "Wrong disc type. Swap discs before burning.", nodisc: "Insert the disc at the burn step.",
+      time: (m) => `Burning takes about ${m} min`, size: (b) => `File ${b}` },
     file: "Burn file", fileNote: "Make the file, then confirm the burn.",
     make: "Make the burn file", again: "Make it again", calibrate: "Calibrate this batch first", cancel: "Cancel", making: "Making…", made: "Burn file ready", madeExp: "Experimental-texture burn file ready: the colours are unverified.", geoUsed: "Geometry",
     cancelled: "Cancelled. You can make it again.", failed: "The file wasn't made.", sectors: "sectors", where: "Saved at",
     details: "Details",
     cd: "Lines may twist on this CD. Return to calibration for photos, or export the preset for fine calibration in DIS.",
     offH: "What a small error does", offNote: "Adjust the outer edge to see how the picture twists.",
-    offAt: "Off at the outer edge", lookH: "Under a lamp", lookNote: "Drag the sun to move the light and the phone to change your view.",
+    offAt: "Off at the outer edge", lookH: "Under a lamp", lookNote: "Drag the sun to move the light or the phone to change your view.",
     photoLook: "Photo look", flash: "Flash (off: room lamp)", wear: "Dust and scratches", background: "Behind the disc", hand: "Hand", table: "Dark table", roughNote: "Reflections, scratches and phone-camera imperfections added from photo references.",
     rotate: "Turn the disc", exposure: "Exposure", camera: "Phone", height: "Camera height", lightHeight: "Light height", resetLook: "Reset the view",
     loading: "Preparing the design…", refining: "Refining…", simError: "Simulation failed. Return to Design and try again.", cdModel: "This model predicts DVD appearance. CD appearance is not available yet.",
@@ -238,6 +237,7 @@ function buildRight() {
   const burnWords = grating ? t.ck.grating(designPlan.layers.filter(layer => layer.group === grating.id).length)
     : effects === "experimental" ? t.ck.textures(textureCount, !!used) : c?.levels === 2 ? (c.pure ? t.ck.lv2pure : t.ck.lv2) : t.ck.lv4;
   const minutes = ready ? Math.max(1, Math.round((s.iso.bytes / ((ctx.media === "cd" ? 176400 : 1385000) * 8) + 90) / 60)) : null;
+  const fileInfo = [ready ? `${t.ck.time(minutes)} · ${t.ck.size(fmtBytes(s.iso.bytes))}` : "", c?.cellUm ? t.ck.cell(c.cellUm) : ""].filter(Boolean).join(" · ");
   const rows = !c ? [] : [c.geo === "batch", c.inRange, c.levels === 2, c.disc === "blank"];
   const checkSec = !c ? "" : `<section class="pv-list"><details class="pv-fold"${busy ? "" : " open"}><summary><h3>${busy ? t.checkSummary(rows.length, rows.filter((x) => !x).length) : t.checkH}</h3></summary><ul>` +
     (ctx.batchDeferred ? row(false, t.needBatch)
@@ -254,7 +254,7 @@ function buildRight() {
       `<details class="pv-more"><summary>${t.details}</summary><p class="note">${t.ck.fxMore}</p></details>` : "") +
     (c.photoPhi && !grating ? `<label class="chk pv-phi"><input type="checkbox" data-a="photophi" ${ctx.photoPhi ? "checked" : ""} ${busy ? "disabled" : ""}>${t.ck.phiTry}</label>` +
       `<details class="pv-more"><summary>${t.details}</summary><p class="note">${t.ck.phiMore(c.photoPhi.bend_rms_deg)}</p></details>` : "") +
-    `<p class="note mono">${[ready ? `${t.ck.time(minutes)} · ${t.ck.size(fmtBytes(s.iso.bytes))}` : t.ck.timeLater, c.cellUm ? t.ck.cell(c.cellUm) : ""].filter(Boolean).join(" · ")}</p>${busy ? "" : '<p class="pv-cores"></p>'}</details></section>`;
+    `${fileInfo ? `<p class="note mono">${fileInfo}</p>` : ""}${busy ? "" : '<p class="pv-cores"></p>'}</details></section>`;
   const mac = api.platform?.() === "darwin";
   const checkDiscSec = !mac && !ctx.batchDeferred && ctx.exportCheck && c && c.geo !== "none" && !c.nominal && !busy && s.phase !== "restoring" && checkApplied !== null
     ? `<section class="pv-checkdisc"><h3>${checkApplied ? t.checkDiscDone : t.checkDiscH}</h3>` +
@@ -297,7 +297,7 @@ function buildRight() {
   if (view === "off") viewSec = `<section><h3>${t.offH}</h3><p class="note">${t.offNote}</p>` +
     `<label class="pv-ctl"><span>${t.offAt}</span><input class="rng" type="range" min="0" max="2" step="0.05" value="${twist}" data-k="twist"><output class="mono">${twist.toFixed(2)}°</output></label></section>`;
   const bw = view === "look" && lampOf()?.mode?.() === "bw";
-  if (view === "look") viewSec = `<section><h3>${t.lookH}</h3><p class="note">${bw ? `${bwModeLabel(api.lang())} · ` : ""}${t.lookNote}</p>` +
+  if (view === "look") viewSec = `<section><h3>${t.lookH}</h3><p class="note">${t.lookNote}</p>` +
     (ctx.media === "cd" ? `<p class="note">${t.cdModel}</p>` :
       (lampOf() ? "" : `<div class="pv-photo-controls">` +
       ["photoLook", "flash"].map(k => `<label class="pv-check"><span>${t[k]}</span><input type="checkbox" data-photo="${k}" ${look[k] ? "checked" : ""} ${k !== "photoLook" && !look.photoLook ? "disabled" : ""}></label>`).join("") +

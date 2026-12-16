@@ -13,7 +13,7 @@ export const RIG_WORDS={
     why:'为什么要先选手机和高度',figLow:'这样拍',figHigh:'高一点',figSame:'同一块地方',
     phone:'你的手机',iphoneSub:'闪光灯离 1× 镜头 47.9 mm · 实测过',custom:'其他手机',customSub:'量闪光灯相对 1× 镜头的位置 · 未验证',
     right:'向右（mm）',up:'向上（mm）',useOffset:'确认闪光灯位置',
-    measure:'竖起手机，背面朝你。从 1× 镜头中心量到闪光灯中心，右、上为正，左、下为负。',
+    measure:'手机竖放，背面朝你。从 1× 镜头中心量到闪光灯中心，向左或向下填负数。',
     distanceNote:d=>`按 ${d} mm 估算，颜色可能有偏差。`,
     distanceBad:'两个数都要填。闪光灯到 1× 镜头的距离取整后须为 10–60 mm。',
     legacy:'对准图暂用 iPhone 17 Pro 的角度。填两个数更新。',
@@ -31,7 +31,7 @@ export const RIG_WORDS={
     why:'Why the phone and height come first',figLow:'Lower',figHigh:'Higher',figSame:'Same spot',
     phone:'Your phone',iphoneSub:'Flash 47.9 mm from the 1× lens · measured',custom:'Another phone',customSub:'Measure where the flash sits relative to the 1× lens · unverified',
     right:'Right (mm)',up:'Up (mm)',useOffset:'Confirm flash position',
-    measure:'Face the back of the upright phone. Measure centre to centre from the 1× lens to the flash. Right and up are positive, left and down negative.',
+    measure:'Phone upright, back facing you. Measure centre to centre from the 1× lens to the flash. Left and down are negative.',
     distanceNote:d=>`Estimated at ${d} mm. Colours may vary.`,
     distanceBad:'Enter both numbers. The distance from the flash to the 1× lens must round to 10–60 mm.',
     legacy:'Enter both offsets to replace the iPhone 17 Pro angle in the guide.',
@@ -60,10 +60,9 @@ const COLOUR_PICTURE_UI = {
     phone:'1. 你的手机', lookup:'按手机型号选择',
     used:mm=>`按 ${mm} mm 生成预览。`,
     height:'2. 拍摄高度', heightNote:'从桌面量到 1× 镜头。先试 22.3 cm。',
-    heightPick:'选好手机后可调高度。',
     chosenHeight:cm=>`当前高度为 ${cm} cm。`,
     preview:'3. 生成预览', generate:'生成颜色预览',
-    needsPose:'选机型或确认闪光灯位置，再选高度。',
+    needsPose:'先确认手机和高度。',
     poseLoading:'正在载入拍摄位置…', poseFailed:'没载入机位。重选手机或重新确认闪光灯位置。',
     needsPicture:'导入一张图片，或用画布上的示例。', pickPicture:'在图层列表中选中要上色的图片。',
     lockedPicture:'请先解锁选中的图片图层。',
@@ -83,10 +82,9 @@ const COLOUR_PICTURE_UI = {
     phone:'1. Your phone', lookup:'Choose a phone model',
     used:mm=>`The preview uses ${mm} mm.`,
     height:'2. Shooting height', heightNote:'Measure from the table to the 1× lens. Try 22.3 cm first.',
-    heightPick:'Set up your phone to unlock these heights.',
     chosenHeight:cm=>`The current height is ${cm} cm.`,
     preview:'3. Generate a preview', generate:'Generate colour preview',
-    needsPose:'Choose a model or confirm the flash position, then pick a height.',
+    needsPose:'Set the phone and height first.',
     poseLoading:'Loading this shooting position…', poseFailed:'Setup failed. Reselect the phone or confirm the flash position again.',
     needsPicture:'Import a picture or use the sample on the canvas.', pickPicture:'Select the picture to colour in the layer list.',
     lockedPicture:'Unlock the selected picture layer first.',
@@ -139,7 +137,7 @@ export function colourRigSteps(rig,data,lang,{offsetDraft,state,error}){
   </section>
   <section class="ed-rig-step">
     <h3>${w.height}</h3>
-    <p class="note quiet">${mm==null?w.heightPick:w.heightNote}</p>
+    ${mm==null?'':`<p class="note quiet">${w.heightNote}</p>`}
     ${savedHeight?`<p class="note quiet">${w.chosenHeight(rig.height_cm)}</p>`:''}
     ${heightButtons(rig,data,status.height,mm!=null)}
   </section>`;

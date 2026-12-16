@@ -1,6 +1,6 @@
 // Display advice follows guide.py after_timing, after_geo, after_geo_stop and AFTER_BURN.
 // These are instructions, never a substitute for a core verdict or a measurement.
-import { manualSavedWords, photoCountAdvice } from './photowords.mjs';
+import { manualSavedWords } from './photowords.mjs';
 
 const pair = (zh, en) => ({zh, en});
 export const skipRadiiLabel = pair('跳过这几段重测', 'Measure again, skipping these radii');
@@ -29,8 +29,8 @@ export function skipRadiiBands({missing_mm = [], span_mm: span, skipped_mm} = {}
 const formatBands = bands => bands.map(([a, b]) => `${a.toFixed(1)}–${b.toFixed(1)} mm`).join(' · ');
 export function skippedRadiiWords(bands) {
   const radii = formatBands(bands);
-  return pair(`跳过的半径：${radii}。这些区域的图案位置按两侧的测量值插算，可能有偏差。`,
-    `Skipped radii: ${radii}. Picture positions in these areas are interpolated from the measurements on either side and may be off.`);
+  return pair(`跳过的半径：${radii}。图案位置按两侧读数估算，可能有偏差。`,
+    `Skipped radii: ${radii}. Positions estimated from either side may be off.`);
 }
 export function plannedSkipWords(bands) {
   const radii = formatBands(bands);
@@ -78,43 +78,43 @@ export function photoSaveWords(decision = {}) {
   const manual = manualSavedWords(decision);
   if (manual) return manual;
   if (decision.written === true && Number.isFinite(decision.frames)) return pair(
-    `沿轨常数已写入：L = ${decision.frames} frames。来自照片，盘批次无关，换光驱要重拍；只适用于这次几何测量和刻录路径。`,
-    `Along-track constant written: L = ${decision.frames} frames. From photos, independent of disc batch; rephotograph after changing drives. Only for this geometry run and burn path.`);
+    `已保存照片偏移量（${decision.frames} frames）。与批次无关，换光驱要重拍。仅用于本次测量和刻录方式。`,
+    `Photo offset saved (${decision.frames} frames). It applies to this measurement and burn method regardless of batch. Retake photos if you change drives.`);
   if (decision.reason === 'invalid_preset') return pair(
     '预设文件读不出来。请重新保存预设。',
     'The preset file could not be read. Save the preset again.');
   const reasons = {
     different_run: pair('照片对应的是另一次测量。', 'The photos belong to a different geometry run.'),
     different_drive: pair('照片对应的是另一台光驱或另一台电脑。', 'The photos belong to a different drive or computer.'),
-    unknown_drive: pair('不知道照片对应的具体光驱身份。', 'The specific drive identity is unknown.'),
-    verdict_not_ok: pair('照片没有通过检查。', 'The photo verdict is not ok.'),
-    missing_L: pair('照片没有给出可信的 L，数值未知。', 'The photo has no usable L; its value is unknown.'),
-    no_photo: pair('没有照片结果，数值未知。', 'No photo result; its value is unknown.'),
+    unknown_drive: pair('无法确认测量用的光驱。', 'Could not identify the drive used for measurement.'),
+    verdict_not_ok: pair('照片没有通过检查。', 'The photos failed the check.'),
+    missing_L: pair('照片读数不可靠。', 'Unreliable photo reading.'),
+    no_photo: pair('还没有照片结果。', 'No photo results yet.'),
     not_cd: null,
     invalid_photo: pair('照片记录无法读取或不完整。', 'The photo record is unreadable or incomplete.'),
   };
   // A DVD photo result: DIS presets carry the along-track constant only as CD frames, so the exported preset
   // has none; disc-probe's own burn files read it from the photos directly. Not a failure.
   if (decision.reason === 'not_cd') return pair(
-    '导出给 DIS 的预设里没有这项：DIS 的预设只记 CD 的帧数。disc-probe 自己生成刻录文件时，会直接用上照片读出的沿轨偏差。',
-    'The preset exported for DIS does not carry it: DIS presets only record CD frames. disc-probe applies the along-track offset from the photos when it makes its own burn files.');
-  const reason = reasons[decision.reason] || pair('没有已确认写入的 L，数值未知。', 'No confirmed saved L; its value is unknown.');
-  return pair('沿轨常数没写进去：' + reason.zh, 'Along-track constant not written: ' + reason.en);
+    'DIS 预设只记 CD 的帧数。DP 生成 DVD 刻录文件时直接用照片校正位置。',
+    'DIS presets only store CD frames. DP uses the photos directly to align DVD pictures.');
+  const reason = reasons[decision.reason] || pair('未确认写入。', 'Save unconfirmed.');
+  return pair('未保存照片偏移量：' + reason.zh, 'Photo offset not saved: ' + reason.en);
 }
 // The radii were measured, but the angle correction this disc needs cannot be used as it is (guide.UNUSABLE_CORRECTION).
 export const correctionFailed = m => ['correction_unvalidated', 'correction_incomplete'].includes(m?.completion_status);
 export function correctionReason(m = {}) {
   const v = m.correction_validation ?? {};
   if (m.completion_status === 'correction_incomplete') return pair(
-    '半径都测到了，但重复测到的点太少，算不出这张盘需要的角度修正。',
-    'The radii were measured, but too few points were read twice to work out the angle correction this disc needs.');
+    '重复测到的点太少，算不出角度修正。',
+    'Too few repeat readings to correct the angle.');
   if (v.probe_limit === 'time' && !v.independent_checks) return pair(
-    '半径都测到了，但时间用完了，角度修正还没检查过。',
-    'The radii were measured, but the time ran out before the angle correction could be checked.');
-  return pair('半径都测到了，但角度修正没通过检查。', 'The radii were measured, but the angle correction did not pass its checks.');
+    '时间用完了，没能检查角度修正。',
+    'Time ran out before the angle check.');
+  return pair('角度修正没通过检查。', 'The angle correction failed its checks.');
 }
 export const correctionNext = canResume => canResume
-  ? pair('把这张测量盘放回同一台光驱，接着测，不用重刻。', 'Put this measurement disc back in the same drive and continue measuring. It need not be burned again.')
+  ? pair('用原盘、原光驱接着测，不用重刻。', 'Resume with the same disc and drive. No new burn needed.')
   : pair('留着这张测量盘，再测一次。', 'Keep this measurement disc and measure it again.');
 // When a result folder was measured, from its name (geo-E-20261215-100000): "12-15 10:00".
 export const measuredAt = path => /-\d{4}(\d\d)(\d\d)-(\d\d)(\d\d)\d\d/.exec(String(path ?? ''))?.slice(1)
@@ -150,53 +150,52 @@ export function measurementRecovery(result = {}) {
   }
   if (m.retry_kind === 'rung') {
     return m.failed_rung
-      ? pair(`第 ${m.failed_rung} 级读不稳。已测的点还在，先留着这张测量盘。`, `Reading became unstable at rung ${m.failed_rung}. The saved points are still there. Keep this measurement disc.`)
-      : pair('有些测点没能读稳。已测的点还在，先留着这张测量盘。', 'Some points could not be read steadily. The saved points are still there. Keep this measurement disc.');
+      ? pair(`第 ${m.failed_rung} 处读不稳。测点已保存，留好测量盘。`, `Unsteady reading at point ${m.failed_rung}. Readings saved. Keep the disc.`)
+      : pair('部分读数不稳。测点已保存，留好测量盘。', 'Some readings varied. Readings saved. Keep the disc.');
   }
-  if (kind === 'slow') return pair('光驱能读到这张盘，但在时限内没读完。保留这张测量盘，检查光驱连接后再试。',
-    'The drive could read the disc, but the run timed out. Keep this measurement disc, check the drive connection, and try again.');
+  if (kind === 'slow') return pair('读盘超时。检查光驱连接，用原盘重试。',
+    'Read timed out. Check the drive connection and retry with this disc.');
   if (m.retry_kind === 'noisy' && !result.geo) return pair(
-    '测转速时的读数有些乱。保留这张测量盘，试试其他读取速度或光驱。',
-    'The rotation readings were noisy. Keep this measurement disc and try a different read speed or drive.');
+    '转速读数不稳。用原盘换读速或光驱再试。', 'Unsteady readings. Try another speed or drive with this disc.');
   if (m.retry_kind === 'media') return pair(
-    '光驱反复读不到盘上的数据。如果这张就是随机数据测量盘，先检查刻录和光驱连接；如果用的是图案盘，换成随机数据测量盘。',
-    'The drive repeatedly failed to read the data. If this is the random-data measurement disc, check the burn and drive connection. If it is a picture disc, use a random-data measurement disc.');
+    '反复读盘失败。先检查刻录和光驱连接。用的是图案盘就换成随机数据测量盘。',
+    'Repeated read errors. Check the burn and drive connection. Replace a picture disc with a random-data measurement disc.');
   if (kind === 'coverage') {
     const bands = m.missing_mm.map(([lo, hi]) => `${lo.toFixed(2)}–${hi.toFixed(2)} mm`).join(' · ');
-    return pair(`还缺这些半径的读数：${bands}。保留这张测量盘，可用同一台光驱继续测。`,
-      `These radii still need readings: ${bands}. Keep this measurement disc in the same drive to continue.`);
+    return pair(`缺少读数：${bands}。用原盘、原光驱补测。`,
+      `Missing readings at ${bands}. Use the same disc and drive.`);
   }
-  if (kind === 'calibration_failed') return pair('标定没有完成。请查看详情，保留测量盘再试一次。',
-    'Calibration did not finish. See Details and keep this measurement disc to try again.');
+  if (kind === 'calibration_failed') return pair('查看详情，用原盘重试。',
+    'See Details and retry with the same disc.');
   if (!result.geo && m.rotation === 'CLV' && a) {
     const route = a.media === 'bd'
       ? pair(' 可在终端使用 BD 的 CLV 分区拟合。', ' The BD CLV zone fit is available in Terminal.')
       : a.media === 'cd'
-        ? pair(' CD 的 CLV 实验路线需要独立的速度或轨距依据，测不出沿轨常数，也不是已标定的角度图。', ' The experimental CD CLV route needs an independent speed or pitch anchor; it cannot determine the along-track constant or a calibrated angle map.')
+        ? pair(' CD 恒定线速度实验需另测速度或轨距，不能确定图案位置。', ' The experimental CD CLV method needs a separate speed or pitch measurement and cannot position a picture.')
         : pair('', '');
     const body = a.exhausted
       ? a.all_clv
         ? pair(`这台光驱在所有试过的 ${a.media.toUpperCase()} 速度下似乎都保持恒定线速度。请换一台光驱。`, `This drive appears to keep a constant linear speed for ${a.media.toUpperCase()}s at every speed tried. Try another drive.`)
         : pair('列表中的速度都试过了，请换一台光驱。', 'Every speed on the list has been tried. Try another drive.')
-      : pair(`这次保持恒定线速度。下一步尝试尚未试过的 ${a.next_speed} kB/s；CD 在较高速度下可能改用恒定角速度。`, `This run kept a constant linear speed. Next try the untried ${a.next_speed} kB/s; higher CD speeds may allow CAV.`);
+      : pair(`转速不稳。用原盘试试 ${a.next_speed} kB/s。`, `Rotation varied. Retry this disc at ${a.next_speed} kB/s.`);
     return pair(body.zh + route.zh, body.en + route.en);
   }
   if (m.completion_status && m.completion_status !== 'target_reached') return pair(
-    `测量只完成了一部分。实测范围为 ${JSON.stringify(m.coverage?.measured_intervals_mm || m.span_mm || [])} mm；范围外属于外推，局部误差小不能证明整盘可用。`,
-    `Partial measurement. Measured radii: ${JSON.stringify(m.coverage?.measured_intervals_mm || m.span_mm || [])} mm. Outside is extrapolation; small local error does not validate the whole disc.`);
+    `仅测到 ${JSON.stringify(m.coverage?.measured_intervals_mm || m.span_mm || [])} mm；范围外靠估算，不能据此刻整盘。`,
+    `Partial measurement. Measured radii: ${JSON.stringify(m.coverage?.measured_intervals_mm || m.span_mm || [])} mm. Estimates beyond this range cannot validate the whole disc.`);
   if (m.correction && ['good','usable'].includes(part.verdict)) return pair(
-    '这张盘的轨距不太均匀，所以多测了一些点，算出一条平滑修正，刻图时自动用上。',
-    'The track pitch on this disc is uneven, so more points were measured and a smooth correction was worked out; pictures use it automatically.');
+    '轨距不均，刻图时自动修正。',
+    'Uneven track pitch is corrected automatically.');
   return ({
     good: pair('测量可用，可以保存。', 'The measurement is usable and ready to save.'),
-    usable: pair('个别读数不太稳，整体可以用。', 'A few readings were unsteady; as a whole it is usable.'),
+    usable: pair('个别读数不稳，仍可用。', 'A few readings varied but the result is usable.'),
     too_noisy: pair('这次读数太乱，不能依赖。保留这张测量盘，重新检查转速再测；仍然如此时，试试其他读取速度或光驱。', 'The readings are too noisy to rely on. Keep this measurement disc, check rotation and measure again. If this persists, try another reading speed or drive.'),
     drive_changed: pair('光驱在测量前后的状态不一致，不能依赖这次结果。保留这张盘，重新检查转速并测量。', 'The drive behaved differently before and after measuring. Do not rely on this result. Keep the disc, check rotation and measure again.'),
     narrow_span: pair('只测准了盘面的一部分，范围以外还需要补测。保留这张盘，检查转速后重新测量。', 'Only part of the disc was measured. The rest still needs measuring. Keep this disc, check rotation and measure again.'),
     stopped_early: pair('测量中途停了，整盘测量尚未完成。请保留这张测量盘。', 'Measuring stopped early. The whole-disc measurement is incomplete. Keep this measurement disc.'),
     unknown: pair('还不知道结果是否可用。先保留数据，重新检查转速；若仍无法确定，请查看详情中的分析方法，不必急着重刻。', 'It is not known whether this result is usable. Keep the data and check rotation again. If it remains uncertain, see Details for analysis before burning another disc.'),
-    rotation: pair('光驱没有保持稳定转速。先手动弹出并放回这张测量盘，再检查转速。仍不稳定时，请试试其他读取速度或光驱。', 'The drive did not hold a steady rotation. Manually eject and reload this measurement disc, then check rotation again. If it stays unstable, try another reading speed or drive.'),
-    media: pair('这张盘有一部分读不出来。如果盘上还有图案或其他内容，请只测其中的测量区域，方法见详情。如果整张都是测量数据，盘可能已损坏，请换一张同批空白盘。', 'Part of this disc could not be read. If it also contains a picture or other content, measure only its measurement area; see Details. If the whole disc contains measurement data, it may be damaged. Use a fresh blank from the same batch.'),
+    rotation: pair('弹出并放回原盘，再测转速。仍不稳就换读速或光驱。', 'Eject and reload this disc. Check rotation again. If still unsteady, try another speed or drive.'),
+    media: pair('有图案或其他内容时，只测数据区（见详情）。若整盘都是测量数据，盘可能已坏，换同批空白盘。', 'On a mixed disc, measure only the test area (see Details). A full measurement disc may be damaged. Try a fresh blank from this batch.'),
   })[kind];
 }
 export function recoveryAction(result = {}, {skipSupported = false} = {}) {
@@ -249,66 +248,44 @@ export function recoveryCommands(result, {drive, media, sectors}) {
   return commands.join('\n');
 }
 export const cdPhoto = pair(
-  '照片还没有给出可保存的沿轨常数。计时测不出沿轨道的绝对位置，标定还未完成。可以继续拍不同角度的照片；也可以保留测量、导出 DIS 预设，在 DiscImageStudio 用另一张同批空盘做精细标定，再刻成品。',
-  'The photos have not supplied an along-track constant that can be saved. Timing cannot determine the absolute along-track position, so calibration is incomplete. Take more photos from different angles, or keep the measurement, export a DIS preset and fine-calibrate in DiscImageStudio on another blank from this batch before burning the picture.');
-// One statement of how many discs, used by the start guide, the calibration page, the new-work form and the
-// preview. 3 is the goal, 4 when the error is large; it is never a promise, and a bad photo costs no disc.
-export const discGoal = pair('目标是第 3 张盘出成品；误差大时第 4 张。这是目标，不是保证。', 'The goal is the finished picture on disc 3, or disc 4 if the error is large. A goal, not a promise.');
-export const discRoute = [
-  pair('第 1 张：测量盘。刻随机数据，用来测转速和盘面几何。', 'Disc 1: the measurement disc. Random data, to measure speed and geometry.'),
-  pair('第 2 张：检查盘。刻标靶或第一张图，用手机拍照，看实际偏了多少。', 'Disc 2: the check disc. A target or your first picture, photographed to see how far off it is.'),
-  pair('第 3 张：成品，用修正后的结果刻。', 'Disc 3: the finished picture, burned with the corrected result.'),
-  pair('误差大时：第 3 张再检查一次，第 4 张才是成品。', 'If the error is large, disc 3 is a second check and disc 4 is the finished picture.')];
-export const retakeNote = pair('照片拍坏了（太暗、没拍全、有反光）只要重拍，不用重刻。', 'A bad photo (too dark, not the whole disc, glare) is retaken, not re-burned.');
+  'CD 位置还没校准。换角度补拍，或导出 DIS 预设，用另一张同批空白盘在 DiscImageStudio 精细标定后再刻图。',
+  'CD alignment is incomplete. Take more photos from different angles, or export a DIS preset and fine-calibrate in DiscImageStudio on another blank from this batch before burning the picture.');
 export const cdMeasurementBurnMinutes = 11;
-export const geometryTimeNote = pair('盘的轨距不均匀时要多测一些点，会久一些。', 'A disc whose track pitch varies needs extra points, which takes longer.');
-export function calibrationBudget(media, {showMeasurementBurn = true} = {}) {
-  const cd = media === 'cd';
-  if (media === 'bd') return {
-    items: [pair('BD 仍在试验中：耗盘数量未知。', 'BD is experimental: the disc budget is unknown.'), pair('分区测量约 2 分钟；刻录时间未知。', 'Zone measurement: about 2 minutes; burn time unknown.')],
-    note:pair('刻好测量盘后才能检查光驱；暂无可靠的总用时预算。', 'The drive can only be checked after burning the measurement disc; no reliable total time is available.'),
-    details:pair('两个半径仍需其他依据，不能套用 DVD 的预算。', 'The two radii still need other evidence. The DVD budget does not apply.')};
-  return {
-    items:[
-      discGoal,
-      pair('生成测量文件：几十秒。', 'Make the measurement file: tens of seconds.'),
-      ...(showMeasurementBurn ? [cd
-        ? pair(`刻测量盘：约 ${cdMeasurementBurnMinutes} 分钟，依光驱而异。`, `Burn the measurement disc: about ${cdMeasurementBurnMinutes} minutes, depending on the drive.`)
-        : pair('刻测量盘：约 14 分钟。', 'Burn the measurement disc: about 14 minutes.')] : []),
-      pair(`检查转速：1–3 分钟；测量盘面：5–30 分钟。${geometryTimeNote.zh}`, `Check rotation: 1–3 minutes; measure the disc: 5–30 minutes. ${geometryTimeNote.en}`),
-      cd ? pair('拍照检查和刻成品：时间尚不确定，见详情。', 'Photo check and the picture burn: time unknown; see Details.') : pair('刻成品：约 14 分钟，依速度和内容而异。', 'Burn the picture: about 14 minutes, depending on speed and content.')],
-    note:pair('刻好测量盘后才能检查光驱；约一小时是目标，不是保证。', 'The drive can only be checked after the measurement burn; about an hour is a goal, not a promise.'),
-    details:{zh:[...discRoute.map(x => x.zh), retakeNote.zh].join(' ') + ' 以上为 README 与现有流程的估时，不是新测试。失败可能多耗盘。保留测量盘，同批盘可复用。' + (cd ? ' CD 的刻录用时来自 GH70N、8 倍速，依光驱而异。页面会自动合读不同角度的照片，读取沿轨常数；读不准时会说明重拍原因。也可以导出 DIS 预设，在 DiscImageStudio 用另一张同批空盘精细标定。' : ''),
-      en:[...discRoute.map(x => x.en), retakeNote.en].join(' ') + ' These estimates come from the README and existing workflow, not new benchmarks. Failures may cost more discs. Keep the measurement disc for this batch.' + (cd ? ' The CD burn estimate comes from 8× on a GH70N and varies with the drive. The page automatically reads photos from different angles together for the along-track constant, with retake advice when needed. Alternatively, export a DIS preset and fine-calibrate in DiscImageStudio with another blank.' : '')}};
+export const geometryTimeNote = pair('轨距不均时，测量会久一些。', 'Uneven track pitch takes longer to measure.');
+export function calibrationBudget(media) {
+  if (media === 'bd') return pair('BD 仍在试验中，耗盘和总用时未知。', 'BD is experimental. Disc count and total time are unknown.');
+  return pair('同批空白盘约 3 张，偏差大时用第 4 张。' +
+    (media === 'cd' ? 'CD 总用时未定。' : '约 1 小时。'),
+    'Plan for 3 blanks from one batch, or 4 if alignment is far off. ' +
+    (media === 'cd' ? 'Total CD time is unknown.' : 'Set aside about an hour.'));
 }
-export function budgetHTML(media, lang, options) {
-  const b = calibrationBudget(media, options);
-  return `<section class="cal-budget"><ul>${b.items.map(x=>`<li>${x[lang]}</li>`).join('')}</ul><p>${b.note[lang]}</p><details><summary>${lang === 'zh' ? '详情' : 'Details'}</summary><p>${b.details[lang]}</p></details></section>`;
+export function budgetHTML(media, lang) {
+  return `<section class="cal-budget">${calibrationBudget(media)[lang]}</section>`;
 }
 export const afterBurn = [
-  pair('关掉房间的灯，把手机手电等小光源放在眼睛旁边。盘拿到约一米外，轻轻倾斜，避开灯和自己的倒影，慢慢转动；盘面暗下来时能看到图。彩虹扇面是沟槽，不是图片。看的是数据面，与预览相同。', 'Turn off the room lights and hold a small light, such as a phone torch, beside your eyes. Hold the disc about a metre away, tilt it away from reflections of the light and yourself, and turn it slowly. The picture shows when the surface goes dark. The rainbow fan is the grooves, not your picture. Look at the data side, as in the preview.'),
-  pair('图案位置正确就完成了，以后同批盘可以复用这次测量。看不见图：先别再刻，按顺序查三样：光照（最常见）、刻录报告（写入、关盘、回读）、几何。线条扭曲或断开：核对是否同批盘、同一台刻录机；若是，几何可能不准。只有光照和刻录报告都没问题、线条仍然扭曲时，才用另一张空白盘刻网格测试：直线能分清是几何不准还是图本身的问题。', 'If the picture is in the right place, you are done; reuse the measurement for later discs from this batch. No picture: do not burn again yet. Check three things in order: the light (the most likely cause), the burn report (written, closed, read back), then the geometry. Twisted or broken lines: check the batch and burner match the measurement; if they do, geometry may be off. Only if the light and the burn report are fine and the lines are still twisted, burn a grid on another blank: straight lines tell a wrong geometry from a wrong picture.'),
-  pair('刻录失败或中断：DVD+R、DVD-R、CD-R 不能再用，换一张空白盘；再次失败时换一个刻录速度，慢不一定更好。', 'If the burn failed or stopped, a DVD+R, DVD-R or CD-R cannot be reused; take a fresh blank. If it fails again, try another burn speed; slower is not always better.'),
+  pair('关灯，把手机手电筒放在眼旁。数据面朝你，离眼约一米。慢慢倾斜、转动盘，避开倒影，在盘面暗下来时找图。', 'Turn off the lights and hold a phone torch beside your eyes. Face the data side towards you about a metre away. Tilt and turn the disc slowly to avoid reflections. Look for the picture as the surface darkens.'),
+  pair('位置对了，同批盘可复用测量。看不见图先别再刻，依次查光照、刻录报告和标定。线条扭曲或断开时，核对批次和刻录机。光照和报告都正常、线仍扭曲，才用另一张空白盘刻网格，判断是标定还是原图的问题。', 'If aligned, reuse the measurement for this batch. No picture? Hold off on burning. Check lighting, the burn report and calibration in order. For twisted or broken lines, check the batch and burner. Only if lighting and the report are fine and lines still twist, burn a grid on a fresh blank to check whether the artwork or calibration is at fault.'),
+  pair('写入失败或中断后，DVD+R、DVD-R、CD-R 不能再用。换空白盘，再失败就换刻速。', 'If writing fails or stops, DVD+R, DVD-R and CD-R discs cannot be reused. Use a fresh blank. If it fails again, change speed.'),
 ];
 // Why `calibrate` stopped (calibrate.py Stopped reasons), in words, with what to do next. burnStarted: the
 // page saw the burn report a result, so the disc may be partly written. Unknown reasons are shown as they are.
 export function stopReason(reason = '', {burnStarted = false} = {}) {
   const r = String(reason);
   let m;
-  if (/the drive's speed is not steady/.test(r)) return pair('光驱在内圈和外圈测到的每圈时间对不上，也不是整圈的倍数，说明这次测量时转速在变。可以再测一次；如果每次都这样，这台光驱这次没法用来测几何。', 'The time per turn near the centre and near the edge does not match, and is not a whole multiple either, so the drive was changing speed during this run. Measure again; if it happens every time, this drive cannot measure the geometry for now.');
+  if (/the drive's speed is not steady/.test(r)) return pair('内外圈转速不一致。用原盘重测，仍不稳就换光驱。', 'Rotation varied between the inner and outer rings. Retry with the same disc. If it keeps happening, change drives.');
   if (/the burn did not finish/.test(r)) return burnStarted
-    ? pair('测量盘没有刻完：这张盘已经写了一部分，不能再用。换一张同批空白盘，再点“重新检测”。', 'The measurement disc did not finish burning. It is partly written and cannot be used again. Put in a fresh blank from this batch, then press Check again.')
-    : pair('测量盘没有开始刻，盘没有动过。看一眼光驱和这张盘，再点“重新检测”。', 'The measurement burn did not start; the disc is untouched. Check the drive and the disc, then press Check again.');
-  if (/no disc is ready/.test(r)) return pair('光驱里没有准备好的盘。放回测量盘，等灯不闪了，再点“重新检测”。', 'No disc is ready in the drive. Put the measurement disc back, wait for the light to settle, then press Check again.');
-  if (/is blank, not a measurement disc/.test(r)) return pair('光驱里是空白盘，不是刻好的测量盘。放回测量盘再检测。', 'The drive holds a blank, not the measurement disc. Put the measurement disc back and check again.');
+    ? pair('测量盘没刻完，不能再用。换同批空白盘，点“重新检测”。', 'Incomplete burn. This disc cannot be reused. Insert a blank from the same batch and choose Check again.')
+    : pair('尚未写入。检查光驱和盘，再点“重新检测”。', 'Disc untouched. Check the drive and disc, then choose Check again.');
+  if (/no disc is ready/.test(r)) return pair('没有准备好的盘。放回测量盘，等灯不闪了再检测。', 'Disc not ready. Put the measurement disc back and check again once the light stops flashing.');
+  if (/is blank, not a measurement disc/.test(r)) return pair('这是空白盘。放回测量盘再检测。', 'This disc is blank. Put the measurement disc back and check again.');
   if ((m = /the disc is a (\w+) disc, not (\w+)/.exec(r))) return pair(`光驱里是 ${m[1].toUpperCase()} 盘，这里要的是 ${m[2].toUpperCase()}。换对的盘再检测。`, `The drive holds a ${m[1].toUpperCase()} disc; this needs ${m[2].toUpperCase()}. Put the right disc in and check again.`);
   if ((m = /maker code is (.+), not (.+)/.exec(r))) return pair(`这张盘的厂商编号是 ${m[1]}，不是这批的 ${m[2]}。放回同批的测量盘。`, `This disc's maker code is ${m[1]}, not this batch's ${m[2]}. Put this batch's measurement disc back.`);
   if (/recordable capacity is unknown/.test(r)) return pair('不知道这批空白盘的总容量，没法写预设。在终端用 calibrate --sectors 给出空白盘的容量。', 'The blank disc capacity is unknown, so no preset could be written. In Terminal, give it with calibrate --sectors.');
   if ((m = /the (timing|geo) measurement was not usable/.exec(r))) return m[1] === 'timing'
-    ? pair('转速检查没通过，没有接着测几何。保留这张测量盘，弹出放回后再测；还不行就换个读取速度或光驱。', 'The rotation check did not pass, so the geometry was not measured. Keep the measurement disc, eject and reload it, and measure again; if it persists, try another reading speed or drive.')
-    : pair('几何测量不能用。保留这张测量盘，检查转速后再测。', 'The geometry measurement is not usable. Keep the measurement disc, check rotation and measure again.');
-  if (/the preset was not written/.test(r)) return pair('测量完成，但预设没写出来。测量数据还在，可以点保存再试。', 'Measured, but the preset was not written. The measurement is kept; save again.');
-  if (/cancelled/.test(r)) return pair('已取消。已经测出的数据保留着。', 'Cancelled. What was measured so far is kept.');
+    ? pair('转速检查没通过。弹出再放回原盘重测，仍不行就换读速或光驱。', 'Rotation check failed. Reload this disc and retry. If it fails again, change read speed or drive.')
+    : pair('盘面测量不能用。用原盘检查转速后重测。', 'Unusable result. Check rotation and remeasure this disc.');
+  if (/the preset was not written/.test(r)) return pair('预设未保存，测量还在。请再保存一次。', 'Preset not saved. Measurements kept. Try saving again.');
+  if (/cancelled/.test(r)) return pair('已取消，已测数据保留。', 'Cancelled. Readings kept.');
   return pair(r, r);
 }
 
@@ -446,48 +423,16 @@ export const troubleChecks = [
 ];
 export const troubleNote = pair('先别急着再刻一张。真需要再刻时，软件会告诉你为什么。', 'Hold off on burning another disc. If you need one, the app will tell you why.');
 
-// What each calibration phase can say besides its own progress: what is not known yet, and what to do
-// next. The progress itself is the page's (a job's real percent and time); a wait that has no measure of its
-// own says so rather than counting up. `ctx.good` is whether the measurement reviewed is usable.
+// Only add instructions that the phase itself does not give.
 export function stepAdvice(phase, ctx = {}) {
-  const t = {
-    inspect: [pair('光驱里是哪种盘，还不知道。', 'Which disc is in the drive is not known yet.'), pair('检测之后，页面会告诉你：是先刻一张测量盘，还是这张已经是测量盘，可以直接测量。', 'After the check, the page says whether to burn a measurement disc first, or whether this one already is one and can be measured.')],
-    prepare: [pair('这张盘刻不刻得成功，刻完才知道。', 'Whether this disc will burn properly is only known after it has burned.'), pair('空白盘：生成测量镜像，再刻。已刻好的测量盘：勾选后直接测转速。', 'A blank: make the measurement image, then burn it. An already burned measurement disc: tick the box and measure the speed.')],
-    random: [pair('这是在生成文件，没有进度可量；几十秒。', 'This is a file being made, with no measure of progress; a few tens of seconds.'), pair('等它完成，不用操作。', 'Wait for it; nothing to do.')],
-    // ctx.external: a CD on Windows, burned by a command outside the page (no confirmation bar there)
-    burn: ctx.external
-      ? [pair('刻得成不成功，刻完并回读后才知道。', 'Whether the burn succeeds is only known after it has finished and been read back.'), pair('在 PowerShell 里运行上面的命令刻这张盘；刻完托盘弹出又收回后，点“检测刻好的盘”。刻的时候不要动光驱。', 'Run the command above in PowerShell to burn this disc; when the tray has opened and closed again, press Check the burned disc. Leave the drive alone while it burns.')]
-      : [pair('刻得成不成功，刻完并回读后才知道。', 'Whether the burn succeeds is only known after it has finished and been read back.'), pair('确认盘是这批的空白盘，再按住确认条。刻的时候不要动光驱。', 'Check it is a blank from this batch, then hold the confirmation. Leave the drive alone while it burns.')],
-    burning: [pair('刻完整没有，刻完回读才知道。', 'Whether it burned completely shows in the read-back afterwards.'), pair('等它刻完，别动光驱。', 'Wait, and leave the drive alone.')],
-    checking: [pair('这是不是这批的盘、刻满了没有，读完才知道。', 'Whether this is the right batch and fully burned is known once the read finishes.'), pair('等几秒。', 'Wait a few seconds.')],
-    timing: [pair('光驱转得稳不稳，测完才知道。', 'Whether the drive spins steadily is known once this ends.'), pair('稳了才会接着测几何。不稳就换读取速度或光驱，不用急着再刻盘。', 'Geometry follows only if it is steady. If not, try another reading speed or drive; no need to burn another disc.')],
-    geo: [pair('测完后会显示测到的范围和误差。', 'The measured range and error appear in the result.'), pair('等光驱读完。底部任务条显示剩余时间。', 'Leave the drive to finish reading. The task bar shows the time left.')],
-    saving: [pair('预设写好了没有，写完才知道。', 'Whether the preset was written is known once it is.'), pair('等一下。', 'Wait a moment.')],
-    review: ctx.good === false
-      ? [pair('这次结果不能依赖。', 'This result cannot be relied on.'), ctx.resume
-          ? pair('放回这张测量盘，接着测。不用再刻一张盘。', 'Put this measurement disc back and continue measuring. No other disc is needed.')
-          : pair('按下面的提示重测。这不需要再刻一张盘。', 'Measure again as the notes below say. This does not need another disc.')]
-      : ctx.cd
-        ? [pair('CD 光靠读盘定不准位置，还要拍照。', 'Reading alone cannot place a CD picture exactly; it needs photos too.'), pair('刻一张标靶盘，再用手机拍照。' + photoCountAdvice.zh, 'Burn a target disc and photograph it with your phone. ' + photoCountAdvice.en)]
-        // a DVD: the PCAL-C check disc (checkdisc.py) is the default step after saving (calibrate.js burnCheckDisc)
-        : [pair('位置准不准，要刻检查盘拍照才知道。', 'How accurate the positions are, the check disc and its photos will show.'), pair('保存，再刻一张检查盘，用手机拍照修正偏差。' + photoCountAdvice.zh, 'Save, then burn a check disc and photograph it with your phone to correct the offset. ' + photoCountAdvice.en)],
-    saved: ctx.photoTaken
-      // the check disc was just burned and photographed: what is left is the finished picture
-      // ctx.onward: the page's main button is "make the picture and burn it" (issue #54: "go back a step" led
-      // to the library when the calibration was resumed from there)
-      ? [pair('成品位置准不准，刻出来才知道。', 'How accurate the finished picture is, the burned disc will show.'), ctx.onward
-        ? pair('点“继续做图，刻成品”：放进图片，生成成品的刻录文件，再刻第 3 张盘。生成时会自动用上照片读出的沿轨偏差。', 'Press Make the picture and burn it: add the picture, make its burn file and burn disc 3. The along-track offset read from the photos is applied when the file is made.')
-        : pair('回到上一步，生成成品的刻录文件，再刻第 3 张盘。生成时会自动用上照片读出的沿轨偏差。', 'Go back a step, make the burn file for the finished picture and burn disc 3. The along-track offset read from the photos is applied when the file is made.')]
-      : ctx.cd
-        ? [pair('保存的是测量，不是成品：位置准不准，要刻出来才知道。', 'What is saved is a measurement, not a picture: how accurate it is, a burned disc will show.'), pair('去做图，刻成品。', 'Make the picture and burn it.')]
-        : [pair('位置偏多少，要检查盘的照片才知道。', 'How far positions are off, the check disc photos will show.'), pair('刻检查盘并拍照。' + photoCountAdvice.zh + '之后去做图，刻成品。', 'Burn the check disc and photograph it. ' + photoCountAdvice.en + ' Then make the picture and burn it.')],
-  }[phase];
-  return t ? {unknown: t[0], next: t[1]} : null;
+  if (phase === 'review' && ctx.good === false && !ctx.replace)
+    return pair('先别用这次结果刻图。保留原盘，不用重刻。', 'Don’t use this result for a picture yet. Keep the disc. No new burn needed.');
+  if (phase === 'saved' && ctx.photoTaken && !ctx.onward)
+    return pair('回到上一步，重新生成刻录文件以应用照片修正。', 'Go back and make a new burn file to apply the photo correction.');
+  return null;
 }
 export function adviceHTML(phase, lang, ctx = {}) {
-  const a = stepAdvice(phase, ctx);
-  if (!a) return '';
-  const l = lang === 'en' ? 'en' : 'zh', head = l === 'zh' ? ['还不知道：', '下一步：'] : ['Not known yet: ', 'Next: '];
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  return `<div class="cal-guide"><p><b>${head[0]}</b>${esc(a.unknown[l])}</p><p><b>${head[1]}</b>${esc(a.next[l])}</p></div>`;
+  const next = stepAdvice(phase, ctx);
+  if (!next) return '';
+  return `<div class="cal-guide"><p><b>${lang === 'en' ? 'Next: ' : '下一步：'}</b>${lang === 'en' ? next.en : next.zh}</p></div>`;
 }

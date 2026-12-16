@@ -104,7 +104,7 @@ try{
   await until(()=>run('A.state().layers.some(l=>l.name==="Illustration.png"||l.name==="Illustration")'));
   await run(`document.querySelector('[data-ed-tab=colour-picture]').click();`);
   assert(await run(`document.querySelector('[data-ed-colour-preview]').disabled&&
-    document.querySelector('#ed-colour-action-help').textContent.includes('选机型或确认闪光灯位置，再选高度')`));
+    document.querySelector('#ed-colour-action-help').textContent.includes('先确认手机和高度')`));
   await run(`(()=>{
     document.querySelector('[data-ed-offset="0"]').value=-14;
     document.querySelector('[data-ed-offset="1"]').value=0;

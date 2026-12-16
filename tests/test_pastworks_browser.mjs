@@ -149,7 +149,8 @@ try {
   check(p2.querySelector('[data-filter="status"]').hidden && p2.querySelector('.pw-import').hidden, 'no library tools without a library');
   await demo.setMode({ empty: true });
   p2 = demo.page.page;
-  check(p2.querySelectorAll('.pw-cell').length === 1 && p2.querySelector('.pw-empty').textContent.includes('新作品') && p2.querySelector('.pw-empty').textContent.includes('放入图片'), 'empty library says the first step');
+  check(p2.querySelectorAll('.pw-cell').length === 1 && p2.querySelector('button.pw-new .pw-label').textContent === '新作品', 'empty library offers a new work');
+  check(!p2.querySelector('.pw-empty').hidden && /Ctrl[+]S.*保存.*拖入.*[.]discdesign.*zip/.test(p2.querySelector('.pw-empty').textContent), 'empty library explains saving and importing');
   await demo.setMode({});
   report.textContent='PASS: archive DOM, assets, focus, callbacks, motion, keyboard and library management';
 } catch (e) { report.textContent='FAIL: '+e.stack; }

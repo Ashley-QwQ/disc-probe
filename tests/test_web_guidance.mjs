@@ -9,12 +9,14 @@ for (const lang of ['zh','en']) {
     assert.doesNotMatch(body, /--|timing|geo|disexport/);
     assert.equal(recoveryAction(result).id, ({good:'save',usable:'save'})[verdict] || 'measure');
   }
-  // one statement of the disc count for both: disc 3 is the goal, disc 4 when the error is large
-  for (const media of ['cd','dvd']) assert.match(budgetHTML(media,lang), lang === 'zh' ? /<ul><li>目标是第 3 张盘出成品；误差大时第 4 张。这是目标，不是保证。/ : /<ul><li>The goal is the finished picture on disc 3, or disc 4 if the error is large\. A goal, not a promise\./);
-  assert.doesNotMatch(budgetHTML('dvd',lang), /至少 ?[23] 张|至少两张|at least [23] blanks|at least two/i);
-  assert.doesNotMatch(budgetHTML('cd',lang), /至少 ?[23] 张|at least [23] blanks/i);
-  assert.match(budgetHTML('dvd',lang), /<details><summary>/);
-  assert.doesNotMatch(budgetHTML('dvd',lang), /<details open/);
+  for (const media of ['cd','dvd']) {
+    const budget = budgetHTML(media,lang);
+    assert.ok(budget.includes(calibrationBudget(media)[lang]));
+    assert.match(budget, lang === 'zh' ? /同批空白盘约 3 张.*第 4 张/ : /3 blanks from one batch.*4 if/);
+    assert.doesNotMatch(budget, /至少 ?[23] 张|at least [23] blanks|<li>|README|分钟|minutes/i);
+  }
+  assert.match(budgetHTML('dvd',lang), lang === 'zh' ? /约 1 小时/ : /about an hour/);
+  assert.match(budgetHTML('bd',lang), lang === 'zh' ? /未知/ : /unknown/);
   assert.match(cdPhoto[lang], /DIS|DiscImageStudio/);
   assert.equal(afterBurn.length,3);
 }
@@ -60,7 +62,7 @@ assert.match(recoveryCommands({geo:{verdict:'narrow_span',path:'results/test',me
 // The server's saved speed history drives both copy and execution, including after reload.
 for (const media of ['cd','dvd','bd']) {
   const previous = {timing:{verdict:'too_noisy',measurement:{rotation:'CLV',speed_advice:{media,next_speed:'7056',exhausted:false,all_clv:false}}}};
-  assert.match(measurementRecovery(previous).en, /untried 7056/);
+  assert.match(measurementRecovery(previous).en, /Retry this disc at 7056 kB\/s/);
   const calls=[];
   await remeasure(async (action,args)=>{calls.push({action,args});return {verdict:'too_noisy',measurement:{rotation:'CLV'}};},previous);
   assert.deepEqual(calls,[{action:'timing',args:{speed:7056}}]);
@@ -91,28 +93,26 @@ assert.match(stopReason('the timing measurement was not usable (too_noisy)').zh,
 assert.equal(stopReason('something new').en, 'something new');
 const variable = {geo:{path:'results/geo-test',verdict:'good',measurement:{
   completion_status:'target_reached',correction:'correction.json',span_mm:[24.5,57.9]}}};
-assert.match(measurementRecovery(variable).zh, /轨距.*修正.*自动/);
+assert.match(measurementRecovery(variable).zh, /轨距.*自动修正/);
 assert.match(measurementRecovery(variable).en, /automatically/);
 assert.match(recoveryCommands(variable,{drive:'SIM',media:'dvd',sectors:2295104}), /--correction.*correction.json/);
 const partial = {geo:{verdict:'stopped_early',measurement:{completion_status:'candidates_exhausted',
   coverage:{measured_intervals_mm:[[40.5,44.6]]}}}};
-assert.match(measurementRecovery(partial).zh, /40.5.*44.6.*外推/);
+assert.match(measurementRecovery(partial).zh, /40.5.*44.6.*范围外靠估算/);
 assert.equal(recoveryAction(partial).id,'measure');
 const unsteady = stopReason("the drive's speed is not steady (63.50 ms a turn at 26 mm, 40.10 ms at 56 mm): the two periods differ and are not a whole number of turns apart");
-assert.equal(unsteady.zh, '光驱在内圈和外圈测到的每圈时间对不上，也不是整圈的倍数，说明这次测量时转速在变。可以再测一次；如果每次都这样，这台光驱这次没法用来测几何。');
+assert.match(unsteady.zh, /内外圈转速不一致.*原盘重测.*换光驱/);
 assert.ok(!/难读|避开/.test(unsteady.zh), 'no guessed cause');
-assert.equal(unsteady.en, 'The time per turn near the centre and near the edge does not match, and is not a whole multiple either, so the drive was changing speed during this run. Measure again; if it happens every time, this drive cannot measure the geometry for now.');
+assert.match(unsteady.en, /Rotation varied.*same disc.*change drives/);
 for (const r of ['the burn did not finish','no disc is ready in the drive','cancelled during geo','the preset was not written'])
   for (const lang of ['zh','en']) assert.ok(!/[a-z_]{4,} [a-z]{3,} [a-z]{3,}/.test(stopReason(r)[lang]) || lang === 'en', r);
 console.log('Bilingual recovery, budget and failed-job tests passed');
 
-// N08: a CD burned by a command outside the page has no confirmation bar to hold
-{
-  const { adviceHTML: advice } = await import('../discprobe/web/home/guidance.mjs');
-  assert.match(advice('burn', 'en', {}), /hold the confirmation/);
-  assert.doesNotMatch(advice('burn', 'en', {external: true}), /hold the confirmation/);
-  assert.match(advice('burn', 'en', {external: true}), /PowerShell/);
-  assert.match(advice('burn', 'zh', {external: true}), /检测刻好的盘/);
+// The CD command and tray instructions live in the burn page, not a second advice block.
+for (const lang of ['zh', 'en']) {
+  const {adviceHTML} = await import('../discprobe/web/home/guidance.mjs');
+  assert.equal(adviceHTML('burn', lang), '');
+  assert.equal(adviceHTML('burn', lang, {external:true}), '');
 }
 
 // a failed job: the reason ("Stopped: ...") comes before the advice, not the advice alone

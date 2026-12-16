@@ -1478,7 +1478,6 @@ function realPaint() {
     title = discDisplayKind(flow.detected, api.lang());
     text = `${flow.detected.mid || liveText('厂商编号未知', 'Unknown maker code')} · ${flow.detected.sectors ?? "—"} ${liveText('扇区', 'sectors')}`;
     html = `<label class="name-field">${liveText('盘的名称', 'Disc name')}<input id="real-name" maxlength="120" value="${esc(flow.realName || flow.detected.mid || title)}"></label>`;
-    html += `<p>${esc(T().identified(title, flow.detected.mid || '—')[1])}</p>`;
     html += profileDetails(flow.detected.kind);
     if (flow.detected.rewritable && flow.detected.blank === false) {
       html += `<p>${liveText('这张可擦写盘已有内容。擦除后重刻会清掉盘上的内容。','This rewritable disc has data. Erasing before burning clears its contents.')}</p><button id="real-erase" type="button" class="btn">${liveText('擦除后重刻','Erase and burn again')}</button>`;
@@ -1498,10 +1497,10 @@ function realPaint() {
         // measuring-disc choice rather than a menu. The measuring disc stays first and chosen by default.
         const card = (value, head, sub) => `<label class="choice"><input type="radio" name="starter-choice" value="${esc(value)}"${(flow.starterChoice || '') === value ? ' checked' : ''}><b>${head}</b><span>${sub}</span></label>`;
         html = `<div class="choices" id="starter-choice" role="radiogroup" aria-label="${esc(liveText('用起步预设，跳过测量盘', 'Use a starter preset and skip the measurement disc'))}">${
-          card('', liveText('先刻测量盘', 'Burn a measurement disc first'), liveText('测完再刻检查盘和成品。', 'Measure first, then burn the check disc and the picture.'))}${
+          card('', liveText('先刻测量盘', 'Burn a measurement disc first'), liveText('这批盘还没确认。', 'This batch is unconfirmed.'))}${
           flow.starterCandidates.map(s => card(s.id, s.kind === 'same_drive' ? liveText('沿用这台光驱的标定，跳过测量盘', 'Skip measurement with this drive’s calibration')
             : liveText('用其他标定跳过测量盘', 'Skip measurement with another calibration'), esc(sourceText(s)))).join('')}</div>
-          <p>${liveText('这批盘尚未确认。用预设也要刻检查盘并拍照。', 'Batch unconfirmed. Even with a preset, burn and photograph a check disc.')}</p>` + html;
+          <p>${liveText('用预设也要刻检查盘并拍照。', 'Even with a preset, burn and photograph a check disc.')}</p>` + html;
         if (flow.starterChoice) button = liveText('刻检查盘', 'Burn the check disc');
       }
     }
@@ -1523,17 +1522,17 @@ function realPaint() {
     // the core cannot write CDs on Windows yet (burner.WindowsDVD): Windows' own image burner, as guide.py says
     title = liveText('刻测量盘', 'Burn the measurement disc');
     cdCommand();
-    text = liveText('放入同批空白 CD，在 PowerShell 运行下面的命令以 8x 刻录。Windows 默认的 40x 可能刻坏盘。等托盘弹出又收回后再检测。',
-      "Insert a blank CD from this batch. Run this PowerShell command to burn at 8x. The Windows burner may fail at 40x. Check the disc once the tray reopens and closes.");
+    text = liveText('放入同批空白 CD，在 PowerShell 运行下面的命令以 8x 刻录。Windows 默认的 40x 可能刻坏盘。刻录时别动光驱。托盘弹出又收回后再检测。',
+      "Insert a blank CD from this batch. Run this PowerShell command to burn at 8x. The Windows burner may fail at 40x. Keep the drive still. Check the disc once the tray opens and closes.");
     html = flow.cdCommand ? `<pre class="cal-cmd">${esc(flow.cdCommand)}</pre><button id="real-copy" type="button" class="btn">${liveText('复制刻录命令', 'Copy the burn command')}</button>`
       : flow.cdCommand === "" ? `<p>${liveText('没取到刻录命令。在终端运行 guide --media cd，它会打印同一条命令。', 'Could not get the burn command. In Terminal, guide --media cd prints the same command.')}</p><p><code>${esc(flow.iso)}</code></p>`
       : `<p><code>${esc(flow.iso)}</code></p>`;
     button = liveText('检测刻好的盘', 'Check the burned disc');
   } else if (phase === "burn") {
     title = liveText('刻测量盘', 'Burn the measurement disc');
-    text = liveText('滑动后托盘会关闭，刻录不能撤销。DVD 约 14 分钟，刻完自动检查并测量。',
-      'Sliding closes the tray and starts the burn. You can’t undo it. A DVD takes about 14 minutes. Checks and measurement follow automatically.');
-    html = `<p class="cal-aside">${liveText('也可以用别的刻录程序把', 'Or burn')} <code>${esc(flow.iso)}</code> ${flow.eraseRequested ? liveText('擦除后刻到这张盘上，放进光驱后', 'to this disc with another program after erasing it, put it in, and') : liveText('刻到同批次的空白盘上，放进光驱后', 'to a blank from this batch with another program, put it in, and')} <button id="real-have" type="button" class="btn">${liveText('检测刻好的盘', 'check the burned disc')}</button></p>`;
+    text = liveText('确认是同批空白盘。滑动后关托盘，刻录不能撤销。刻完自动检查并测量。',
+      'Use a blank from this batch. Sliding closes the tray and starts an irreversible burn. Checks and measurement follow automatically.');
+    html = `<p class="cal-aside">${liveText('也可用其他软件把', 'Or burn')} <code>${esc(flow.iso)}</code> ${flow.eraseRequested ? liveText('擦除后刻到这张盘上，放进光驱后', 'to this disc with another program after erasing it, put it in, and') : liveText('刻到同批空白盘，放回后', 'to a matching blank with another app. Reinsert it and')} <button id="real-have" type="button" class="btn">${liveText('检测刻好的盘', 'check the burned disc')}</button></p>`;
     button = flow.eraseRequested?liveText('滑动确认擦除后重刻','Slide to erase and burn again'):liveText('滑动确认刻测量盘', 'Slide to burn the measurement disc');
     if(flow.eraseRequested)text=liveText('滑动后盘上的内容会被清掉，擦除成功才重刻。','Sliding erases all contents. Burning starts only if erasing succeeds.');
     const lang=api.lang(), report=flow.burnInspection, gate=report?.gate;
@@ -1560,10 +1559,9 @@ function realPaint() {
     // Only stages the page can say in its own language. The core's stage names ("imapi-4", "reading check points")
     // are for logs: untranslated, and meaningless to a person.
     const stage = rung ? liveText(`第 ${rung[1]} 处，共 ${rung[2]} 处。`, `Place ${rung[1]} of ${rung[2]}. `) : "";
-    text = stage + (phase === 'random' ? liveText('可以关掉这个网页，文件在后台继续生成。', 'You can close this page. The file is still being generated in the background.')
-      : phase === 'erasing' ? liveText('可以关掉这个网页，擦除和之后的刻录在后台继续。', 'You can close this page; erasing and the burn after it go on.') : phase === 'burning' ? ({verify: liveText('正在抽查盘上数据，约一分钟。可以关掉网页。', 'Checking samples on the disc takes about a minute. You can close this page.'),
-        finish: liveText('封盘后自动抽查。可以关掉网页。', 'A spot check follows automatically. You can close this page.')}[burnPart()]
-        ?? liveText('大约 14 分钟。可以关掉这个网页，刻录在后台继续。', 'About 14 minutes. You can close this page; the burn keeps going.')) : liveText('可以关掉这个网页，测量在后台继续。', 'You can close this page; the work goes on.'));
+    text = stage + (phase === 'burning' ? ({verify: liveText('抽查约需 1 分钟。', 'The spot check takes about a minute.'),
+      finish: liveText('封盘后自动抽查。', 'A spot check follows automatically.')}[burnPart()]
+      ?? liveText('刻录时别移动光驱。', 'Keep the drive still while burning.')) : '');
     disabled = true;
     if (flow.job) {
       html += runningPaper(phase);                       // what is happening: only while it happens
@@ -1572,27 +1570,24 @@ function realPaint() {
   } else if (phase === "review") {
     title = liveText('测量结果', 'Measurement result');
     const part = flow.geo || flow.timing;
-    text = api.lang() === 'zh' ? ({good:'测量可用', usable:'测量可用', narrow_span:'测量范围偏窄', too_noisy:'噪声太大', drive_changed:'光驱状态改变', stopped_early:'提前停止', unknown:'结果未知'}[part?.verdict] || '结果未知') : (part?.verdict || "unknown").replaceAll("_", " ");
     const recovery = reviewAction();
     const kind = recoveryKind(flow);
-    if (kind === 'coverage') text = liveText('实测范围有空档', 'Measurement has gaps');
-    if (kind === 'correction') text = liveText('角度修正没通过', 'Angle correction did not pass');
-    if (kind === 'calibration_failed') text = liveText('标定未完成', 'Calibration incomplete');
-    const severity = kind === 'good' ? 'good' : ['too_noisy','drive_changed','media'].includes(kind) ? 'error' : 'warn';
-    // a stamp of equal weight whatever it says, then three lines: what it means, for the picture, what now
+    // The stamp already gives the verdict.
     const zh = api.lang() === "zh" ? 0 : 1;
-    const STAMP = { good: ["可用", "Usable"], usable: ["可用", "Usable"], narrow_span: ["范围偏窄", "Narrow"], too_noisy: ["太吵", "Too noisy"],
+    const STAMP = { good: ["可用", "Usable"], usable: ["可用", "Usable"], narrow_span: ["范围偏窄", "Narrow"], too_noisy: ["读数不稳", "Too noisy"],
       drive_changed: ["光驱变了", "Drive changed"], stopped_early: ["中途停了", "Stopped"], media: ["读不出", "Unreadable"], rotation: ["转速不稳", "Unsteady"],
-      coverage: ["范围待补测", "Gaps in coverage"], correction: ["修正没通过", "Check failed"], calibration_failed: ["未完成", "Incomplete"], slow: ["读盘太慢", "Reading too slowly"],
-      unknown: ["不知道", "Unknown"] }[kind] ?? ["不知道", "Unknown"];
+      coverage: ["范围待补测", "Gaps in coverage"], correction: ["角度修正没通过", "Check failed"], calibration_failed: ["标定未完成", "Incomplete"], slow: ["读盘太慢", "Reading too slowly"],
+      unknown: ["结果未知", "Unknown"] }[kind] ?? ["结果未知", "Unknown"];
     const FOR = { good: ["可以用来刻图。", "Good for a picture."], usable: ["可以刻图，边缘可能有小偏差。", "Good for a picture; the edges may be slightly off."],
       narrow_span: ["测到的范围以外可能偏。", "Outside the measured range it may be off."], stopped_early: ["只测到一部分，还不能用来刻图。", "Only part was measured; not for a picture yet."],
       correction: ["先别拿去刻，图可能会弯。", "Do not burn with it yet; the picture may come out bent."],
       media: ["这张盘不能用来测。", "This disc cannot be measured."] }[kind] ?? ["还不能用来刻图。", "Not for a picture yet."];
     html = `<div class="cal-stamp"><b>${STAMP[zh]}</b><dl>` +
-      `<div><dt>${liveText("意思", "Means")}</dt><dd>${esc(measurementRecovery(flow)[api.lang()])}</dd></div>` +
+      (kind === 'good' && !part.measurement?.correction ? '' :
+        `<div><dt>${liveText("意思", "Means")}</dt><dd>${esc(measurementRecovery(flow)[api.lang()])}</dd></div>`) +
       `<div><dt>${liveText("对你的图", "For the picture")}</dt><dd>${FOR[zh]}</dd></div>` +
-      `<div><dt>${liveText("现在", "Now")}</dt><dd class="act">${esc(recovery.id === "save" ? (flow.detected.media === "dvd" ? liveText("保存测量，再刻检查盘", "Save, then burn the check disc") : T().save) : recovery.label[api.lang()])}</dd></div></dl></div>`;
+      (recovery.id === "save" && flow.detected.media === "dvd" && !flow.photoResult
+        ? `<div><dt>${liveText("现在", "Now")}</dt><dd class="act">${liveText("保存测量，再刻检查盘拍照", "Save, then burn and photograph a check disc")}</dd></div>` : "") + `</dl></div>`;
     if (recovery.id === 'skip') html += `<p>${esc(skipRadiiRetry(part.measurement.can_resume)[api.lang()])} ${esc(plannedSkipWords(recovery.bands)[api.lang()])}</p>`;
     if (part?.measurement?.skipped_mm?.length) html += `<p>${esc(skippedRadiiWords(part.measurement.skipped_mm)[api.lang()])}</p>`;
     // the measurement disc's own read-back after it was burned here: a bad sample is said, never hidden
@@ -1620,7 +1615,7 @@ function realPaint() {
       'Photo correction skipped. The outer edge may be off. Save to export to DIS or add photos later.'), ""]);
     const details = ok
       ? liveText('保存后可用于同批盘。', 'Save to reuse this measurement for the same batch.')
-      : liveText(`选择“${button}”继续。留好测量盘，方便重测。`, `Choose “${button}” to continue. Keep the disc for retesting.`);
+      : liveText(`留好测量盘，方便重测。`, `Keep the disc for retesting.`);
     const reason = kind === 'correction' || ['media', 'slow'].includes(part?.measurement?.retry_kind) ? '' : kind === 'coverage' && flow.calibrationReason === 'the preset was not written'
       ? liveText('补齐空档后才能保存预设。', 'The preset can be saved once the gaps have been measured.')
       : flow.calibrationReason ? stopText(flow.calibrationReason) : '';
@@ -1628,7 +1623,6 @@ function realPaint() {
     const commands = recoveryCommands(flow, {drive:api.selectedDrive(), media:flow.detected.media, sectors:flow.blankSectors ?? flow.detected.sectors});
     const advanced = liveText('只有在排查读盘问题、需要手动指定速度或测量区域，或比较不同测量结果时，才用这些终端命令。改速度时，把 SPEED 换成光驱支持的值（如 4x），先确认转速稳定再测几何。START-END 是要读的数据扇区范围。导出时指定半径只影响拟合，预设仍覆盖整张盘。', 'Use these terminal commands to troubleshoot reads, set a specific reading speed or area, or compare measurements. For a speed change, replace SPEED with a supported value such as 4x and check that rotation is steady before measuring geometry. START-END is the range of data sectors to read. Export radius options limit the fit. The preset still covers the whole disc.');
     html += `<details class="cal-details"><summary>${liveText('详情', 'Details')}</summary><p>${esc(details)}</p>` +
-      (kind === 'coverage' ? `<p>${esc(measurementRecovery(flow)[api.lang()])}</p>` : "") +
       (reason ? `<p>${esc(reason)}</p>` : "") +
       (part?.measurement?.correction ? `<p>${liveText('DIS 预设可能无法还原轨距修正。导出前查看转换误差，实测范围外为估算值。',
         'Check conversion error before exporting. DIS may approximate the pitch correction. Values beyond the measured range are estimates.')}</p>` : "") +
@@ -1646,7 +1640,7 @@ function realPaint() {
       <p id="left-help">${liveText("只用来在盘库里记个数。", "Only shown in the disc library.")}</p>`;
   } else if (phase === "saved") {
     title = liveText('预设已保存', 'Preset saved'); text = flow.savedPath;
-    if (flow.detected.media === "cd" || flow.savedPhotoShift?.reason === "invalid_preset")
+    if ((!flow.photoResult || flow.savedPhotoShift?.origin?.startsWith("manual-")) && (flow.detected.media === "cd" || flow.savedPhotoShift?.reason === "invalid_preset"))
       html = `<p role="status">${esc(photoSaveWords(flow.savedPhotoShift)[api.lang()])}</p>`;
     if (flow.geo?.measurement?.skipped_mm?.length) html += `<p>${esc(skippedRadiiWords(flow.geo.measurement.skipped_mm)[api.lang()])}</p>`;
     if (flow.detected.media === "cd" && !flow.savedPhotoShift?.written && !checkDiscOffered()) html += `<p>${esc(cdPhoto[api.lang()])}</p>`;
@@ -1688,7 +1682,7 @@ function realPaint() {
   }
   if (["prepare", "burn"].includes(phase)) html = (flow.detected.rewritable
     ? `<p class="cal-aside">${liveText('快速擦除约 1 分钟，完全擦除约需 1× 刻满整盘的时间。擦完再重刻。','A quick erase takes about 1 minute, a full erase about as long as writing at 1x. Burning follows erasure.')}</p>`
-    : budgetHTML(flow.detected.media, api.lang(), {showMeasurementBurn:flow.detected.media !== 'cd'})) + html;
+    : phase === "prepare" ? budgetHTML(flow.detected.media, api.lang()) : "") + html;
   if (flow.ask) {
     html += `<p role="status">${esc(flow.ask.question)}</p><button id="real-yes">${liveText('继续', 'Continue')}</button><button id="real-no">${liveText('取消这一步', 'Decline')}</button>`;
     disabled = true;
@@ -1743,14 +1737,12 @@ function realPaint() {
     ? returnTo ? liveText("先回大厅，测好了叫我", "Go to the lobby; call me when done")
       : liveText("先去放图，测好了叫我", "Place the picture; call me when done") : null);
   const previousAlert = $("cal").querySelector('.note[data-s="warn"], .note[data-s="error"]')?.textContent;
-  // what is not known yet and what to do next, for the phase on screen (an error panel has its own words)
-  const burnNotice=phase==='burn'&&!cdHere()&&(!flow.burnInspection||flow.burnInspection.gate||flow.burnInspection.error||flow.eraseRequested);
-  const cd = flow.detected?.media === 'cd';
-  const noDrive = phase === "inspect" && !api.selectedDrive?.();   // the step's words say what to do; "after checking" cannot happen yet
-  const advice = flow.error || badBurn || burnNotice || noDrive || cd && checkDiscOffered() ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, resume: phase === "review" && reviewAction().id === "coverage", photoTaken: savedPhotoConfirmed(flow), cd,
-    onward: phase === "saved" && !checkDiscOffered() && !!(flow.savedBatch || (returnTo && flow.fromWork)),
-    external: phase === "burn" && cdHere() });
-  $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;
+  const advice = flow.error || badBurn || burnStop ? "" : adviceHTML(phase, api.lang(), {
+    good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined,
+    replace: phase === "review" && reviewAction().id === "blank",
+    photoTaken: savedPhotoConfirmed(flow), onward: !!(flow.savedBatch || (returnTo && flow.fromWork)),
+  });
+  $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body">${text ? `<p class="lede">${esc(text)}</p>` : ""}${advice}${html}</div>`;
   // Only a measurement that wrote correction.json has a curve to edit; a stopped one has none.
   if (phase === 'review' && flow.geo?.path && flow.geo.measurement?.correction && !badBurn) {
     const f = flow;
@@ -1774,7 +1766,7 @@ function realPaint() {
   // why it is grey, beside it: running, waiting for an answer, a problem to put right, a box to tick
   api.nextWhy?.(flow.error ? liveText('先处理上面的问题', 'Put the problem above right first')
     : flow.ask ? liveText('先回答上面的问题', 'Answer the question above first')
-    : flow.job ? liveText('在测，做完会自己接上；可以关掉网页', 'Working; it goes on by itself, even with the page closed')
+    : flow.job ? liveText('关掉网页也会继续', 'Work continues if you close this page')
     : phase === "prepare" && flow.detected?.blank === false && !flow.measureConfirmed ? liveText('先勾选上面：这是测量盘', 'Tick the box above first: this is the measurement disc')
     : "");
 
@@ -2220,10 +2212,6 @@ function paintStatus(u) {
   let head, tip = '';
   if (!g.count) {
     head = liveText('等第一张照片', 'Waiting for the first photo');
-    const route = u.page?.phoneRoute?.();
-    tip = route === 'qr' ? liveText('用手机扫码拍照，照片会自动传来。', 'Scan to take photos. They appear here automatically.')
-      : route === 'link' ? liveText('用手机打开链接拍照，照片会自动传来。', 'Open the link on your phone. Photos arrive automatically.')
-      : liveText('从这台电脑添加照片，或把照片拖到这里。', 'Add a photo from this computer or drag it here.');
   }
   else if (g.adopted) { head = liveText('可以采用了', 'Ready to use'); tip = liveText(`${g.usable} 张照片读数一致。`, `${g.usable} photos agree.`); }
   else if (['disagree', 'split'].includes(g.adoption.state)) { head = liveText('读数对不上', 'The readings disagree'); tip = liveText('再拍一张不同角度的，看它和哪张一致。', 'Take another from a different angle to see which one it agrees with.'); }
@@ -2242,7 +2230,7 @@ function paintStatus(u) {
   part.dots.replaceChildren?.();
   for (let i = 0; i < g.need; i++) { const d = document.createElement('i'); if (d.dataset) d.dataset.on = String(i < g.usable); part.dots.append(d); }
   part.label.textContent = g.count ? liveText(`可用 ${Math.min(g.usable, g.need)} / 需要 ${g.need}`, `${Math.min(g.usable, g.need)} of ${g.need} usable`) : '';
-  part.tip.textContent = tip;
+  part.tip.textContent = tip; part.tip.hidden = !tip;
   if (part.rest) { part.rest.hidden = !stop?.retake; if (stop) part.rest.textContent = stopWords.rest(stop.left)[lang]; }
   paintReadProgress(u);
 }
@@ -2616,7 +2604,7 @@ function paintPhoto() {
       rest.onclick = () => readRestOfPhotos(u);
       u.statusParts.tip.after?.(rest);
       const cores = api.coresEntry?.(); if (cores) u.statusBox.append(cores);
-      const anchor = paper.querySelector?.('.pc-why'), more = paper.querySelector?.('.pc-more'), phoneSection = paper.querySelector?.('.pc-add-section');
+      const anchor = paper.querySelector?.('.pc-why') ?? paper.querySelector?.('h1'), more = paper.querySelector?.('.pc-more'), phoneSection = paper.querySelector?.('.pc-add-section');
       if (anchor?.after) anchor.after(u.statusBox); else paper.append(u.statusBox);
       if (u.flow.savedBurn) {
         const selected = el('section',''), details = el('p',''), change = el('button','pc-text-button');
@@ -2668,29 +2656,22 @@ function runningPaper(phase) {
   const tape = flow.tape?.length ? `<pre class="cal-tape">${api.backend.escapeHTML(flow.tape.join("\n"))}</pre>` : "";
   const say = (zh, en) => `<p class="cal-say">${liveText(zh, en)}</p>`;
   if (phase === "burning" && burnPart() !== 'write' && burnPart() !== null) return "";
-  if (phase === "burning") return say("随机数据从内圈往外刻。刻完自动抽查回读，然后开始测量。",
-    "Random data goes on from the inside out. Then a sample is read back and measuring starts.");
-  if (phase === "checking") return say("读一下刚刻好的盘：是不是这批、刻满了没有。几秒钟。", "Reading the disc just burned: the right batch, filled. A few seconds.");
-  if (phase === "timing") return say("正在检查盘上三个位置的转速是否稳定。", "Checking for steady rotation at three points on the disc.") + tape;
+  if (phase === "burning") return say("刻完自动抽查，再开始测量。", "A spot check and measurement follow the burn.");
+  if (phase === "checking") return say("核对批次和写入量。", "Checking the batch and how much was written.");
+  if (phase === "timing") return say("正在检查三个位置的转速。", "Checking rotation at three points.") + tape;
   if (phase === "geo") return say("图上的点越贴近中线，读数越一致。", "Points nearer the middle line agree more closely.")
     // wrapped: as a bare grid item the SVG's row collapsed to 0 and the stamp below sat on the chart
     + `<div class="cal-chart">${calchart.liveChart(flow.points || [], { head: flow.head, zh: api.lang() === "zh" })}</div>` + soFar(flow.points || []) + tape;
-  if (phase === "saving") return say("把测量写成这批盘的预设。", "Writing the measurement as this batch's preset.");
   return "";
 }
-// While the geometry is measured: what the points so far say, as the result's stamp says it (designer's example:
-// "目前可用 / 读过的这一段很稳 / 内圈到 41 mm ... / 不用做什么"). Judged only on what was read: steady when the
-// points' scatter is within about twice their own uncertainty.
+// Compare only the readings so far, allowing twice their typical uncertainty.
 function soFar(points) {
   if (points.length < 3) return "";
   const s = points.map((p) => p.s).sort((a, b) => a - b)[points.length >> 1];
   const mean = points.reduce((a, p) => a + p.d, 0) / points.length;
   const spread = Math.sqrt(points.reduce((a, p) => a + (p.d - mean) ** 2, 0) / points.length);
   const steady = spread <= 2 * Math.max(s, .02);
-  const row = (dt, dd, act = false) => `<div><dt>${dt}</dt><dd${act ? ' class="act"' : ""}>${dd}</dd></div>`;
-  return `<div class="cal-stamp"><b>${steady ? liveText("测点一致", "Readings agree") : liveText("还看不出", "Not clear yet")}</b><dl>` +
-    row(liveText("意思", "Means"), steady ? liveText("已读的测点彼此接近。", "The points read so far agree closely.") : liveText("已读测点有些抖，还要再读几处。", "The readings vary; the drive will read more points.")) +
-    row(liveText("现在", "Now"), liveText("等测完再检查覆盖范围。", "Coverage is checked after the readings finish.")) + `</dl></div>`;
+  return `<div class="cal-stamp"><b>${steady ? liveText("目前测点一致", "Readings agree so far") : liveText("读数仍有波动", "Readings still vary")}</b></div>`;
 }
 // ---------------------------------------------------------------- the stage: what the disc shows now
 function paintStage() {

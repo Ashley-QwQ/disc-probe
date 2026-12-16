@@ -223,8 +223,7 @@ try {
   evidence.A = await burnThenPhoto();
   assert.equal(evidence.A.speed, '8');
   assert.equal(evidence.A.saved.next, '继续做图，刻成品');
-  assert.match(evidence.A.saved.cal, /点“继续做图，刻成品”/);
-  assert.doesNotMatch(evidence.A.saved.cal, /回到上一步，生成成品/);
+  assert.doesNotMatch(evidence.A.saved.cal, /点“继续做图，刻成品”|回到上一步/);
   const savedA = requests.filter(x => x.scenario === 'A' && x.route === '/api/catalogue').at(-1).body;
   assert.equal(savedA.geo, 'results/geo-X-20261204-131245');
   const rowA = refresh().catalogue.dvd.find(x => x.id === savedA.id);

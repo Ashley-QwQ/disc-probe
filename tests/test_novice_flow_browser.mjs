@@ -126,7 +126,7 @@ try {
   await capture('02-generating');
   await check('generation shows a stage without a percentage', async () => {
     assert.equal(await evaluate(`${sel('.cs-big')}.hidden`), true);
-    assert.match(await text('#cal .lede'), /文件在后台继续生成/);
+    assert.match(await text('#next-why'), /关掉网页也会继续/);
     assert.doesNotMatch(await evaluate('document.title'), /%/);
   });
   await advance('generate');

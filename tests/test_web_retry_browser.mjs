@@ -256,7 +256,7 @@ async function verifySkippedRadii() {
       }}]);
       assert.equal(preflight.length, 0);
       await until(() => evaluate(`document.querySelector('#cal').textContent.includes('38.5–40.1 mm') &&
-        document.querySelector('#cal').textContent.includes(${JSON.stringify(lang === 'zh' ? '插算' : 'interpolated')})`), 'skipped radii and interpolation shown');
+        document.querySelector('#cal').textContent.includes(${JSON.stringify(lang === 'zh' ? '按两侧读数估算，可能有偏差' : 'estimated from either side may be off')})`), 'skipped radii and interpolation shown');
     };
     started.length = preflight.length = 0;
     await load('library-skip-' + media, lang);

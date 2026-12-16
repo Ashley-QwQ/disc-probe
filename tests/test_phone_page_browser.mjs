@@ -316,7 +316,21 @@ try {
     await waitFor(() => desktop.js('document.querySelectorAll(".pc-strip .pc-thumb").length === 3'), 'desktop shows three photos');
     await waitFor(() => js('!!document.querySelector("#sent [data-stage=reading]")'), 'phone gets desktop reading state');
     await shot(lang, '06-reading');
-    await waitFor(() => js('document.querySelectorAll("#sent :is([data-stage=ok], [data-stage=retake], [data-stage=outlier])").length === 3'), 'phone gets three real read results', 120000);
+    // Two unreadable photos can pause the batch before the third. Follow the phone's instruction once.
+    let resumed = false;
+    await waitFor(async () => {
+      const note = !resumed && await js('document.querySelector("#sent [data-stage=unread]")?.innerText');
+      if (note) {
+        assert.match(note, lang === 'zh' ? /在电脑上继续读/ : /resume reading on the computer/);
+        resumed = await desktop.js(`(() => {
+          const button = document.querySelector('.pc-read-rest');
+          if (!button || button.hidden || button.disabled) return false;
+          button.click();
+          return true;
+        })()`);
+      }
+      return js('document.querySelectorAll("#sent :is([data-stage=ok], [data-stage=retake], [data-stage=outlier])").length === 3');
+    }, 'phone gets three real read results', 120000);
     await shot(lang, '07-result');
     await language(lang);
     // Per-photo results reach the phone before the reading job exits; wait for the exit.

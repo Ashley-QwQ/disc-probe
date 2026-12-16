@@ -82,7 +82,7 @@ export async function open(homeApi,id,burnId=null,setup=undefined) {
     const blob=await client.burnThumb(id,data.record.burn_id);
     if(signal.aborted)return;
     thumbURL=URL.createObjectURL(blob);const img=page.querySelector('.ab-disc');img.src=thumbURL;img.hidden=false;
-  } catch {if(!signal.aborted)page.querySelector('.ab-preview-note').textContent=L('没有刻录预览。可从作品库打开当前设计。','No burn preview. Open the current design in the library.');}
+  } catch {if(!signal.aborted)page.querySelector('.ab-hero').append(el('p','ab-preview-note',L('没有刻录预览。可从作品库打开当前设计。','No burn preview. Open the current design in the library.')));}
 }
 export function leave() {
   life?.abort();life=null;if(page){page.hidden=true;page.replaceChildren();}
@@ -96,7 +96,7 @@ function render() {
   page.replaceChildren();
   const layout=el('div','burn-layout'), hero=el('section','ab-hero'), img=el('img','ab-disc');
   img.alt=L('本次刻录保存的设计预览','Design preview saved with this burn');img.hidden=!thumbURL;if(thumbURL)img.src=thumbURL;
-  hero.append(img,el('p','ab-preview-note',L('刻录时的设计缩略图 · 512 像素','Design at burn time · 512 pixels')));
+  hero.append(img);
   const sheet=el('section','burn-panel ab-sheet');
   sheet.append(el('h1','',L('结果怎么样？','How did it look?')),el('p','ab-name',data.name));
   if(colourSetup)sheet.insertAdjacentHTML('beforeend',colourShootGuide(colourSetup,api.lang(),guideOpen));

@@ -183,29 +183,30 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
         sectors.includes(en ? '359849 sectors' : '359849 扇区'),
         burnTime.ruler === (en ? '~11 min' : '约 11 分'),
         !/11\s*(分钟|min)|14\s*(分钟|min)/.test(burnTime.body),
+        /PowerShell.*8x.*40x/.test(burnTime.body) && (en ? /tray opens and closes/ : /托盘弹出又收回/).test(burnTime.body),
       ];
       await walkShot('cd-command-' + lang);
       await run(`delete window.platform; wire.init({media:'cd',lang:'${lang}'}); wire.enter();`);
-      await waitFor("document.querySelector('.pc-status-tip')?.textContent");
+      await waitFor("document.querySelector('.pc-drop [data-pc=add]')");
       const local = await run(`return {
-        tip:document.querySelector('.pc-status-tip').textContent,
+        add:document.querySelector('.pc-drop [data-pc=add]').textContent,
         qr:!!document.querySelector('.pc-qr'),
         guide:document.querySelector('.pc-shoot').textContent,
       };`);
       walkProof['local photo ' + lang] = [
         !local.qr,
-        local.tip.includes(en ? 'Add a photo from this computer' : '从这台电脑添加照片'),
+        local.add.includes(en ? 'Add a photo from this computer' : '从电脑添加照片'),
         local.guide.includes(en ? 'Take at least 2 photos. We recommend 3.' : '至少拍 2 张，建议拍 3 张。'),
       ];
       await walkShot('local-photo-' + lang);
-      const scan = en ? 'Scan to take photos' : '用手机扫码拍照';
+      const scan = en ? 'Scan, then tap' : '扫码，在手机上按';
       await run(`wire.init({lang:'${lang}',phone:'http://lan/phone/token'}); wire.enter();`);
       await waitFor("document.querySelector('.pc-qr')");
-      const qrTip = await run("return document.querySelector('.pc-status-tip').textContent;");
+      const qrTip = await run("return document.querySelector('.pc-phone-empty ol').textContent;");
       await run(`window.noQr=true; wire.init({lang:'${lang}',phone:'http://lan/phone/token'}); wire.enter();`);
       await waitFor("document.querySelector('.pc-phone-block')");
-      const linkTip = await run("return document.querySelector('.pc-status-tip').textContent;");
-      walkProof['phone routes ' + lang] = [qrTip.includes(scan), !linkTip.includes(scan)];
+      const linkTip = await run("return document.querySelector('.pc-phone-empty ol').textContent;");
+      walkProof['phone routes ' + lang] = [qrTip.includes(scan), !linkTip.includes(scan) && linkTip.includes(en ? 'Open the link' : '打开链接')];
       await run("delete window.noQr;");
       for (const media of ['dvd', 'cd']) {
         const photo = {verdict:'ok', adoption:{state:'adopted'}, application:{written:true,L_mm:.122,sectors:.024,disc_id:'C1202-0104'}};
@@ -225,7 +226,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     }
     const expectedWalk = {};
     for (const lang of ['zh', 'en']) {
-      expectedWalk['CD source and burn ' + lang] = [true, true, true];
+      expectedWalk['CD source and burn ' + lang] = [true, true, true, true];
       expectedWalk['local photo ' + lang] = [true, true, true];
       expectedWalk['phone routes ' + lang] = [true, true];
       for (const media of ['dvd', 'cd']) {
@@ -290,8 +291,8 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.equal(await run(`return wire.state().realPhase;`),'saved');
     assert.equal(await run(`return document.querySelector('#cal-ruler .step:last-child').dataset.s;`),'done');
     assert.equal(await run(`return window.jobs.filter(j=>j.action==='photo').length;`),1);
-    assert.equal(await run(`return document.querySelector('#cal').textContent.includes('L = 2.5 frames');`),true);
-    assert.equal(await run(`return document.querySelector('#cal').textContent.includes('沿轨常数已写入') && !document.querySelector('#cal').textContent.includes('尚未写入预设');`),true);
+    assert.equal(await run(`return document.querySelector('#cal').textContent.includes('2.5 frames');`),true);
+    assert.equal(await run(`return document.querySelector('#cal').textContent.includes('已保存照片偏移量') && !document.querySelector('#cal').textContent.includes('尚未写入预设');`),true);
     // A stopped measurement wrote no correction.json: the review offers no curve to edit (it failed with Errno 2).
     assert.equal(await run(`wire.init();wire.phase('review');return !!document.querySelector('#cal .curve-edit');`),false);
     assert.equal(await run(`wire.state().geo.measurement.correction='correction.json';wire.phase('review');return !!document.querySelector('#cal .curve-edit');`),true);

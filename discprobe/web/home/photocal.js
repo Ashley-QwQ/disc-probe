@@ -76,10 +76,10 @@ const words = {
     measured: '实心：已测到', narrow: '斜线：范围偏窄', after: '拍了以后',
     afterBody: '拖动方形把手，让圆环对准条纹。',
     reader: '这里只能调整圆环，不能读取照片。',
-    skipTitle: '不拍也可以', skipBody: '沿用测量结果，外圈可能有偏差。',
+    skipBody: '跳过拍照，外圈可能偏移。',
     skip: '跳过，就用现在的结果', phone: '用手机扫，直接拍', phoneSmall: '手机扫码，直接拍',
     phoneOffline: '请从这台电脑添加照片。', openPhone: '打开手机拍照链接',
-    phoneSteps: ['手机和电脑连同一个 Wi-Fi', '扫码，在手机上按“拍照”', '拍好后回到这里继续'],
+    phoneSteps: ['手机和电脑连同一个 Wi-Fi', '扫码，在手机上按“拍照”', '照片会自动传到这里'],
     phoneLinkStep: '用手机打开链接，再按“拍照”',
     computerAddress: '电脑地址', phoneHelp: '手机打不开链接？',
     sharedWifi: '手机和电脑连同一个 Wi-Fi，不要用访客网络。',
@@ -108,10 +108,10 @@ const words = {
     measured: 'Solid: measured', narrow: 'Hatched: narrow coverage', after: 'After taking the photo',
     afterBody: 'Drag the square handles to line up the rings with the bands.',
     reader: 'You can adjust the rings here. Photo readings are unavailable.',
-    skipTitle: 'You can skip the photo', skipBody: 'Keep the current measurement. The outer edge may be off.',
+    skipBody: 'If you skip photos, the outer edge may be off.',
     skip: 'Skip, use the current results', phone: 'Scan with your phone to take a photo', phoneSmall: 'Scan to take a photo',
     phoneOffline: 'Add photos from this computer.', openPhone: 'Open the phone camera link',
-    phoneSteps: ['Connect phone and computer to the same Wi-Fi', 'Scan, then tap “Take photo” on your phone', 'Return here after taking the photo'],
+    phoneSteps: ['Connect phone and computer to the same Wi-Fi', 'Scan, then tap “Take photo” on your phone', 'Photos appear here automatically'],
     phoneLinkStep: 'Open the link on your phone, then tap “Take photo”',
     computerAddress: 'Computer address', phoneHelp: "Phone can't open the link?",
     sharedWifi: 'Use the same Wi-Fi as this computer, not a guest network.',
@@ -194,12 +194,11 @@ export function photoPage(host, opts = {}) {
     if (typeof opts.autoAlign === 'function') t.reader = en ? 'Auto-align reads the photo. If it is unclear, the reason is shown below.' : '自动对齐会读取照片；读不准时，会在下面说明原因。';
     if (cd) {
       t.title = en ? 'Correct alignment with photos' : '拍照校正位置';
-      t.why = () => en ? 'Photograph the whole target disc to check alignment.' : '拍下整张标靶盘，检查图案偏移。';
+      t.why = null;
     } else if (opts.purpose === 'check') {
       // DVD: the drive's timing already gives a usable geometry; the photo checks it, and corrects it when it is off.
       t.title = en ? 'Check the measurement with photos' : '拍照检查测量结果';
-      t.why = () => en ? 'Photograph the whole check disc to correct alignment.'
-        : '拍下整张检查盘，用照片校正位置。';
+      t.why = null;
     }
   }
   if (opts.automaticRead) {
@@ -257,9 +256,9 @@ export function photoPage(host, opts = {}) {
         <div class="pc-loupe" hidden><canvas width="328" height="328"></canvas><span></span></div>
       </div>
       <aside class="pc-paper">
-        <h1>${t.title}</h1><p class="pc-why"></p><svg class="pc-range" viewBox="0 0 344 68" role="img" aria-label="${t.measured}; ${measured.join('–')} mm; ${t.narrow}"></svg>
+        <h1>${t.title}</h1>${t.why ? '<p class="pc-why"></p>' : ''}<svg class="pc-range" viewBox="0 0 344 68" role="img" aria-label="${t.measured}; ${measured.join('–')} mm; ${t.narrow}"></svg>
         <p class="pc-range-key">${t.measured}　 ${t.narrow}</p>
-        <div class="pc-before"><section><h2>${t.after}</h2><p>${t.afterBody}</p><p>${t.reader}</p></section><section><h2>${t.skipTitle}</h2><p>${t.skipBody}</p></section></div>
+        <div class="pc-before">${opts.automaticRead ? `<p>${t.afterBody}</p>` : `<section><h2>${t.after}</h2><p>${t.afterBody}</p><p>${t.reader}</p></section>`}<p>${t.skipBody}</p></div>
         <div class="pc-after">
         <section><div class="pc-section-title"><h2>${t.photos}</h2><span class="pc-photo-tools"><span class="pc-photo-count"></span><button type="button" data-pc="remove-all" class="pc-text-button pc-strip-clear" hidden></button></span></div><div class="pc-strip"></div>
         ${opts.automaticRead ? `<p class="pc-read-limit">${en ? `Automatic read limit: ${MAX_READ_PHOTOS} photos.` : `自动读取每次最多 ${MAX_READ_PHOTOS} 张。`}</p>
@@ -442,7 +441,7 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
       host.replaceChildren(); phoneBlock(host, !!i); host.append(deviceHosts[i]);
     }
   }
-  $('.pc-why').textContent = t.why(...measured);
+  if (t.why) $('.pc-why').textContent = t.why(...measured);
   const svgNode = (name, attrs = {}) => { const n = doc.createElementNS('http://www.w3.org/2000/svg', name); for (const [k,v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
   const range = $('.pc-range'), rx = n => 4 + (n - 24) / 34 * 336;
   range.append(svgNode('rect', {x:4,y:6,width:336,height:10,class:'pc-range-unmeasured'}));

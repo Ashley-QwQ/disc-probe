@@ -3,7 +3,7 @@
 // picture shows.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {firstDisc, threeDiscs, disShortcut, journey, troubleChecks, troubleNote, discGoal, discRoute, retakeNote, stepAdvice, adviceHTML, afterBurn, calibrationBudget} from '../discprobe/web/home/guidance.mjs';
+import {firstDisc, threeDiscs, disShortcut, journey, troubleChecks, troubleNote, stepAdvice, adviceHTML, afterBurn, calibrationBudget} from '../discprobe/web/home/guidance.mjs';
 
 const both = (p) => [p.zh, p.en];
 const step = (id, done, extra = {}) => ({id, done, ...extra});
@@ -17,8 +17,8 @@ assert.match(firstDisc.title.zh, /三张光盘/); assert.match(firstDisc.title.e
 assert.match(firstDisc.need('cd').zh, /四张空白 CD-R/); assert.match(firstDisc.need('dvd').en, /four blank DVD-R/); assert.match(firstDisc.need('bd').zh, /不确定/);
 const said = [firstDisc.title, firstDisc.why, firstDisc.after, ...['dvd', 'cd', 'bd'].map(firstDisc.need), ...first.steps.flatMap(s => [s.title, s.time, s.body, s.go])];
 for (const p of said) { assert.ok(p.zh && p.en); assert.doesNotMatch(p.zh + p.en, /衍射|几何|沿轨|标定|diffraction|geometry|along-track|calibrat/i); }
-assert.match(retakeNote.zh, /重拍.*不用重刻/); assert.match(retakeNote.en, /retaken, not re-burned/);
-assert.equal(discRoute.length, 4);
+assert.match(first.steps[1].body.zh, /重拍.*不用重刻/);
+assert.match(first.steps[1].body.en, /retake.*disc is still good/);
 assert.match(disShortcut.button.zh, /^导入/); assert.match(disShortcut.button.en, /^Import/);
 
 // 2. no stale or contradictory disc counts anywhere in the page files this guide covers
@@ -31,7 +31,7 @@ for (const f of ['guidance.mjs', 'newplan.js', 'preview.js', 'calibrate.js', 'gu
 }
 for (const media of ['dvd', 'cd']) for (const l of ['zh', 'en']) {
   const b = calibrationBudget(media);
-  assert.ok(b.items[0] === discGoal && b.details[l].includes(discRoute[3][l]), media + l);
+  assert.match(b[l], l === 'zh' ? /同批.*3 张.*偏差大.*第 4 张/ : /3 blanks.*one batch.*4 if alignment/);
 }
 
 // 3. progress comes from disk results; what the program cannot see is "unknown", never "done"
@@ -93,18 +93,22 @@ assert.deepEqual(troubleChecks.map(c => c.id), ['light', 'burn', 'geo']);
 assert.equal(troubleChecks[0].reburn, null);
 for (const c of troubleChecks.slice(1)) for (const t of both(c.reburn)) assert.match(t, /原因|因为|because|why/i);
 assert.match(troubleNote.zh, /先别急着再刻/); assert.match(troubleNote.en, /Hold off on burning another disc/);
-assert.match(afterBurn[1].zh, /先别再刻/); assert.match(afterBurn[1].en, /do not burn again yet/);
-assert.match(afterBurn[1].zh, /只有光照和刻录报告都没问题/); assert.match(afterBurn[1].en, /Only if the light and the burn report are fine/);
+assert.match(afterBurn[1].zh, /先别再刻/); assert.match(afterBurn[1].en, /Hold off on burning/);
+assert.match(afterBurn[1].zh, /光照和报告都正常、线仍扭曲，才用另一张/); assert.match(afterBurn[1].en, /Only if lighting and the report are fine and lines still twist/);
 
-// 5. every calibration phase says what is not known yet and what to do next; a wait with no measure says so
-for (const ph of ['inspect', 'prepare', 'random', 'burn', 'burning', 'checking', 'timing', 'geo', 'saving', 'review', 'saved']) {
-  const a = stepAdvice(ph); assert.ok(a?.unknown?.zh && a.next?.en, ph);
-  assert.match(adviceHTML(ph, 'zh'), /还不知道：.*下一步：/s); assert.match(adviceHTML(ph, 'en'), /Not known yet: .*Next: /s);
+// 5. Waits and self-explanatory phases need no extra instructions.
+for (const ph of ['inspect', 'prepare', 'random', 'burn', 'burning', 'checking', 'timing', 'geo', 'saving', 'review', 'saved', 'photo']) {
+  assert.equal(stepAdvice(ph), null, ph);
+  for (const lang of ['zh','en']) assert.equal(adviceHTML(ph, lang), '');
 }
-assert.match(stepAdvice('random').unknown.zh, /没有进度可量/);
-assert.match(stepAdvice('review', {good: false}).next.zh, /不需要再刻一张盘/);
-assert.equal(stepAdvice('photo'), null);
-assert.match(adviceHTML('timing', 'en'), /^<div class="cal-guide">/);
+for (const lang of ['zh','en']) {
+  const retry = adviceHTML('review', lang, {good:false});
+  assert.doesNotMatch(retry, /还不知道|Not known yet/);
+  assert.match(retry, lang === 'zh' ? /先别用这次结果刻图.*不用重刻/ : /Don’t use this result.*No new burn/);
+  assert.equal(adviceHTML('review', lang, {good:false, replace:true}), '');
+  assert.equal(adviceHTML('saved', lang, {photoTaken:true, onward:true}), '');
+  assert.match(adviceHTML('saved', lang, {photoTaken:true}), lang === 'zh' ? /重新生成.*照片修正/ : /new burn file.*correction/);
+}
 
 // 6. the sheet is still pictures and words: no animation, no media switch; its buttons are verb + object
 const guide = readFileSync(new URL('guide.js', home), 'utf8');

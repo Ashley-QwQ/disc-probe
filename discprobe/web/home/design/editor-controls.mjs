@@ -101,7 +101,7 @@ export const controls={
     const references=new Set(s.assignments.map(fill=>fill.selection));
     const masks=s.selections.filter(mask=>mask.named!==false||references.has(mask.id));
     const maskSlots=Math.max(0,MAX_SELECTIONS-s.selections.length);
-    w.leftContent.insertAdjacentHTML('beforeend',`<section class="ed-selections"><h3><span class="grow">${this.h.lang()==='zh'?'选区':'Selections'}</span><button class="ib" data-ed-action="save-mask" title="${t.saveMask}" aria-label="${t.saveMask}" ${this.s.activeMask?'':'disabled'}>${icon('save')}</button><button class="ib" data-ed-action="clear" title="${t.clear}" aria-label="${t.clear}" ${this.s.activeMask?'':'disabled'}>${icon('clear')}</button></h3>${maskSlots<=16?`<p class="note">${limits.masks(maskSlots)}</p>`:''}${this.importIssuesHTML(limits)}<ul class="ed-mask-list" role="listbox" aria-label="${t.choose}">${masks.map(m=>`<li role="option" tabindex="0" class="ed-mask" data-mask-id="${esc(m.id)}" aria-selected="${m.id===this.s.activeMask}"><canvas width="32" height="32"></canvas><span class="mask-name">${esc(m.name)}</span><button class="ib" data-delete-mask="${esc(m.id)}" title="${t.removeMask}" aria-label="${t.removeMask}">${icon('remove')}</button></li>`).join('')}</ul>${masks.length?'':`<p class="note quiet">${this.h.lang()==='zh'?'保存的选区会列在这里。':'Saved selections appear here.'}</p>`}${this.fillListHTML(limits)}</section>`);
+    w.leftContent.insertAdjacentHTML('beforeend',`<section class="ed-selections"><h3><span class="grow">${this.h.lang()==='zh'?'选区':'Selections'}</span><button class="ib" data-ed-action="save-mask" title="${t.saveMask}" aria-label="${t.saveMask}" ${this.s.activeMask?'':'disabled'}>${icon('save')}</button><button class="ib" data-ed-action="clear" title="${t.clear}" aria-label="${t.clear}" ${this.s.activeMask?'':'disabled'}>${icon('clear')}</button></h3>${maskSlots<=16?`<p class="note">${limits.masks(maskSlots)}</p>`:''}${this.importIssuesHTML(limits)}<ul class="ed-mask-list" role="listbox" aria-label="${t.choose}">${masks.map(m=>`<li role="option" tabindex="0" class="ed-mask" data-mask-id="${esc(m.id)}" aria-selected="${m.id===this.s.activeMask}"><canvas width="32" height="32"></canvas><span class="mask-name">${esc(m.name)}</span><button class="ib" data-delete-mask="${esc(m.id)}" title="${t.removeMask}" aria-label="${t.removeMask}">${icon('remove')}</button></li>`).join('')}</ul>${this.fillListHTML(limits)}</section>`);
     w.left.querySelector('.ed-fill-list')?.addEventListener('toggle',e=>{if(e.target.isConnected)this.panelState().fillListOpen=e.target.open;});
     for(const row of w.left.querySelectorAll('.ed-mask')){const mask=masks.find(m=>String(m.id)===row.dataset.maskId),bits=O.bytes(mask.bits),g=s.maskGrid,c=row.querySelector('canvas').getContext('2d'),im=c.createImageData(32,32);for(let y=0;y<32;y++)for(let x=0;x<32;x++){const hit=bits[Math.min(g.height-1,Math.floor(y*g.height/32))*g.width+Math.min(g.width-1,Math.floor(x*g.width/32))];im.data.set(hit?[60,60,60,255]:[205,200,190,255],4*(y*32+x));}c.putImageData(im,0,0);}
     if(!w.left.dataset.edBound){w.left.dataset.edBound='yes';w.left.addEventListener('click',e=>{if(e.target.closest('[data-ed-action]'))this.click(e);else this.maskClick(e);});w.left.addEventListener('dblclick',e=>this.maskRename(e));w.left.addEventListener('keydown',e=>this.listKey(e),true);}
@@ -252,8 +252,8 @@ export const controls={
     const steps=colourRigSteps(rig,this.rigData,lang,{
       offsetDraft:state.offsetDraft,state:this.rigState,error:this.rigError,
     });
-    // Black-and-white burns need none of this (novice walk 1, #5): say so before the phone setup.
-    const skip=hasColourPicture(s)?'':`<p class="note quiet ed-bw-skip">${lang==='zh'
+    // Empty works start here. An existing black-and-white picture already opens on Tone.
+    const skip=available||hasColourPicture(s)?'':`<p class="note quiet ed-bw-skip">${lang==='zh'
       ?'刻黑白图可直接去“影调”。'
       :'For black and white, go straight to Tone.'}</p>`;
     return skip+steps+`<section class="ed-rig-step">
@@ -262,13 +262,12 @@ export const controls={
         ${reason?'disabled aria-describedby="ed-colour-action-help"':''}>${w.generate}</button>
       ${reason?`<p id="ed-colour-action-help" class="note" role="status">${reason}</p>`:''}
       <label class="ed-inline"><input data-ed="directionArrow" type="checkbox" ${state.directionArrow?'checked':''}>${this.arrowWords.label}</label>
-      <p class="note ed-colour-estimate">${w.validation}</p>
     </section>`+
     colourIntro(lang,this.rigExample?.(),state.colourIntroOpen)+
     colourShootGuide(this.shootingSetup(),lang,state.shootGuide)+
     `<details class="ed-help"><summary>${words.about}</summary>
       <p class="note quiet">${words.advice}</p>
-      <p class="note quiet">${words.poseWarning}</p>
+      <p class="note quiet">${words.poseWarning} ${w.validation}</p>
       ${table?.fitted?`<p class="note quiet">${words.calibrated}</p><p class="note quiet">${words.unseen}</p>`:''}
     </details>`;
   },

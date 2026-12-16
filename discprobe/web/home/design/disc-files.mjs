@@ -46,11 +46,11 @@ export function mountFilesStep(parent, {getFiles, setFiles, context, onChange, l
   const why = media !== 'dvd' ? (zh ? '目前只支持 DVD±R 单层。' : 'DVD single-layer only for now.') :
     (zh ? '请在运行 disc-probe 的电脑上打开 localhost 选择文件夹。' : 'Open localhost on the computer running disc-probe to choose a folder.');
   section.innerHTML = `<h3>${zh?'随盘文件':'Files on the disc'}</h3>`+
-    `<p class="note">${zh?'文件可直接读取，剩余区域刻图。':'Files stay readable. The rest of the disc holds the picture.'}</p>`+
     (!allowed ? `<p class="note quiet">${why}</p>${files?`<button class="sbtn" type="button" data-files="clear">${zh?'清除文件':'Clear files'}</button>`:''}` :
     `<label>${zh?'本机文件夹路径':'Local folder path'}<input data-files="folder" type="text" spellcheck="false" value="${escape(files?.folder)}" placeholder="${zh?'D:\\作品\\随盘文件':'D:\\Work\\Disc files'}"></label>`+
     `<label>${zh?'放置位置':'Placement'}<select data-files="where"><option value="inner" ${files?.where==='outer'?'':'selected'}>${zh?'内圈':'Inner'}</option><option value="outer" ${files?.where==='outer'?'selected':''}>${zh?'外圈':'Outer'}</option></select></label>`+
     `<details><summary>${zh?'容量与安全余量':'Capacity and safety margin'}</summary>`+
+    `<p class="note">${zh?'文件可直接读取，剩余区域刻图。':'Files stay readable. The rest of the disc holds the picture.'}</p>`+
     `<label>${zh?'可写扇区数（可留空，使用实测几何）':'Writable sectors (optional with geometry)'}<input data-files="writable" type="number" min="32" max="2295104" step="1" value="${escape(files?.writable)}"></label>`+
     `<label>${zh?'外圈安全余量（比例）':'Outer safety margin (fraction)'}<input data-files="margin" type="number" min="0" max="0.99" step="0.01" value="${escape(files?.margin)}" placeholder="0.05"></label>`+
     `<p class="note quiet">${zh?'外圈默认留出 5% 扇区，避开盘边；可填 0。内圈为 0。':'Outer placement reserves 5% of sectors at the rim by default; use 0 for none. Inner uses 0.'}</p></details>`+

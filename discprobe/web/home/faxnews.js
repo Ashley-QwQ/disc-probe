@@ -38,9 +38,8 @@ const STR = {
     foot: (s) => `本报只下载，不上传，不统计。来源：${s}`, redial: "重拨", about: "关于这台传真机",
     lcd: { idle: "DP 日报  按开始", dial: (n) => `拨号 ${n}`, ring: "响铃……", ok: "接通  接收中", print: "打印 1/1", done: (d) => `已收到 ${d}`,
            dead: "线路不通", bad: "收到的不是报纸", missing: (s) => `号码不存在 ${s}`, wait: "接收中……" },
-    noticeTitle: "这台传真机", noticeWhat: "它是什么",
-    noticeWhatText: "点“拨号”下载 DP 日报，看更新、作品和盘面背景。",
-    noticeDo: "接收报纸和皮肤", noticeDoText: "依次尝试各地址。都连不上就显示上期或样张。“订购”会另行下载皮肤。",
+    noticeTitle: "这台传真机",
+    noticeDo: "接收报纸和皮肤", noticeDoText: "拨号下载 DP 日报，连不上就显示上期或样张。“订购”会另行下载皮肤。",
     noticeNever: "隐私", noticeNeverText: "只下载，不上传任何信息，不计数、不追踪，不自动拨号。",
     source: "数据源地址", sourceDefault: "默认（GitHub 仓库）", sourceHelp: "默认从 GitHub 下载，也可填自己的 HTTPS 地址。",
     reset: "用默认", dial: "拨号", sourceBad: "地址要是 HTTPS，不能带查询参数或片段",
@@ -58,9 +57,8 @@ const STR = {
     foot: (s) => `This paper only downloads; it uploads and counts nothing. Source: ${s}`, redial: "Redial", about: "About this fax",
     lcd: { idle: "DP DAILY  PRESS START", dial: (n) => `DIAL ${n}`, ring: "RINGING…", ok: "CONNECTED  RECEIVING", print: "PRINTING 1/1", done: (d) => `RECEIVED ${d}`,
            dead: "NO LINE", bad: "NOT A PAPER", missing: (s) => `NO SUCH NUMBER ${s}`, wait: "RECEIVING…" },
-    noticeTitle: "This fax", noticeWhat: "What it is",
-    noticeWhatText: "Choose Dial to download the DP Daily for updates, artwork and disc backgrounds.",
-    noticeDo: "Receiving issues and skins", noticeDoText: "The fax tries each source, then shows the last issue or a sample. Ordering a skin downloads it separately.",
+    noticeTitle: "This fax",
+    noticeDo: "Receiving issues and skins", noticeDoText: "Dial to download the DP Daily. If that fails, you’ll see the last issue or a sample. Skins download separately when ordered.",
     noticeNever: "Privacy", noticeNeverText: "Downloads only. No personal information is sent. No tracking, counting or automatic calls.",
     source: "Source address", sourceDefault: "Default (GitHub repository)", sourceHelp: "Use the default GitHub source or enter an HTTPS address.",
     reset: "Default", dial: "Dial", sourceBad: "Use HTTPS without a query or fragment",
@@ -616,7 +614,7 @@ function showNotice(then) {
   noticeThen = then;
   N.replaceChildren();
   N.append(el("h2", "", t.noticeTitle));
-  for (const [h, p] of [[t.noticeWhat, t.noticeWhatText], [t.noticeDo, t.noticeDoText], [t.noticeNever, t.noticeNeverText]]) N.append(el("h3", "", h), el("p", "", p));
+  for (const [h, p] of [[t.noticeDo, t.noticeDoText], [t.noticeNever, t.noticeNeverText]]) N.append(el("h3", "", h), el("p", "", p));
   const lab = el("label", "fx-src");
   const input = el("input"); input.type = "text"; input.spellcheck = false; input.autocomplete = "off";
   const source = sourceOf();
