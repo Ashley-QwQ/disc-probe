@@ -81,6 +81,8 @@ for (const [state, media, extra, at, ticks, kind] of [
   assert.equal(now(g), at); assert.deepEqual(ticked(g), ticks); assert.equal(g.next.kind, kind); assert.equal(g.stop, null);
   assert.equal(g.next.label, g.steps.find(s => s.now).go);
 }
+// an imported measurement, or one whose disc image was cleaned up, does not ask for another measurement disc
+assert.equal(threeDiscs({steps: [...ready, step('random_disc', false), step('timing', false), step('geo', true)]}, 'dvd').next.kind, 'check');
 const noDrive = threeDiscs({steps: [step('packages', true), step('drive', false)]}, 'dvd');
 assert.match(noDrive.stop.zh, /没有找到光驱/); assert.equal(noDrive.next.kind, 'refresh');
 const offline = threeDiscs();
