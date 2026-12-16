@@ -255,9 +255,9 @@ export const geometryTimeNote = pair('轨距不均时，测量会久一些。', 
 export function calibrationBudget(media) {
   if (media === 'bd') return pair('BD 仍在试验中，耗盘和总用时未知。', 'BD is experimental. Disc count and total time are unknown.');
   return pair('同批空白盘约 3 张，偏差大时用第 4 张。' +
-    (media === 'cd' ? 'CD 总用时未定。' : '约 1 小时。'),
-    'Plan for 3 blanks from one batch, or 4 if alignment is far off. ' +
-    (media === 'cd' ? 'Total CD time is unknown.' : 'Set aside about an hour.'));
+    (media === 'cd' ? '' : '约 1 小时。'),
+    'Plan for 3 blanks from one batch, or 4 if alignment is far off.' +
+    (media === 'cd' ? '' : ' Set aside about an hour.'));
 }
 export function budgetHTML(media, lang) {
   return `<section class="cal-budget">${calibrationBudget(media)[lang]}</section>`;
@@ -412,17 +412,17 @@ export function journey(state = {}, {media} = {}) {
 // What to check when no picture shows, in the order that costs least. Another disc is only suggested with
 // its reason stated (`reburn`); nothing here starts a burn.
 export const troubleChecks = [
-  {id: 'light', title: pair('先换个角度照一照', 'Try adjusting the light and angle first'),
-    body: pair('刻在光盘上的图平时看不见，要有光从合适的角度照着才会显出来。多数时候，看不到图是因为光线或角度不对。关灯，把光盘拿到离眼睛约一米的地方，发亮的那面朝着你。打开手机手电，放在眼睛旁边，照向光盘。把盘稍微倾斜，别让盘面映出手电和你的脸。然后慢慢转动光盘，直到图案显出来。', 'The picture only shows in a beam of light at the right angle, so this is usually the reason. Turn off the lights. Hold the disc about a metre away, shiny side facing you, and shine a torch at it from beside your eye. Tilt it until you can’t see the torch or your face in it, then turn it slowly until the picture appears.'),
+  {id: 'light', title: pair('先换个角度照一照', 'Try another angle first'),
+    body: pair('关灯，手机手电放在眼睛旁边。亮面朝你，离眼约一米。倾斜到看不见手电的倒影，再慢慢转动，直到图案显出来。', 'Turn off the lights and hold a phone torch beside your eye. Shiny side facing you, about a metre away. Tilt until the torch’s reflection is gone, then turn the disc slowly until the picture appears.'),
     reburn: null},
   {id: 'burn', title: pair('再看刻录报告', 'Check the burn report'),
-    body: pair('刻录报告有四项，分别是“写入”“关盘”“回读”和“图案”。写入是把数据刻到盘上，关盘是光驱完成刻录的最后一步。回读时，光驱会把刻好的数据再读一遍，读不出来的地方叫“坏块”。如果写入和关盘都成功，只有零星几个坏块，不要紧，先看看盘上的图对不对。', 'The burn report has four entries called Written, Closed, Read back and Picture. The first two tell you whether the drive wrote the data and finished the disc properly. During read back, the drive checks whether it can read what it wrote. Areas it can’t read are called bad blocks. If writing and closing succeeded, a few scattered bad blocks are usually fine. Check how the picture looks first.'),
-    reburn: pair('如果写入或关盘失败，或者回读时发现很多坏块，就得重刻，因为盘上的数据有错，怎么照也看不到图。换一张空白盘，试试别的刻录速度。刻得慢不一定刻得好。', 'If writing or closing failed, or the drive found many bad blocks during read back, you’ll need to burn again because the data on the disc is wrong. Changing the lighting won’t help. Use a fresh disc and try a different burn speed. Slower isn’t always better.')},
-  {id: 'geo', title: pair('看得见图，但线条扭曲或断开了？', 'Can you see the picture, but the lines look warped or broken?'),
-    body: pair('先确认这张盘和测量盘是同一批的，刻录用的光驱和测量用的光驱也都没换过。如果都没换，说明之前量得还不够准。用手机给检查盘拍几张照片，传到电脑，让软件算出图案偏了多少。', 'Check that this disc came from the same batch as the measurement disc. Are you still using the same drive for burning and the same drive for measuring? If nothing has changed, the measurement wasn’t accurate enough. Take photos of the check disc and transfer them to your computer so the app can work out how far off the pattern is.'),
-    reburn: pair('只有看图的方法没问题、刻录报告也正常，线条却还是扭曲时，才需要刻一张网格盘。盘上的网格由直线组成，能帮你找出原因。如果网格线也弯了，说明测量不够准。如果网格线是直的，问题就出在原图上。', 'Burn a grid disc only if you’ve checked the lighting and angle, the burn report looks good and the lines still look warped. The grid helps because every line should be straight. If the grid lines bend too, the measurement was off. If they’re straight, the problem is in the original picture.')},
+    body: pair('“写入”和“关盘”都成功，只有零星几个坏块，就不用管。', 'If Written and Closed both succeeded and only a few bad blocks are scattered about, the burn is fine.'),
+    reburn: pair('写入或关盘失败，或者坏块很多，就要重刻，因为盘上的数据有错。换一张空白盘，再换个刻录速度。', 'Burn again if writing or closing failed, or there are many bad blocks, because the data on the disc is wrong. Use a fresh blank and a different speed.')},
+  {id: 'geo', title: pair('看得见图，但线条扭曲或断开？', 'Picture visible, but lines warped or broken?'),
+    body: pair('先核对是不是同一批盘、同一台光驱。都没换过，就给检查盘拍照，让软件校正位置。', 'Check that the batch and the drive are the same as when you measured. If they are, photograph the check disc so the app can correct the position.'),
+    reburn: pair('拍照校正后还是扭曲，再刻一张网格盘找原因：网格也弯，是测量不准；网格是直的，是原图的问题。', 'Still warped after that? Burn a grid disc to find out why. If the grid bends too, the measurement is off. If it is straight, the problem is in the picture.')},
 ];
-export const troubleNote = pair('先别急着再刻一张。真需要再刻时，软件会告诉你为什么。', 'Hold off on burning another disc. If you need one, the app will tell you why.');
+export const troubleNote = pair('先别急着再刻一张，按顺序查这三项。', 'Hold off on burning another disc. Check these three in order.');
 
 // Only add instructions that the phase itself does not give.
 export function stepAdvice(phase, ctx = {}) {
