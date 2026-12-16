@@ -12,8 +12,8 @@ It needs no drive, disc or photo of anybody's: the photos are drawn and the driv
     image        a whole CD check-disc image is written
 
 Each is run --rounds times by both versions and the fastest run counts, so other work on the computer matters
-little. Exit status 1: something takes more than --limit times as long and at least a second more. The answer is to
-find out why; a feature that is worth its time can raise --limit for that release.
+little. Exit status 1: something takes more than --limit times as long and at least a second more
+(start: 0.3 s). The answer is to find out why; a feature that is worth its time can raise --limit for that release.
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ("start", "photos", "geo", "geo-drive", "image")
+SLACK_S = {"start": .3}          # a difference smaller than this (else 1 s) is nothing anybody feels
 CD_FIT = dict(media="cd", u=25.28e6 / 277.66208524226016, v=1505 / 277.66208524226016,
               bit_nm_assumed=277.66208524226016, measured_span_mm=[25.6, 58.0])
 
@@ -120,7 +121,7 @@ def once(root, folder, photos, only):
 
 def compare(base, now, limit):
     """[(case, base seconds, seconds now, slower)]"""
-    return [(c, base[c], now[c], now[c] > limit * base[c] and now[c] - base[c] >= 1) for c in CASES if c in base]
+    return [(c, base[c], now[c], now[c] > limit * base[c] and now[c] - base[c] >= SLACK_S.get(c, 1)) for c in CASES if c in base]
 
 
 def main(argv=None):

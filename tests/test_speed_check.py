@@ -14,10 +14,10 @@ spec.loader.exec_module(speed_check)
 
 def test_only_a_clear_slowdown_counts():
     base = {"start": .8, "photos": 20., "geo": 40., "geo-drive": 600., "image": 10.}
-    now = {"start": 1.6, "photos": 26., "geo": 41., "geo-drive": 500., "image": 12.4}
+    now = {"start": 1.05, "photos": 26., "geo": 41., "geo-drive": 500., "image": 12.4}
     slower = {case: bad for case, _, _, bad in speed_check.compare(base, now, 1.25)}
-    # half a second more at the start is not worth a stop, nor is anything within the limit
     assert slower == {"start": False, "photos": True, "geo": False, "geo-drive": False, "image": False}
+    assert speed_check.compare(base, dict(now, start=1.2), 1.25)[0][3]           # the start is felt sooner
 
 
 def test_the_timed_code_is_the_version_named(tmp_path):
