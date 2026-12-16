@@ -64,7 +64,8 @@ test("the lobby attributes observations to a check and still reports a busy driv
   const state = { drives: [{ id: "X:", disc }], selectedDrive: "X:" };
   assert.equal(lastDiscCheck(state, "en", 305000), "Last checked 3 min ago");
   assert.equal(lastDiscCheck(state, "zh", 305000), "上次检测：3 分钟前");
-  assert.match(lobbyStatus(state, "en"), /Recorded disc.*DVD-ROM/);
+  assert.equal(lobbyStatus(state, "en"), "Recorded DVD");
+  assert.equal(lobbyStatus(state, "zh"), "已刻好的 DVD");
   assert.match(lobbyStatus({ ...state, checking: true }, "en"), /^Checking/);
   assert.match(lobbyStatus({ ...state, checkFailed: true }, "en"), /^Could not check/);
   assert.match(lobbyStatus({ ...state, checking: true, jobs: [{ drive: "X:", exit: null }] }, "en"), /busy/);

@@ -1864,7 +1864,8 @@
       if (disc?.tray === "open") state = "open";
       else if (disc?.present) state = disc.blank === true ? "blank" : disc.blank === false ? "recorded" : "inserted";
       else if (disc?.tray === "empty") state = "empty";
-      const media = disc?.present ? (demo ? demo.trayDisc : t.brand(discName(disc))) : "";
+      // "Recorded" is on the line above already, so a finalized DVD is only "DVD" here
+      const media = disc?.present ? (demo ? demo.trayDisc : state === "recorded" && /^DVD-ROM\b/i.test(disc.kind) ? "DVD" : t.brand(discName(disc))) : "";
       const model = name !== id ? name : "";
       return { id, state, detail: [id, media || model].filter(Boolean).join(" · "),
         summary: [id, model, t.driveStates[state], media].filter(Boolean).join(" · ") };

@@ -44,7 +44,7 @@ export const discProfileKind = kind => kind?.replace(/ (?:Sequential|Restricted 
 export function discDisplayKind(disc, lang) {
   const kind = disc?.kind || (lang === "en" ? "disc" : "光盘");
   if (disc?.blank === false && /^DVD-ROM\b/i.test(kind)) {
-    return lang === "en" ? "Recorded disc (drive reports DVD-ROM)" : "已刻好的光盘（光驱报告为 DVD-ROM）";
+    return lang === "en" ? "Recorded DVD" : "已刻好的 DVD";   // a finalized DVD-R calls itself a DVD-ROM
   }
   return discProfileKind(kind);
 }
