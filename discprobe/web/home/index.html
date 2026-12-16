@@ -2368,7 +2368,7 @@
       api.goTo(...api.locate(item));
       setHome("library");
     };
-    if (hasCapability('cd-photo-target')) return cal.cdTargetForBatch(api, item, back);
+    if (hasCapability('cd-photo-target')) return cal.checkDiscForBatch(api, item, back);
     return cal.photograph(api, {item, media:'cd', geo:item.geo, returnTo:back});
   }
   // The lobby says when a batch was left one step short, so someone who closed the page after the geometry

@@ -352,13 +352,15 @@ export function photographSaved(homeApi, options) {
   return photograph(homeApi, {...options, saved:options.saved ?? {}});
 }
 
-export function cdTargetForBatch(homeApi, item, back) {
+// A measured batch, at the step that offers its check disc.
+export function checkDiscForBatch(homeApi, item, back = null) {
   api = homeApi; $ = api.$;
   if (flow?.job) return open();
   returnTo = back; returnAnim = returnLabel = null;
   flow = newFlow(item);
+  if (!ui) build();
   flow.realPhase = 'saved';
-  flow.detected = {media:'cd', mid:item.mid, capacity_sectors:item.capacity_sectors};
+  flow.detected = {media:item.row, mid:item.mid, capacity_sectors:item.capacity_sectors};
   flow.geo = {path:item.geo};
   flow.savedPath = item.preset || item.geo;
   flow.savedId = item.id; flow.savedBatch = item;

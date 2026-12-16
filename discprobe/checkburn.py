@@ -12,7 +12,7 @@ from .drive_lock import locked_drive
 SECTOR = 2048
 CAPACITY_REFERENCE = {0x11: 2298496, 0x1B: 2295104}
 LIGHT_GUIDE = dict(id='start-guide-light',
-                   label={'zh': '新手引导 · 光怎么变成图', 'en': 'Start guide · How light becomes a picture'},
+                   label={'zh': '看怎么打光', 'en': 'See how to light the disc'},
                    manual={'zh': 'README.md#第-6-步看盘和拍照',
                            'en': 'README.en.md#step-6-look-at-the-disc-and-photograph-it'})
 STATUS = {'excluded': ('已排除', 'Ruled out'), 'possible': ('可能', 'Possible'),

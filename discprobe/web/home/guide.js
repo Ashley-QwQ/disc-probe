@@ -1,38 +1,37 @@
 import {loadModule} from "./kit/load-module.mjs";
-// The start guide: one sheet that says the four things before a first disc, shows where the person is from
-// what is on disk (never from what this page believes), and what to check when no picture shows.
-// Opened from the lobby, the settings menu and, the first time, a line in the lobby greeting.
-// Nothing here starts a job, a burn or a measurement. The animation is SVG and timers, with no 3D context, and with
-// motion off, the page in the background, or Skip, the last scene stands with all four captions in a list.
+// The start guide: one sheet with two views. The first shows the three discs a first picture takes and which
+// of them this computer already has results for; the other is what to check when no picture shows.
+// Opened from the lobby and the settings menu; the second view also from the burn review and error messages.
+// Nothing here starts a job, a burn or a measurement.
 
-import { introCards, disShortcut, lightScenes, journey, statusWords, troubleChecks, troubleNote } from "./guidance.mjs";
-import { lightingDiagram } from "./lighting-diagram.mjs";
-import { calibrationLabel, calibrationURL, firstDiscLabel, firstDiscURL, learnLabel, learnURL } from "./learn-link.mjs";
+import { firstDisc, threeDiscs, disShortcut, troubleChecks, troubleNote } from "./guidance.mjs";
+import { lookArt, stepArt } from "./guide-art.mjs";
+import { calibrated, geometryId } from "./batches.mjs";
+import { firstDiscLabel, firstDiscURL, learnLabel, learnURL } from "./learn-link.mjs";
+import { explain, showError } from "./kit/errors.mjs";
 
-const SEEN = "dp-guide-seen", MEDIA = "dp-guide-media", SCENE_MS = 3200;
+const SEEN = "dp-guide-seen";
 const STR = {
   zh: {
-    title: "新手引导", open: "看新手引导", close: "关闭引导", offer: "第一次用？花两分钟看一下流程。", offerSeen: "不知道下一步？",
-    animLabel: "光怎么变成图的教学动画", prev: "看上一幕", next: "看下一幕", replay: "重看动画", skip: "跳过动画",
-    sceneOf: (n, t) => `第 ${n} 幕，共 ${t} 幕`, beforeH: "开始之前", wayH: "你现在在哪一步", wayNote: "进度读自这台电脑上的结果文件。程序看不到的事，会写“还不知道”，不会当成已完成。",
-    mediaLabel: "盘的种类", refresh: "重新读取进度", reading: "正在读取进度……", troubleH: "没出图，先查这三样", troubleLead: "按顺序查，前一样没问题再查下一样。", why: "什么时候再刻：",
-    latest: "读取时间", mark: { done: "完成", now: "现在", todo: "未做", unknown: "未知", problem: "要处理" },
-    nowHere: "现在做这一步", goalLabel: "盘数目标", settingsRow: "新手引导", useNow: (label) => label,
-    footReady: "可以刻第一张成品", footDefault: "走到“可以刻第一张成品”为止。", read: "读开始之前的四件事", dataLabel: "读数",
+    close: "关闭引导", back: "返回三步引导", offer: "第一次刻图？", open: "看看怎么刻", settingsRow: "新手引导", settingsOpen: "打开引导",
+    reading: "正在读取进度…", done: "已完成", now: "现在做这一步", trouble: "刻完后看不到图？", why: "什么时候才要再刻一张？",
+    shoot: { flat: "手机和盘平行，拍不出图案", tilted: "把盘朝自己斜 20–30°" },
+    look: { label: "关灯后，把手电放在眼睛旁边，照向约一米外的光盘，让盘面稍微倾斜，避开反光，再慢慢转动光盘，直到看见图案。",
+      distance: "离眼睛约一米", torch: "手电放在眼睛旁边", glare: "稍微倾斜，避开反光", turn: "慢慢转动光盘" },
+    searchH: "查找解决办法", search: "粘贴报错信息，或者写下你遇到的问题。这里只查软件自带的帮助内容，可能找不到答案。", go: "搜索帮助",
   },
   en: {
-    title: "Start guide", open: "Open the guide", close: "Close the guide", offer: "First time here? Two minutes on how it goes.", offerSeen: "Not sure what is next?",
-    animLabel: "Teaching animation: how light becomes a picture", prev: "Show the previous scene", next: "Show the next scene", replay: "Replay the animation", skip: "Skip the animation",
-    sceneOf: (n, t) => `Scene ${n} of ${t}`, beforeH: "Before you start", wayH: "Where you are", wayNote: "Progress is read from the result files on this computer. What the program cannot see is marked “Not known”, never counted as done.",
-    mediaLabel: "Disc type", refresh: "Read the progress again", reading: "Reading the progress…", troubleH: "No picture? Check these three", troubleLead: "In this order. Go on to the next only when the last is fine.", why: "When another disc is justified: ",
-    latest: "Read", mark: { done: "Done", now: "Now", todo: "Not yet", unknown: "Not known", problem: "Needs attention" },
-    nowHere: "Do this step now", goalLabel: "Disc goal", settingsRow: "Start guide", useNow: (label) => label,
-    footReady: "Ready to burn the first picture", footDefault: "The guide ends at “ready to burn the first picture”.", read: "Read the four things", dataLabel: "Reading",
+    close: "Close guide", back: "Back to the three steps", offer: "New to disc art?", open: "See how it works", settingsRow: "Start guide", settingsOpen: "Open the guide",
+    reading: "Reading your progress…", done: "Done", now: "Up next", trouble: "Can’t see the picture after burning?", why: "When do I need another disc?",
+    shoot: { flat: "Phone flat over the disc", tilted: "Tilt the disc 20–30° to you" },
+    look: { label: "With the lights off, shine a torch from beside your eye onto the shiny side of a disc about a metre away, tilt the disc to avoid glare and slowly turn it until the picture appears.",
+      distance: "About 1 m away", torch: "Light by your eye", glare: "Tilt to cut glare", turn: "Turn disc slowly" },
+    searchH: "Find a solution", search: "Paste the error message or describe the problem. This searches only the help included with the app, so you may not find a match.", go: "Search help",
   },
 };
 
 const root = document.documentElement;
-let api, sheet, opener = null, media = "dvd", scene = 3, timer = 0, playing = false, stateNow = null, token = 0;
+let api, sheet, opener = null, view = "steps", fromSteps = false, progress = null, token = 0;
 const T = () => STR[api.lang() === "en" ? "en" : "zh"];
 const L = (p) => p[api.lang() === "en" ? "en" : "zh"];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -42,59 +41,38 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
 export const seen = () => store.get(SEEN) === "1";
-const motionOn = () => root.dataset.motion === "on";
-
-// ---------------------------------------------------------------- the teaching animation
-function paintScene() {
-  const t = T();
-  sheet.dataset.scene = String(scene + 1);
-  $(".sg-caption").textContent = `${t.sceneOf(scene + 1, lightScenes.length)}：${L(lightScenes[scene])}`;
-  sheet.querySelectorAll(".sg-scenes li").forEach((li, i) => { li.dataset.on = String(i === scene); if (i === scene) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current"); });
-  $("[data-act=prev]").disabled = scene === 0;
-  $("[data-act=next]").disabled = scene === lightScenes.length - 1;
-}
-function stop() { clearTimeout(timer); timer = 0; }
-function tick() {
-  stop();
-  if (!playing || document.hidden || !motionOn() || sheet.hidden) return;
-  timer = setTimeout(() => {
-    if (scene < lightScenes.length - 1) { scene++; paintScene(); tick(); } else playing = false;
-  }, SCENE_MS);
-}
-function replay() { scene = 0; playing = motionOn(); paintScene(); tick(); }
-function skip() { playing = false; stop(); scene = lightScenes.length - 1; paintScene(); }
-function step(d) { playing = false; stop(); scene = Math.min(lightScenes.length - 1, Math.max(0, scene + d)); paintScene(); }
 
 // ---------------------------------------------------------------- the progress
+// A blank in the drive says which discs the person has; otherwise the batch used last.
+function discMedia() {
+  const state = api.lobbyState?.(), disc = state?.drives?.find((d) => d.id === state.selectedDrive)?.disc;
+  if (disc?.blank) { const kind = /^(cd|dvd|bd)/i.exec(disc.kind ?? ""); if (kind) return kind[0].toLowerCase(); }
+  return api.lastBatch?.()[0] ?? "dvd";
+}
 async function readState() {
-  const mine = ++token;
-  const body = $("#sg-way-body");
-  body.setAttribute("aria-busy", "true");
+  const mine = ++token, media = discMedia();
   let state = null;
   try { state = api.backend.mock ? null : await api.backend.request(`/api/state?media=${media}`); } catch { state = null; }
   if (mine !== token) return;
-  stateNow = { state, at: new Date() };
-  paintWay();
+  // the batch this progress is about, if it is saved: its check disc can be made straight away
+  const run = geometryId({ geo: state?.steps?.find((s) => s.id === "geo")?.result });
+  const batch = run && api.catalogue(media).find((item) => calibrated(item) && geometryId(item) === run);
+  progress = { media, batch, ...threeDiscs(state ?? {}, media, { photographed: !!(batch?.along_track?.known || batch?.photo_phi) }) };
+  if (view === "steps") paintSteps();
 }
-function paintWay() {
-  if (!stateNow) return;
-  const t = T(), g = journey(stateNow.state || {}, { media, withIntro: false });
-  const body = $("#sg-way-body");
-  body.removeAttribute("aria-busy");
-  body.innerHTML = `<ol class="sg-steps">${g.rows.map((r) => {
-    const unknown = r.unknown ? `<p class="sg-unk"><b>${esc(L({ zh: "还不知道：", en: "Not known: " }))}</b>${esc(L(r.unknown))}</p>` : "";
-    return `<li data-status="${r.status}"${r.now ? ' data-now="true" aria-current="step"' : ""}>
-      <span class="sg-tick" aria-hidden="true"></span>
-      <div><h4>${esc(L(r.title))}<span class="sg-state">${esc(r.now && r.status === "todo" ? t.nowHere : L(statusWords[r.status]) + (r.now ? ` · ${t.nowHere}` : ""))}</span></h4>
-      <p>${esc(L(r.known))}</p>${unknown}${r.data ? `<p class="sg-data" aria-label="${esc(t.dataLabel)}">${esc(r.data)}</p>` : ""}</div></li>`;
-  }).join("")}</ol>`;
-  const now = g.rows.find((r) => r.now);
-  const foot = $(".sg-foot-say"), go = $("[data-act=go]");
-  foot.textContent = g.milestone.reached ? L(g.milestone.words) : `${L(g.milestone.words)}`;
-  sheet.dataset.reached = String(g.milestone.reached);
-  go.hidden = !now?.next;
-  if (now?.next) { go.textContent = L(now.next.label); go.dataset.kind = now.next.kind; }
-  $("#sg-read-at").textContent = `${t.latest} ${stateNow.at.toLocaleTimeString()}`;
+function paintSteps() {
+  const t = T(), { steps, stop, next } = progress;
+  for (const s of steps) {
+    const li = $(`[data-step=${s.id}]`), mark = li.querySelector(".sg-mark");
+    li.dataset.status = s.done ? "done" : s.problem ? "problem" : s.now ? "now" : "";
+    if (s.now) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    mark.textContent = s.done ? t.done : s.now ? t.now : "";
+    li.querySelector(".sg-body").textContent = L(s.problem ?? s.body);       // what went wrong replaces what to do first
+  }
+  $(".sg-need").textContent = L(firstDisc.need(progress.media));
+  $(".sg-stop").textContent = stop ? L(stop) : "";
+  const go = $("[data-act=go]");
+  go.disabled = false; go.textContent = L(next.label); go.dataset.kind = next.kind;
 }
 
 // ---------------------------------------------------------------- the sheet
@@ -120,56 +98,52 @@ function build() {
     const b = e.target.closest("button"); if (!b) return;
     const a = b.dataset.act;
     if (a === "close") close();
-    else if (a === "prev") step(-1);
-    else if (a === "next") step(1);
-    else if (a === "replay") replay();
-    else if (a === "skip") skip();
-    else if (a === "refresh") readState();
+    else if (a === "trouble") { fromSteps = true; show("trouble"); }
+    else if (a === "steps") show("steps");
     else if (a === "dis") importPreset(b);
-    else if (a === "go") go(b.dataset.kind);
-    else if (b.dataset.media) { media = b.dataset.media; store.set(MEDIA, media); paintMedia(); readState(); }
+    else if (a === "go") go(b);
   });
   sheet.addEventListener("submit", searchTrouble);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else tick(); });
   addEventListener("dp-lang", () => { if (sheet && !sheet.hidden) render(); paintOffer(); });
-  new MutationObserver(() => { if (!sheet.hidden) { if (!motionOn()) { playing = false; stop(); } } }).observe(root, { attributes: true, attributeFilter: ["data-motion"] });
 }
+const bar = (title, back = "") => `<header class="sg-bar">${back}<h2 id="sg-title" tabindex="-1">${esc(title)}</h2><button type="button" class="sg-btn" data-act="close">${esc(T().close)}</button></header>`;
 function render() {
-  const t = T();
-  const english = api.lang() === "en";
-  sheet.innerHTML = `<header class="sg-bar"><h2 id="sg-title" tabindex="-1">${esc(t.title)}</h2><button type="button" class="sg-btn" data-act="close">${esc(t.close)}</button></header>
-  <div class="sg-scroll"><div class="sg-col">
-    <section aria-labelledby="sg-before"><h3 id="sg-before">${esc(t.beforeH)}</h3>
-      <div class="sg-anim">${lightingDiagram(t.animLabel, L({ zh: "图案", en: "picture" }))}
-        <p class="sg-caption" role="status" aria-live="polite"></p>
-        <div class="sg-controls" role="group" aria-label="${esc(t.animLabel)}">
-          <button type="button" class="sg-btn" data-act="prev">${esc(t.prev)}</button><button type="button" class="sg-btn" data-act="next">${esc(t.next)}</button>
-          <button type="button" class="sg-btn" data-act="replay">${esc(t.replay)}</button><button type="button" class="sg-btn" data-act="skip">${esc(t.skip)}</button></div>
-        <ol class="sg-scenes">${lightScenes.map((s) => `<li>${esc(L(s))}</li>`).join("")}</ol>
-        <p><a class="sg-learn sg-first" href="${esc(firstDiscURL(english))}" target="_blank" rel="noopener">${esc(firstDiscLabel(english))}</a></p>
-        <p><a class="sg-learn" href="${esc(learnURL(english))}" target="_blank" rel="noopener">${esc(learnLabel(english))}</a> · <a class="sg-learn" href="${esc(calibrationURL(english))}" target="_blank" rel="noopener">${esc(calibrationLabel(english))}</a></p></div>
-      ${introCards.map((c) => `<article class="sg-card" id="sg-${c.id}"><h4>${esc(L(c.title))}</h4><p>${esc(L(c.body))}</p>${c.list ? `<ul>${c.list.map((x) => `<li>${esc(L(x))}</li>`).join("")}</ul>` : ""}</article>`).join("")}
-      <article class="sg-dis"><h4>${esc(L(disShortcut.title))}</h4><p>${esc(L(disShortcut.body))}</p>
-        <p><button type="button" class="sg-btn" data-act="dis">${esc(L(disShortcut.button))}</button> <span class="sg-miss" role="status" aria-live="polite"></span></p></article>
-    </section>
-    <section aria-labelledby="sg-way"><h3 id="sg-way">${esc(t.wayH)}</h3><p class="sg-note">${esc(t.wayNote)}</p>
-      <div class="sg-media" role="group" aria-label="${esc(t.mediaLabel)}">${["dvd", "cd", "bd"].map((m) => `<button type="button" class="sg-btn" data-media="${m}">${m.toUpperCase()}</button>`).join("")}
-        <button type="button" class="sg-btn" data-act="refresh">${esc(t.refresh)}</button><span id="sg-read-at" class="sg-note"></span></div>
-      <div id="sg-way-body" aria-live="polite"><p class="sg-note">${esc(t.reading)}</p></div></section>
-    <section aria-labelledby="sg-trouble" id="sg-trouble-sec"><h3 id="sg-trouble">${esc(t.troubleH)}</h3><p class="sg-note">${esc(t.troubleLead)}</p>
-      <form id="sg-search" class="sg-search">
-        <label for="sg-query">${esc(L({ zh: "说出问题，或粘贴报错（实验性：只查本机的离线条目，可能答不上来）", en: "Describe the problem or paste an error (experimental: searches an offline list here and may not find an answer)" }))}</label>
-        <textarea id="sg-query" name="query" rows="3" required></textarea>
-        <button type="submit" class="sg-btn">${esc(L({ zh: "搜索解法", en: "Search for help" }))}</button>
-        <div class="sg-search-results" role="status"></div>
-      </form>
-      <ol class="sg-checks">${troubleChecks.map((c) => `<li><h4>${esc(L(c.title))}</h4><p>${esc(L(c.body))}</p>${c.reburn ? `<p class="sg-why"><b>${esc(t.why)}</b>${esc(L(c.reburn))}</p>` : ""}</li>`).join("")}</ol>
-      <p>${esc(L(troubleNote))}</p></section>
-  </div></div>
-  <footer class="sg-foot"><p class="sg-foot-say" role="status"></p><button type="button" class="sg-btn sg-primary" data-act="go" hidden></button></footer>`;
-  paintMedia(); paintScene(); paintImport();
-  if (stateNow) paintWay(); else readState();
+  sheet.dataset.view = view;
+  if (view === "steps") renderSteps(); else renderTrouble();
 }
+function renderSteps() {
+  const t = T(), english = api.lang() === "en";
+  const doc = (href, label) => `<a class="sg-link" href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+  sheet.innerHTML = `${bar(L(firstDisc.title))}
+  <div class="sg-scroll"><div class="sg-plan">
+    <div class="sg-lead"><p class="sg-why">${esc(L(firstDisc.why))}</p><p class="sg-need">${esc(L(firstDisc.need("dvd")))}</p><p>${esc(L(firstDisc.after))}</p></div>
+    <ol class="sg-discs">${threeDiscs().steps.map((s, i) => `<li data-step="${s.id}">${stepArt[s.id](t.shoot)}
+      <div><h3><span class="sg-no" aria-hidden="true">${i + 1}</span>${esc(L(s.title))}<span class="sg-mark"></span></h3>
+      <p class="sg-time">${esc(L(s.time))}</p><p class="sg-body">${esc(L(s.body))}</p></div></li>`).join("")}</ol>
+    <nav class="sg-more"><button type="button" class="sg-link" data-act="trouble">${esc(t.trouble)}</button>
+      ${doc(firstDiscURL(english), firstDiscLabel(english))}${doc(learnURL(english), learnLabel(english))}
+      <button type="button" class="sg-link" data-act="dis">${esc(L(disShortcut.button))}</button><span class="sg-miss" role="status"></span></nav>
+  </div></div>
+  <footer class="sg-foot"><p class="sg-stop" role="status"></p><button type="button" class="sg-btn sg-primary" data-act="go" disabled>${esc(t.reading)}</button></footer>`;
+  paintImport();
+  if (progress) paintSteps(); else readState();
+}
+function renderTrouble() {
+  const t = T();
+  sheet.innerHTML = `${bar(t.trouble, fromSteps ? `<button type="button" class="sg-btn" data-act="steps">${esc(t.back)}</button>` : "")}
+  <div class="sg-scroll"><div class="sg-trouble" id="sg-trouble-sec">
+    ${lookArt(t.look)}
+    <div><ol class="sg-checks">${troubleChecks.map((c) => `<li><h3>${esc(L(c.title))}</h3><p>${esc(L(c.body))}</p>${c.reburn ? `<p><b>${esc(t.why)}</b>${esc(L(c.reburn))}</p>` : ""}</li>`).join("")}</ol>
+      <p>${esc(L(troubleNote))}</p></div>
+    <form id="sg-search" class="sg-search"><h3>${esc(t.searchH)}</h3>
+      <label for="sg-query">${esc(t.search)}</label>
+      <textarea id="sg-query" name="query" rows="2" required></textarea>
+      <button type="submit" class="sg-btn">${esc(t.go)}</button>
+      <div class="sg-search-results" role="status"></div>
+    </form>
+  </div></div>`;
+}
+function show(next) { view = next; render(); $("#sg-title").focus(); }
 async function searchTrouble(event) {
   event.preventDefault();
   const form = event.target;
@@ -202,7 +176,6 @@ async function searchTrouble(event) {
     button.disabled = false;
   }
 }
-function paintMedia() { sheet.querySelectorAll("[data-media]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.media === media))); }
 async function paintImport() {
   const btn = $("[data-act=dis]");
   const ok = await loadModule("./presetio.js", import.meta.url).then((m) => m.ready()).catch(() => false);
@@ -212,28 +185,29 @@ async function importPreset(btn) {
   const m = await loadModule("./presetio.js", import.meta.url).catch(() => null);
   if (!m?.open(btn)) $(".sg-miss").textContent = L(disShortcut.missing);
 }
-function go(kind) {
-  if (kind === "newwork") { close(); api.newWork?.(); }
-  else if (kind === "refresh") readState();
-  else if (kind === "trouble") $("#sg-trouble-sec")?.scrollIntoView({ behavior: motionOn() ? "smooth" : "auto", block: "start" });
-  else if (kind === "read") $("#sg-before")?.scrollIntoView({ behavior: motionOn() ? "smooth" : "auto", block: "start" });
+async function go(button) {
+  const { kind } = button.dataset;
+  if (kind === "refresh") { button.disabled = true; readState(); return; }
+  const { batch, media } = progress;
+  close();
+  if (kind === "picture" || kind === "check" && !batch) { api.newWork?.(batch || undefined); return; }
+  const cal = await loadModule("./calibrate.js", import.meta.url);
+  if (kind === "check") cal.checkDiscForBatch(api, batch);
+  else cal.start(api, { item: { kind: "new", row: media, name: "", mid: "", s: "new" } });
 }
-export function open(from) {
+function enter(next, from) {
   if (!sheet) return false;
-  opener = from ?? document.activeElement;
-  stateNow = null;
-  render();
+  if (sheet.hidden) { opener = from ?? document.activeElement; fromSteps = false; progress = null; }
+  else fromSteps ||= view === "steps";
   sheet.hidden = false;
-  // motion off: the last scene already stands, with all four captions; on: it plays once from the first
-  scene = motionOn() ? 0 : lightScenes.length - 1;
-  playing = motionOn();
-  paintScene(); tick();
-  $("#sg-title").focus();
+  show(next);
   return true;
 }
+export const open = (from) => enter("steps", from);
+export const openTrouble = (from) => enter("trouble", from);
 export function close() {
   if (!sheet || sheet.hidden) return;
-  stop(); playing = false; sheet.hidden = true;
+  token++; sheet.hidden = true;
   store.set(SEEN, "1"); paintOffer();
   // the lobby's line is rebuilt when the guide closes, so the opener may be gone: go to its new button
   const back = opener?.isConnected ? opener : document.querySelector("#lobby-guide button") ?? document.getElementById("settings");
@@ -246,33 +220,31 @@ function paintOffer() {
   const line = document.getElementById("lobby-guide");
   if (line) {
     const t = T();
-    line.innerHTML = `<span>${esc(seen() ? t.offerSeen : t.offer)}</span> <button type="button">${esc(t.open)}</button>`;
+    line.innerHTML = `${seen() ? "" : `<span>${esc(t.offer)}</span> `}<button type="button">${esc(t.open)}</button>`;
     line.querySelector("button").onclick = (e) => open(e.currentTarget);
   }
   const row = document.getElementById("set-guide");
   if (row) {
     const t = T();
     row.querySelector("span").textContent = t.settingsRow;
-    const b = row.querySelector("button"); b.textContent = t.open; b.onclick = (e) => { e.stopPropagation(); const gear = document.getElementById("settings"); gear?.click(); open(gear); };
+    const b = row.querySelector("button"); b.textContent = t.settingsOpen; b.onclick = (e) => { e.stopPropagation(); const gear = document.getElementById("settings"); gear?.click(); open(gear); };
   }
 }
 export function init(homeApi) {
   api = homeApi;
-  media = ["dvd", "cd", "bd"].includes(store.get(MEDIA)) ? store.get(MEDIA) : "dvd";
   build();
   document.addEventListener("click", event => {
     const link = event.target.closest("a[data-trouble][data-query]");
-    if (!link || !open(link)) return;
+    if (!link || !openTrouble(link)) return;
     event.preventDefault();
     const form = $("#sg-search");
     form.dataset.trouble = link.dataset.trouble;
     form.elements.query.value = link.dataset.query.slice(0, 4000);
     form.elements.query.addEventListener("input", () => { delete form.dataset.trouble; }, {once: true});
-    go("trouble");
+    form.scrollIntoView();
     form.elements.query.focus({preventScroll: true});
     form.requestSubmit();
   });
   paintOffer();
   return { open, close };
 }
-import {explain, showError} from './kit/errors.mjs';
