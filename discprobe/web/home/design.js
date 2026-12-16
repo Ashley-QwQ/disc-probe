@@ -326,10 +326,20 @@ function newLayerId() {
   while (S.layers.some(L => String(L.id) === String(nextId))) nextId++;
   return nextId++;
 }
+// Which measurement this work burns with, on the corner card of the editor and the preview.
+let geoInUse = null;
+function sayGeo() {
+  const path = geoInUse?.path ?? "", en = api.lang() === "en", line = $("drivebar-geo");
+  const name = geoInUse?.source?.startsWith("imported") ? geoInUse.name : /geo-[^\\/]+/.exec(path)?.[0] ?? path.split(/[\\/]/).at(-1);
+  if (!line) return;
+  line.textContent = path ? `${en ? "Measurement" : "测量"}${en ? ": " : "："}${name}` : "";
+  line.title = path;
+}
 // The disc kind's burnable ring, clipped to the measured intervals and any accepted interpolation.
 const range = () => S?.ring ?? RANGE[S.media] ?? RANGE.dvd;
 function useMeasured(geo) {
   if (!S) return;
+  geoInUse = geo; sayGeo();
   const limit = geo?.nominal && S.media === "cd" ? [26, 58] : RANGE[S.media] ?? RANGE.dvd;
   const rings = measuredRings(geo?.intervals, geo?.measured ?? geo?.nominal, limit);
   const ring = rings.length ? [rings[0][0], rings.at(-1)[1]] : null;
@@ -3030,6 +3040,7 @@ function placeTitle() {
 // all the words, in the current language
 function words() {
   const t = T();
+  sayGeo();
   W.ws.querySelector(".work-bag title").textContent = t.savedInWorks;
   W.canvas.setAttribute("aria-label", t.canvas);
   const [layers, colourPicture, tone] = W.panelPicker.children;
@@ -3383,6 +3394,7 @@ async function openPreview() {
         nominal: !!geo.nominal || geo.source.startsWith("imported"),
         importProblem: geo.importProblem,
         levels: 2,                                    // the editor burns two textures; tone levels no longer apply
+        pure: imageLayers().some((L) => L.visible) && imageLayers().every((L) => !L.visible || L.tone?.dither === "threshold"),
         disc: !d?.present ? "none" : d.media !== P.media ? "kind" : P.item?.mid && d.mid && d.mid !== P.item.mid ? "other" : d.blank === true ? "blank" : "written",
         discName: d?.mid || (d?.present ? discDisplayKind(d, api.lang()) : ""),
         cellUm: Math.round(P.cell * 1000),

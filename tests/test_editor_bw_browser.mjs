@@ -140,8 +140,18 @@ try {
     await run('actions.undo(); actions.undo();');
     assert.equal(await run('actions.state().assignments.length'), 1);
   }
+  if (!before) {
+    // pure black and white is one button in Tone, and back again
+    await run(`(() => { const s = actions.state(); s.selected = s.layers[0].id; actions.editor.showTab('tone'); })()`);
+    assert.equal(await run('!!document.querySelector("[data-tone=dither]")'), true);
+    await click('[data-ed-action="tone-pure"]');
+    assert.equal(await run('actions.state().layers[0].tone.dither'), 'threshold');
+    assert.equal(await run('!!document.querySelector("[data-tone=dither], [data-tone=strength]")'), false);
+    assert.equal(await run('document.querySelector("[data-ed-action=tone-pure]").getAttribute("aria-pressed")'), 'true');
+  }
   await click('#next');
   await ready(`document.documentElement.dataset.mode === 'preview' && lampFrames.some(f=>f.fine)`);
+  if (!before) assert.match(await run('document.querySelector(".ws.pv").textContent'), /刻成深浅两种纹理，纯黑白/);
   await shot('zh-1440-lamp');
   if (!before) {
     assert.deepEqual(await run('[...new Set(lampDocs.at(-1).materials.map(m=>m.spec))].sort()'), ['A5','B9']);

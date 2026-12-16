@@ -98,7 +98,7 @@ const STR = {
       phiMore: (d) => `检查盘的照片逐环读出了图案的弯曲${Number.isFinite(d) ? `（约 ${d.toFixed(2)}° rms）` : ""}，存成了角度修正。勾选后，刻录文件改用这份修正，它已经包含这批盘测量时的自动修正。还没在真实重刻上验证过，所以默认不用。`,
       fxMore: "研究盘只在 GH70N 光驱、RITEKF1 DVD-R、iPhone 17 Pro 的设计机位实刻看到过红、蓝、紫和流光、O/X、合环，那些盘不是用网页这条导出路径刻的。特效按默认机位（手机在盘上方 330 mm）挑纹理，不跟着灯下视图里改的机位走。",
       cell: (u) => `格子 ${u} µm`,
-      inRange: "图都在可刻区内", outRange: "有一部分在可刻区外，会被裁掉", measured: (r) => `（这批盘实测到 ${r[0].toFixed(1)}–${r[1].toFixed(1)} mm，圈外没测过，位置不可信，所以不刻图）`, lv2: "刻成深浅两种纹理，灰度靠抖动", lv4: "灰阶是 4 级，只能预览",
+      inRange: "图都在可刻区内", outRange: "有一部分在可刻区外，会被裁掉", measured: (r) => `（这批盘实测到 ${r[0].toFixed(1)}–${r[1].toFixed(1)} mm，圈外没测过，位置不可信，所以不刻图）`, lv2: "刻成深浅两种纹理，灰度靠抖动", lv2pure: "刻成深浅两种纹理，纯黑白", lv4: "灰阶是 4 级，只能预览",
       blank: (n) => `光驱里是空白盘${n ? `（${n}）` : ""}`, written: "光驱里的盘刻过了：刻录页会请你换盘", other: (n) => `光驱里是别的批次（${n}）：刻录页会请你换盘`,
       kind: "光驱里是另一种盘：刻录页会请你换盘", nodisc: "光驱里还没放盘：刻录页会等你放",
       time: (m) => `刻录约 ${m} 分钟`, timeLater: "刻录时间：生成后知道", size: (b) => `文件 ${b}` },
@@ -147,7 +147,7 @@ const STR = {
       phiMore: (d) => `The check disc photos read the pattern’s bend ring band by ring band${Number.isFinite(d) ? ` (about ${d.toFixed(2)}° rms)` : ""} and saved it as an angle correction. Ticked, the burn file uses it instead; it already includes this batch’s automatic correction from the measurement. It hasn’t been checked on a real re-burn yet, so it is off by default.`,
       fxMore: "Research discs showed red, blue, purple and the flowing band, O/X and ring effects only with a GH70N drive, RITEKF1 DVD-R and an iPhone 17 Pro at the design position, and they were not made through this web export. Effects pick textures for the default position (phone 330 mm above the disc), not the one moved in the lamp view.",
       cell: (u) => `${u} µm grid`,
-      inRange: "The picture is inside the burnable range", outRange: "Part of it is outside the range and will be cut", measured: (r) => ` (this batch was measured from ${r[0].toFixed(1)} to ${r[1].toFixed(1)} mm; outside that the positions are a guess, so no picture goes there)`, lv2: "Burned as two textures; greys come from dithering", lv4: "4 grey levels: preview only",
+      inRange: "The picture is inside the burnable range", outRange: "Part of it is outside the range and will be cut", measured: (r) => ` (this batch was measured from ${r[0].toFixed(1)} to ${r[1].toFixed(1)} mm; outside that the positions are a guess, so no picture goes there)`, lv2: "Burned as two textures; greys come from dithering", lv2pure: "Burned as two textures: pure black and white", lv4: "4 grey levels: preview only",
       blank: (n) => `A blank disc is in the drive${n ? ` (${n})` : ""}`, written: "The disc in the drive is written: the burn page will ask for a blank", other: (n) => `Another batch is in the drive (${n}): the burn page will ask for a blank`,
       kind: "Another kind of disc is in the drive: the burn page will ask for a blank", nodisc: "No disc in the drive yet: the burn page will wait for one",
       time: (m) => `Burning takes about ${m} min`, timeLater: "Burn time: known once the file is made", size: (b) => `File ${b}` },
@@ -236,7 +236,7 @@ function buildRight() {
   const textureCount = effects === "experimental"
     ? new Set((used || designPlan?.materials?.map(material => material.spec))?.map(spec => spec.toUpperCase())).size : 0;
   const burnWords = grating ? t.ck.grating(designPlan.layers.filter(layer => layer.group === grating.id).length)
-    : effects === "experimental" ? t.ck.textures(textureCount, !!used) : c?.levels === 2 ? t.ck.lv2 : t.ck.lv4;
+    : effects === "experimental" ? t.ck.textures(textureCount, !!used) : c?.levels === 2 ? (c.pure ? t.ck.lv2pure : t.ck.lv2) : t.ck.lv4;
   const minutes = ready ? Math.max(1, Math.round((s.iso.bytes / ((ctx.media === "cd" ? 176400 : 1385000) * 8) + 90) / 60)) : null;
   const rows = !c ? [] : [c.geo === "batch", c.inRange, c.levels === 2, c.disc === "blank"];
   const checkSec = !c ? "" : `<section class="pv-list"><details class="pv-fold"${busy ? "" : " open"}><summary><h3>${busy ? t.checkSummary(rows.length, rows.filter((x) => !x).length) : t.checkH}</h3></summary><ul>` +

@@ -255,8 +255,8 @@ export const controls={
     });
     // Black-and-white burns need none of this (novice walk 1, #5): say so before the phone setup.
     const skip=hasColourPicture(s)?'':`<p class="note quiet ed-bw-skip">${lang==='zh'
-      ?'只刻黑白图不用这一步：在画布上选区后点“填深色 / 填浅色”，或到“影调”里调灰度。'
-      :'Burning black and white only? Skip this: select an area and choose Fill dark / Fill light, or adjust the greys under Tone.'}</p>`;
+      ?'只刻黑白图不用这一步：在画布上选区后点“填深色 / 填浅色”，或到“影调”里选纯黑白、调灰度。'
+      :'Burning black and white only? Skip this: select an area and choose Fill dark / Fill light, or go to Tone for pure black and white and for the greys.'}</p>`;
     return skip+steps+`<section class="ed-rig-step">
       <h3>${w.preview}</h3>
       <button class="sbtn ed-apply" type="button" data-ed-action="fill" data-ed-colour-preview
@@ -333,9 +333,10 @@ export const controls={
   pictureLayer(){const l=this.s.layers.find(l=>l.id===this.s.selected);return l&&l.kind==='image'&&l.px&&!l.shape?l:null;},
   toneSection(){const l=this.pictureLayer(),t=this.t;if(!l)return '';const tn=toneOf(l.tone),off=l.locked?'disabled':'';
     const slider=(k,min,max)=>`<label class="ed-tone-ctl"><span>${t[k]}</span><input type="range" style="--range-pct:${(tn[k]-min)/(max-min)*100}%" data-tone="${k}" min="${min}" max="${max}" step="1" value="${tn[k]}" ${off}><output>${tn[k]}</output></label>`;
-    return `<section class="ed-tone"><h3>${t.toneH}</h3><label>${t.dither}<select data-tone="dither" ${off}>${Object.entries(t.modes).map(([k,v])=>`<option value="${k}" ${tn.dither===k?'selected':''}>${v}</option>`).join('')}</select></label>`+
-      slider('strength',0,100)+slider('brightness',-100,100)+slider('contrast',-100,100)+slider('highlights',-100,100)+slider('shadows',-100,100)+
-      `<button class="sbtn" type="button" data-ed-action="tone-reset" ${off}>${t.toneReset}</button><details class="ed-help"><summary>${this.h.lang()==='zh'?'说明':'About'}</summary><p class="note quiet">${t.toneNote(Math.round((this.s.cell||.02)*1000))}</p></details></section>`;},
+    const pure=tn.dither==='threshold',choice=(on,key,label)=>`<button type="button" data-ed-action="${key}" aria-pressed="${on}" ${off}>${label}</button>`;
+    return `<section class="ed-tone"><h3>${t.toneH}</h3><div class="seg" role="group" aria-label="${t.toneH}">${choice(!pure,'tone-grey',t.toneGrey)}${choice(pure,'tone-pure',t.tonePure)}</div>`+
+      (pure?'':`<label>${t.dither}<select data-tone="dither" ${off}>${Object.entries(t.modes).map(([k,v])=>`<option value="${k}" ${tn.dither===k?'selected':''}>${v}</option>`).join('')}</select></label>`+slider('strength',0,100))+slider('brightness',-100,100)+slider('contrast',-100,100)+slider('highlights',-100,100)+slider('shadows',-100,100)+
+      `<button class="sbtn" type="button" data-ed-action="tone-reset" ${off}>${t.toneReset}</button><details class="ed-help"><summary>${this.h.lang()==='zh'?'说明':'About'}</summary><p class="note quiet">${(pure?t.pureNote:t.toneNote)(Math.round((this.s.cell||.02)*1000))}</p></details></section>`;},
   toneInput(el){const l=this.pictureLayer();if(!l||l.locked)return;const k=el.dataset.tone,value=k==='dither'?el.value:Math.round(+el.value);
     this.h.checkpoint(`tone-${k}-${l.id}`);l.tone={...toneOf(l.tone),[k]:value};
     if(el.type==='range')el.style.setProperty('--range-pct',((value-Number(el.min))/(Number(el.max)-Number(el.min))*100)+'%');
