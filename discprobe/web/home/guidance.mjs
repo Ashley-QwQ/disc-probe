@@ -349,10 +349,11 @@ const firstDiscSteps = [
 export function threeDiscs(state = {}, media, {photographed = false} = {}) {
   const g = journey(state, {media}), row = Object.fromEntries(g.rows.map(r => [r.id, r]));
   const done = id => row[id]?.status === 'done';
-  const measured = ['disc1', 'timing', 'geo'].every(done), checked = measured && photographed;
+  // a usable geometry is enough: it may be imported, or its disc image cleaned up since
+  const measured = done('geo'), checked = measured && photographed;
   // No Blu-ray check disc on the page, so none is asked for.
   const now = g.offline ? null : !measured ? 'measure' : checked || done('picture') || media === 'bd' ? 'picture' : 'check';
-  const problem = ['timing', 'geo'].map(id => row[id]).find(r => r?.status === 'problem');
+  const problem = measured ? null : ['timing', 'geo'].map(id => row[id]).find(r => r?.status === 'problem');
   return {
     steps: firstDiscSteps.map(s => ({...s, now: s.id === now, done: s.id === 'measure' ? measured : s.id === 'check' && checked,
       problem: s.id === 'measure' && problem ? problem.unknown : null})),
