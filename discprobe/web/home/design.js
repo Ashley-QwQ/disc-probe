@@ -1153,7 +1153,7 @@ function paintPictures(g, face, face2) {
   // What falls outside the disc stays visible until the final desk mask is drawn.
   for (let i = reuse ? split : 0; i < layers.length; i++) {
     const L = layers[i];
-    if (i === split && key && !reuse) {
+    if (i === split && key && !reuse && W.lastBaseKey === key) {
       const canvas = base?.canvas ?? document.createElement("canvas");
       canvas.width = g.canvas.width; canvas.height = g.canvas.height;
       canvas.getContext("2d").drawImage(g.canvas, 0, 0);
@@ -1168,6 +1168,9 @@ function paintPictures(g, face, face2) {
     g.drawImage(rasterSource(L), -L.width * V.s / 2, -hh / 2, L.width * V.s, hh);
     g.restore();
   }
+  // Copying the full canvas forces pending draws to finish. Wait until the
+  // same backdrop is needed twice, so continuous zoom and pan skip the copy.
+  W.lastBaseKey = key;
 }
 function paintCanvas() {
   if (!W || !S) return;
