@@ -58,16 +58,17 @@ export const stepArt = {measure, check: shootPair, picture};
 
 // How to look: the phone's torch beside the eye, the disc in the other hand, tilted so the torch's reflection goes past.
 // Coordinates are px of the render; FREE is the part of the disc the thumb leaves uncovered.
-const FREE = "M876 112L869 111L860 110L848 112L840 115L833 118L821 126L809 138L797 153L789 168L783 184L780 197L778 208L777 217L778 228L781 221L784 209L785 208L787 206L792 206L794 207L796 209L798 215L798 220L796 227L793 233L787 241L781 248L782 251L788 264L791 270L796 275L801 280L806 283L813 287L818 289L828 291L837 291L845 290L857 286L871 278L877 273L885 265L895 253L904 238L912 219L916 201L918 185L918 176L917 166L915 156L912 147L905 134L901 128L895 122L886 116Z";
+const FREE = "M606 11L600 12L592 15L580 20L574 25L570 28L565 34L561 38L555 48L553 54L550 62L548 76L548 86L549 92L551 102L554 110L558 102L560 95L561 92L563 91L566 90L568 91L570 93L571 97L571 102L570 106L568 112L560 122L568 132L578 142L586 147L592 150L602 154L608 155L616 156L622 156L629 155L634 154L645 150L653 146L662 139L667 134L672 128L675 123L678 116L683 104L685 92L685 80L684 74L682 66L680 59L674 47L670 40L666 34L656 26L647 20L641 16L633 14L620 11L611 11Z";
 export function lookArt(words) {
   const text = (x, y, s, anchor = "start") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s.replace(/[&<]/g, c => c === "&" ? "&amp;" : "&lt;")}</text>`;
-  return `<svg class="ga ga-pic ga-look" data-pic="look" viewBox="0 -84 1100 854" role="img" aria-label="${words.label.replace(/[&"<]/g, "")}">
+  return `<svg class="ga ga-pic ga-look" data-pic="look" viewBox="0 -64 1100 866" role="img" aria-label="${words.label.replace(/[&"<]/g, "")}">
     <defs><clipPath id="ga-free"><path d="${FREE}"/></clipPath></defs>
-    <g clip-path="url(#ga-free)">${onDisc("1.039 .3565 -.5237 1.461 847.2 200.7", cat("ga-cat-look"))}</g>
-    <path class="ga-light" d="M508 159L868 111Q800 132 778 224Z"/>
-    <path class="ga-ray ga-halo" d="M845 197L650 63M650 63l29 4M650 63l14 25"/><path class="ga-ray" d="M845 197L650 63M650 63l29 4M650 63l14 25"/>
-    <path class="ga-turn" d="M916 112C986 168 976 286 912 372M912 372l2 -24M912 372l22 -11"/>
-    <path class="ga-line" d="M440 -24H847M440 -34v20M847 -34v20"/>
-    ${text(643, -44, words.distance, "middle")}${text(450, 132, words.torch)}${text(640, 45, words.glare, "middle")}${text(1094, 428, words.turn, "end")}
+    <g clip-path="url(#ga-free)">${onDisc("1.118 0.274 -0.2155 1.177 616.3 83.45", cat("ga-cat-look"))}</g>
+    <path class="ga-light" d="M478 178L563 35Q545 80 553 122Z"/>
+    <path class="ga-ray ga-halo" d="M616 83L506 54M506 54l25 -5M506 54l20 17"/><path class="ga-ray" d="M616 83L506 54M506 54l25 -5M506 54l20 17"/>
+    <path class="ga-line" d="M372 72L576 -23M363 53l18 38M567 -42l18 38"/>
+    <path class="ga-turn" d="M706 66C718 112 700 152 664 174M664 174l24 -3M664 174l12 -21"/>
+    <path class="ga-line ga-halo" d="M505 250H724M645 30H724"/><path class="ga-line" d="M505 250H724M500 250a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M645 30H724M640 30a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/>
+    ${text(452, -8, words.distance, "end")}${text(744, 41, words.glare)}${text(744, 140, words.turn)}${text(744, 261, words.torch)}
   </svg>`;
 }
