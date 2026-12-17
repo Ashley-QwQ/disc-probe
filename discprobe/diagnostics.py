@@ -54,6 +54,8 @@ def advice(reason):
     if any(words in reason for words in (NO_DISC, TRAY_OPEN, NOT_RECOGNISED, LOADING)):
         return ('Put the disc in and close the tray, or wait until it has finished loading, '
                 'then run the same command again. No new burn is needed for this stop.')
+    if 'Add --media cd' in reason:
+        return 'Keep this disc in the drive and run the command again with the disc type named above. No new burn is needed.'
     text = reason.lower()
     if 'cache' in text or 'host' in text or 'fake' in text:
         return ('Reuse this disc. Compare FUA or cache eviction with timing; a host timer period is not CLV. '

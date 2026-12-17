@@ -135,6 +135,7 @@ def test_failed_loop_removes_iso(tmp_path, monkeypatch, stage):
     from disclab.lab import Lab
 
     lab = Lab(tmp_path)
+    lab.box_path.write_text('{"media": "dvd-r"}', encoding="utf-8")
     image = lab.root / "iso/random.iso"
 
     def fake_dp(lab, args, **kwargs):

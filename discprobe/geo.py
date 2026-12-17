@@ -781,6 +781,8 @@ class Ladder:
         self.started = time.monotonic()
         tp = self.tp
         tp.setup()
+        if self.media == "dvd" and getattr(tp, "family", None) == "cd":   # or the CD's turns are counted with a DVD's bit length
+            raise RuntimeError("this disc is a CD, but the command has DVD settings. Add --media cd and run it again.")
         self.audio = self.media == "cd" and tp.audio
         if self.audio:
             self.log(f"CD-DA track: READ CD, origin at the end of each sector in the burned audio stream, "

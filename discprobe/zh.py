@@ -883,6 +883,8 @@ TEXT = {
     "Checking which parts of the disc hold random data...": "正在检查盘上哪些部分是随机数据……",
     "Only part of this disc is random data; measuring just those {n} stretches":
         "这张盘只有一部分是随机数据（另有图案、纹理或追加的一段），只测其中的 {n} 段",
+    "this disc is a CD, but the command has DVD settings. Add --media cd and run it again.":
+        "光驱里是 CD，这条命令却用了 DVD 的设置。加上 --media cd 再运行一次。",
     "no random data found in the recorded area": "已刻录的部分里没有随机数据",
     "Reads at LBA {l} failed with a medium error, which plain random data rarely gives.":
         "扇区号 {l} 读不出来（介质错误），整张随机数据的盘很少这样。",

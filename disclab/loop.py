@@ -64,26 +64,34 @@ def newest(folder: Path, prefix: str, after: float):
     return max(found, key=lambda p: p.stat().st_mtime)
 
 
+def media_args(lab):
+    """disc-probe assumes a DVD unless told otherwise."""
+    from .flow import family
+    fam = family(lab)
+    return [] if fam == "dvd" else ["--media", fam]
+
+
 def burn(lab, drive, disc, iso, log, speed=None):
     st = lab.state()
     if disc in st.get("burns", {}):
         return
     tray(lab, drive, disc)
-    dp(lab, ["burn", "--drive", drive, "--iso", iso, "--yes-write", *(["--speed", speed] if speed else [])], log=log)
+    dp(lab, ["burn", "--drive", drive, "--iso", iso, "--yes-write", *media_args(lab),
+             *(["--speed", speed] if speed else [])], log=log)
 
 
 def geo(lab, drive, disc, log, ranges="wide", *, reps=None, max_targets=None):
     tray(lab, drive, disc)
     t = time.time()
     extra = []
-    if ranges == "wide":
+    if ranges == "wide" and "cd" not in media_args(lab):    # a CD picture starts inside this range; use geo's own
         cap = max(s["start_lba"] + s["sectors"] for s in lab.state()["burns"][disc]["sessions"])
         extra = ["--ranges", f"{int(cap * 0.03) // 16 * 16}-{int(cap * 0.97) // 16 * 16}"]
     if reps is not None:
         extra += ["--reps", str(reps)]
     if max_targets is not None:
         extra += ["--max-targets", str(max_targets)]
-    res = dp(lab, ["geo", "--drive", drive, "--out", lab.root / "results", *extra], log=log, check=False)
+    res = dp(lab, ["geo", "--drive", drive, "--out", lab.root / "results", *media_args(lab), *extra], log=log, check=False)
     folder = newest(lab.root / "results", f"geo-{drive.rstrip(':')}-", t)
     return folder, res.returncode
 
@@ -92,7 +100,7 @@ def random_iso(lab, log, sectors=None):
     path = lab.root / "iso" / "random.iso"
     if not path.exists():
         try:
-            dp(lab, ["random", "--output", path, *(["--sectors", sectors] if sectors is not None else [])], log=log)
+            dp(lab, ["random", "--output", path, *media_args(lab), *(["--sectors", sectors] if sectors is not None else [])], log=log)
         except BaseException:
             path.unlink(missing_ok=True)
             raise

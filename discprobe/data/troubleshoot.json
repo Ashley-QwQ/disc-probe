@@ -267,7 +267,7 @@
     "steps": {"zh": ["先查看包内已有 summary 和设置；若为读盘故障，关闭其他光驱软件后重读同一张盘。"], "en": ["Check the saved summary and settings first. For a read failure, close other drive software and retry the same disc."]},
     "commands": ["python -m discprobe diagnose <run>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/diagnostics.py", "line": 67, "keyword": "retry the read on this same disc"}, {"path": "discprobe/diagnostics.py", "line": 121, "keyword": "No command log was saved"}, {"path": "discprobe/diagnostics.py", "line": 123, "keyword": "Contains summary"}]
+    "sources": [{"path": "discprobe/diagnostics.py", "line": 69, "keyword": "retry the read on this same disc"}, {"path": "discprobe/diagnostics.py", "line": 123, "keyword": "No command log was saved"}, {"path": "discprobe/diagnostics.py", "line": 125, "keyword": "Contains summary"}]
   },
   {
     "id": "diagnose-no-records",
@@ -277,7 +277,7 @@
     "steps": {"zh": ["选含 summary.json 或 info.json 的那次运行目录。检查打包结果再分享。"], "en": ["Choose the run folder containing summary.json or info.json. Inspect the archive before sharing it."]},
     "commands": ["python -m discprobe diagnose <run>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/diagnostics.py", "line": 101, "keyword": "No recognized run records"}, {"path": "discprobe/diagnostics.py", "line": 125, "keyword": "Inspect the archive before sharing"}]
+    "sources": [{"path": "discprobe/diagnostics.py", "line": 103, "keyword": "No recognized run records"}, {"path": "discprobe/diagnostics.py", "line": 127, "keyword": "Inspect the archive before sharing"}]
   },
   {
     "id": "diagnose-run-folder",
@@ -287,7 +287,7 @@
     "steps": {"zh": ["从 results 选择实际运行目录，或直接给该目录里的 summary.json。"], "en": ["Select the actual run directory under results or give its summary.json directly."]},
     "commands": ["python -m discprobe diagnose <run>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/diagnostics.py", "line": 76, "keyword": "diagnose RUN needs"}, {"path": "discprobe/diagnostics.py", "line": 74, "keyword": "root = root.parent"}, {"path": "README.en.md", "line": 149, "keyword": "results"}]
+    "sources": [{"path": "discprobe/diagnostics.py", "line": 78, "keyword": "diagnose RUN needs"}, {"path": "discprobe/diagnostics.py", "line": 76, "keyword": "root = root.parent"}, {"path": "README.en.md", "line": 149, "keyword": "results"}]
   },
   {
     "id": "diagnose-summary",
@@ -297,7 +297,7 @@
     "steps": {"zh": ["检查 archive 里的运行日志；如果存在 unparsed-summary.txt，查看那份保留的记录。"], "en": ["Inspect the remaining run logs and unparsed-summary.txt if present."]},
     "commands": ["python -m discprobe diagnose <run>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/diagnostics.py", "line": 106, "keyword": "summary must be an object"}, {"path": "discprobe/diagnostics.py", "line": 108, "keyword": "unparsed-summary.txt"}, {"path": "discprobe/diagnostics.py", "line": 110, "keyword": "No parseable summary"}]
+    "sources": [{"path": "discprobe/diagnostics.py", "line": 108, "keyword": "summary must be an object"}, {"path": "discprobe/diagnostics.py", "line": 110, "keyword": "unparsed-summary.txt"}, {"path": "discprobe/diagnostics.py", "line": 112, "keyword": "No parseable summary"}]
   },
   {
     "id": "diagnose-symlink",
@@ -307,7 +307,7 @@
     "steps": {"zh": ["先核对运行目录和同名链接，使用能在运行目录内直接写入诊断文件的目录。"], "en": ["Check the run folder and the link. Use a run folder where the diagnostic archive can be written directly."]},
     "commands": ["python -m discprobe diagnose <run>"],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/diagnostics.py", "line": 126, "keyword": "target = root / 'diagnostics.zip'"}, {"path": "discprobe/diagnostics.py", "line": 128, "keyword": "Refusing a diagnostics.zip symlink"}]
+    "sources": [{"path": "discprobe/diagnostics.py", "line": 128, "keyword": "target = root / 'diagnostics.zip'"}, {"path": "discprobe/diagnostics.py", "line": 130, "keyword": "Refusing a diagnostics.zip symlink"}]
   },
   {
     "id": "dis-bad-chi2",
@@ -547,7 +547,7 @@
     "steps": {"zh": ["用 timing 查看是否检测到预读。如果 FUA 能读盘，程序会自动采用 FUA。若仍提示预读缓存，请用另一台光驱测量同一张盘。"], "en": ["Run timing to check for read-ahead. The probe switches to FUA when it verifies that FUA gets uncached reads. If it still reports read-ahead, try the same disc in another drive."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "discprobe/geo.py", "line": 871, "keyword": "could not measure LBA"}, {"path": "discprobe/timing.py", "line": 37, "keyword": "from its read-ahead cache"}]
+    "sources": [{"path": "discprobe/geo.py", "line": 873, "keyword": "could not measure LBA"}, {"path": "discprobe/timing.py", "line": 37, "keyword": "from its read-ahead cache"}]
   },
   {
     "id": "geo-never-settled",
@@ -587,7 +587,7 @@
     "steps": {"zh": ["缩小图案，让它落在已测区间；或重读同一张盘上缺的范围。使用部分结果时，应明确指定 summary.json。"], "en": ["Shrink the artwork to the measured intervals or reread the missing part of the same disc. For a partial result, specify its summary.json explicitly."]},
     "commands": ["python -m discprobe results"],
     "manual": {"zh": "docs/MANUAL.md#计时测几何梯子测量geo", "en": "docs/MANUAL.en.md#measuring-geometry-from-timing-the-ladder-geo"},
-    "sources": [{"path": "discprobe/guide.py", "line": 511, "keyword": "only partial measurements"}, {"path": "discprobe/guide.py", "line": 512, "keyword": "Use an explicit summary.json"}, {"path": "discprobe/guide.py", "line": 908, "keyword": "did not pass all coverage"}, {"path": "discprobe/guide.py", "line": 943, "keyword": "candidates ran out"}, {"path": "discprobe/diagnostics.py", "line": 65, "keyword": "re-read the missing range"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 511, "keyword": "only partial measurements"}, {"path": "discprobe/guide.py", "line": 512, "keyword": "Use an explicit summary.json"}, {"path": "discprobe/guide.py", "line": 908, "keyword": "did not pass all coverage"}, {"path": "discprobe/guide.py", "line": 943, "keyword": "candidates ran out"}, {"path": "discprobe/diagnostics.py", "line": 67, "keyword": "re-read the missing range"}]
   },
   {
     "id": "geo-range-empty",
@@ -1047,7 +1047,7 @@
     "steps": {"zh": ["先用同一张盘比较 FUA 或挤缓存，再试不同读速。区分真实旋转后再拟合几何。"], "en": ["Reuse the disc and compare FUA or cache eviction, or try another read speed. Wait until you can distinguish real rotation before fitting geometry."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 60, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 301, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 698, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 699, "keyword": "Windows timer tick"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 62, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 301, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 698, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 699, "keyword": "Windows timer tick"}]
   },
   {
     "id": "timing-clv",
@@ -1057,7 +1057,7 @@
     "steps": {"zh": ["先试没用过的读速，CD 可试更高的读速。用完备选速度就试另一台光驱。", "蓝光有单独的 CLV 测几何路径。"], "en": ["Try an untried read speed. A higher one may give CAV on CD. Try another drive when the listed speeds are exhausted.", "Blu-ray has a separate CLV geometry route."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/guide.py", "line": 635, "keyword": "try an untried speed"}, {"path": "discprobe/guide.py", "line": 638, "keyword": "A higher CD speed"}, {"path": "discprobe/guide.py", "line": 644, "keyword": "does not force CAV"}, {"path": "discprobe/guide.py", "line": 647, "keyword": "anchored Blu-ray geometry"}, {"path": "docs/MANUAL.en.md", "line": 306, "keyword": "phase method does not hold"}, {"path": "discprobe/diagnostics.py", "line": 62, "keyword": "Try one untried read speed"}, {"path": "discprobe/guide.py", "line": 640, "keyword": "keep a constant linear speed"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 635, "keyword": "try an untried speed"}, {"path": "discprobe/guide.py", "line": 638, "keyword": "A higher CD speed"}, {"path": "discprobe/guide.py", "line": 644, "keyword": "does not force CAV"}, {"path": "discprobe/guide.py", "line": 647, "keyword": "anchored Blu-ray geometry"}, {"path": "docs/MANUAL.en.md", "line": 306, "keyword": "phase method does not hold"}, {"path": "discprobe/diagnostics.py", "line": 64, "keyword": "Try one untried read speed"}, {"path": "discprobe/guide.py", "line": 640, "keyword": "keep a constant linear speed"}]
   },
   {
     "id": "timing-jitter",
