@@ -110,7 +110,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
       const path=new URL(request.url).pathname;let body,type='text/plain',status=200;
       if(path==='/'){body=html;type='text/html';}
       else if(path==='/phone/fixture'){body=readFileSync(new URL('../discprobe/web/phone/index.html',import.meta.url),'utf8').replace('__PHOTO_CONFIG__',JSON.stringify({run:'run-one',token:'fixture-token'}));type='text/html';}
-      else if(path==='/home/guidance.mjs'||path==='/home/photowords.mjs'){body=await readFile(new URL(path.slice(6),home));type='text/javascript';}
+      else if(/^\/home\/(guidance\.mjs|photowords\.mjs|guide-art\.(mjs|css)|guide\/shoot_\w+\.webp)$/.test(path)){body=await readFile(new URL(path.slice(6),home));type={'.mjs':'text/javascript','.css':'text/css','.webp':'image/webp'}[extname(path)];}
       else if(path==='/api/photos'&&request.method==='GET'){type='application/json';body=JSON.stringify({verdict:'unsure',photos:[{id:'mine',name:'相片-'+ 'long-name-'.repeat(20)+'.jpg',url:'/disc.svg',verdict:'unsure',status:'no_rim'}]});}
       else if(path==='/wire.js'){body=moduleSource;type='text/javascript';}
       else if(path==='/disc.svg'){type='image/svg+xml';body='<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#555"/><circle cx="300" cy="300" r="255" fill="#aaa" stroke="#222"/><circle cx="300" cy="300" r="32" fill="#555"/></svg>';}

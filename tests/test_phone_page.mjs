@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import * as words from '../discprobe/web/home/photowords.mjs';
+import {shootPair} from '../discprobe/web/home/guide-art.mjs';
 
 for (const blocks of [1, -2]) {
   const read = {status: 'ok', verdict: 'ok', completion_blocks: blocks};
@@ -18,7 +19,7 @@ for (const blocks of [1, -2]) {
 }
 
 const html=readFileSync(new URL('../discprobe/web/phone/index.html',import.meta.url),'utf8');
-const source=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*;$/m,'');
+const source=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*;$/gm,'');
 const jpegSource=source.slice(source.indexOf('async function jpegPhoto'),source.indexOf('// XMLHttpRequest'));
 const file={name:'相片.HEIC',type:'image/heic'};
 function encoder({bitmap=true, ignored=false, throws=false, imgFails=false, blob=true, nullBlob=false, width=6000, height=4000}={}) {
@@ -137,7 +138,7 @@ class Element {
   closest(){return this.parent||new Element('label');}
   get innerText(){return [this.textContent,...this.children.map(c=>typeof c==='string'?c:c.innerText)].join(' ');}
 }
-const ids=['config','link','title','lede','chip','gallery-text','shutter-text','tips-title','diagram','d-lamp','d-phone','d-disc','photos-title','count','foot',
+const ids=['config','link','title','lede','chip','gallery-text','shutter-text','tips-title','diagram','photos-title','count','foot',
   'run','disc','overall','problem','tips','tip-list','empty','sent','camera','gallery'];
 // The page in a small DOM, for a phone set to `language`. `answer` is what the computer replies next.
 function mount(language) {
@@ -146,7 +147,7 @@ function mount(language) {
   nodes.config.textContent=JSON.stringify({run:'run-one',token:'phone-token'});
   const state={answer:{status:200,body:{photos:[],adoption:{state:'none'},now:1000,desk_age:1}}}, requests=[];
   const listeners=[],timers=new Map();let timerId=0;
-  const context=vm.createContext({...words,Blob,Uint8Array,atob,URLSearchParams,Set,Map,JSON,Math,Number,Date,console,
+  const context=vm.createContext({...words,shootPair,Blob,Uint8Array,atob,URLSearchParams,Set,Map,JSON,Math,Number,Date,console,
     document:{hidden:false,documentElement:{},getElementById:id=>nodes[id],querySelectorAll:()=>[nodes.camera,nodes.gallery],createElement:t=>new Element(t),addEventListener(name,fn){if(name==='visibilitychange')listeners.push(fn)}},
     navigator:{onLine:true,language},addEventListener(){},
     sessionStorage:{getItem:()=> '[]',setItem(){}},URL:{createObjectURL:()=> 'blob:x',revokeObjectURL(){}},

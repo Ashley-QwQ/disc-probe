@@ -7,6 +7,7 @@ import {explain, showNotice} from './kit/errors.mjs';
  * phoneQrSvg is displayed as an inert image. Callbacks receive independent arrays.
  */
 import { deviceList } from './kit/devices.js';
+import { shootPair } from './guide-art.mjs';
 import { cdShootingTips, photoReasonWords, photoStage, shootingTips, sliderWords } from './photowords.mjs';
 import { MAX_READ_PHOTOS, MIN_RIM_CLICKS, MAX_RIM_CLICKS, addRimClick, photosForRead } from './photo-limits.mjs';
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -86,7 +87,6 @@ const words = {
     allowPrivateNetwork: 'Windows 可能拦住了连接：在 Windows 安全中心 → 防火墙和网络保护里看当前网络是“专用”还是“公用”。是“公用”时，在“允许应用通过防火墙”里给 Python 勾上“公用”（列表里没有就点“允许其他应用”添加 python.exe），或者把这个网络改成“专用”。',
     otherAddress: '试试上面的另一个地址。',
     local: '照片只在这台电脑的浏览器里打开，不会上传。', shoot: '这样拍',
-    phoneAbove: '手机拍整张盘', lamp: '吸顶灯在身后', avoidLight: '盘上别有灯的白斑', disc: '盘朝你转 20–30°',
     drop: '也可以把照片拖到这里。', add: '从电脑添加照片', addMore: '再加一张照片',
     removeOne: n => `删除第 ${n} 张`, removeAll: '全部删除', removeAllSure: '确认',
     removeBusy: '照片正在读，读完再删。',
@@ -118,7 +118,6 @@ const words = {
     allowPrivateNetwork: 'Windows may have blocked the connection: in Windows Security → Firewall & network protection, check whether this network is Private or Public. If it is Public, tick Public for Python under “Allow an app through firewall” (if Python is not listed, use “Allow another app” to add python.exe), or switch the network to Private.',
     otherAddress: 'Try the other address above.',
     local: 'Photos open only in this computer’s browser. Nothing is uploaded.', shoot: 'How to shoot',
-    phoneAbove: 'Phone on the whole disc', lamp: 'Ceiling lamp behind you', avoidLight: 'No white lamp glare on the disc', disc: 'Disc tilted 20–30° to you',
     drop: 'You can also drop photos here.', add: 'Add a photo from this computer', addMore: 'Add another photo',
     removeOne: n => `Remove photo ${n}`, removeAll: 'Remove all', removeAllSure: 'Confirm',
     removeBusy: 'The photos are being read. Remove them when the read has finished.',
@@ -233,11 +232,7 @@ export function photoPage(host, opts = {}) {
         <div class="pc-empty">
           <div class="pc-empty-columns"><section class="pc-phone-empty"></section><section class="pc-shoot"><h2>${t.shoot}</h2>
             <ul>${tips.map(tip => `<li>${tip[lang]}</li>`).join('')}</ul>
-            ${cd ? '' : `<svg viewBox="0 0 380 235" class="pc-shoot-diagram" role="img" aria-label="${t.phoneAbove}; ${t.lamp}; ${t.disc}">
-              <g class="pc-detail"><path d="M66 46l18 18M66 46v24M66 46 48 64" stroke-dasharray="3 4"/><path d="M174 100 300 150M174 108l122 66" stroke-dasharray="2 5"/><path d="M258 196h96M332 196a26 26 0 0 0-4-17"/></g>
-              <g class="pc-structure"><path d="M20 26h345M20 214h345M66 26v12M52 38h28l-5 9H57z"/><rect x="156" y="84" width="16" height="32" rx="3"/><path d="M258 196 345 165" stroke-width="3"/></g>
-              <text x="20" y="96">${t.lamp}</text><text x="128" y="138">${t.phoneAbove}</text><text x="196" y="60">${t.avoidLight}</text><text x="214" y="232">${t.disc}</text>
-            </svg>`}</section></div>
+            ${cd ? '' : shootPair(opts.lang, 'pc-shoot-diagram')}</section></div>
           <div class="pc-drop"><p>${t.drop}</p>${button('add', t.add, 'upload')}</div>
         </div>
         <img class="pc-image" alt="${t.photo}" draggable="false" hidden>

@@ -239,6 +239,9 @@ def test_phone_tokens_are_scoped_and_do_not_grant_main_session(tmp_path):
         assert json_request(s, "GET", "/api/photos?run=geo-test", headers=auth)[1]["photos"] == [listed(row)]
         assert request(s, "GET", "/home/guidance.mjs", headers=auth)[0] == 200
         assert request(s, "GET", "/home/photowords.mjs", headers=auth)[0] == 200
+        for name in ("guide-art.mjs", "guide-art.css", *(f"guide/shoot_{k}_{t}.webp" for k in ("flat", "tilted") for t in ("paper", "dark"))):
+            assert request(s, "GET", "/home/" + name, headers=auth)[0] == 200
+        assert request(s, "GET", "/home/guide.css", headers=auth)[0] == 403
         assert request(s, "GET", "/fonts/Archivo-VF-latin.woff2")[0] == 200
         assert request(s, "GET", "/fonts/MonaSans-VF.ttf")[0] == 403
         assert request(s, "GET", "/home/", headers=auth)[0] == 403

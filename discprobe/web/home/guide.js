@@ -15,7 +15,6 @@ const STR = {
   zh: {
     close: "关闭引导", back: "返回三步引导", offer: "第一次刻图？", open: "看看怎么刻", settingsRow: "新手引导", settingsOpen: "打开引导",
     reading: "正在读取进度…", done: "已完成", now: "现在做这一步", trouble: "刻完后看不到图？", why: "什么时候才要再刻一张？",
-    shoot: { flat: "手机和盘平行，拍不出图案", tilted: "把盘朝自己斜 20–30°" },
     look: { label: "关灯后，把手电放在眼睛旁边，照向约一米外的光盘，让盘面稍微倾斜，避开反光，再慢慢转动光盘，直到看见图案。",
       distance: "离眼睛约一米", torch: "手电放在眼睛旁边", glare: "稍微倾斜，避开反光", turn: "慢慢转动光盘" },
     searchH: "查找解决办法", search: "粘贴报错信息，或者写下你遇到的问题。这里只查软件自带的帮助内容，可能找不到答案。", go: "搜索帮助",
@@ -23,7 +22,6 @@ const STR = {
   en: {
     close: "Close guide", back: "Back to the three steps", offer: "New to disc art?", open: "See how it works", settingsRow: "Start guide", settingsOpen: "Open the guide",
     reading: "Reading your progress…", done: "Done", now: "Up next", trouble: "Can’t see the picture after burning?", why: "When do I need another disc?",
-    shoot: { flat: "Phone flat over the disc", tilted: "Tilt the disc 20–30° to you" },
     look: { label: "With the lights off, shine a torch from beside your eye onto the shiny side of a disc about a metre away, tilt the disc to avoid glare and slowly turn it until the picture appears.",
       distance: "About 1 m away", torch: "Light by your eye", glare: "Tilt to cut glare", turn: "Turn disc slowly" },
     searchH: "Find a solution", search: "Paste the error message or describe the problem. This searches only the help included with the app, so you may not find a match.", go: "Search help",
@@ -117,7 +115,7 @@ function renderSteps() {
   sheet.innerHTML = `${bar(L(firstDisc.title))}
   <div class="sg-scroll"><div class="sg-plan">
     <div class="sg-lead"><p class="sg-why">${esc(L(firstDisc.why))}</p><p class="sg-need">${esc(L(firstDisc.need("dvd")))}</p><p>${esc(L(firstDisc.after))}</p></div>
-    <ol class="sg-discs">${threeDiscs().steps.map((s, i) => `<li data-step="${s.id}">${stepArt[s.id](t.shoot)}
+    <ol class="sg-discs">${threeDiscs().steps.map((s, i) => `<li data-step="${s.id}">${stepArt[s.id](api.lang())}
       <div><h3><span class="sg-no" aria-hidden="true">${i + 1}</span>${esc(L(s.title))}<span class="sg-mark"></span></h3>
       <p class="sg-time">${esc(L(s.time))}</p><p class="sg-body">${esc(L(s.body))}</p></div></li>`).join("")}</ol>
     <nav class="sg-more"><button type="button" class="sg-link" data-act="trouble">${esc(t.trouble)}</button>
