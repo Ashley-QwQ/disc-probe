@@ -117,7 +117,7 @@
     "steps": {"zh": ["用程序生成的 TOC 配合 cdrdao 写入，保持相同扇区布局。"], "en": ["Burn using cdrdao and the generated TOC so the layout matches."]},
     "commands": ["cdrdao write --device /dev/sr0 <image.toc>"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/guide.py", "line": 1062, "keyword": "Burn it with cdrdao"}, {"path": "discprobe/guide.py", "line": 1064, "keyword": "layout the ISO was made for"}, {"path": "discprobe/guide.py", "line": 1065, "keyword": "textures come out as noise"}, {"path": "INSTALL-linux.md", "line": 77, "keyword": "保持预扰码所用的 Mode 1 / Mode 2 布局"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 1062, "keyword": "Burn it with cdrdao"}, {"path": "discprobe/guide.py", "line": 1064, "keyword": "layout the ISO was made for"}, {"path": "discprobe/guide.py", "line": 1065, "keyword": "textures come out as noise"}, {"path": "INSTALL-linux.md", "line": 91, "keyword": "保持预扰码所用的 Mode 1 / Mode 2 布局"}]
   },
   {
     "id": "cd-clv-limit",
@@ -657,7 +657,7 @@
     "steps": {"zh": ["通常将用户加入 cdrom 组后重新登录，再检查 /dev/sr* 权限。网页服务继续用普通用户运行。"], "en": ["Usually, add the user to the cdrom group and log in again. Check /dev/sr* permissions and run the web service as an ordinary user."]},
     "commands": ["sudo usermod -aG cdrom \"$USER\""],
     "manual": {"zh": "INSTALL-linux.md#linux-启动与安装", "en": "INSTALL-linux.md#linux-启动与安装"},
-    "sources": [{"path": "INSTALL-linux.md", "line": 82, "keyword": "读写权限"}, {"path": "INSTALL-linux.md", "line": 85, "keyword": "sudo usermod"}, {"path": "INSTALL-linux.md", "line": 89, "keyword": "以普通用户运行网页服务"}, {"path": "README.en.md", "line": 115, "keyword": "joining the `cdrom` group"}]
+    "sources": [{"path": "INSTALL-linux.md", "line": 96, "keyword": "读写权限"}, {"path": "INSTALL-linux.md", "line": 99, "keyword": "sudo usermod"}, {"path": "INSTALL-linux.md", "line": 103, "keyword": "以普通用户运行网页服务"}, {"path": "README.en.md", "line": 115, "keyword": "joining the `cdrom` group"}]
   },
   {
     "id": "linux-transport",
@@ -687,7 +687,7 @@
     "steps": {"zh": ["在运行 DP 的同一 Python 环境安装依赖。Windows 全量包已带 Python 和依赖；Linux 可用准备好的 wheel 离线安装。"], "en": ["Install the dependencies in the Python environment that runs Disc Probe. The full Windows package includes them. On Linux, install from prepared wheels if offline."]},
     "commands": ["python -m pip install numpy pillow scipy opencv-python"],
     "manual": {"zh": "docs/MANUAL.md#准备", "en": "docs/MANUAL.en.md#preparation"},
-    "sources": [{"path": "discprobe/guide.py", "line": 54, "keyword": "python -m pip install numpy pillow scipy opencv-python-headless"}, {"path": "discprobe/guide.py", "line": 1421, "keyword": "photo reading also needs"}, {"path": "README.en.md", "line": 110, "keyword": "its own Python 3.13 and dependencies"}, {"path": "INSTALL-linux.md", "line": 36, "keyword": "可离线安装"}, {"path": "discprobe/guide.py", "line": 1479, "keyword": "Install the Python packages disc-probe uses"}]
+    "sources": [{"path": "discprobe/guide.py", "line": 54, "keyword": "python -m pip install numpy pillow scipy opencv-python-headless"}, {"path": "discprobe/guide.py", "line": 1421, "keyword": "photo reading also needs"}, {"path": "README.en.md", "line": 110, "keyword": "its own Python 3.13 and dependencies"}, {"path": "INSTALL-linux.md", "line": 50, "keyword": "可离线安装"}, {"path": "discprobe/guide.py", "line": 1479, "keyword": "Install the Python packages disc-probe uses"}]
   },
   {
     "id": "no-picture-visible",
