@@ -80,21 +80,29 @@ def grid_design(r_min=24.5, r_max=56.0, spacing=5.0, line=0.3, size: int = SIZE)
     """True = dark. Cartesian grid, radial lines every 30 degrees, circles every
     spacing mm, and a block letter F (asymmetric, so a mirrored burn is obvious)."""
     x, y = _grid_coords(size)
-    r = np.hypot(x, y)
-    th = np.degrees(np.arctan2(y, x))
     half = line / 2
     near = lambda v: np.abs((v + spacing / 2) % spacing - spacing / 2) < half
     dark = near(x) | near(y)
-    dark |= np.abs(r - np.round(r / spacing) * spacing) < half
-    for a in range(0, 360, 30):
-        d = np.abs(((th - a + 180) % 360) - 180)
-        dark |= (np.radians(d) * r < max(0.2, half)) & (d < 90)
     # Letter F, 10 mm tall, in the upper half (stroke 1.2 mm).
     fx, fy, s = -3.0, 33.0, 1.2
     dark |= (x >= fx) & (x < fx + s) & (y >= fy) & (y < fy + 10)
     dark |= (x >= fx) & (x < fx + 6) & (y >= fy + 10 - s) & (y < fy + 10)
     dark |= (x >= fx) & (x < fx + 4.5) & (y >= fy + 5 - s / 2) & (y < fy + 5 + s / 2)
-    return dark & (r >= r_min) & (r <= r_max)
+    for start in range(0, size, 64):
+        rows = slice(start, start + 64)
+        r = np.hypot(x, y[rows])
+        dark[rows] |= np.abs(r - np.round(r / spacing) * spacing) < half
+        # Only the two adjacent spokes can be closest. Keep the original
+        # 0..330 angles and wrap arithmetic on both sides of a tie.
+        th = np.degrees(np.arctan2(y[rows], x))
+        lower = np.floor(th / 30) * 30
+        lower[lower < 0] += 360
+        upper = np.where(lower == 330, 0, lower + 30)
+        for a in (lower, upper):
+            d = np.abs(((th - a + 180) % 360) - 180)
+            dark[rows] |= np.radians(d) * r < max(0.2, half)
+        dark[rows] &= (r >= r_min) & (r <= r_max)
+    return dark
 
 
 def upright(im):

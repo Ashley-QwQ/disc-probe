@@ -11,6 +11,16 @@ from discprobe import imagedisc as I, cdimage as C, cd
 from discprobe.calib import theta, sector_bits, GROUP_BYTES
 
 
+def test_grid_matches_all_twelve_spokes():
+    # Frozen full-grid results, including an odd side with a centre cell
+    # and a partial last strip, and a different grid pitch and line width.
+    for args, expected in [
+        ((24.5, 56, 5, .3, 513), "b45b8c1fe577c61c5bb7b37bff20eacae3055ad4b9f15c22bfc8aff4410eb061"),
+        ((0, 60, 3.2, .75, 1000), "8de15a6f93f89131017c9fa7b4d3fd57078a7ba92d724d45da65a6d4cae7ba80"),
+    ]:
+        assert hashlib.sha256(I.grid_design(*args).tobytes()).hexdigest() == expected
+
+
 def reference_sample(design, u, v, bit_mm, lba0, count, correction=None, media="dvd"):
     bits, group_bits = sector_bits(media)
     n = np.arange(lba0, lba0 + count)[:, None].astype(np.float64) * bits + group_bits[None, :]
