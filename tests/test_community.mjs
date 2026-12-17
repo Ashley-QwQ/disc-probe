@@ -26,7 +26,7 @@ assert.match(hint([a],{sectors:999}).text,/容量相同.*不一定是同一种�
 let call;
 const got={feed,date:feed.date,count:feed.count,from:'cache'};
 assert.equal((await receive({refresh:true,fetcher:async(url,opts)=>{call={url,opts};return new Response(JSON.stringify(got));}})).from,'cache');
-assert.equal(call.url,'/api/community?refresh=1'); assert.equal(call.opts.credentials,'omit'); assert.equal(call.opts.method,'GET');
+assert.equal(call.url,'/api/community?refresh=1'); assert.equal(call.opts.credentials,'same-origin'); assert.equal(call.opts.method,'GET');
 await assert.rejects(receive({fetcher:async()=>new Response('{}')}),/invalid/);
 await assert.rejects(receive({fetcher:async()=>new Response('x',{status:500})}),/HTTP 500/);
 

@@ -86,7 +86,7 @@ try{
   check(calls.length===2,'paper and community data each fetched once: '+calls.length);
   const c0=calls.find(c=>new URL(c.url).pathname.endsWith('/api/news')); check(!new URL(c0.url).search,'no query');
   const cc=calls.find(c=>new URL(c.url).pathname.endsWith('/api/community'));
-  check(new URL(cc.url).searchParams.get('refresh')==='1'&&cc.opts.method==='GET'&&cc.opts.credentials==='omit','community refresh is a plain local GET');
+  check(new URL(cc.url).searchParams.get('refresh')==='1'&&cc.opts.method==='GET'&&cc.opts.credentials==='same-origin','community refresh carries this session, which phone access requires');
   check(c0.opts.method==='GET'&&c0.opts.credentials==='omit'&&c0.opts.referrerPolicy==='no-referrer'&&!c0.opts.body&&!c0.opts.headers,'GET only, no cookies, no referrer, no body');
   // 2. the paper: the newer release leads; ads, the disc of the day, a background, a joke, what comes
   const P=q('.fx-paper');

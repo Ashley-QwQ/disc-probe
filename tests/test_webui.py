@@ -525,6 +525,17 @@ time.sleep(60)
         # Cookie authentication also reaches POST routing without starting a job.
         self.assertEqual(self.request(server, "POST", "/api/unknown", {}, headers=cookie)[0], 404)
 
+    def test_lan_community_data_needs_the_session_cookie(self):
+        """The page must send its cookie here: the service asks for a session by default."""
+        server = self.http_server(lan=True)
+        self.assertEqual(self.request(server, "GET", "/api/community")[0], 403)
+        code, body = self.request(server, "GET", "/api/community",
+                                  headers={"Cookie": "discprobe_session=" + server.token})
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(body)["entries"])
+        page = (Path(__file__).resolve().parent.parent / "discprobe/web/home/community.mjs").read_text(encoding="utf-8")
+        self.assertNotRegex(page, r"credentials\s*:\s*['\"]omit")
+
     def test_lan_cookie_authenticates_event_stream(self):
         server = self.http_server(lan=True)
         c = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)

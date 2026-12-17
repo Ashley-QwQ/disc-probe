@@ -150,7 +150,7 @@ export function matches(entries, {media, mid, sectors, includeFailed = false, ri
   });
 }
 export async function receive({refresh = false, fetcher = fetch, signal} = {}) {
-  const r = await fetcher(`/api/community${refresh ? '?refresh=1' : ''}`, {method:'GET',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
+  const r = await fetcher(`/api/community${refresh ? '?refresh=1' : ''}`, {method:'GET',cache:'no-store',credentials:'same-origin',referrerPolicy:'no-referrer',signal});
   if (!r.ok) throw Error((await r.json().catch(() => null))?.error || `HTTP ${r.status}`);
   const raw = await r.text();
   if (raw.length > 2 * 1024 * 1024) throw Error('community response too large');
