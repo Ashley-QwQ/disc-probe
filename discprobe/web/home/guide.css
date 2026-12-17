@@ -1,3 +1,4 @@
+@import url("guide-art.css");
 /* The start guide (guide.js). Paper and ink from the page's own variables, so both themes follow. Body copy
    is never under 16 px. The rainbow appears only where light meets the disc, in the figure. */
 .startguide[hidden] { display: none; }
@@ -31,42 +32,6 @@
 .sg-pic text { fill: var(--ink-2); font: 600 22px var(--font); }
 .sg-pic rect { fill: color-mix(in srgb, var(--copper) 22%, transparent); stroke: var(--copper); }
 
-/* the pictures (guide-art.mjs): renders of the lobby's models with the disc's pattern drawn over, colour on the disc only */
-.ga-pic { background: var(--pic) center / contain no-repeat; }
-.ga-pic[data-pic="drive"] { --pic: url(lobby/newplan_paper.webp); }
-.ga-pic[data-pic="flat"] { --pic: url(guide/shoot_flat_paper.webp); }
-.ga-pic[data-pic="tilted"] { --pic: url(guide/shoot_tilted_paper.webp); }
-.ga-pic[data-pic="disc"] { --pic: url(guide/disc_paper.webp); }
-:root[data-theme="dark"] .ga-pic[data-pic="drive"] { --pic: url(lobby/newplan_dark.webp); }
-:root[data-theme="dark"] .ga-pic[data-pic="flat"] { --pic: url(guide/shoot_flat_dark.webp); }
-:root[data-theme="dark"] .ga-pic[data-pic="tilted"] { --pic: url(guide/shoot_tilted_dark.webp); }
-:root[data-theme="dark"] .ga-pic[data-pic="disc"] { --pic: url(guide/disc_dark.webp); }
-.ga { display: block; overflow: visible; --top: color-mix(in srgb, var(--ink) 5%, var(--paper)); --lit: color-mix(in srgb, var(--ink) 11%, var(--paper)); --shade: color-mix(in srgb, var(--ink) 20%, var(--paper));
-  --face: color-mix(in srgb, var(--ink) 15%, var(--paper)); }
-.ga :is(path, circle, rect, ellipse) { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
-.ga :is(.ga-top, .ga-left, .ga-right, .ga-tray, .ga-screen, .ga-slot, .ga-edge, .ga-rim) { stroke: var(--ink); stroke-width: 1.4; }
-.ga-top { fill: var(--top); } .ga-tray { fill: var(--lit); } .ga-right { fill: var(--lit); } .ga-left, .ga-edge { fill: var(--shade); }
-.ga-slot { fill: var(--ink-2); } .ga-screen { fill: var(--paper); }
-.ga-disc { fill: var(--face); } .ga-hub { fill: var(--paper-2); } .ga-rim { fill: none; }
-.ga-groove { fill: none; stroke: var(--ink-3); stroke-width: 1; }
-.ga-blocks { fill: var(--ink); }
-.ga-cut-line { fill: none; stroke: var(--face); stroke-width: 2; }
-.ga-gap { fill: none; stroke: var(--face); stroke-width: 14; }
-.ga .ga-head { stroke: var(--face); stroke-width: 3; }
-.ga-tail { fill: none; stroke-width: 9; }
-.ga-shadow { fill: rgb(0 0 0 / .13); }
-.ga-sight, .ga-turn, .ga-line { fill: none; stroke: var(--ink-2); stroke-width: 1.4; }
-.ga-sight { stroke-dasharray: 5 5; }
-.ga-light { fill: color-mix(in srgb, var(--ink) 9%, transparent); }
-.ga-lamp, .ga-dot { fill: var(--ink); }
-.ga-ray { fill: none; stroke: var(--copper); stroke-width: 2; }
-.ga .ga-halo { stroke: var(--paper); stroke-width: 6; }
-.ga-glare { fill: #fff; }
-.ga :is(.ga-wrong, .ga-right-mark) { fill: none; stroke: #b23b2e; stroke-width: 6; }
-:root[data-theme="dark"] .ga .ga-wrong { stroke: #e2705c; }
-.ga .ga-right-mark { stroke: var(--ink); }
-.ga text { fill: var(--ink); font: 600 16px var(--font); }
-
 /* the three discs, top to bottom; the last is the picture, and larger */
 .sg-plan { display: grid; grid-template: "lead discs" 1fr "more discs" auto / minmax(250px, 320px) minmax(0, 1fr); gap: 24px clamp(32px, 4.5vw, 100px); min-height: 100%; }
 .sg-lead { grid-area: lead; display: grid; align-content: start; gap: 16px; padding-top: 16px; }
@@ -74,10 +39,7 @@
 .sg-discs { grid-area: discs; align-self: center; list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .sg-discs li { display: grid; grid-template-columns: clamp(300px, 34vw, 560px) minmax(0, 36em); align-items: center; gap: clamp(24px, 3vw, 44px); }
 .sg-discs .ga { width: 100%; height: clamp(124px, 17.2vh, 210px); }
-.sg-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.sg-pair figure { margin: 0; text-align: center; }
 .sg-discs .sg-pair .ga { height: clamp(136px, 19vh, 240px); }
-.sg-pair figcaption { margin-top: 4px; line-height: 1.4; }
 .sg-discs li:last-child .ga { height: clamp(164px, 22.8vh, 290px); }
 .sg-discs h3 { display: flex; align-items: baseline; gap: 12px; }
 .sg-discs li:last-child h3 { font-size: 26px; }
@@ -127,7 +89,7 @@
   .sg-bar { flex-wrap: wrap; gap: 12px; }
   .sg-bar h2 { order: 1; flex: 0 0 100%; }
   .sg-bar [data-act="close"] { margin-left: auto; }
-  .ga-look text { font-size: 28px; }
+  .ga-look text { font-size: 34px; }
   .sg-discs { gap: 28px; }
   .sg-discs li { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .sg-foot { flex-direction: column; align-items: stretch; gap: 12px; padding-top: 12px; }

@@ -2546,6 +2546,8 @@ class Handler(BaseHTTPRequestHandler):
         # static files without gaining access to the computer page or any main API.
         if self.command == "GET" and path in (
             "/home/guidance.mjs", "/home/photowords.mjs", "/fonts/Archivo-VF-latin.woff2",
+            "/home/guide-art.mjs", "/home/guide-art.css", "/home/guide/shoot_flat_paper.webp", "/home/guide/shoot_flat_dark.webp",
+            "/home/guide/shoot_tilted_paper.webp", "/home/guide/shoot_tilted_dark.webp",
             "/fonts/titles.css", "/fonts/SourceHanSansSC-Heavy-subset.woff2",
             "/brand/probe/favicon.ico", "/brand/probe/apple-touch-icon.png",
         ):
