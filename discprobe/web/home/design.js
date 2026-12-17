@@ -826,7 +826,9 @@ function fit() {
   V.s = Math.min(focus.w - 64 * side, focus.h - top - bottom) * 0.92 / 120;
   V.cx = focus.x + focus.w / 2 + 20 * side;
   V.cy = focus.y + top + (focus.h - top - bottom) / 2;
-  settleView();editor?.invalidate();
+  // Fitting only changes the view. The lamp status can wrap and resize the
+  // dock as a frame arrives. Invalidating the work here would restart it.
+  settleView();
   draw(); queueCompose();
 }
 let motion=null,motionTimer;
@@ -3171,6 +3173,7 @@ export function start(homeApi, { fly = true, plan = null, newPlan = false, file 
   if (!layerSelectMedia.matches && S.selectLayers) setLayerSelectionMode(false);
   plans.splice(0, plans.length, S, ...plans.filter((P) => P !== S));
   if (!fromWork) api.rememberBatch?.(S.item);
+  editor?.invalidate(); // the workspace can be reused for a different plan
   useMeasured(geoChoice(S, api.catalogue?.(S.media) ?? [], null));
   const layout = !W ? parkedWorkspace : null;
   if (!W) build();
