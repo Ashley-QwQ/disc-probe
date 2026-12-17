@@ -586,7 +586,7 @@ function release() {
   // A result is "seen" once its page is left, not when it is drawn: a reload on the result (or the CD's
   // photos after it) reopens it, since home reattaches a calibration whose result was not seen.
   if (flow && !flow.photoOnly && ["review", "photo"].includes(flow.realPhase)) acknowledgeResult();
-  closeBurnStop();
+  closeBurnStop($("job-cancel"));
   globalThis.dispatchEvent(new Event('dp-catalogue-changed'));
   closePhoto();
   nextKit(false, false);
@@ -634,7 +634,7 @@ export function suspendNavigation() {
 }
 function leave() {
   if (leaving) return;                         // the opener already owns the return pan/card hand-off
-  closeBurnStop();
+  closeBurnStop($("job-cancel"));
   // a disc that was in the air goes back to waiting; detection starts over next time
   if (!flow.job && ["detecting", "identify", "flying", "hover", "falling", "checking"].includes(flow.disc)) flow.disc = "detect";
   if (!flow.job && flow.disc === "remove") flow.disc = "detect";
@@ -825,7 +825,7 @@ function runJob(kind, seconds, onTick, onDone) {
 
 function endJob() {
   if (!flow.job) return;
-  closeBurnStop();
+  closeBurnStop($("job-cancel"));
   clearInterval(flow.job.timer);
   flow.job.clock?.clear();
   flow.job = null;
@@ -2887,7 +2887,7 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       }
       // where the head is: only a radius the core worked out from its own fit, never a guess
       if (event.type === "progress" && Number.isFinite(event.radius_mm)) f.head = event.radius_mm;
-      if (event.type === 'erase_started') {current.clock.clear();f.realPhase='erasing';f.jobWord='erase';$("job-name").textContent=liveText('擦除光盘','Erasing');f.stage=liveText('正在擦除光盘，盘上的内容会被清掉。','Erasing the disc; its contents will be cleared.');closeBurnStop();paint();paintJob();}
+      if (event.type === 'erase_started') {current.clock.clear();f.realPhase='erasing';f.jobWord='erase';$("job-name").textContent=liveText('擦除光盘','Erasing');f.stage=liveText('正在擦除光盘，盘上的内容会被清掉。','Erasing the disc; its contents will be cleared.');closeBurnStop($("job-cancel"));paint();paintJob();}
       if (event.type === 'erase_progress') {current.p=current.fraction=event.fraction;api.jobProgress(current.p,f.detected?.media||'dvd');current.clock.estimate(event.eta_s);f.stage=liveText('盘上的内容正在清掉。','The disc contents are being cleared.');paint();}
       if (event.type === 'erase_result') {f.eraseResult=event;if(event.result!=='completed'){f.burnStarted=false;f.realPhase='burn';}}
       if (event.type === 'burn_speed') {
@@ -2897,7 +2897,7 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       }
       if (event.type === "burn_result") { f.burnCheck = event; if(event.result==='completed')f.burnStarted=false; }
       if (event.type === "cancelled" && event.by==='user') f.cancelledByUser=event;
-      if (event.type === "verify_progress" && !current.verifying) {current.verifying=true;current.clock.clear();closeBurnStop();paint();paintJob();}
+      if (event.type === "verify_progress" && !current.verifying) {current.verifying=true;current.clock.clear();closeBurnStop($("job-cancel"));paint();paintJob();}
       if (event.type === "started") {
         current.id = event.job;
         if (action === "calibrate" && f.fromWork && !following) api.rememberCalibrationWork?.(event.job);
@@ -2905,7 +2905,7 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       }
       if (event.type === "step") {
         current.clock.clear();
-        closeBurnStop();current.verifying=false;
+        closeBurnStop($("job-cancel"));current.verifying=false;
         f.realPhase = STEP_PHASE[event.name] ?? f.realPhase; f.stage = null; current.p = 0; current.fraction = null; f.head = null;
         api.jobProgress(0, f.detected?.media || f.item?.row || "dvd");
         current.clock.estimate(stepEta(event.name, f));

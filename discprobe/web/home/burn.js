@@ -342,12 +342,13 @@ function chime(p){
   if(p.status==='success')(v&&v.status!=='skipped'&&(v.status!=='completed'||v.differing||v.unreadable))?sfx.problem():sfx.done();
   else if(p.status==='failed')(p.started===false?sfx.problem:sfx.failure)();
 }
+const closeStop=()=>closeBurnStop(W.q('[data-a="cancel"]'));
 async function beginBurn() {
   if(!visible||W.next.disabled||!valid()||!W.consent.checked||task?.status==='burning')return;
   const confirmed=ctx.burnGate?.code==='other_batch'&&W.batchConsent.checked?ctx.burnGate:null;
   task={status:'burning',progress:0,elapsed:0,remaining:undefined,handle:null,stopping:false}; const current=task;
   sfx.step(0);
-  closeBurnStop();paint();
+  closeStop();paint();
   const sc=sceneOf(); if(!ctx.discIn)await sc.fly.drop(); if(task!==current)return;
   api.placeDisc(true);api.setTray(false,true);
   try {
@@ -359,7 +360,7 @@ async function beginBurn() {
       }
       if(p.burnResult)current.burnResult=p.burnResult;
       if(p.speedReport)current.speedReport=p.speedReport;
-      if(p.verifying&&!current.verifying){current.verifying=true;closeBurnStop();sfx.step(1);}
+      if(p.verifying&&!current.verifying){current.verifying=true;closeStop();sfx.step(1);}
       if(Number.isFinite(p.progress))current.progress=Math.max(current.progress,Math.min(1,p.progress));
       current.elapsed=p.elapsed;current.remaining=p.remaining;
       sc.cut.update(current.progress,current.remaining);
@@ -367,7 +368,7 @@ async function beginBurn() {
         current.status=p.status;chime(p);
         current.error=p.error;current.errorInfo=p.errorInfo;current.notStarted=p.started===false;
         if(p.status==='success')current.progress=1;
-        closeBurnStop();setTimeout(()=>sc.cut.show(false),1200);
+        closeStop();setTimeout(()=>sc.cut.show(false),1200);
       }
       paint();
     },{speed,erase:!!ctx.drive.eraseRequired,confirmed});
@@ -462,16 +463,16 @@ async function action(a) {
     else expandBurnStop(W.q('[data-a="cancel"]'),{lang:api.lang(),rewritable:!!ctx.drive?.rewritable,valid:()=>task===current&&current.status==='burning'&&!current.verifying&&!current.stopping,done:stop});
   }
   if(ctx.preflight&&(a==='recheck'||a==='retry')){
-    task=null;ctx.drive.eraseRequired=false;closeBurnStop();await recheckBurn();return;
+    task=null;ctx.drive.eraseRequired=false;closeStop();await recheckBurn();return;
   }
-  if(a==='retry'&&ctx.drive?.rewritable){task=null;ctx.drive.eraseRequired=true;ctx.driveProblem='';ctx.needSwap=false;W.consent.checked=false;closeBurnStop();words();return;}
-  if(a==='retry'){task=null;W.consent.checked=false;closeBurnStop();words();if(ctx.swap){ctx.discIn=false;ctx.needSwap=true;ctx.drive.speeds=[];fillSpeeds();swapFlow();}else waitForDisc();}
+  if(a==='retry'&&ctx.drive?.rewritable){task=null;ctx.drive.eraseRequired=true;ctx.driveProblem='';ctx.needSwap=false;W.consent.checked=false;closeStop();words();return;}
+  if(a==='retry'){task=null;W.consent.checked=false;closeStop();words();if(ctx.swap){ctx.discIn=false;ctx.needSwap=true;ctx.drive.speeds=[];fillSpeeds();swapFlow();}else waitForDisc();}
   if(a==='recheck'){task=null;W.consent.checked=false;ctx.driveProblem='';words();
     if(ctx.recheck){try{swapping={};ctx.driveProblem=ctx.swapWords?.checking||'';paint();await ctx.recheck();}catch(e){ctx.driveProblem=explainBurnFailure(e,api.lang());}finally{swapping=null;}
       if(!visible)return;fillSpeeds();words();if(ctx.needSwap)swapFlow();}else waitForDisc();}
   if(a==='reread'&&task?.status==='failed'&&task.burnResult?.rereadable){
     const current={...task,status:'burning',verifying:true,rereading:true,stopping:false,userStopped:false,progress:0,error:null,errorInfo:null};
-    task=current;closeBurnStop();paint();
+    task=current;closeStop();paint();
     let result,reason;
     current.handle={cancel(){return current.jobId?api.backend.cancel(current.jobId):undefined;}};
     try{
@@ -530,7 +531,7 @@ export function start(homeApi,context) {
 export function leave() {
   if(!W||!visible)return;
   clearTimeout(recheckTimer);
-  closeBurnStop();
+  closeStop();
   const from=W.q('.burn-disc').getBoundingClientRect();
   nextConfirm(W.next);visible=false;W.events.abort();stopSwap(ctx);scene?.fly.hide();scene?.cut.show(false);W.page.hidden=true;W.next.disabled=false;W.next.hidden=W.nextHidden;W.back.innerHTML=W.backLabel;W.back.hidden=W.backHidden;if(api.$('next-text'))api.$('next-text').textContent=W.nextLabel;root.dataset.mode='';paint();
   if(task&&!api.reduce){const to=W.miniRing.getBoundingClientRect();W.mini.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width})`,opacity:.5},{transform:'none',opacity:1}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'});}

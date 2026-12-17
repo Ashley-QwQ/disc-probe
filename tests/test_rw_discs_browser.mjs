@@ -120,6 +120,9 @@ try{
   await until(`rwBurnCalls.length===1`,'burn page starts after slider confirmation');
   await click('.burn-actions [data-a="cancel"]');
   await check(`document.querySelector('.burn-stop-risk').textContent.includes('要擦掉才能重新刻')`,'burn page uses RW stop risk');
+  // A job of the calibration page that ends now closes that page's panel only.
+  await evaluate(`import('./burn-stop.js').then(m=>m.closeBurnStop(document.getElementById('job-cancel')))`);
+  await check(`!!document.querySelector('.burn-page .burn-stop')`,'another page cannot close the burn page stop panel');
   await until(`document.querySelector('.burn-stop .kit-slide-knob')?.getAttribute('aria-disabled')==='false'`,'burn page stop unlocks');await drag();
   await check(`document.querySelector('.burn-actions [data-a="retry"]').textContent==='擦除后重新刻'`,'burn page has RW recovery action');
   await click('.burn-actions [data-a="retry"]');

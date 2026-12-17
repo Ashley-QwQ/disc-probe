@@ -67,7 +67,7 @@
     "steps": {"zh": ["先看刻录记录，区分“还没有开始刻”和已经写入后失败。若光驱掉线，检查连接。确认已部分写入时，按盘种换同批空白盘或擦除可擦写盘。"], "en": ["Check the burn result to tell whether writing never started or failed after it began. Check the connection if the drive disconnected. If it was partly written, use a blank from the same batch or erase the rewritable disc."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/web/home/burn.js", "line": 41, "keyword": "还没有开始刻，盘没有动过"}, {"path": "discprobe/web/home/burn.js", "line": 41, "keyword": "请检查光驱连接"}, {"path": "discprobe/web/home/burn-stop.js", "line": 75, "keyword": "erase this rewritable disc before burning again"}, {"path": "discprobe/web/home/burn-stop.js", "line": 80, "keyword": "blank disc from the same batch"}]
+    "sources": [{"path": "discprobe/web/home/burn.js", "line": 41, "keyword": "还没有开始刻，盘没有动过"}, {"path": "discprobe/web/home/burn.js", "line": 41, "keyword": "请检查光驱连接"}, {"path": "discprobe/web/home/burn-stop.js", "line": 77, "keyword": "erase this rewritable disc before burning again"}, {"path": "discprobe/web/home/burn-stop.js", "line": 82, "keyword": "blank disc from the same batch"}]
   },
   {
     "id": "burn-iso-mount",

@@ -30,7 +30,7 @@ test("the animated return hands back the saved batch once after releasing calibr
     flow: { item: {}, savedBatch: batch, savedId: batch.id, realPhase: "saved" },
     returnTo: result => trace.push(result),
     returnAnim: complete => { finish = complete; return Promise.resolve(); },
-    returnLabel: null, closeBurnStop() {}, release() { trace.push("released"); }, api: {},
+    returnLabel: null, $: id => id, closeBurnStop(button) { assert.equal(button, "job-cancel"); }, release() { trace.push("released"); }, api: {},
   };
   const source = calSection("function giveBack(", "export function start(")
     + "\nlet leaving = false;\n" + calSection("function leave()", "function back()") + "\nleave;";

@@ -8,7 +8,9 @@ export const stopWords = (lang, rewritable=false) => lang === 'en' ? {
   stop:'停止刻录', risk:rewritable?'停止后这次刻录作废，要擦掉才能重新刻。':'停止后这张盘作废：不能再刻，也不能拿来测。',
   keep:'继续刻录', slide:'滑动停止刻录', ready:'倒计时结束，可以滑动停止刻录。',
 };
-export function closeBurnStop() { active?.close(); }
+// Both the calibration and the burn page open this panel. Each closes only its own: a background job that ends
+// must not fold away the panel somebody is waiting on in the other page.
+export function closeBurnStop(button) { if(!button||active?.button===button)active?.close(); }
 export function expandBurnStop(button, {lang='zh', rewritable=false, valid=()=>true, done=()=>{}}={}) {
   // The stop button stays as the panel's anchor: pressing it again folds the panel away.
   if(active?.button===button){closeBurnStop();button.focus();return;}
