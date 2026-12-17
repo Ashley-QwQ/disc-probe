@@ -379,7 +379,7 @@ export function photoLWords(photoL = {}, media = 'cd', {reopened = false} = {}) 
 }
 
 const wholeDisc = pair('拍下整张盘，四周留边。', 'Leave a margin around the whole disc.');
-const sameDisc = pair('重拍用原盘，不用重刻。', 'Retake with the same disc. No new burn needed.');
+export const sameDisc = pair('重拍用原盘，不用重刻。', 'Retake with the same disc. No new burn needed.');
 
 // The shooting method that works in an ordinary room (from users' own shots).
 export const shootingTips = [

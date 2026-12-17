@@ -199,14 +199,14 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
         local.guide.includes(en ? 'Take at least 2 photos. We recommend 3.' : '至少拍 2 张，建议拍 3 张。'),
       ];
       await walkShot('local-photo-' + lang);
-      const scan = en ? 'Scan, then tap' : '扫码，在手机上按';
+      const scan = en ? 'Scan with your phone' : '用手机扫，直接拍';
       await run(`wire.init({lang:'${lang}',phone:'http://lan/phone/token'}); wire.enter();`);
       await waitFor("document.querySelector('.pc-qr')");
-      const qrTip = await run("return document.querySelector('.pc-phone-empty ol').textContent;");
+      const qrTip = await run("return document.querySelector('.pc-phone-empty h2').textContent;");
       await run(`window.noQr=true; wire.init({lang:'${lang}',phone:'http://lan/phone/token'}); wire.enter();`);
       await waitFor("document.querySelector('.pc-phone-block')");
-      const linkTip = await run("return document.querySelector('.pc-phone-empty ol').textContent;");
-      walkProof['phone routes ' + lang] = [qrTip.includes(scan), !linkTip.includes(scan) && linkTip.includes(en ? 'Open the link' : '打开链接')];
+      const linkTip = await run("return document.querySelector('.pc-phone-empty h2').textContent;");
+      walkProof['phone routes ' + lang] = [qrTip.includes(scan), !linkTip.includes(scan) && linkTip.includes(en ? 'Open the phone camera link' : '打开手机拍照链接')];
       await run("delete window.noQr;");
       for (const media of ['dvd', 'cd']) {
         const photo = {verdict:'ok', adoption:{state:'adopted'}, application:{written:true,L_mm:.122,sectors:.024,disc_id:'C1202-0104'}};
@@ -323,8 +323,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
     assert.equal(upload.token,'session-test');assert.equal(upload.filename,encodeURIComponent('上传.png'));
     assert.equal(await run(`return window.jobs[0].args.photos[0];`),'uploaded');
     assert.match(await run(`return document.querySelector('#cal').textContent;`),/不是照片/);
-    // The instructions start inside the visible scroll area in either media route.
-    // At desktop width the full list fits. The embedded skip stays readable on lit paper on hover too.
+    // At desktop width the full list of instructions fits. A narrow window shows the code first; the phone has the same tips. The embedded skip stays readable on lit paper on hover too.
     for(const width of [1920,390])for(const media of ['cd','dvd'])for(const theme of ['light','dark']){
       const lang=width===390?'zh':'en';
       await send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:895,deviceScaleFactor:1,mobile:false});
@@ -337,8 +336,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
           visible:Math.min(bottom('.pc-viewport'),bottom('.pc-empty-columns')),
           devices:[...document.querySelectorAll('.pc-devices')].every(n=>n.hidden),
           manual:q('.pc-manual summary').textContent};`);
-      assert.ok(guide.first<=guide.visible,JSON.stringify({width,media,theme,guide}));
-      if(width===1920)assert.ok(guide.last<=guide.visible);
+      if(width===1920)assert.ok(guide.first>0&&guide.last<=guide.visible,JSON.stringify({width,media,theme,guide}));
       assert.equal(guide.diagram,media==='dvd');
       assert.match(guide.tips,media==='cd'?(lang==='zh'?/闪光灯.*吸顶灯.*20–30°.*整张盘.*60–120°/:/flash on.*ceiling lamp.*20–30°.*whole disc.*60–120°/)
         :(lang==='zh'?/闪光灯.*吸顶灯.*20–30°.*整张盘/:/flash on.*ceiling lamp.*20–30°.*whole disc/));
@@ -361,6 +359,17 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',...target});
       await checkSkip(true);
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+    }
+    // One screen: the code to scan is in view at once, big enough to scan, and neither side needs scrolling.
+    for(const lang of ['zh','en'])for(const [width,height] of [[800,600],[1024,768],[1280,720],[1366,768],[1440,900],[1920,1080]]){
+      await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+      await run(`wire.init({media:'dvd',lang:'${lang}',phone:'http://192.168.0.101:8765/phone/fixture-token-as-long-as-a-real-one-0123456789'});document.querySelector('#real-photo').click();`);
+      await waitFor("wire.ui()?.status==='ready' && document.querySelector('.pc-phone-empty .pc-qr')");
+      const first=await run(`const box=s=>document.querySelector(s).getBoundingClientRect(),qr=box('.pc-phone-empty .pc-qr'),view=box('.pc-viewport');
+        const over=e=>e.scrollHeight>e.clientHeight+1;
+        return {size:qr.width,inside:qr.top>=view.top&&qr.bottom<=Math.min(view.bottom,innerHeight),
+          scrolls:['.pc-empty','.pc-empty-columns',...(innerWidth>900?['#cal']:[])].filter(s=>over(document.querySelector(s)))};`);
+      assert.ok(first.inside&&first.size>=125&&!first.scrolls.length,JSON.stringify({lang,width,height,first}));
     }
     await run(`document.querySelector('.pc-skip').click();`);
     assert.equal(await run(`return wire.state().realPhase;`),'review','Skip still returns to the current result');

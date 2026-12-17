@@ -2603,15 +2603,16 @@ function paintPhoto() {
       const rest = u.statusParts.rest = el('button', 'pc-button pc-wide pc-read-rest'); rest.type = 'button'; rest.hidden = true;
       rest.onclick = () => readRestOfPhotos(u);
       u.statusParts.tip.after?.(rest);
-      const cores = api.coresEntry?.(); if (cores) u.statusBox.append(cores);
+      const cores = api.coresEntry?.(); if (cores) { cores.classList?.add('pc-cores'); u.statusBox.append(cores); }
       const anchor = paper.querySelector?.('.pc-why') ?? paper.querySelector?.('h1'), more = paper.querySelector?.('.pc-more'), phoneSection = paper.querySelector?.('.pc-add-section');
       if (anchor?.after) anchor.after(u.statusBox); else paper.append(u.statusBox);
       if (u.flow.savedBurn) {
-        const selected = el('section',''), details = el('p',''), change = el('button','pc-text-button');
+        const selected = el('section','pc-burn-used'), details = el('p',''), change = el('button','pc-text-button');
         details.id = 'photo-burn-confirmed';
         const typed = u.flow.savedBurn.manual;
-        details.textContent = u.flow.savedBurn.record ? burnLabel(u.flow.savedBurn.record, true)
+        details.textContent = u.flow.savedBurn.record ? burnLabel(u.flow.savedBurn.record)
           : [photoDiscId(u.flow, u.run), typed?.burner, typed?.burn_path, burnWords('manualLabel')].filter(Boolean).join(' · ');
+        if (u.flow.savedBurn.record) details.title = burnLabel(u.flow.savedBurn.record, true);
         change.type = 'button';
         change.textContent = burnWords('change');
         change.onclick = () => {

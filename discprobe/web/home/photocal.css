@@ -83,8 +83,8 @@
 .pc-advanced-why { font-size: 13px; color: var(--ink-2); margin: 0 0 12px; }
 .pc-button.pc-skip:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, var(--cal-paper, var(--paper))); }
 .pc-wide { width: 100%; }
-.pc-empty { height: 100%; padding: 36px 40px 28px; display: flex; flex-direction: column; gap: 24px; }
-.pc-empty-columns { display: grid; grid-template-columns: minmax(180px, .9fr) minmax(240px, 1.2fr); grid-template-areas: "phone shoot"; gap: 36px; flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
+.pc-empty { height: 100%; padding: 36px 40px 28px; display: flex; flex-direction: column; gap: 24px; container: pc-empty / size; }
+.pc-empty-columns { display: grid; grid-template-columns: minmax(180px, .9fr) minmax(240px, 1.2fr); grid-template-areas: "phone shoot"; gap: 36px; flex: 1; min-height: 0; overflow-y: auto; }
 .pc-phone-empty { grid-area: phone; }
 .pc-shoot { grid-area: shoot; }
 .pc-phone-offline { margin: 0 0 12px !important; }
@@ -101,7 +101,47 @@
 .pc-phone-block a { display: block; overflow-wrap: anywhere; margin-top: 8px; font: 12px/1.5 var(--mono); }
 .pc-phone-block ol { padding-left: 20px; font-size: 14px; line-height: 1.8; }
 .pc-qr { display: block; width: 104px; height: 104px; flex: none; padding: 8px; background: white; color-scheme: light; border-radius: var(--radius); }
-.pc-phone-empty .pc-qr { width: min(224px,100%); height: auto; aspect-ratio: 1; }
+.pc-phone-empty .pc-qr { width: min(240px,100%,42cqh); height: auto; aspect-ratio: 1; }
+.pc-phone-block a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; align-content: center; }
+.pc-phone-empty .pc-phone-block > div { width: 100%; flex: none; }
+.pc-phone-note { margin-top: 6px; font-size: 14px; line-height: 1.5; }
+/* One screen, no scrolling: the code to scan comes first at every width; the two pictures take the height that is left. */
+.pc-shoot { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.pc-shoot > :is(h2,ul) { flex: none; }
+.pc-shoot .pc-shoot-diagram { flex: 1 1 0; min-height: 60px; max-height: 250px; margin: 12px 0 0; grid-template-rows: minmax(0,1fr); }
+.pc-shoot .pc-shoot-diagram figure { display: flex; flex-direction: column; min-height: 0; }
+.pc-shoot .pc-shoot-diagram svg { flex: 1; min-height: 0; width: 100%; height: auto; }
+@container pc-empty (width < 590px) {
+  .pc-empty-columns { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); grid-template-areas: "phone" "shoot"; gap: 14px; }
+  .pc-phone-empty .pc-phone-block { flex-direction: row; }
+  .pc-phone-empty .pc-phone-block > div { width: auto; flex: 1; }
+  .pc-phone-empty .pc-qr { width: min(150px,44%); }
+  .pc-shoot ul { margin-top: 4px; line-height: 1.5; }
+}
+@container pc-empty (width < 590px) and (height < 500px) {
+  .pc-phone-empty .pc-qr { width: 128px; }
+}
+@container pc-empty (width < 590px) and (height < 455px) {
+  .pc-shoot .pc-shoot-diagram { display: none; }
+}
+@container pc-empty (height < 470px) {
+  .pc-drop { padding-top: 12px; margin-top: -10px; }
+}
+@container pc-empty (height < 400px) {
+  .pc-shoot .pc-shoot-diagram { display: none; }
+}
+@container pc-empty (height < 340px) {
+  .pc-drop { padding-top: 8px; }
+  .pc-shoot ul { line-height: 1.5; }
+  .pc-empty-columns:has(.pc-phone-block) { grid-template-columns: minmax(0,1fr); grid-template-areas: "phone"; }
+  .pc-phone-empty .pc-phone-block { flex-direction: row; }
+  .pc-phone-empty .pc-phone-block > div { width: auto; flex: 1; }
+  .pc-phone-empty .pc-qr { width: min(150px,62cqh); }
+}
+/* No room for both: the phone shows the same tips next to its Take photo button. */
+@container pc-empty (height < 340px) or ((width < 590px) and (height < 420px)) {
+  .pc-empty-columns:has(.pc-phone-block) .pc-shoot { display: none; }
+}
 .pc-section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .pc-read-choices { max-block-size: 14em; overflow: auto; }
 .pc-read-choices label { display: block; overflow-wrap: anywhere; }
@@ -180,10 +220,6 @@
   .pc-content { grid-template-columns: minmax(0,1fr) 340px; gap: 20px; }
   .pc-paper { padding: 24px; }
   .pc-empty { padding: 28px 24px; }
-  .pc-empty-columns { grid-template-columns: 1fr; grid-template-areas: "shoot" "phone"; gap: 24px; }
-  .pc-phone-empty .pc-phone-block { flex-direction: row; }
-  .pc-phone-empty .pc-qr { width: 140px; }
-  .pc-drop { align-items: flex-start; flex-direction: column; gap: 12px; }
   .pc-toolbar { max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; }
   .pc-toolbar .pc-button { padding: 0 6px; font-size: 14px; }
   .pc-toolbar .pc-icon-only { width: 36px; }
@@ -197,25 +233,38 @@
 /* Embedded in calibration: the host owns the paper, ruler and fixed-corner buttons. */
 .cal-photo-host { position: fixed; z-index: 2; left: var(--edge); top: calc(var(--edge) + var(--row) + 16px); bottom: calc(var(--foot) + 16px); right: calc(var(--edge) + min(600px, 40vw) + 40px); }
 .pc-embedded { min-height: 0; background: transparent; }
+/* English in a narrow window puts the step ruler on a row of its own: start below it. */
+@media (min-width: 901px) {
+  :root.cal-photo:has(.cal-ruler[data-row2]:not([hidden])) .cal-photo-host { top: calc(var(--edge) + 2 * var(--row) + 12px); }
+}
 .pc-embedded > :is(.pc-header,.pc-footer) { display: none; }
 .pc-embedded:not(.pc-is-focus) .pc-content { inset: 0; display: block; }
 .pc-embedded .pc-viewport { height: 100%; }
 .pc-embedded .pc-message { left: 16px; bottom: 72px; max-width: calc(100% - 32px); }
 .pc-embedded .pc-empty { padding: 24px; }
-.pc-embedded .pc-phone-empty .pc-phone-block { flex-direction: row; }
-.pc-embedded .pc-phone-empty .pc-qr { width: 128px; }
 .pc-embedded-paper .pc-paper { padding: 0; border-image: none; box-shadow: none; overflow: visible; }
 .pc-embedded-paper h1 { font-size: 28px; line-height: 1.28; }
 .pc-embedded-paper h2 { font-size: 16px; }
 .pc-embedded-paper:not(.pc-has-photo) .pc-after, .pc-embedded-paper.pc-has-photo :is(.pc-before,.pc-range,.pc-range-key,.pc-skip) { display: none; }
 .pc-embedded-paper button { cursor: pointer; }
+/* Until a photo is here the sheet holds only what matters now, so it fits beside the code without scrolling. */
+.pc-embedded-paper:not(.pc-has-photo) .pc-status > :is(.pc-privacy-option,.pc-cores) { display: none; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-status { margin-bottom: 14px; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-burn-used { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 6px 0; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-burn-used p { margin: 0; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-range { margin-top: 8px; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-skip { margin-top: 12px; }
+@media (max-height: 800px) {
+  .pc-embedded-paper:not(.pc-has-photo) h1 { font-size: 22px; }
+  .pc-embedded-paper:not(.pc-has-photo) .pc-status-head { font-size: 18px !important; }
+  .pc-embedded-paper:not(.pc-has-photo) .pc-burn-used { font-size: 14px; }
+}
 .pc-embedded-paper .pc-wide { margin-top: 16px; }
 .pc-photo-focus :is(#cal,.top,.bar,#cal-ruler) { visibility: hidden; }
 .pc-photo-focus .cal-photo-host { z-index: 1000; }
 @media (max-width: 900px) {
   .cal-photo-host { right: var(--edge); bottom: auto; height: 40vh; }
-  .pc-embedded .pc-empty { overflow-y: auto; }
-  .pc-embedded .pc-empty-columns { flex: none; overflow: visible; }
+  .pc-embedded .pc-empty { padding: 14px 20px 12px; }
 }
 .pc-automatic:not(.pc-manual-open,.pc-aligning) :is(.pc-toolbar,.pc-focus-button) { display: none; }
 .pc-automatic:not(.pc-manual-open,.pc-aligning,.pc-recognized) .pc-overlay { display: none; }
@@ -246,9 +295,8 @@
 .pc-phone-help { margin-top: 12px; font-size: 14px; overflow-wrap: anywhere; }
 .pc-phone-block a { min-height: 44px; min-width: 44px; }
 @media (max-width: 900px) {
-  .pc-phone-block, .pc-embedded .pc-phone-empty .pc-phone-block { flex-wrap: wrap; }
-  .pc-phone-block > div { flex-basis: 180px; }
-  .pc-embedded .pc-phone-empty .pc-qr { max-width: 100%; }
+  .pc-phone-small .pc-phone-block { flex-wrap: wrap; }
+  .pc-phone-small .pc-phone-block > div { flex-basis: 180px; }
 }
 .cal-stamp[data-adoption] dd { white-space: pre-line; }
 .pc-disc-id { display: grid; gap: 6px; margin: 16px 0 4px; }

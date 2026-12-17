@@ -8,7 +8,7 @@ import {explain, showNotice} from './kit/errors.mjs';
  */
 import { deviceList } from './kit/devices.js';
 import { shootPair } from './guide-art.mjs';
-import { cdShootingTips, photoReasonWords, photoStage, shootingTips, sliderWords } from './photowords.mjs';
+import { cdShootingTips, photoReasonWords, photoStage, sameDisc, shootingTips, sliderWords } from './photowords.mjs';
 import { MAX_READ_PHOTOS, MIN_RIM_CLICKS, MAX_RIM_CLICKS, addRimClick, photosForRead } from './photo-limits.mjs';
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 export const DEFAULT_RINGS = Object.freeze([30, 38, 47, 55]);
@@ -80,12 +80,11 @@ const words = {
     skipBody: '跳过拍照，外圈可能偏移。',
     skip: '跳过，就用现在的结果', phone: '用手机扫，直接拍', phoneSmall: '手机扫码，直接拍',
     phoneOffline: '请从这台电脑添加照片。', openPhone: '打开手机拍照链接',
-    phoneSteps: ['手机和电脑连同一个 Wi-Fi', '扫码，在手机上按“拍照”', '照片会自动传到这里'],
-    phoneLinkStep: '用手机打开链接，再按“拍照”',
+    phoneNote: '手机和电脑连同一个 Wi-Fi。照片会自动传到这里。',
     computerAddress: '电脑地址', phoneHelp: '手机打不开链接？',
     sharedWifi: '手机和电脑连同一个 Wi-Fi，不要用访客网络。',
     allowPrivateNetwork: 'Windows 可能拦住了连接：在 Windows 安全中心 → 防火墙和网络保护里看当前网络是“专用”还是“公用”。是“公用”时，在“允许应用通过防火墙”里给 Python 勾上“公用”（列表里没有就点“允许其他应用”添加 python.exe），或者把这个网络改成“专用”。',
-    otherAddress: '试试上面的另一个地址。',
+    otherAddress: '还不行，就换一个电脑地址：',
     local: '照片只在这台电脑的浏览器里打开，不会上传。', shoot: '这样拍',
     drop: '也可以把照片拖到这里。', add: '从电脑添加照片', addMore: '再加一张照片',
     removeOne: n => `删除第 ${n} 张`, removeAll: '全部删除', removeAllSure: '确认',
@@ -111,12 +110,11 @@ const words = {
     skipBody: 'If you skip photos, the outer edge may be off.',
     skip: 'Skip, use the current results', phone: 'Scan with your phone to take a photo', phoneSmall: 'Scan to take a photo',
     phoneOffline: 'Add photos from this computer.', openPhone: 'Open the phone camera link',
-    phoneSteps: ['Connect phone and computer to the same Wi-Fi', 'Scan, then tap “Take photo” on your phone', 'Photos appear here automatically'],
-    phoneLinkStep: 'Open the link on your phone, then tap “Take photo”',
+    phoneNote: 'Use the same Wi-Fi as this computer. Photos appear here by themselves.',
     computerAddress: 'Computer address', phoneHelp: "Phone can't open the link?",
     sharedWifi: 'Use the same Wi-Fi as this computer, not a guest network.',
     allowPrivateNetwork: 'Windows may have blocked the connection: in Windows Security → Firewall & network protection, check whether this network is Private or Public. If it is Public, tick Public for Python under “Allow an app through firewall” (if Python is not listed, use “Allow another app” to add python.exe), or switch the network to Private.',
-    otherAddress: 'Try the other address above.',
+    otherAddress: 'Still not opening? Try another computer address:',
     local: 'Photos open only in this computer’s browser. Nothing is uploaded.', shoot: 'How to shoot',
     drop: 'You can also drop photos here.', add: 'Add a photo from this computer', addMore: 'Add another photo',
     removeOne: n => `Remove photo ${n}`, removeAll: 'Remove all', removeAllSure: 'Confirm',
@@ -149,7 +147,7 @@ export function photoPage(host, opts = {}) {
   const doc = host.ownerDocument, win = doc.defaultView, en = opts.lang === 'en';
   const lang = en ? 'en' : 'zh', cd = opts.media === 'cd';
   const t = {...words[lang]};
-  const tips = cd ? cdShootingTips : shootingTips;
+  const tips = (cd ? cdShootingTips : shootingTips).filter(tip => tip !== sameDisc);   // nothing to retake yet
   const slider = key => sliderWords[key][lang];
   // the hand-guided reading (pcal_assist): the person checks or fixes the registration and picks the arrow;
   // the program scans and reads. A person can never pass a photo, only steer the reading.
@@ -253,7 +251,7 @@ export function photoPage(host, opts = {}) {
       <aside class="pc-paper">
         <h1>${t.title}</h1>${t.why ? '<p class="pc-why"></p>' : ''}<svg class="pc-range" viewBox="0 0 344 68" role="img" aria-label="${t.measured}; ${measured.join('–')} mm; ${t.narrow}"></svg>
         <p class="pc-range-key">${t.measured}　 ${t.narrow}</p>
-        <div class="pc-before">${opts.automaticRead ? `<p>${t.afterBody}</p>` : `<section><h2>${t.after}</h2><p>${t.afterBody}</p><p>${t.reader}</p></section>`}<p>${t.skipBody}</p></div>
+        <div class="pc-before">${opts.automaticRead ? '' : `<section><h2>${t.after}</h2><p>${t.afterBody}</p><p>${t.reader}</p></section>`}<p>${t.skipBody}</p></div>
         <div class="pc-after">
         <section><div class="pc-section-title"><h2>${t.photos}</h2><span class="pc-photo-tools"><span class="pc-photo-count"></span><button type="button" data-pc="remove-all" class="pc-text-button pc-strip-clear" hidden></button></span></div><div class="pc-strip"></div>
         ${opts.automaticRead ? `<p class="pc-read-limit">${en ? `Automatic read limit: ${MAX_READ_PHOTOS} photos.` : `自动读取每次最多 ${MAX_READ_PHOTOS} 张。`}</p>
@@ -368,12 +366,13 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
     }
     const text = doc.createElement('div'), heading = doc.createElement('h2'), link = doc.createElement('a');
     heading.textContent = route === 'link' ? t.openPhone : small ? t.phoneSmall : t.phone;
-    link.textContent = phoneUrl; link.href = phoneUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.title = t.openPhone;
+    link.textContent = phoneUrl; link.href = phoneUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.title = `${t.openPhone}\n${phoneUrl}`;
     text.append(heading, link);
     const addresses = opts.addresses || [];
+    let chooser = null;
     if (addresses.length > 1) {
-      const label = doc.createElement('label'); label.className = 'pc-address'; label.textContent = t.computerAddress;
-      const select = doc.createElement('select'); select.setAttribute('aria-label', label.textContent);
+      const label = chooser = doc.createElement('label'); label.className = 'pc-address'; label.textContent = t.otherAddress;
+      const select = doc.createElement('select'); select.setAttribute('aria-label', t.computerAddress);
       for (const address of addresses) { const option = doc.createElement('option'); option.value = option.textContent = address; select.append(option); }
       select.value = opts.address || new URL(phoneUrl).hostname;
       on(select, 'change', async () => {
@@ -381,20 +380,15 @@ ${sliderEnabled ? `<details class="pc-advanced"><summary>${G.title}</summary><p 
         try { await opts.onAddress?.(select.value); } catch (error) { message(explain(error,en ? 'en' : 'zh')); }
         finally { select.disabled = false; }
       });
-      label.append(select); text.append(label);
+      label.append(select);
     }
     const help = doc.createElement('details'); help.className = 'pc-phone-help'; help.hidden = true;
     const summary = doc.createElement('summary'); summary.textContent = t.phoneHelp; help.append(summary);
     const advice = [t.sharedWifi, t.allowPrivateNetwork];
-    if (addresses.length > 1) advice.push(t.otherAddress);
     for (const line of advice) { const p = doc.createElement('p'); p.textContent = line; help.append(p); }
+    if (chooser) help.append(chooser);
+    if (!small) { const note = doc.createElement('p'); note.className = 'pc-phone-note'; note.textContent = t.phoneNote; heading.after(note); }
     text.append(help);
-    if (!small) {
-      const steps = doc.createElement('ol'), lines = [...t.phoneSteps];
-      if (route === 'link') lines[1] = t.phoneLinkStep;
-      for (const line of lines) { const li = doc.createElement('li'); li.textContent = line; steps.append(li); }
-      text.append(steps);
-    }
     block.append(text); node.append(block);
   }
   phoneBlock($('.pc-phone-empty'), false); phoneBlock($('.pc-phone-small'), true);
