@@ -29,6 +29,13 @@ import { discProfileKind } from './batches.mjs';
 import { afterBurn } from "./guidance.mjs";
 import { cutaway, flyer } from "./drive-scene.js";
 const sfx = await loadModule("./sfx.js", import.meta.url, {quiet: true});
+// A check disc just burned here goes to its photos, whichever page it was burned from: Next says so and does so.
+const photosNext=()=>task?.status==='success'&&!ctx.otherOnly&&!!ctx.iso?.target&&!!ctx.photograph;
+function goOn(){
+  if(ctx.readBack&&!ctx.otherOnly)return ctx.readBack();
+  if(photosNext())return ctx.photograph();   // it leaves this page itself
+  leave();(ctx.done||ctx.back)?.();
+}
 function burnFailed(r) {
   const v=r?.verification;
   return !!r && (r.result && r.result!=='completed' || r.disc_state?.status==='failed' ||
@@ -266,7 +273,7 @@ function paint() {
   W.next.disabled=!ctx.otherOnly && status!=='success' && (status!=='ready'||!hasInput||!W.consent.checked||mismatch&&!W.batchConsent.checked);
   api.nextWhy?.(status==='burning'?t.whyBurning:status==='failed'||status==='cancelled'?t.whyAgain
     :!hasInput?(swapping||ctx.needSwap||waitingForBlank(gate)?t.whySwap:t.whyMissing):consentHint(t,lang));
-  const text=api.$('next-text');if(text)text.textContent=ctx.otherOnly?(ctx.otherNext?.()??(ctx.done?t.finish:t.back)):status==='success'&&!ctx.iso?.target?(api.lang()==='en'?'Next: how did it look?':'下一步：结果怎么样？'):status==='success'?(ctx.readBack?t.read:ctx.iso?.target&&ctx.done?(api.lang()==='en'?'Next: take the photos':'下一步：拍照'):ctx.done?t.finish:t.back):status==='burning'?t.writing:t.hold;
+  const text=api.$('next-text');if(text)text.textContent=ctx.otherOnly?(ctx.otherNext?.()??(ctx.done?t.finish:t.back)):status==='success'&&!ctx.iso?.target?(api.lang()==='en'?'Next: how did it look?':'下一步：结果怎么样？'):status==='success'?(ctx.readBack?t.read:photosNext()?(api.lang()==='en'?'Next: take the photos':'下一步：拍照'):ctx.done?t.finish:t.back):status==='burning'?t.writing:t.hold;
   nextConfirm(W.next, {active:status==='ready' && !ctx.otherOnly && !blocked, disabled:W.next.disabled,
     lang:api.lang(), label:t.hold, done:beginBurn});
   if(ready&&blocked)W.next.hidden=true;
@@ -512,7 +519,7 @@ export function start(homeApi,context) {
     try { const review=await loadModule('./afterburn.js', import.meta.url); await review.fromBurn(api,ctx); }
     catch(e){toast(e?.code==='burn_record_missing'?recordMissing(e,api.lang()):explainBurnFailure(e,api.lang()));paint();}
     return;
-  }if(task?.status==='success'||ctx.otherOnly){if(ctx.readBack&&!ctx.otherOnly)ctx.readBack();else{leave();(ctx.done||ctx.back)?.();}}});
+  }if(task?.status==='success'||ctx.otherOnly){goOn();}});
   on(W.back,'click',e=>{e.preventDefault();e.stopImmediatePropagation();leave();ctx.back?.();});
   on(window,'resize',paint);
   // The footer's hint depends on the layout breakpoint; repaint when it is crossed even if no resize event reaches us.

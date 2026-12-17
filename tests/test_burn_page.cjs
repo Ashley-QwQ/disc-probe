@@ -115,6 +115,16 @@ vm.runInContext(String.raw`
   task={status:'burning',progress:.25};paint();assert.equal(getConfirmation().active,false);
   task={status:'success',progress:1};paint();assert.equal(getConfirmation().active,false);
   assert.equal(W.next.disabled,false,'normal Next remains available after success');
+  // a check disc goes to its photos from every page that can burn one; the disc library used to say so and go back
+  { const went=[],kept=ctx;
+    leave=()=>went.push('leave');
+    ctx={...kept,iso:{...kept.iso,target:true},photograph:()=>went.push('photos'),done:()=>went.push('library')};
+    api.lang=()=>'zh';paint();assert.equal(q('next-text').textContent,'下一步：拍照');
+    goOn();assert.deepEqual([...went],['photos']);
+    went.length=0;ctx={...ctx,photograph:null};paint();
+    assert.notEqual(q('next-text').textContent,'下一步：拍照','never offers photos it cannot open');
+    goOn();assert.deepEqual([...went],['leave','library']);
+    ctx=kept;api.lang=()=>'en'; }
 `, sandbox);
 
 // Exercise realBurn's event forwarding using an in-memory EventSource; no HTTP or server.
