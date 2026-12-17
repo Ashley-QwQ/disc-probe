@@ -79,8 +79,14 @@ def _check_cd_texture_identity(textures):
 
 
 def test_cd_texture_identity():
-    for textures in [["AA", "0D", "92"], ["8B00", "AA", "4F92"], ["RND", "MIX:92,4F", "AA"]]:
-        _check_cd_texture_identity(textures)
+    before = cd.sector_layout()
+    try:
+        for mode in cd.SECTOR_LAYOUTS:
+            cd.set_sector_layout(mode)
+            for textures in [["AA", "0D", "92"], ["8B00", "AA", "4F92"], ["RND", "MIX:92,4F,31", "001122"]]:
+                _check_cd_texture_identity(textures)
+    finally:
+        cd.set_sector_layout(before)
 
 
 def test_preview_identity():
