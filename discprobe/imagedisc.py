@@ -394,15 +394,18 @@ def _sample(design, u, v, bit_mm, lba0, count, correction=None, media="dvd"):
     if media == "bd":
         return _bd_sample(design, u, v, bit_mm, lba0, count, correction)
     bits, group_bits = sector_bits(media, group_bytes(design, media))
-    lbas = np.arange(lba0, lba0 + count)
-    n = lbas[:, None].astype(np.float64) * bits + group_bits[None, :]
-    r, th = _design_polar(u, v, bit_mm, n, correction)
-    size = design.shape[0]
-    cell = cell_mm(design)
-    ix = np.floor((r * np.cos(th) + HALF_MM) / cell).astype(np.int64)
-    iy = np.floor((HALF_MM - r * np.sin(th)) / cell).astype(np.int64)
-    ok = (ix >= 0) & (ix < size) & (iy >= 0) & (iy < size)
-    return np.where(ok, design[np.clip(iy, 0, size - 1), np.clip(ix, 0, size - 1)], 0).astype(design.dtype)
+    # Keep coordinate arrays small without changing the writer's chunks
+    # (which also seed the random lead-in). A custom correction may expect
+    # the whole array, so only split the built-in pointwise calculations.
+    rows = 32768 // len(group_bits)
+    if correction is not None and type(correction) not in (Correction, SplineCorrection):
+        rows = max(count, 1)
+    samples = np.empty((count, len(group_bits)), design.dtype)
+    for start in range(0, count, rows):
+        lbas = np.arange(lba0 + start, lba0 + min(start + rows, count))
+        n = lbas[:, None].astype(np.float64) * bits + group_bits[None, :]
+        samples[start:start + rows] = _pick(design, *_design_polar(u, v, bit_mm, n, correction))
+    return samples
 
 
 def _textures(design: np.ndarray, dark: str, light: str, textures):

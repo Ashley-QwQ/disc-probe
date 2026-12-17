@@ -57,6 +57,20 @@ def test_texture_and_sampling_identity():
         _check_texture_and_sampling_identity(textures, correction, media)
 
 
+def test_dvd_sampling_across_coordinate_batches():
+    design = np.random.default_rng(5).integers(0, 5, (317, 317), dtype=np.uint8)
+    args = design, 180518.44, 5.59, .0001333, 123456, 513
+    correction = I.Correction([.5, -.03, .1], 25, 55)
+    expected = reference_sample(*args, correction)
+    np.testing.assert_array_equal(I._sample(*args, correction), expected)
+
+    def custom(r):
+        assert r.shape == expected.shape
+        return correction(r)
+
+    np.testing.assert_array_equal(I._sample(*args, custom), expected)
+
+
 def test_dvd_mixed_groups_at_large_byte_offsets():
     # Frozen before grouping the texture lookup. Include a non-power-of-two
     # pool, since DVD MIX uses the entire hash, unlike the CD's random byte.
