@@ -199,11 +199,17 @@ try {
     const wrapper = join(dir, 'view-' + i + '.html');
     writeFileSync(wrapper, '<!doctype html><html><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden}iframe{display:block;border:0}</style><body><iframe style="width:' + c.width + 'px;height:' + c.height + 'px" src="' + url.href + '"></iframe><pre id="result" hidden>PENDING</pre><script>setInterval(()=>{const r=document.querySelector("iframe").contentDocument?.getElementById("result");if(r)document.getElementById("result").textContent=r.textContent},20)<\/script></body></html>');
     const screenshot = join(screenshotDir, `faxnews-${c.theme}-${c.width}${c.slip ? '-slip' : ''}.png`);
-    const result = runBrowser(browser, join(dir, 'profile-' + i), ['--mute-audio', '--no-sandbox', '--allow-file-access-from-files', '--window-size=' + Math.max(500, c.width) + ',' + c.height,
+    // Virtual time can run out before the page's own loads finish, which leaves PENDING: look again.
+    // A page that reached a verdict, PASS or FAIL, is never run twice.
+    let result, report;
+    for (let attempt = 0; attempt < 8; attempt++) {
+    result = runBrowser(browser, join(dir, 'profile-' + i + '-' + attempt), ['--mute-audio', '--no-sandbox', '--allow-file-access-from-files', '--window-size=' + Math.max(500, c.width) + ',' + c.height,
       '--force-device-scale-factor=1', '--hide-scrollbars', '--virtual-time-budget=60000', '--dump-dom', '--screenshot=' + screenshot, pathToFileURL(wrapper).href],
     {disableGpu: true, encoding: 'utf8', timeout: 90000, maxBuffer: 8 * 1024 * 1024, windowsHide: true});
     assert.ifError(result.error);
-    const report = result.stdout.match(/<pre id="result"[^>]*>([\s\S]*?)<\/pre>/)?.[1];
+    report = result.stdout.match(/<pre id="result"[^>]*>([\s\S]*?)<\/pre>/)?.[1];
+    if (report !== 'PENDING') break;
+    }
     if (!/^PASS/.test(report || '')) console.error(report || result.stderr.slice(-2000));
     assert.match(report || result.stderr, /^PASS: faxnews browser/);
     console.log(report + ' (mocked paper, file URL)');
