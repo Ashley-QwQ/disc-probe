@@ -2444,11 +2444,65 @@ def _texture_manifest(path):
     return textures
 
 
-def _build_parser():
+def _add_navigation(sub):
+    sp = sub.add_parser("version", help="show core and GUI API versions and capabilities")
+    sp.add_argument("--json", action="store_true", help="print version information as JSON")
+    sp.set_defaults(func=cmd_version)
+
+    sp = sub.add_parser("list", help="list optical drives")
+    sp.set_defaults(func=cmd_list)
+
+    sp = sub.add_parser("guide", help="show which steps are done and the next command to run")
+    sp.add_argument("--media", dest="guide_media", choices=("dvd", "cd"),
+                    help="which steps to show (default: what you measured last)")
+    sp.set_defaults(func=cmd_guide)
+
+    sp = sub.add_parser("menu", help="open the guided console: steps, commands and forms on one screen")
+    sp.add_argument("--media", dest="menu_media", choices=("dvd", "cd", "bd"),
+                    help="which disc type to start on (default: what you measured last)")
+    sp.add_argument("--out", default="results", help="results directory (default: results)")
+    sp.set_defaults(func=cmd_menu)
+
+    sp = sub.add_parser("tutorial", help="walk through the whole path, from blank discs to a picture on a disc")
+    sp.set_defaults(func=cmd_tutorial)
+
+    sp = sub.add_parser("results", help="list past results, newest first")
+    sp.add_argument("kind", nargs="?", help="only this kind, e.g. geo, timing, info")
+    sp.add_argument("--latest", action="store_true",
+                    help="print only the newest folder, skipping simulated runs, stopped geo runs and ones judged too noisy")
+    sp.add_argument("--pick", action="store_true", help="choose a geo result: by disc and drive, then by precision or date")
+    sp.add_argument("--sort", choices=("precision", "date"), default="precision", help="for --pick: what to sort by (default: precision)")
+    sp.add_argument("--reverse", action="store_true", help="for --pick: the other way round")
+    sp.add_argument("-n", dest="count", type=int, default=15, help="how many to list (default 15)")
+    sp.add_argument("--out", default="results", help="results directory (default: results)")
+    sp.set_defaults(func=cmd_results)
+
+
+def _describe_commands(sub):
+    tr = i18n.tr
+    helps = {a.dest: tr(a.help) for a in sub._choices_actions}
+    for name, parser in sub.choices.items():
+        parser.description = helps[name]
+        parser.epilog = i18n.block(name, EXAMPLES.get(name, parser.epilog))
+        if sys.platform == "linux" and parser.epilog:
+            parser.epilog = parser.epilog.replace("--drive E:", "--drive /dev/sr0").replace("geo-E-", "geo-sr0-")
+            if name == "random":
+                parser.epilog = "\n".join(parser.epilog.splitlines()[:-1] + [*map(i18n.tr, guide.burn_steps("iso/random.iso")), i18n.tr("Then run timing on it.")])
+        parser.formatter_class = argparse.RawDescriptionHelpFormatter
+        i18n.localize_parser(parser)
+    return helps
+
+
+def _build_parser(*, navigation_only=False):
     p = _Parser(prog=guide.PROG, usage=f"{guide.PROG} <command> [options]", epilog=WORKFLOW,
                 description="Measure a burned disc's spiral from read timing, then put pictures on discs. "
                             "Drive commands only read.", formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(required=True, metavar="<command>", help=argparse.SUPPRESS, prog=guide.PROG)
+
+    if navigation_only:
+        _add_navigation(sub)
+        _describe_commands(sub)
+        return p, sub, {"cd": {}, "bd": {}}
 
     from . import news
     news.add_parser(sub)
@@ -2528,37 +2582,7 @@ def _build_parser():
     from . import starter
     starter.add_parser(sub)
 
-    sp = sub.add_parser("version", help="show core and GUI API versions and capabilities")
-    sp.add_argument("--json", action="store_true", help="print version information as JSON")
-    sp.set_defaults(func=cmd_version)
-
-    sp = sub.add_parser("list", help="list optical drives")
-    sp.set_defaults(func=cmd_list)
-
-    sp = sub.add_parser("guide", help="show which steps are done and the next command to run")
-    sp.add_argument("--media", dest="guide_media", choices=("dvd", "cd"),
-                    help="which steps to show (default: what you measured last)")
-    sp.set_defaults(func=cmd_guide)
-
-    sp = sub.add_parser("menu", help="open the guided console: steps, commands and forms on one screen")
-    sp.add_argument("--media", dest="menu_media", choices=("dvd", "cd", "bd"),
-                    help="which disc type to start on (default: what you measured last)")
-    sp.add_argument("--out", default="results", help="results directory (default: results)")
-    sp.set_defaults(func=cmd_menu)
-
-    sp = sub.add_parser("tutorial", help="walk through the whole path, from blank discs to a picture on a disc")
-    sp.set_defaults(func=cmd_tutorial)
-
-    sp = sub.add_parser("results", help="list past results, newest first")
-    sp.add_argument("kind", nargs="?", help="only this kind, e.g. geo, timing, info")
-    sp.add_argument("--latest", action="store_true",
-                    help="print only the newest folder, skipping simulated runs, stopped geo runs and ones judged too noisy")
-    sp.add_argument("--pick", action="store_true", help="choose a geo result: by disc and drive, then by precision or date")
-    sp.add_argument("--sort", choices=("precision", "date"), default="precision", help="for --pick: what to sort by (default: precision)")
-    sp.add_argument("--reverse", action="store_true", help="for --pick: the other way round")
-    sp.add_argument("-n", dest="count", type=int, default=15, help="how many to list (default 15)")
-    sp.add_argument("--out", default="results", help="results directory (default: results)")
-    sp.set_defaults(func=cmd_results)
+    _add_navigation(sub)
 
     def common(sp):
         sp.add_argument("--drive", help="drive: E: on Windows, /dev/sr0 on Linux; `list` shows them. At a terminal it can be left out "
@@ -3135,16 +3159,7 @@ def _build_parser():
             help="write a public disc identity record (default: off)")
         sub.choices[name].add_argument("--disc-id-code", "--disc-code", dest="disc_id_code",
             help="consent to disc identity and set its disc code, e.g. KOI-A 3-05")
-    helps = {a.dest: tr(a.help) for a in sub._choices_actions}
-    for name, parser in sub.choices.items():
-        parser.description = helps[name]
-        parser.epilog = i18n.block(name, EXAMPLES.get(name, parser.epilog))
-        if sys.platform == "linux" and parser.epilog:
-            parser.epilog = parser.epilog.replace("--drive E:", "--drive /dev/sr0").replace("geo-E-", "geo-sr0-")
-            if name == "random":
-                parser.epilog = "\n".join(parser.epilog.splitlines()[:-1] + [*map(i18n.tr, guide.burn_steps("iso/random.iso")), i18n.tr("Then run timing on it.")])
-        parser.formatter_class = argparse.RawDescriptionHelpFormatter
-        i18n.localize_parser(parser)
+    helps = _describe_commands(sub)
     p.description = tr(p.description) + "\n\n" + "\n\n".join(
         f"{tr(title)}:\n" + "\n".join(f"  {name:11s} {helps[name]}" for name in names) for title, names in COMMAND_GROUPS)
     p.epilog = i18n.block("workflow", p.epilog)
@@ -3157,9 +3172,15 @@ def _build_parser():
 
 
 def _main(argv=None):
-    p, sub, media_defaults = _build_parser()
-    cd_defaults, bd_defaults = media_defaults["cd"], media_defaults["bd"]
     raw_args = list(sys.argv[1:] if argv is None else argv)
+    # Short commands need no recording, image or web parsers. Keep the
+    # complete command list for interactive suggestions on argument errors.
+    simple = raw_args and raw_args[0] in {"version", "guide", "menu", "tutorial", "list", "results"}
+    if simple and (len(raw_args) == 1 or not ui.term().interactive):
+        p, sub, media_defaults = _build_parser(navigation_only=True)
+    else:
+        p, sub, media_defaults = _build_parser()
+    cd_defaults, bd_defaults = media_defaults["cd"], media_defaults["bd"]
     _Parser.argv, _Parser.commands = raw_args, sub.choices
     if not raw_args and ui.term().interactive:
         args = argparse.Namespace(func=cmd_menu, menu_media=None, out="results")
