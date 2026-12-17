@@ -831,20 +831,33 @@ function fit() {
   settleView();
   draw(); queueCompose();
 }
-let motion=null,motionTimer;
+// While the wheel or a pinch keeps zooming, the canvas shows its last painting scaled; 150 ms after it stops,
+// or when the scaled painting no longer serves (see stale), it is painted again. `motion` is the view of that
+// painting. The selection frame has its own canvas (paintFrame), so it stays sharp throughout.
+let motion=null,motionTimer,lastZoom=-Infinity;         // lastZoom: the last zoom step, or the end of the painting it led to
+const MOTION_MS=150;
 function settleView(){clearTimeout(motionTimer);if(!motion)return;motion=null;W.canvas.style.transform='';W.canvas.style.willChange='';draw();queueCompose();}
-function viewChanged(){
-  if(S.view!=='burn'||!paintedView){draw();queueCompose();return;}
-  motion??={...paintedView};clearTimeout(motionTimer);motionTimer=setTimeout(settleView,150);
+function viewChanged(zooming=false){
+  const now=performance.now(),follows=zooming&&now-lastZoom<MOTION_MS;
+  if(zooming)lastZoom=now;
+  // One wheel notch or key press, and any plain move, is painted at once, as sharp as ever. 'burn' always waits.
+  if(!paintedView||S.view!=='burn'&&!follows){settleView();draw();queueCompose();return;}
+  motion??={...paintedView};clearTimeout(motionTimer);motionTimer=setTimeout(settleView,MOTION_MS);
   draw();
 }
-let paintedView=null;
+// The scaled painting is of another view, too coarse, or leaves more than a fifth of the opening empty at one side.
+function stale(){
+  const k=V.s/motion.s,x=V.cx-motion.cx*k,y=V.cy-motion.cy*k;
+  return motion.view!==S.view||k>2||x-focus.x>focus.w/5||y-focus.y>focus.h/5||
+    focus.x+focus.w-x-V.w*k>focus.w/5||focus.y+focus.h-y-V.h*k>focus.h/5;
+}
+let paintedView=null,paintedAt=0;
 function zoomAt(f, sx, sy) {
   followFit = false;
   const s = Math.min(Math.max(V.s * f, Math.min(focus.w, focus.h) * 0.2 / 120), 4 / S.cell);
   const k = s / V.s;
   V.cx = sx - (sx - V.cx) * k; V.cy = sy - (sy - V.cy) * k; V.s = s;
-  viewChanged();
+  viewChanged(true);
 }
 const zoomPct = () => Math.round(V.s * S.cell * 100);
 
@@ -1179,15 +1192,17 @@ function paintCanvas() {
   W.zoom.textContent = followFit ? T().fit : `${zoomPct()}%`;
   updateDesk(W, V, focus);
   const cv = W.canvas, g = cv.getContext("2d");
-  if(motion&&S.view==='burn'){
+  paintFrame();
+  if(motion&&!stale()){
     const k=V.s/motion.s;cv.style.transformOrigin='0 0';cv.style.willChange='transform';
     cv.style.transform=`translate(${V.cx-motion.cx*k}px,${V.cy-motion.cy*k}px) scale(${k})`;return;
   }
-  if(motion)settleView();
-  paintedView={...V};
+  if(motion){motion={...V,view:S.view};cv.style.transform='';}      // still zooming: go on from this fresh painting
+  const zoomed=lastZoom>paintedAt;
+  paintedView={...V,view:S.view};
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   g.clearRect(0, 0, V.w, V.h);
-  const face = cssVar("--face"), face2 = cssVar("--face-2"), paper = cssVar("--paper");
+  const face = cssVar("--face"), face2 = cssVar("--face-2");
   const [r0, r1] = range(), picture = pictureRange(), [p0, p1] = picture;
   const [firstFileRing, ...fileRings] = occupiedRings(S.files);
   const gaps = ringGaps();
@@ -1214,7 +1229,6 @@ function paintCanvas() {
   editor?.paint(g);
   if (S.media === "dvd" && hasCapability("holo-text")) holo?.paint(g, V, p0, p1);
   W.gratingPanel?.paint(g, V, p0, p1);
-  const L = sel();
   // everything outside the burnable ring stays in sight at about a quarter, with its outline (as DIS does)
   // Reveal the continuous desk under the out-of-disc picture at 25% opacity.
   g.save(); g.globalCompositeOperation = "destination-out"; g.fillStyle = "rgb(0 0 0 / .75)";
@@ -1261,19 +1275,6 @@ function paintCanvas() {
     g.fillStyle = cssVar("--copper"); g.font = `600 13px ${cssVar("--font")}`;
     g.fillText(F.name, cs[0][0] + 4, cs[0][1] - 6);
   }
-  // the selected layer's frame and handles
-  if (L && S.tool === "move" && !spaceDown) {
-    const cs = corners(L), acc = cssVar("--copper");
-    g.strokeStyle = acc; g.lineWidth = 1.5;
-    g.beginPath(); cs.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
-    if (!L.locked) {
-      const top = [(cs[0][0] + cs[1][0]) / 2, (cs[0][1] + cs[1][1]) / 2], rh = rotHandle(L);
-      g.beginPath(); g.moveTo(...top); g.lineTo(...rh); g.stroke();
-      g.fillStyle = paper;
-      for (const [x, y] of cs) { g.fillRect(x - 5, y - 5, 10, 10); g.strokeRect(x - 5, y - 5, 10, 10); }
-      g.beginPath(); g.arc(rh[0], rh[1], 6, 0, Math.PI * 2); g.fill(); g.stroke();
-    }
-  }
   // words over the canvas
   const out = imageLayers().some((L) => L.visible && cornersOutside(L, p0, p1, gaps));
   W.note.hidden = !out && !gaps.length;
@@ -1283,6 +1284,27 @@ function paintCanvas() {
     : `Hatched bands are unmeasured (${missing}). Place the picture within one measured band or measure the gaps.`) : T().outside;
   W.empty.hidden = S.layers.length > 0 || !!S.assignments?.length;
   placeBar();
+  // a slow painting must not look like a pause between two wheel steps
+  paintedAt=performance.now();if(zoomed)lastZoom=paintedAt;
+}
+// the selected layer's frame and handles, on their own canvas over the picture
+function paintFrame() {
+  const g = W.frame.getContext("2d"), L = sel();
+  const shown = !!L && S.tool === "move" && !spaceDown;
+  if (!shown && W.frame.hidden) return;
+  W.frame.hidden = !shown;
+  if (!shown) return;
+  g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+  g.clearRect(0, 0, V.w, V.h);
+  const cs = corners(L);
+  g.strokeStyle = cssVar("--copper"); g.lineWidth = 1.5;
+  g.beginPath(); cs.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
+  if (L.locked) return;
+  const top = [(cs[0][0] + cs[1][0]) / 2, (cs[0][1] + cs[1][1]) / 2], rh = rotHandle(L);
+  g.beginPath(); g.moveTo(...top); g.lineTo(...rh); g.stroke();
+  g.fillStyle = cssVar("--paper");
+  for (const [x, y] of cs) { g.fillRect(x - 5, y - 5, 10, 10); g.strokeRect(x - 5, y - 5, 10, 10); }
+  g.beginPath(); g.arc(rh[0], rh[1], 6, 0, Math.PI * 2); g.fill(); g.stroke();
 }
 function cornersOutside(L, p0, p1, gaps = ringGaps()) {
   const a = L.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
@@ -1471,7 +1493,7 @@ function onMove(e) {
     const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const s = Math.min(Math.max(drag.s0 * d / drag.d0, Math.min(focus.w, focus.h) * 0.2 / 120), 4 / S.cell), k = s / drag.s0;
     V.s = s; V.cx = c[0] - (drag.c0[0] - drag.cx) * k; V.cy = c[1] - (drag.c0[1] - drag.cy) * k;
-    viewChanged();
+    viewChanged(true);
   } else if (drag.kind === "pan") {
     const dx = p[0] - drag.p0[0], dy = p[1] - drag.p0[1];
     if (followFit && !dx && !dy) return;
@@ -2771,7 +2793,7 @@ function build() {
     `<div class="ed-panel-picker"><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-left ed-files" data-panel="layers"></button><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-right" data-panel="colour-picture"></button><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-right" data-panel="tone"></button></div>` +
     `<aside class="col col-l" id="ed-left"><div class="ed-layer-content"></div></aside>` +
     `<div class="ed-layer-fade" aria-hidden="true" hidden></div><aside class="col col-r" id="ed-right"></aside>` +
-    `<div class="cv"><div class="ed-desk" aria-hidden="true"></div><div class="ed-surface"><div class="ed-disc-shadow" aria-hidden="true"></div><canvas class="main"></canvas></div>` +
+    `<div class="cv"><div class="ed-desk" aria-hidden="true"></div><div class="ed-surface"><div class="ed-disc-shadow" aria-hidden="true"></div><canvas class="main"></canvas><canvas class="frame" aria-hidden="true" hidden></canvas></div>` +
     `<div class="tools-v" role="toolbar"></div>` +
     `<div class="ed-view-dock"><div class="ed-view-note"><p class="ed-batch-note" hidden></p><p class="ed-view-status" aria-live="polite"></p><p class="ed-colour-prediction" hidden></p><p class="cv-note warn" hidden></p></div>` +
     `<div class="ed-view-actions"><button class="zoomr" type="button"></button><div class="seg viewsw" role="group"><button type="button" data-v="proj"></button><button type="button" data-v="burn"></button><button type="button" data-v="lamp"></button><button type="button" data-colour-compare hidden></button></div></div></div>` +
@@ -2786,7 +2808,7 @@ function build() {
   const q = (s) => ws.querySelector(s);
   W = {
     life,
-    ws, left: q(".col-l"), right: q(".col-r"), cv: q(".cv"), canvas: q("canvas.main"), tools: q(".tools-v"), view: q(".viewsw"),
+    ws, left: q(".col-l"), right: q(".col-r"), cv: q(".cv"), canvas: q("canvas.main"), frame: q("canvas.frame"), tools: q(".tools-v"), view: q(".viewsw"),
     leftContent: q(".ed-layer-content"), leftFade: q(".ed-layer-fade"),
     desk: q(".ed-desk"), surface: q(".ed-surface"), shadow: q(".ed-disc-shadow"), viewDock: q(".ed-view-dock"),
     note: q(".cv-note"), empty: q(".empty-c"), bar: q(".fbar"), tilt: q(".tilt"), loupe: q(".loupe"), zoom: q(".zoomr"),
@@ -3008,8 +3030,10 @@ function resize(force = false) {
   focus = { x, y, w: r.width, h: r.height, dock };
   V.w = stage.width; V.h = stage.height; V.dpr = dpr;
   const width = Math.round(V.w * dpr), height = Math.round(V.h * dpr);
-  if (W.canvas.width !== width) W.canvas.width = width;
-  if (W.canvas.height !== height) W.canvas.height = height;
+  for (const canvas of [W.canvas, W.frame]) {
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+  }
   settleView();
   if (followFit) fit();
   else { V.cx = focus.x + focus.w / 2 + ox; V.cy = focus.y + focus.h / 2 + oy; draw(); queueCompose(); }
