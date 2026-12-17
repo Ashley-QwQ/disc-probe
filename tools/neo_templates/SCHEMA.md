@@ -168,10 +168,7 @@ approximation ran on a CPU.
 | `leakage_max`, `proxy_score` | Largest leakage over δ; the GPU search score where recorded |
 | `sources` | Which lists the pattern appeared in, e.g. `refined_top;run2.top` |
 
-**What this version keeps and what the next will.** This version keeps "the top 4 of each list plus every whole-block
-measurement found". After this run ends, the uniform dense pass will switch to a tolerance rule. A cell will keep
-every pattern in the same period bin whose purity is at least 80 % of the winner's and whose risk is no worse, with at
-least 8 and at most 16 per cell.
+**What this version keeps.** The top 4 of each list plus every whole-block measurement found.
 
 ### `atlas/dvd/coverage.csv`
 
@@ -238,7 +235,6 @@ file in this pack.
   看 `best_purity` / `measurement`。
 - **候选（candidates.csv / .json）**：每个目标列出搜索找到的全部不同字节段，按 spec 去重。整块实测（`whole-block`）的
   排前面，排序规则就是选冠军的 `rank()`，所以第 1 名就是公布的冠军；只有 GPU 近似值（`gpu-proxy`）的排后面，纯度是估计。
-  这一版每格是"各列表的前 4 名 + 能找到的全部整块测量"；下一版改成按容差收录：同一周期格、纯度 ≥ 冠军 80%、风险不更差，
-  每格最少 8 名、最多 16 名。
+  这一版每格是"各列表的前 4 名 + 能找到的全部整块测量"。
 - **设计机位可见比例**：在四个设计机位里，代表周期把 400–700 nm 送进相机的几何占比；0 表示在这些机位看不见
   （长周期、红外），但照样搜、照样记。只用来分配算力。
