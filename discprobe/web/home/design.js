@@ -1083,9 +1083,9 @@ function paintNow() {
 function draw() {
   if (drawQueued || !canPaint()) return;
   drawQueued = true;
-  const run = () => { if (drawQueued) paintNow(); };
-  requestAnimationFrame(run);
-  setTimeout(run, 60);                      // a hidden page gets no animation frames
+  // A timeout from an earlier frame can otherwise paint the next frame's
+  // work early. Hidden pages don't paint and resume with the next frame.
+  requestAnimationFrame(() => { if (drawQueued) paintNow(); });
 }
 const cssVar = (n) => getComputedStyle(root).getPropertyValue(n).trim();
 function annulus(g, a, b) {
