@@ -2,8 +2,8 @@
 
 ## 完整包
 
-只用 Linux x86_64 选 `disc-probe-<版本>-linux-x86_64.zip`（<!-- size:linux-x86_64 -->约 165 MB<!-- /size -->），只用 Windows x86_64 选 `disc-probe-<版本>-win64.zip`（<!-- size:win64 -->约 120 MB<!-- /size -->）。
-两个平台都用或不确定时选 `disc-probe-<版本>-full.zip`（<!-- size:full -->约 270 MB<!-- /size -->）。各包自带便携 Python 3.13 及依赖。Linux 需要 glibc 2.28 或更新。先用发布页的 SHA256SUMS.txt 核对 ZIP，
+只用 Linux x86_64 选 `disc-probe-<版本>-linux-x86_64.zip`（<!-- size:linux-x86_64 -->约 190 MB<!-- /size -->），只用 Windows x86_64 选 `disc-probe-<版本>-win64.zip`（<!-- size:win64 -->约 145 MB<!-- /size -->）。
+两个平台都用或不确定时选 `disc-probe-<版本>-full.zip`（<!-- size:full -->约 295 MB<!-- /size -->）。各包自带便携 Python 3.13 及依赖。Linux 需要 glibc 2.28 或更新。先用发布页的 SHA256SUMS.txt 核对 ZIP，
 再在可写目录里用 `unzip` 解压并启动：
 
 ```sh

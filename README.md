@@ -95,7 +95,7 @@ disc-probe 让光驱来量。盘匀速转动时，一个扇区读完的时刻，
 
 检查盘的图案是按 RITEKF1 DVD-R 选的；一批 MCC 03RG20 的检查盘也用手机读出来了，其他盘还没有确认。哪些手机、系统和流程实际测过，见[发布说明](https://github.com/Ashley-QwQ/disc-probe/releases/latest)。灯下视图里的颜色和特效只是预览，不代表刻出来的颜色。
 
-同一个发布版里还有两个独立的包。**Disc Lab** 是虚拟光驱练习台，没有光驱也能把全流程模拟走一遍。**Disc Neo** 是纹理和色卡的预览数据，解压后双击 `index.html` 就能离线浏览；里面的颜色是模型预测，不是实拍。
+同一个发布版里还有一个独立的包 **Disc Lab**，是虚拟光驱练习台，没有光驱也能把全流程模拟走一遍。
 
 ## 快速开始
 
@@ -107,7 +107,7 @@ disc-probe 让光驱来量。盘匀速转动时，一个扇区读完的时刻，
 
 也可以不用 git，到 [Releases](https://github.com/Ashley-QwQ/disc-probe/releases) 下载打包好的版本，选标着 Latest 的那一个：
 
-- **免安装包**：只用 Windows x86_64 选 `disc-probe-<版本>-win64.zip`（<!-- size:win64 -->约 120 MB<!-- /size -->），只用 Linux x86_64 选 `disc-probe-<版本>-linux-x86_64.zip`（<!-- size:linux-x86_64 -->约 165 MB<!-- /size -->），两个平台都用或不确定时选 `disc-probe-<版本>-full.zip`（<!-- size:full -->约 270 MB<!-- /size -->）。包内自带所选平台的 Python 3.13 和依赖。Linux 需要 glibc 2.28 或更新。
+- **免安装包**：只用 Windows x86_64 选 `disc-probe-<版本>-win64.zip`（<!-- size:win64 -->约 145 MB<!-- /size -->），只用 Linux x86_64 选 `disc-probe-<版本>-linux-x86_64.zip`（<!-- size:linux-x86_64 -->约 190 MB<!-- /size -->），两个平台都用或不确定时选 `disc-probe-<版本>-full.zip`（<!-- size:full -->约 295 MB<!-- /size -->）。包内自带所选平台的 Python 3.13 和依赖。Linux 需要 glibc 2.28 或更新。
 - `core`：只有 disc-probe，要你已经装好 Python。解压后在文件夹里运行 `python -m pip install -r requirements.txt`，再运行下面的 `selftest`。
 
 Windows 上用管理员身份打开终端，安装依赖，并用模拟驱动器确认环境正常。不方便用管理员身份时，在读盘的命令后加 `--transport imapi`：它经 Windows 自带的 IMAPI2 刻录接口（`IDiscRecorder2Ex`）发同样的命令，普通用户即可；默认的 `auto` 在 SPTI 被拒时会自动改用它。

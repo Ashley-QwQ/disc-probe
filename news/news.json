@@ -1,55 +1,55 @@
 {
  "format": "dp-fax-news",
  "version": 1,
- "date": "2026-11-22",
+ "date": "2026-12-17",
  "release": {
-  "version": "1.0.0.0-alpha",
-  "date": "2026-11-22",
+  "version": "1.0.1",
+  "date": "2026-12-17",
   "headline": {
-   "zh": "1.0.0.0-alpha 发布了",
-   "en": "1.0.0.0-alpha is out"
+   "zh": "1.0.1：第一个带图形界面的正式版",
+   "en": "1.0.1: the first full release with a graphical interface"
   },
   "summary": {
-   "zh": "首个公开测试版可以在本地网页量盘、设计、刻录，再把手机拍的照片传回电脑核对。现在刻前会直接告诉你盘哪里不合适，刻后看不见图有检查单，几何测量漏了一段也能接着量。彩色刻图只在 RITEK DVD-R（RITEKF1）配 GH70N 上验证过。灯下视图的颜色只供预览。擦除只在模拟光驱上测过。",
-   "en": "The first public alpha lets you measure, design and burn in a local web app, then send a phone photo back to check the result. It explains disc problems before you burn, gives you a checklist if the picture is hard to see and lets you fill gaps in a measurement. Colour burning has only been verified on RITEK DVD-R (RITEKF1) with a GH70N. Colours in the lamp view are previews. Erasing has only been tested on simulated drives."
+   "zh": "不用再敲命令。解压后双击就能打开，测盘、画图、拍照校准、刻录都在界面里一步步做完。上一个正式版 0.1.2.1 只有命令行。这一版读照片和生成镜像也快了很多，新手引导重写过。彩色只在 RITEK F1 DVD-R 配 GH70N 上实刻验证过，灯下视图的颜色只供预览。",
+   "en": "No more typing commands. Unpack, double-click, and measure, draw, calibrate with photos and burn step by step in the interface. The last full release, 0.1.2.1, only had a command line. Reading photos and making burn images are also much faster, and the start guide is new. Colour has only been verified on RITEK F1 DVD-R with a GH70N. Colours in the lamp view are previews."
   },
-  "url": "https://github.com/Ashley-QwQ/disc-probe/releases"
+  "url": "https://github.com/Ashley-QwQ/disc-probe/releases/latest"
  },
  "changelog": [
   {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-22",
+   "version": "1.0.1",
+   "date": "2026-12-17",
    "title": {
-    "zh": "刻前先查盘，刻完找不到图也能查",
-    "en": "Check the disc before burning and find out why a picture is missing"
+    "zh": "读照片、生成镜像快多了",
+    "en": "Photos and burn images take far less time"
    },
    "story": {
-    "zh": "作品和测量盘在写入前都会检查托盘、盘种、容量和批次。哪里不对、下一步怎么办，直接写在刻录页上。刻完点「看不到图？」可以查盘上写了什么。有原镜像或可用的刻录记录时，还能核对抽样回读。检查单也会提示怎么打光、拿盘。",
-    "en": "Before writing a project or a measurement disc, Disc Probe checks the tray, disc type, capacity and batch. The burn page shows what went wrong and what to do next. After burning, “Can’t see the picture?” checks what was written and can compare sampled sectors when the original image or a matching burn record is available. The checklist also shows how to light and hold the disc."
+    "zh": "在我们的电脑上，读三张校准照片从 34 秒降到 13 秒，生成 CD 标靶盘的镜像从 82 秒降到 19 秒。读照片用几个核可以自己选。连着两张读不出来就会先停下，告诉你该怎么重拍。用光驱测盘要多久没有变，那是盘在转的时间。",
+    "en": "On our computer, reading three calibration photos went from 34 to 13 seconds, and making the CD target-disc image from 82 to 19. You can choose how many cores photo reading uses. After two photos it cannot read, it stops and tells you how to retake them. Measuring a disc takes as long as before: that is the disc turning."
    }
   },
   {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-21",
+   "version": "1.0.1",
+   "date": "2026-12-17",
    "title": {
-    "zh": "漏测的地方接着量，照片也能手动对准",
-    "en": "Fill gaps in a measurement and align a photo by hand"
+    "zh": "前三张盘各做什么，一屏看完",
+    "en": "What your first three discs are for, on one screen"
    },
    "story": {
-    "zh": "几何测量结果会标出哪些半径量过、哪里还空着。点「补测空档」可以接着量缺的那一段。拍照页也能手动对齐：拖动条纹和转角，和照片上的标靶对一对，再保存给出图和预设使用。",
-    "en": "The geometry results show which radii were measured and where the gaps are. Fill the gaps by resuming the measurement from its saved result. On the photo page, you can shift and rotate the overlay to match the target, then save your alignment for image generation and presets."
+    "zh": "新手引导重写了：第一张测量，第二张是检查盘，拍照看偏了多少，第三张刻成品。页面会标出你做到了哪一张，拍照怎么拿盘也有对错对照图。各页的啰嗦说明删掉了一大批。",
+    "en": "The start guide is rewritten. Disc one is for measuring, disc two is a check disc you photograph to see how far off it is, and disc three is your picture. It marks how far you have got, and shows right and wrong ways to hold the disc for a photo. A lot of wordy help text is gone from every page."
    }
   },
   {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-20",
+   "version": "1.0.1",
+   "date": "2026-12-17",
    "title": {
-    "zh": "新建作品可以先画，再选批次",
-    "en": "Start designing before choosing a batch"
+    "zh": "弯得厉害的盘，照片也能帮上忙",
+    "en": "Photos can now help with a badly bent spiral"
    },
    "story": {
-    "zh": "新作品页会说清光驱里是空白盘、已经刻过的盘，还是没有盘。点「稍后再定」可以先画，生成刻录镜像前再选批次。社区预设可以参考，用到手上这批盘前还要自己确认。预设页跟着界面切换中英文。工作台四角重新调整了轻重，浮起的按钮和面板的影子朝同一个方向。",
-    "en": "The New work page tells you whether the drive holds a blank disc, a written disc or no disc. Select “Choose later” to start designing and pick a batch before making the burn image. Community presets are a starting point, so check them against your batch. The preset page follows the app’s language. The four corners have been rebalanced, with raised controls and panels sharing the same shadow direction."
+    "zh": "有的盘图案会在一圈里拐弯，重拍多少次都读不过。现在程序会直接说是这种情况，还能从照片里读出弯曲，做成修正给你选用。读不出的照片可以单独删掉，加新照片时不用全部重读。",
+    "en": "On some discs the pattern bends inside a ring, and no amount of retaking helps. The program now says so, reads the bend from your photos and offers a correction you can choose to use. You can remove single photos, and adding new ones no longer means reading them all again."
    }
   }
  ],

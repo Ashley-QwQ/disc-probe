@@ -95,7 +95,7 @@ The interface is a local web page that runs on your own computer, with no comman
 
 The check disc's pattern was chosen on RITEKF1 DVD-R. Check discs from one batch of MCC 03RG20 were also read with a phone; other discs are not confirmed yet. The [release notes](https://github.com/Ashley-QwQ/disc-probe/releases/latest) list which phones, systems and steps were actually tested. Colours and effects in the lamp view are a preview, not the colours you will get on the disc.
 
-The same release has two separate packages. **Disc Lab** is a practice bench with a virtual drive, so you can walk through the whole process without a drive. **Disc Neo** is preview data for textures and colour cards; unpack it and double-click `index.html` to browse offline. Its colours are model predictions, not photographs.
+The same release has one more package, **Disc Lab**: a practice bench with a virtual drive, so you can walk through the whole process without a drive.
 
 ## Quick start
 
@@ -107,7 +107,7 @@ You need blank discs from the same batch. The minimum, when everything is right 
 
 You can also skip git and download a package from [Releases](https://github.com/Ashley-QwQ/disc-probe/releases). Pick the one marked Latest:
 
-- **Portable downloads**. Choose `disc-probe-<version>-win64.zip` (<!-- size:win64 -->about 120 MB<!-- /size -->) for Windows x86_64, `disc-probe-<version>-linux-x86_64.zip` (<!-- size:linux-x86_64 -->about 165 MB<!-- /size -->) for Linux x86_64, or `disc-probe-<version>-full.zip` (<!-- size:full -->about 270 MB<!-- /size -->) if you use both platforms or are unsure. Each platform comes with its own Python 3.13 and dependencies. Linux requires glibc 2.28 or later.
+- **Portable downloads**. Choose `disc-probe-<version>-win64.zip` (<!-- size:win64 -->about 145 MB<!-- /size -->) for Windows x86_64, `disc-probe-<version>-linux-x86_64.zip` (<!-- size:linux-x86_64 -->about 190 MB<!-- /size -->) for Linux x86_64, or `disc-probe-<version>-full.zip` (<!-- size:full -->about 295 MB<!-- /size -->) if you use both platforms or are unsure. Each platform comes with its own Python 3.13 and dependencies. Linux requires glibc 2.28 or later.
 - `core`: disc-probe alone, for a machine that has Python. Unpack it, run `python -m pip install -r requirements.txt` in the folder, then the `selftest` below.
 
 On Windows, open a terminal as administrator, install the dependencies, and check your setup on the simulated drive. If you cannot run as administrator, add `--transport imapi` to the drive commands: it sends the same CDBs through Windows' own IMAPI2 recorder interface (`IDiscRecorder2Ex`), which a standard user may call. The default, `auto`, switches to it when SPTI is refused.
