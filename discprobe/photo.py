@@ -353,8 +353,6 @@ def _reader_code_sha():
 
 def _reading_key(digest, design, **inputs):
     from . import pcal
-    if pcal.SPARSE:
-        inputs["sparse"] = True
     return dict(format=1, input_sha256=digest, reader_version=pcal.reader_version(), code_sha256=_reader_code_sha(),
                 design=design.name, rings=[[float(v) for v in ring] for ring in design.rings], **inputs)
 

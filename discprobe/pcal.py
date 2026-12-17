@@ -36,7 +36,6 @@ if _READER not in _READER_SIGNS:
     raise ValueError('DISCPROBE_PCAL_READER must be v1 or v2')
 
 CANDIDATE = os.environ.get('DISCPROBE_PCAL_CANDIDATE') == '1'
-SPARSE = os.environ.get('DISCPROBE_PCAL_SPARSE') == '1'
 
 # Votes undo the integer roll and add back the sub-sample part of the predicted angle. The frozen reader
 # adds it (+1), which counts it twice: the recovered angle is p + lag + (p - q) where it should be
@@ -278,7 +277,8 @@ def _line_votes(x, y, dx, dy, ts, x0, y0, cell, nx, ny, block=64, *, crop=False)
     """How many points (x + dx t, y + dy t) fall in each cell of an ny by nx grid, as float32.
 
     Cell numbers are made a few lines at a time, so the work stays in the processor cache. Only the cells the
-    lines can reach are counted, inside the grid or not, so no point needs a test; the grid is cut out after."""
+    lines can reach are counted, inside the grid or not, so no point needs a test; the grid is cut out after.
+    With crop, the answer is (votes, first row): only the rows the lines can reach, plus a margin."""
     reach = float(np.abs(ts).max())
 
     def span(p, d, start):
@@ -354,11 +354,8 @@ def concentric_hough(grey, max_edges=7000, seed=2):
         gxr, gyr = gxr / n, gyr / n
         x0, y0 = -2.0 * max(h, w), -4.0 * max(h, w)
         nx, ny = int(4 * max(h, w) / cell), int(8 * max(h, w) / cell)
-        if SPARSE:
-            acc, row = _line_votes(rx, ry, gxr, gyr, ts, x0, y0, cell, nx, ny, crop=True)
-            y0 += row * cell
-        else:
-            acc = _line_votes(rx, ry, gxr, gyr, ts, x0, y0, cell, nx, ny)
+        acc, row = _line_votes(rx, ry, gxr, gyr, ts, x0, y0, cell, nx, ny, crop=True)
+        y0 += row * cell
         acc = cv2.GaussianBlur(acc, (0, 0), 1.2)
         j = int(acc.argmax())
         jy, jx = np.unravel_index(j, acc.shape)
@@ -574,7 +571,7 @@ def _ring_means(pol):
     m = np.isfinite(pol)
 
     def mean(a):
-        if SPARSE and a.shape[-1] == 3:
+        if a.shape[-1] == 3:
             # Reduce adjacent RGB triples in one pass. OpenCV needs bytes
             # for the mask. Both sums still use double precision.
             src = a.view(np.uint8) if a.dtype == bool else a
@@ -769,7 +766,7 @@ def scan_L(G, good, T_hp, radii, Ls, kmax=300, nsec=16):
     best = np.zeros(len(Ls))
     best_c = np.zeros(len(Ls))
     ph_k = k[None, :] / r2[:, None]
-    if SPARSE and kmax > 0 and np.isfinite(F).all():
+    if kmax > 0 and np.isfinite(F).all():
         # The alignment rings and their guards have no angular contrast.
         # Keep the order of the remaining rows and sum along the same
         # non-contiguous axis. Leave the FFTs and template norm untouched.
