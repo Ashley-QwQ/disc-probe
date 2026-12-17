@@ -194,7 +194,7 @@ python -m discprobe geo --drive H:
 
 有些盘的轨距会缓慢变化。比如 RITEKF1 恒定轨距就够，`CMC MAG. AM3` 和一种 RITEK DVD+RW 则要二次修正（残差从 0.38°、0.61° 降到约 0.08°）。
 
-残差偏大时，`geo` 跑完会自动比较这两种模型，不用再测盘。二次模型明显更好，它就让你先写修正文件，并把 `--correction` 写进后面的命令，照着复制就行。否则它会告诉你多半是读取噪声，可以继续。写修正文件的命令是这样的：
+如果残差显示轨距在变，`geo` 默认会加测，保存角度修正，再用其他半径的读数检查。通过后，生成镜像和导出预设都会自动用上。检查没通过时，如果程序给出 `geo --resume` 命令，就用原盘和原光驱继续。没有自动修正、残差又偏大时，`geo` 会比较恒定和二次轨距模型，或提示你运行比较命令。二次模型明显更好时，再像这样另写修正文件。
 
 ```bash
 python tools/geo_polyfit.py results/geo-H-... --write-correction correction.json --order quadratic
@@ -202,7 +202,7 @@ python tools/geo_polyfit.py results/geo-H-... --write-correction correction.json
 
 ### 第 5 步：生成图片 ISO，刻到同一批的空盘上
 
-`--geo latest` 用最近一次完整的真实测量，会打印选中的是哪一次；也可以填结果文件夹或 `summary.json` 的路径。有修正文件的话再加 `--correction correction.json`。图片长边铺满 116 mm（可用 `--diameter-mm` 改）并保持比例，不足的地方留白。图片放在当前文件夹，或者写完整路径（有空格要加引号）。生成后程序会抽查扇区，和设计逐字节核对。
+`--geo latest` 用最近一次可用的真实测量，会打印选中的是哪一次；也可以填结果文件夹或 `summary.json` 的路径。另写了二次修正文件才加 `--correction correction.json`。图片长边铺满 116 mm（可用 `--diameter-mm` 改）并保持比例，不足的地方留白。图片放在当前文件夹，或者写完整路径（有空格要加引号）。生成后程序会抽查扇区，和设计逐字节核对。
 
 想先调整图片的位置、大小和角度，可以运行 `python -m discprobe edit my_picture.png`，在终端里用方向键摆放，保存后把下面的 `--picture my_picture.png` 换成 `--design my_picture.design.json`。
 
@@ -212,7 +212,7 @@ python -m discprobe image --geo latest --picture my_picture.png --output iso/pic
 
 在终端里，它结束时会画一张盘面缩略图，并提醒几乎全黑或全白、内容落在可绘制区域之外或盘中间、分辨率过低这类情况。这些只是提醒，不会阻止生成，判断的门槛也还没用真盘校准。刻之前先看预览图。刻完运行 `guide`，它会讲怎么看盘，以及看到不同结果该怎么办。
 
-想继续用 DiscImageStudio 的话，可以导出预设。`--sectors` 填你这张盘的扇区数（对空白盘运行 `info` 会打印，DiscImageStudio 里也填这个数；填多了可能封盘失败），半径范围填 `geo` 实际测到的范围，有修正文件的话同样加 `--correction correction.json`。`geo` 跑完打印的命令已经填好这些值。程序会打印和测量结果的转换误差，先看一眼再刻。加上 `--install` 会把预设直接加进 DiscImageStudio 的用户预设文件（`%LOCALAPPDATA%\DiscImageStudio\disc-presets.json`），重启 DiscImageStudio 后就能在预设列表里选到：写之前先备份成 `disc-presets.json.<日期>-<时间>.bak`，每次都是新名字，所以最早那份备份始终是安装任何预设之前的文件。文件里的注释和尾逗号能读，但写回时会去掉；模拟盘的结果、中途停下的结果和噪声太大的结果会被拒绝。它不写的字段会原样保留，但值已经不适用时（比如 `usableSectors` 大于这次的扇区数）会删掉并提示，否则 DiscImageStudio 会因为这一个字段整个文件都读不了。预设的 id 和显示名默认是 `discprobe-cd`、`discprobe-dvd-r` 和 `CD (drive-timing calibration)`、`DVD-R (drive-timing calibration)` 这类，用 `--id`、`--name` 换成自己的：id 相同就是更新那一条（值不同要加 `--replace`），id 与内置预设相同时用户预设会盖过那条内置预设。不加 `--install` 则只生成 JSON，需要手动填：新建工程，填内外半径、扇区数和一二三次项：
+想继续用 DiscImageStudio 的话，可以导出预设。`--sectors` 填你这张盘的扇区数（对空白盘运行 `info` 会打印，DiscImageStudio 里也填这个数；填多了可能封盘失败），半径范围填 `geo` 实际测到的范围，另写了二次修正文件才加 `--correction correction.json`。`geo` 跑完打印的命令已经填好这些值。程序会打印和测量结果的转换误差，先看一眼再刻。加上 `--install` 会把预设直接加进 DiscImageStudio 的用户预设文件（`%LOCALAPPDATA%\DiscImageStudio\disc-presets.json`），重启 DiscImageStudio 后就能在预设列表里选到：写之前先备份成 `disc-presets.json.<日期>-<时间>.bak`，每次都是新名字，所以最早那份备份始终是安装任何预设之前的文件。文件里的注释和尾逗号能读，但写回时会去掉；模拟盘的结果、中途停下的结果和噪声太大的结果会被拒绝。它不写的字段会原样保留，但值已经不适用时（比如 `usableSectors` 大于这次的扇区数）会删掉并提示，否则 DiscImageStudio 会因为这一个字段整个文件都读不了。预设的 id 和显示名默认是 `discprobe-cd`、`discprobe-dvd-r` 和 `CD (drive-timing calibration)`、`DVD-R (drive-timing calibration)` 这类，用 `--id`、`--name` 换成自己的：id 相同就是更新那一条（值不同要加 `--replace`），id 与内置预设相同时用户预设会盖过那条内置预设。不加 `--install` 则只生成 JSON，需要手动填：新建工程，填内外半径、扇区数和一二三次项：
 
 ```bash
 python -m discprobe disexport --geo latest --sectors 你的扇区数 --r-min 25.8 --r-max 54.5 --output dis_preset.json
@@ -250,7 +250,7 @@ python -m discprobe disexport --geo latest --sectors 你的扇区数 --r-min 25.
 
    Linux 上，`random`、`image`、`tiles`、`rings` 加 `--media cd` 时会在 ISO 旁边多写一个 cdrdao 的 toc 文件（如 `iso/cd-random.toc`），用 `cdrdao write --device /dev/sr0 iso/cd-random.toc` 刻录。toc 按 ISO 生成时的扇区格式刻，默认是 Mode 2 Form 1，和 IMAPI2 一样。测量盘和图案盘都这样刻。`xorriso` 和不加参数的 `cdrecord` 写的是 Mode 1，图案纹理会变成噪声（`xorriso` 根本写不了 Mode 2 Form 1）。cdrdao 加 Mode 2 Form 1 toc 由 FanJZSS 在 Windows 上、nikolavel04 在 Linux（Lite-On iHAS122，测量盘和图案盘）上用实盘验证过。用过的 CD-RW 要先 `wodim blank=fast`，否则 cdrdao 会报 `Cannot set write parameters mode page`；桌面会自动挂载刻好的盘，擦盘或刻录前先 `udisksctl unmount -b /dev/sr0`。
 
-2. 测量，`timing` 约 1 到 3 分钟，`geo` 约 5 到 30 分钟，共 36 级，轨距不均匀的盘更久。`timing` 说不是 CAV 时，按它的提示换速度，`geo` 也用同一个速度。`timing` 跑完打印的 `geo` 命令更短，用默认的测量范围，也能用；这里写全是为了测到更大的半径。
+2. 测量，`timing` 约 1 到 3 分钟，`geo` 约 5 到 30 分钟，通常按 36 级安排，轨距不均匀的盘更久。`timing` 说不是 CAV 时，按它的提示换速度，`geo` 也用同一个速度。`timing` 跑完打印的 `geo` 命令更短，用默认的测量范围，也能用；这里写全是为了测到更大的半径。
 
    ```bash
    python -m discprobe timing --media cd --drive H: --speed 1411
@@ -418,7 +418,7 @@ Linux 支持最初由 bczhc 移植（[bczhc/disc-probe](https://github.com/bczhc
 - 引导控制台：`python -m discprobe menu` 打开全屏步骤界面，不带参数运行 `python -m discprobe` 也是它。打开时先播放和 `guide` 一样的光盘动画，命令运行时的进度动画和等待小游戏也没有改动。上下键选步骤，Enter 看详情，`r` 运行，`e` 改命令行，`c` 复制，`:` 搜索全部命令，`?` 看按键；图片步骤是一个表单，可以把图片拖进窗口，Tab 补全路径。它只用 Python 自带的功能，没有新依赖；终端不支持按键时退回编号菜单，管道和 `DISCPROBE_PLAIN=1` 下只打印文字步骤。
 - 下一步跑什么：`guide` 列出做过的步骤并打印下一条命令，不碰光驱。不带参数运行 `python -m discprobe` 会打开引导控制台（`menu`）；在管道和脚本里仍是原来的提示输出。有了图片镜像后，它还会讲怎么看盘和看到不同结果该怎么办。`info`、`timing`、`geo`、`random`、`image`、`disexport` 跑完也会打印下一步，`timing`、`geo`、`random`、`image` 还会在前面列出进度。`timing` 还会给判定：不是 CAV 就换速度，抖动大于约 2° 建议换个速度，大于约 5° 说明这台光驱很可能不适合（这两个门槛来自实践报告表，不是严格界限）。
 - 盘符：`list` 列出光驱。在终端里可以不写 `--drive`，只有一台就直接用，有多台就问你。
-- 结果路径：`--geo` 还接受结果文件夹、`latest` 和 `pick`（手动选）。`results --pick` 按盘和光驱分组，再按精度或日期排序。`latest` 会跳过模拟驱动器的结果和中途停下的结果。现在的结果会标明自己提前停止了；之前版本留下的结果只能按少于 8 级或 χ²/dof 超过 25 判断，8 级以上中途停下的分辨不出来。`results geo` 列出做过的测量，`results geo --latest` 只打印一行路径，方便写脚本。
+- 结果路径：`--geo` 还接受结果文件夹、`latest` 和 `pick`（手动选）。`results --pick` 按盘和光驱分组，再按精度或日期排序。`latest` 会跳过模拟驱动器的结果和中途停下的结果。如果更新的测量没做完角度修正或没通过检查，`--geo latest` 会停下来，提示你重测或指定结果文件夹。现在的结果会标明自己提前停止了；之前版本留下的结果只能按少于 8 级或 χ²/dof 超过 25 判断，8 级以上中途停下的分辨不出来。`results geo` 列出做过的测量，`results geo --latest` 只打印一行路径，方便写脚本。
 - `--sectors` 有三个意思：`timing`、`geo` 里是每次读几个扇区，`16` 读一个完整的 DVD ECC 块；`random` 里是刻多少；`disexport` 里是盘的容量，DiscImageStudio 里也填同一个数。`info` 会打印建议值和来源，以空白盘上的为准。
 - `--speed` 可以写 kB/s，也可以写倍速，如 `4x`（按 `--media` 的 1x 换算）。DVD：`2.4x` = 3324，`4x` = 5540（`geo` 默认），`8x` = 11080。CD：`8x` = 1411（默认），`16x` = 2822，`24x` = 4234。低速通常噪声更小，但不是每台光驱都会换档，要看 `timing` 打印的转速。
 - `--ranges` 接受扇区范围 `a-b,c-d`，默认的已刻录区 1–98% 适合大多数盘。`geo` 总在同一处停下，或者外圈有换速跳变时，把那段排除。最后一个扇区看 `info`。
@@ -457,7 +457,7 @@ Windows Terminal、Ghostty、WezTerm、kitty 和 Claude 桌面应用的终端会
 
 我们自己刻图只在 GH70N 上做过，其他光驱的结果来自计时对比和少数用户的刻盘。
 
-CD 的沿轨道常数要靠网格盘来定，206 帧只对 GH70N 加 IMAPI 刻录、READ(12) 读取这条路径成立。CMC CD-R 在约 33 mm 处还有约 0.4° 的落差，可能是刻录时的接缝，正在核对。
+数据 CD 的沿轨偏移可以拍标靶盘来测，也可以用网格盘测。206 帧只对 GH70N 加 IMAPI 刻录、READ(12) 读取这条路径成立。CMC CD-R 在约 33 mm 处还有约 0.4° 的落差，可能是刻录时的接缝，正在核对。
 
 `geo` 对 DVD 和 CD 走角度梯子；蓝光常被光驱以恒定线速度（CLV）读取，`geo --media bd --bd-zones 25` 会改量转一圈的时间。这样只能得到半径，角度可能差 100 圈以上，不能直接刻图；先把 `--speed` 提到 17980（4x）试试，读成恒定转速（CAV）后再用 `disexport` 写成 DiscImageStudio 的蓝光预设。
 
@@ -472,6 +472,7 @@ CD 的沿轨道常数要靠网格盘来定，206 帧只对 GH70N 加 IMAPI 刻�
 | 文档 | 内容 |
 |---|---|
 | [自动标定图解与推导](docs/AUTO_CALIBRATION_EXPLAINED.md) | 从读取时间到盘面角度：周期、整圈消歧、几何拟合与选点，以及数学证明的条件和实盘证据 |
+| [两阶段标定原理](docs/algorithm/zh/overview.md) | 怎么用读取计时测螺旋、用照片校准偏移，以及哪些修正会用在成品上 |
 | [使用手册](docs/MANUAL.md) | 每个命令的原理、参数、输出和自检结果，包括辐条盘、纹理环盘、多假设标定盘和 CD |
 | [知识汇总](docs/KNOWLEDGE.md) | 方法原理、硬件实测、踩过的坑和结论 |
 | [CD 物理模型](docs/CD_PHYSICAL_MODEL.md) | CD 的实现和时序假设 |

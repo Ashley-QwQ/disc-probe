@@ -1,6 +1,6 @@
 # disc-probe — How the two-stage calibration works
 
-Source snapshot `17a9a6b` (2026-12-07) · [algorithm reference](algorithm.md) · [中文版](../zh/overview.md)
+1.0.1 source snapshot `7f722468` (2026-12-17) · [algorithm reference](algorithm.md) · [中文版](../zh/overview.md)
 
 disc-probe draws pictures on recordable CDs and DVDs using ordinary data. Each byte you write becomes a tiny mark that is slightly lighter or darker. Choose the right bytes in the right places and a picture appears on the data side.
 
@@ -68,6 +68,8 @@ $c_t$ is a free constant (the **timing intercept**). It absorbs anything shared 
 | Whole turns | A phase only says "where in the turn", not "how many turns" | A ladder: step outward in small safe jumps, predict each new angle first, accept only if the prediction is within a safe margin |
 | Changing pitch | A real disc is not a perfect spiral | If residuals show structure, measure densely, fit a smooth correction $\Phi(r)$, and test it on radii it never saw |
 
+By default the program reserves time for checks at new radii. If repeats or neighbouring points scatter more than expected, those checks help choose among curves of different smoothness. Checking the ladder first and probing only suspect bands is off by default. See [§4](algorithm.md#s4).
+
 **What Stage 1 delivers.** The spiral $u, v$, an angle correction $\Phi(r)$ in degrees (if needed, and only if it passed its independent test), and an honest record of which radii were actually measured.
 
 ---
@@ -110,6 +112,8 @@ $$
 
 The accepted $L$ is tied to the exact measurement run, drive, disc and burn path. It is not copied to another setup.
 
+One $L$ may miss a bend that varies with radius. The reader can measure angles band by band, add the correction already on the target and subtract the $L/r$ the picture will apply separately. Select that curve explicitly. Blu-ray target $L$ is diagnostic only. See the [reference](algorithm.md#s5).
+
 **Why the two stages fit together.** Stage 1 measures the spiral's *shape* very precisely but is blind to one number: a constant offset along the track (§3). Stage 2 measures exactly that number, because a photo sees where the marks really are. Each stage covers the other's blind spot.
 
 ---
@@ -125,6 +129,8 @@ $$
 $\alpha$ is the counter-clockwise angle seen from the data side; the minus sign is there because the track runs clockwise in that view. $\Phi$ is clipped to the radius range where it was validated. The program then looks up the picture at $(r\cos\alpha,\ r\sin\alpha)$, picks texture bytes for that pixel, and pre-scrambles them so that the drive's own scrambling produces the intended pattern.
 
 The same map can instead be fitted into a DiscImageStudio preset (a cubic-pitch model). That conversion is refused if it misses the map by more than 5° anywhere it is checked.
+
+Native images can use accepted DVD or CD photo offsets. Preset export can use automatic offsets for CD. For DVD it uses only an explicitly saved manual offset.
 
 ---
 
