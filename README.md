@@ -7,10 +7,10 @@
 <img src="docs/showcase/banner_light.png" width="100%" alt="disc-probe">
 </picture>
 
-<h3>让普通光驱自己测出一张盘的螺旋几何，再把图片刻到 DVD-R 或 CD-R 的数据面上。整个过程不用拍照描点。</h3>
+<h3>让普通光驱自己测出一张盘的螺旋几何，再把图片刻到 DVD 或 CD 的数据面上。测盘不用拍照，校准照片由程序读，不用手工描点。</h3>
 
 [![最新版本](https://img.shields.io/github/v/release/Ashley-QwQ/disc-probe?style=flat-square&color=a8693c&label=%E7%89%88%E6%9C%AC)](https://github.com/Ashley-QwQ/disc-probe/releases/latest)
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat-square)
 ![运行平台](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20Linux-0078d6?style=flat-square)
 ![光盘](https://img.shields.io/badge/%E5%85%89%E7%9B%98-DVD%C2%B1R%20%7C%20CD--R-7262c6?style=flat-square)
 [![许可证](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
@@ -21,7 +21,9 @@
 
 ---
 
-测量只靠光驱的读取时间。从 1.0.0.0-alpha 起还有一个本地网页：测盘、设计、出图，到用手机拍照核对，都能在页面里一步步走完，见[网页](#网页)。
+下载并解压后，双击启动文件就能打开图形界面，测盘、画图、拍照校准和刻录都在里面一步步做完，见[图形界面](#图形界面)。不想装东西就用[免安装包](https://github.com/Ashley-QwQ/disc-probe/releases/latest)；命令行也能做全部步骤。
+
+测盘只靠光驱的读取时间。DVD 测完就能刻图，再刻一张检查盘用手机拍几张，可以核对和修正偏差。CD 有一个计时测不到的量，需要刻一张标靶盘来拍。
 
 大厅传真机会联网，从 [GitHub Raw](https://raw.githubusercontent.com/Ashley-QwQ/disc-probe/main/news/news.json) 或 [jsDelivr](https://cdn.jsdelivr.net/gh/Ashley-QwQ/disc-probe@main/news/news.json) 只下载报纸和附件、不上传；命令行也可用 `python -m discprobe news`，见[数据来源](docs/fax-news.md)。
 
@@ -75,9 +77,11 @@ disc-probe 让光驱来量。盘匀速转动时，一个扇区读完的时刻，
 
 这套测量只发读取类命令。测完可以直接生成 ISO，也可以导出 [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio) 预设。
 
-## 网页
+<a name="网页"></a>
 
-从 1.0.0.0-alpha 起，大多数步骤可以在本地网页里做，不用记命令。
+## 图形界面
+
+界面是一个在你电脑上运行的本地网页，不用记命令。
 
 - **打开**：解压所选免安装包。Windows 双击 `Start (Windows).bat`，Linux 运行 `bash start-linux.sh`。服务使用包内的 Python 和依赖。启动器优先打开原生窗口；Linux 的 GTK 安装方法见 [Linux 安装说明](INSTALL-linux.md)。从源码运行 `python -m discprobe app`。原生窗口不可用时会打开浏览器，也可直接运行 `python -m discprobe webui --open`。服务会打印带令牌的地址，Linux 无图形桌面时可使用该地址。首选端口为 8765，被占用时自动换到空闲端口。
 - **查看和停止**：`python -m discprobe webui status` 查看服务和光驱持锁状态，可加 `--json`。在大厅点“退出”，或运行 `python -m discprobe webui stop`。有任务时会提示正在进行的任务，`stop --force` 仅在没有光驱写入时允许。关闭原生窗口后任务继续，再次启动即可回来。前台运行 `webui` 时，关掉它的终端会停止该服务。
@@ -89,7 +93,7 @@ disc-probe 让光驱来量。盘匀速转动时，一个扇区读完的时刻，
 - **新闻传真机**：打开后获取报纸，也能查阅社区标定提示。见[手册](docs/MANUAL.md#新闻传真机与社区提示)。
 - **和 DiscImageStudio 互通**：可以导入、导出它的预设，继续用它设计和刻录。
 
-这是 alpha 版。检查盘的图案目前只按 RITEKF1 DVD-R 选过；哪些手机、系统和流程实际测过，见这一版的发布说明。灯下视图里的颜色和特效只是预览，不代表刻出来的颜色。
+检查盘的图案是按 RITEKF1 DVD-R 选的；一批 MCC 03RG20 的检查盘也用手机读出来了，其他盘还没有确认。哪些手机、系统和流程实际测过，见[发布说明](https://github.com/Ashley-QwQ/disc-probe/releases/latest)。灯下视图里的颜色和特效只是预览，不代表刻出来的颜色。
 
 同一个发布版里还有两个独立的包。**Disc Lab** 是虚拟光驱练习台，没有光驱也能把全流程模拟走一遍。**Disc Neo** 是纹理和色卡的预览数据，解压后双击 `index.html` 就能离线浏览；里面的颜色是模型预测，不是实拍。
 
@@ -101,7 +105,7 @@ disc-probe 让光驱来量。盘匀速转动时，一个扇区读完的时刻，
 
 要准备同一批的空盘。最少要几张：DVD 2 张（测量、刻图），CD 3 张（测量、标定、刻图），这是一次就刻对的情况。网页按 3 张来安排：测量盘、检查盘（拍照看偏了多少）、成品；误差大时第 4 张才是成品。3 张是目标，不是保证。照片拍坏了只要重拍，不用重刻。测量盘刻好后不能再刻图，但可以留着，同一批的盘以后不用再刻一张。另外需要 Windows 或 Linux 和一台能刻录的光驱。使用源码、core 包或通用 wheel 时，需另外准备 Python 3.11 或更新版本。macOS 见[实践报告表](#有实践报告的光驱)下方的移植版本。下面以 DVD 为例，CD 见后面的 [CD 路线](#cd-路线)。
 
-也可以不用 git，到 [Releases](https://github.com/Ashley-QwQ/disc-probe/releases) 下载打包好的版本（1.0.0.0-alpha 是预发布版，不显示为 Latest）：
+也可以不用 git，到 [Releases](https://github.com/Ashley-QwQ/disc-probe/releases) 下载打包好的版本，选标着 Latest 的那一个：
 
 - **免安装包**：只用 Windows x86_64 选 `disc-probe-<版本>-win64.zip`（<!-- size:win64 -->约 120 MB<!-- /size -->），只用 Linux x86_64 选 `disc-probe-<版本>-linux-x86_64.zip`（<!-- size:linux-x86_64 -->约 165 MB<!-- /size -->），两个平台都用或不确定时选 `disc-probe-<版本>-full.zip`（<!-- size:full -->约 270 MB<!-- /size -->）。包内自带所选平台的 Python 3.13 和依赖。Linux 需要 glibc 2.28 或更新。
 - `core`：只有 disc-probe，要你已经装好 Python。解压后在文件夹里运行 `python -m pip install -r requirements.txt`，再运行下面的 `selftest`。
@@ -110,7 +114,7 @@ Windows 上用管理员身份打开终端，安装依赖，并用模拟驱动器
 
 Linux 上经 `SG_IO` 直接给 `/dev/sr0` 发命令，不需要额外的包，`--drive` 写 `/dev/sr0`（或 `sr0`）。用户要能读写这个设备，通常加入 `cdrom` 组即可。盘被自动挂载也能测，不用先卸载；`/dev/sr0` 被别的程序独占时，程序会改用对应的 `/dev/sgN`。`timing` 和 `geo` 会尝试实时调度（`SCHED_FIFO`），这需要 root 或 `CAP_SYS_NICE`，做不到就退回普通优先级。`--transport` 只在 Windows 上有意义。
 
-本次 Linux 验证使用的机器没有光驱。实盘读取、刻录以及网页发起的刻录均未实测。若程序回退到 `/dev/sgN`，用户也需要读写该设备的权限。
+我们自己的 Linux 机器没有光驱，没测过实盘，也没从界面里刻过盘。已有用户在 Linux 上测盘并刻图成功，见[实践报告表](#有实践报告的光驱)。若程序回退到 `/dev/sgN`，用户也需要读写该设备的权限。
 
 ```bash
 git clone https://github.com/Ashley-QwQ/disc-probe
