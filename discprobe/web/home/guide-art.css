@@ -29,7 +29,7 @@
 :root[data-theme="dark"] .ga .ga-wrong { stroke: #e2705c; }
 .ga .ga-right-mark { stroke: var(--ink); }
 .ga-light { fill: var(--copper); opacity: .22; }
-.ga text { fill: var(--ink); font: 600 28px var(--font); }
+.ga text { fill: var(--ink); font: 600 30px var(--font); paint-order: stroke; stroke: var(--paper); stroke-width: 6px; }
 /* how to photograph the check disc: wrong, right */
 .sg-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .sg-pair figure { margin: 0; text-align: center; }

@@ -89,7 +89,7 @@
   .sg-bar { flex-wrap: wrap; gap: 12px; }
   .sg-bar h2 { order: 1; flex: 0 0 100%; }
   .sg-bar [data-act="close"] { margin-left: auto; }
-  .ga-look text { font-size: 34px; }
+  .ga-look text { font-size: 36px; }
   .sg-discs { gap: 28px; }
   .sg-discs li { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .sg-foot { flex-direction: column; align-items: stretch; gap: 12px; padding-top: 12px; }
