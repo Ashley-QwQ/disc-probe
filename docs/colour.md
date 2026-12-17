@@ -18,7 +18,7 @@ These photos show a real colour test disc. Several colours are visible together,
 
 ## In the web app
 
-The screenshots show the paper theme and a Disc Lab virtual drive. On real hardware, use a blank DVD-R from the batch you measured with the same drive. [Open the web app](../README.en.md#web-page) as described in the README.
+The screenshots show the paper theme and a Disc Lab virtual drive. On real hardware, use a blank DVD-R from the batch you measured with the same drive. [Open the web app](../README.en.md#graphical-interface) as described in the README.
 
 1. In the lobby, choose **New work**.
 

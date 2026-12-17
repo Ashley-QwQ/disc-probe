@@ -31,19 +31,19 @@ DISC_PROBE_WINDOW_PYTHON=~/.venvs/disc-probe-window/bin/python bash start-linux.
 
 这些安装方式需要 Python 3.11 或更新版本。离线使用时，提前准备与架构、
 Python ABI 和 glibc 兼容的 NumPy、Pillow、SciPy 和 headless OpenCV wheel。
-下面以 `1.0.0.0-alpha` 的 wheel 为例，文件名按 PEP 440 写作 `1.0.0.0a0`。使用其他发布版本时，把命令中的 wheel 文件名换成下载的实际名称。
+下面以 `1.0.1` 的 wheel 为例。使用其他发布版本时，把命令中的 wheel 文件名换成下载的实际名称。
 
 把发行 wheel 和匹配的依赖 wheel 放进 `wheelhouse/`，可离线安装：
 
 ```sh
-pipx install --pip-args='--no-index --find-links=wheelhouse' ./disc_probe-1.0.0.0a0-py3-none-any.whl
+pipx install --pip-args='--no-index --find-links=wheelhouse' ./disc_probe-1.0.1-py3-none-any.whl
 ```
 
 也可以用全新虚拟环境（系统需要提供 `python3-venv`）：
 
 ```sh
 python3 -m venv dp-venv
-dp-venv/bin/python -m pip install --no-index --find-links=wheelhouse ./disc_probe-1.0.0.0a0-py3-none-any.whl
+dp-venv/bin/python -m pip install --no-index --find-links=wheelhouse ./disc_probe-1.0.1-py3-none-any.whl
 dp-venv/bin/disc-probe version --json
 dp-venv/bin/disc-probe selftest
 ```
@@ -63,7 +63,7 @@ pip（22.3 或更新版）仅充当安装器，目标仍是全新隔离环境：
 
 ```sh
 python3 -m venv --without-pip dp-new-venv
-~/dp-venv/bin/python -m pip --python dp-new-venv install --no-index --find-links=wheelhouse ./disc_probe-1.0.0.0a0-py3-none-any.whl
+~/dp-venv/bin/python -m pip --python dp-new-venv install --no-index --find-links=wheelhouse ./disc_probe-1.0.1-py3-none-any.whl
 ```
 
 上例不会把旧 venv 的 NumPy 等已安装依赖复用到新环境，仍需全部依赖 wheel。
@@ -78,7 +78,7 @@ python3 -m venv --without-pip dp-new-venv
 | CD 介质和速度检查 | `wodim`（内置 CD 路径也需要它，不能只装 `cdrdao`） |
 
 当前内置 `burn` 只接受 DVD / CD；BD 需走生成镜像后的外部刻录步骤，
-本次 Linux 验证机器没有光驱，实盘读取、刻录和网页发起刻录均未实测。
+我们自己的 Linux 机器没有光驱，没测过实盘，也没从界面里刻过盘。已有用户在 Linux 上测盘并刻图成功，见 [README 的实践报告表](README.md#有实践报告的光驱)。
 Linux 用户需有 `/dev/sr*` 的读写权限，通常加入 `cdrom` 组后重新登录：
 
 ```sh

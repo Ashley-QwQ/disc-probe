@@ -7,10 +7,10 @@
 <img src="docs/showcase/banner_light.png" width="100%" alt="disc-probe">
 </picture>
 
-<h3>disc-probe uses an ordinary optical drive to measure the spiral geometry of a disc, then burns pictures onto the data side of DVD-R or CD-R. You don't need to take photos or mark points by hand.</h3>
+<h3>disc-probe uses an ordinary optical drive to measure the spiral geometry of a disc, then burns pictures onto the data side of DVDs and CDs. Measuring needs no photos, and calibration photos are read for you, with no points to mark by hand.</h3>
 
 [![Release](https://img.shields.io/github/v/release/Ashley-QwQ/disc-probe?style=flat-square&color=a8693c&label=Release)](https://github.com/Ashley-QwQ/disc-probe/releases/latest)
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-0078d6?style=flat-square)
 ![Discs](https://img.shields.io/badge/Discs-DVD%C2%B1R%20%7C%20CD--R-7262c6?style=flat-square)
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
@@ -21,7 +21,9 @@
 
 ---
 
-The measurement comes from the drive's read timing alone. Since 1.0.0.0-alpha there is also a local web page that walks you through measuring, designing, making the image and checking the result with phone photos; see [Web page](#web-page).
+Download and unpack it, double-click the start file, and a graphical interface walks you through measuring the disc, designing the picture, calibrating with photos and burning; see [Graphical interface](#graphical-interface). The [portable packages](https://github.com/Ashley-QwQ/disc-probe/releases/latest) need no installation, and every step also works from the command line.
+
+Measuring uses the drive's read timing alone. A DVD is ready for a picture after that; to check and correct what is left, burn a check disc and take a few phone photos of it. A CD has one value that timing cannot measure, so it needs a target disc to photograph.
 
 The lobby news fax goes online to [GitHub Raw](https://raw.githubusercontent.com/Ashley-QwQ/disc-probe/main/news/news.json) or [jsDelivr](https://cdn.jsdelivr.net/gh/Ashley-QwQ/disc-probe@main/news/news.json), downloading papers and assets only, with no uploads; the CLI also supports `python -m discprobe news`. See [news sources](docs/fax-news.md).
 
@@ -75,9 +77,11 @@ disc-probe has the drive measure this instead. On a disc spinning at constant sp
 
 The measurement only sends read commands. Its result can go straight into a burnable ISO or be exported as a [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio) preset.
 
-## Web page
+<a name="web-page"></a>
 
-Since 1.0.0.0-alpha most steps can be done in a local web page, with no commands to remember.
+## Graphical interface
+
+The interface is a local web page that runs on your own computer, with no commands to remember.
 
 - **Open it**: extract your portable package. On Windows, double-click `Start (Windows).bat`. On Linux, run `bash start-linux.sh` from the extracted folder. Both platforms use the bundled Python and dependencies for the service. The launcher opens a native window when available. See [Linux installation](INSTALL-linux.md) for GTK. From source, run `python -m discprobe app`. The default browser opens if the window runtime is unavailable. To choose the browser directly, run `python -m discprobe webui --open`. The service prints an address with a session token, which you can use on headless Linux. It prefers port 8765 and picks a free port if that one is occupied.
 - **Check or stop it**: run `python -m discprobe webui status` to see the service and drive lock holders. Add `--json` for JSON. To stop, use Quit in the lobby or run `python -m discprobe webui stop`. The command reports any active tasks. `stop --force` is allowed only when no optical disc is being written. Desktop jobs continue when the window closes. Reopen it to return. With a foreground `webui` launch, closing its console stops the service.
@@ -89,7 +93,7 @@ Since 1.0.0.0-alpha most steps can be done in a local web page, with no commands
 - **News fax**: fetch the paper and browse community calibration hints. See the [manual](docs/MANUAL.en.md#news-fax-and-community-hints).
 - **Works with DiscImageStudio**: import and export its presets and keep designing and burning there.
 
-This is an alpha. The check disc's pattern has only been chosen for RITEKF1 DVD-R so far; which phones, systems and steps were actually tested is in this release's notes. Colours and effects in the lamp view are a preview, not the colours you will get on the disc.
+The check disc's pattern was chosen on RITEKF1 DVD-R. Check discs from one batch of MCC 03RG20 were also read with a phone; other discs are not confirmed yet. The [release notes](https://github.com/Ashley-QwQ/disc-probe/releases/latest) list which phones, systems and steps were actually tested. Colours and effects in the lamp view are a preview, not the colours you will get on the disc.
 
 The same release has two separate packages. **Disc Lab** is a practice bench with a virtual drive, so you can walk through the whole process without a drive. **Disc Neo** is preview data for textures and colour cards; unpack it and double-click `index.html` to browse offline. Its colours are model predictions, not photographs.
 
@@ -101,7 +105,7 @@ The steps below use the command line.
 
 You need blank discs from the same batch. The minimum, when everything is right first time, is 2 for DVD (measuring, picture) and 3 for CD (measuring, calibration, picture). The web page plans for 3: the measuring disc, a check disc you photograph to see how far off it is, and the picture; if the error is large, disc 4 is the picture. 3 is a goal, not a promise. A bad photo is retaken, not re-burned. The measuring disc can't take a picture afterwards, but keep it: other discs of that batch don't need a new one. You also need Windows or Linux and a drive that can burn. For source, core, or wheel installs, provide Python 3.11 or later. For macOS, see the port listed under the [table of reports](#drives-with-hands-on-reports). The steps below are for DVD. For CD, see the [CD route](#cd-route) further down.
 
-You can also skip git and download a package from [Releases](https://github.com/Ashley-QwQ/disc-probe/releases) (1.0.0.0-alpha is a pre-release, so it is not marked Latest):
+You can also skip git and download a package from [Releases](https://github.com/Ashley-QwQ/disc-probe/releases). Pick the one marked Latest:
 
 - **Portable downloads**. Choose `disc-probe-<version>-win64.zip` (<!-- size:win64 -->about 120 MB<!-- /size -->) for Windows x86_64, `disc-probe-<version>-linux-x86_64.zip` (<!-- size:linux-x86_64 -->about 165 MB<!-- /size -->) for Linux x86_64, or `disc-probe-<version>-full.zip` (<!-- size:full -->about 270 MB<!-- /size -->) if you use both platforms or are unsure. Each platform comes with its own Python 3.13 and dependencies. Linux requires glibc 2.28 or later.
 - `core`: disc-probe alone, for a machine that has Python. Unpack it, run `python -m pip install -r requirements.txt` in the folder, then the `selftest` below.
@@ -110,7 +114,7 @@ On Windows, open a terminal as administrator, install the dependencies, and chec
 
 On Linux, commands go straight to `/dev/sr0` through `SG_IO`, with no extra packages; pass `--drive /dev/sr0` (or `sr0`). Your user needs read and write access to the device, usually by joining the `cdrom` group. A disc that was mounted automatically can stay mounted; if another program holds `/dev/sr0` exclusively, the tool falls back to the matching `/dev/sgN`. `timing` and `geo` try real-time scheduling (`SCHED_FIFO`), which needs root or `CAP_SYS_NICE`, and otherwise run at normal priority. `--transport` only applies on Windows.
 
-The Linux test machines have no optical drives. Disc reading, burning, and burning from the web UI await hardware testing. If the program falls back to `/dev/sgN`, your user also needs read and write access to that device.
+Our own Linux machines have no optical drive, so we have not tested real discs there or burned from the interface. Users have measured discs and burned pictures on Linux; see the [table of reports](#drives-with-hands-on-reports). If the program falls back to `/dev/sgN`, your user also needs read and write access to that device.
 
 ```bash
 git clone https://github.com/Ashley-QwQ/disc-probe
