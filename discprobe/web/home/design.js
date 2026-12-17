@@ -826,7 +826,9 @@ function fit() {
   V.s = Math.min(focus.w - 64 * side, focus.h - top - bottom) * 0.92 / 120;
   V.cx = focus.x + focus.w / 2 + 20 * side;
   V.cy = focus.y + top + (focus.h - top - bottom) / 2;
-  settleView();editor?.invalidate();
+  // Fitting only changes the view. The lamp status can wrap and resize the
+  // dock as a frame arrives. Invalidating the work here would restart it.
+  settleView();
   draw(); queueCompose();
 }
 let motion=null,motionTimer;
@@ -1083,9 +1085,9 @@ function paintNow() {
 function draw() {
   if (drawQueued || !canPaint()) return;
   drawQueued = true;
-  const run = () => { if (drawQueued) paintNow(); };
-  requestAnimationFrame(run);
-  setTimeout(run, 60);                      // a hidden page gets no animation frames
+  // A timeout from an earlier frame can otherwise paint the next frame's
+  // work early. Hidden pages don't paint and resume with the next frame.
+  requestAnimationFrame(() => { if (drawQueued) paintNow(); });
 }
 const cssVar = (n) => getComputedStyle(root).getPropertyValue(n).trim();
 function annulus(g, a, b) {
@@ -1153,7 +1155,7 @@ function paintPictures(g, face, face2) {
   // What falls outside the disc stays visible until the final desk mask is drawn.
   for (let i = reuse ? split : 0; i < layers.length; i++) {
     const L = layers[i];
-    if (i === split && key && !reuse) {
+    if (i === split && key && !reuse && W.lastBaseKey === key) {
       const canvas = base?.canvas ?? document.createElement("canvas");
       canvas.width = g.canvas.width; canvas.height = g.canvas.height;
       canvas.getContext("2d").drawImage(g.canvas, 0, 0);
@@ -1168,6 +1170,9 @@ function paintPictures(g, face, face2) {
     g.drawImage(rasterSource(L), -L.width * V.s / 2, -hh / 2, L.width * V.s, hh);
     g.restore();
   }
+  // Copying the full canvas forces pending draws to finish. Wait until the
+  // same backdrop is needed twice, so continuous zoom and pan skip the copy.
+  W.lastBaseKey = key;
 }
 function paintCanvas() {
   if (!W || !S) return;
@@ -3168,6 +3173,7 @@ export function start(homeApi, { fly = true, plan = null, newPlan = false, file 
   if (!layerSelectMedia.matches && S.selectLayers) setLayerSelectionMode(false);
   plans.splice(0, plans.length, S, ...plans.filter((P) => P !== S));
   if (!fromWork) api.rememberBatch?.(S.item);
+  editor?.invalidate(); // the workspace can be reused for a different plan
   useMeasured(geoChoice(S, api.catalogue?.(S.media) ?? [], null));
   const layout = !W ? parkedWorkspace : null;
   if (!W) build();

@@ -191,10 +191,17 @@ const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
   assert.equal(nodes.sent.children.length,2);
   const [newest,older]=nodes.sent.children;
   assert.equal(newest.dataset.stage,'reading');assert.equal(older.dataset.stage,'retake');
+  const retry = older.children.at(-1).children[0];
+  state.answer.body.analysis.seconds = 6;
+  await context.poll();
+  assert.equal(nodes.sent.children[0], newest);
+  assert.match(newest.innerText, /6 秒/);
+  assert.equal(nodes.sent.children[1].children.at(-1).children[0], retry);
   assert.match(older.innerText,/换个角度/);assert.match(older.innerText,/重拍/);assert.doesNotMatch(older.innerText,/Retake/);
   assert.equal(nodes.empty.hidden,true);
   // The computer's photo step is closed: say so instead of "reading".
   state.answer.body={...state.answer.body,analysis:null,desk_age:60};await context.poll();
+  assert.equal(newest.dataset.stage, 'waiting');
   assert.match(nodes.overall.innerText,/照片已存在电脑上.*拍照”这一步没打开.*自动读取/);
   // The run moved on: the old link never joins the new run.
   state.answer.body={...state.answer.body,desk_elsewhere:true};await context.poll();

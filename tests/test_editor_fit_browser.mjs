@@ -227,6 +227,17 @@ try {
     })()`);
     assert.ok(rows[0].height>0 && rows[0].bottom+3<=rows[1].top && rows[1].bottom<rows[2].top);
     assert.ok(rows[3].left>=0 && rows[3].right<=390);
+    // A wrapped lamp status changes the dock height without changing the work.
+    // Refitting must not discard the just-completed frame and start it over.
+    await run("window.fixtureLanguage = 'zh'");
+    await select('lamp');
+    await until('actions.editor.lamp?.stats.some(f => f.fine)', 1200);
+    await frame();
+    const revision = await run('actions.editor.revision');
+    await run("actions.editor.h.dom().viewDock.style.paddingTop = '24px'");
+    await frame();
+    assert.equal(await run('actions.editor.revision'), revision);
+    await until('actions.editor.lamp.phase === "ready"', 1200);
   }
   for (const [width, height] of dimensions) {
     const size = `${width}x${height}`;

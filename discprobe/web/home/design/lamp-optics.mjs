@@ -141,8 +141,23 @@ export class LampFrame {
     const d0 = T.d0, dinv = 1 / T.dstep, dn = T.dn, xyz = T.xyz, cmf = T.cmf, c0 = T.c0, cinv = 1 / T.cstep, cnn = T.cn;
     const rainGain = c.RAINBOW_GAIN, glareGain = c.GLARE_GAIN, zod = c.ZERO_ORDER_DARK, pitch = c.PITCH_UM * 1000;
     const glareW = .12 * lampAng, ca = cov.a, cb = cov.b, cw = cov.w;
+    // Only the displayed ring and the 24–58 mm exposure sample need light.
+    // A pixel's samples are within half its diagonal of the centre. Leave
+    // the boundary pixels on the full path, including Float32 rounding.
+    const margin = 85 / size + .00001;
+    const innerLimit = Math.min(c.HUB_MM, 24) - margin, outerLimit = Math.max(this.edge, 58) + margin;
     for (let py = y0; py < y1; py++) {
       for (let px = x0; px < x1; px++) {
+        const o = offset + (py - y0) * size + px - x0;
+        if (!delta && !diffractionOnly) {
+          const x = (px + .5) * k * step - 60, y = 60 - (py + .5) * k * step;
+          const r = Math.sqrt(x * x + y * y);
+          if ((r < innerLimit && Math.abs(r - 7.5) > margin) ||
+              (r > outerLimit && Math.abs(r - 60) > margin)) {
+            rs[o] = r;
+            continue;
+          }
+        }
         let R = 0, G = 0, B = 0, rsum = 0, gmax = 0;
         for (let sy = 0; sy < k; sy++) {
           const y = 60 - (py * k + sy + .5) * step;
@@ -215,7 +230,6 @@ export class LampFrame {
             if (wg > gmax) gmax = wg;
           }
         }
-        const o = offset + (py - y0) * size + px - x0;
         rgb[o * 3] = R / kk; rgb[o * 3 + 1] = G / kk; rgb[o * 3 + 2] = B / kk;
         rs[o] = rsum / kk; clear[o] = gmax < .01 ? 1 : 0;
       }

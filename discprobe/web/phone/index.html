@@ -215,7 +215,7 @@
   try { mine = new Set(JSON.parse(sessionStorage.getItem(storageKey) || '[]')); } catch { mine = new Set(); }
   if (mine.size) $('tips').open = false;
   const remember = () => { try { sessionStorage.setItem(storageKey, JSON.stringify([...mine])); } catch { /* private mode */ } };
-  const thumbs = new Map();
+  const photoRows = new Map();
   let listing = {photos: []}, pending = [], blocked = null, link = 'ok', polling = false, failures = 0, timer, lastSig = '', freshId = null;
 
   // ---- problems the person can recover from -------------------------------------------------------
@@ -298,16 +298,19 @@
   const LINK = {ok: ['已连上你的电脑', 'Connected to your computer'], offline: ['手机没联网', 'Phone is offline'],
     unreachable: ['连不上电脑', 'Cannot reach the computer'], expired: ['链接已失效', 'Link expired'], gone: ['标定已不在', 'Calibration gone']};
   let connected = false;
+  function updateText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
   function render() {
     showProblem(link === 'ok' ? null : link);
     const state = $('link');
     if (state) {
       const words = link === 'ok' ? (connected ? LINK.ok : ['正在连接电脑…', 'Connecting…']) : LINK[link];
       state.dataset.state = link === 'ok' ? (connected ? 'ok' : 'wait') : 'bad';
-      state.textContent = lang === 'zh' ? words[0] : words[1];
+      updateText(state, lang === 'zh' ? words[0] : words[1]);
     }
     const count = $('count');
-    if (count) count.textContent = (listing.photos || []).length ? (lang === 'zh' ? `电脑已收到 ${listing.photos.length} 张` : `${listing.photos.length} on the computer`) : '';
+    if (count) updateText(count, listing.photos?.length ? (lang === 'zh' ? `电脑已收到 ${listing.photos.length} 张` : `${listing.photos.length} on the computer`) : '');
     for (const input of inputs) { input.disabled = !!blocked; input.closest('.pick').classList.toggle('disabled', !!blocked); }
     const photos = listing.photos || [];
     const adoption = adoptionWords(listing.adoption || {}, photos);
@@ -325,31 +328,50 @@
     }
     const sig = JSON.stringify([adoption.title, sub, link]);
     if (sig !== lastSig) { lastSig = sig; const detail = both(sub, 'span'); detail.className = 'sub'; overall.replaceChildren(both(adoption.title, 'b'), detail); }
-    $('sent').replaceChildren(...[...photos].reverse().map(photoItem));
+    const sent = $('sent'), rows = [...photos].reverse().map(photoItem);
+    if (rows.length !== sent.children.length || rows.some((row, i) => row !== sent.children[i])) {
+      sent.replaceChildren(...rows);
+      const ids = new Set(photos.map(p => p.id));
+      for (const id of photoRows.keys()) if (!ids.has(id)) photoRows.delete(id);
+    }
     $('empty').hidden = photos.length > 0 || pending.length > 0;
     renderTransfers();
   }
   function photoItem(photo) {
-    const s = photoStage(photo, listing), li = document.createElement('li');
-    li.dataset.stage = s.stage; li.dataset.id = photo.id;
-    if (photo.id === freshId) li.classList.add('fresh');
-    // One image element per photo for the page's life: polls redraw the words, never reload the picture.
-    let img = thumbs.get(photo.id);
-    if (!img) {
-      img = document.createElement('img'); img.className = 'thumb'; img.alt = '';
+    const s = photoStage(photo, listing);
+    // Keep the thumbnail and the focused retake button in place across polls.
+    let item = photoRows.get(photo.id);
+    if (!item) {
+      const li = document.createElement('li'), img = document.createElement('img');
+      li.dataset.id = photo.id;
+      img.className = 'thumb'; img.alt = '';
       img.src = photo.url + '?token=' + encodeURIComponent(config.token);
       img.addEventListener('error', () => { img.style.visibility = 'hidden'; }, {once: true});
-      thumbs.set(photo.id, img);
+      item = {li, img};
+      photoRows.set(photo.id, item);
     }
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = (mine.has(photo.id) ? '' : lang === 'zh' ? '另一台设备 · ' : 'Another device · ') + photo.name;
-    li.append(img, name, both(s.act, 'span'), both(s.why, 'p'));
-    li.children[2].className = 'act'; li.children[3].className = 'why';
-    if (s.when.zh) { const w = document.createElement('p'); w.className = 'when'; w.textContent = line(s.when); li.append(w); }
-    if (s.stage === 'retake' || s.stage === 'failed' || s.stage === 'outlier') {
-      const row = document.createElement('div'); row.className = 'row';
-      const retake = document.createElement('button'); retake.type = 'button'; retake.textContent = lang === 'zh' ? '重拍' : 'Retake'; retake.disabled = !!blocked;
-      retake.onclick = () => $('camera').click(); row.append(retake); li.append(row);
+    const {li, img} = item;
+    if (li.dataset.stage !== s.stage || !!item.when !== !!s.when.zh) {
+      li.dataset.stage = s.stage;
+      item.name = document.createElement('span'); item.name.className = 'name';
+      item.act = document.createElement('span'); item.act.className = 'act';
+      item.why = document.createElement('p'); item.why.className = 'why';
+      li.replaceChildren(img, item.name, item.act, item.why);
+      item.when = item.retake = null;
+      if (s.when.zh) { item.when = document.createElement('p'); item.when.className = 'when'; li.append(item.when); }
+      if (s.stage === 'retake' || s.stage === 'failed' || s.stage === 'outlier') {
+        const row = document.createElement('div'); row.className = 'row';
+        const retake = item.retake = document.createElement('button'); retake.type = 'button'; retake.textContent = lang === 'zh' ? '重拍' : 'Retake';
+        retake.onclick = () => $('camera').click(); row.append(retake); li.append(row);
+      }
     }
+    li.classList.toggle('fresh', photo.id === freshId);
+    const name = (mine.has(photo.id) ? '' : lang === 'zh' ? '另一台设备 · ' : 'Another device · ') + photo.name;
+    updateText(item.name, name);
+    updateText(item.act, line(s.act));
+    updateText(item.why, line(s.why));
+    if (item.when) updateText(item.when, line(s.when));
+    if (item.retake && item.retake.disabled !== !!blocked) item.retake.disabled = !!blocked;
     return li;
   }
   let transfersVisible = false;
