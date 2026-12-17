@@ -36,6 +36,7 @@ if _READER not in _READER_SIGNS:
     raise ValueError('DISCPROBE_PCAL_READER must be v1 or v2')
 
 CANDIDATE = os.environ.get('DISCPROBE_PCAL_CANDIDATE') == '1'
+SPARSE = os.environ.get('DISCPROBE_PCAL_SPARSE') == '1'
 
 # Votes undo the integer roll and add back the sub-sample part of the predicted angle. The frozen reader
 # adds it (+1), which counts it twice: the recovered angle is p + lag + (p - q) where it should be
@@ -273,7 +274,7 @@ def _radial_profile(lg_small, H, radii):
     return prof, coh, float(m.mean())
 
 
-def _line_votes(x, y, dx, dy, ts, x0, y0, cell, nx, ny, block=64):
+def _line_votes(x, y, dx, dy, ts, x0, y0, cell, nx, ny, block=64, *, crop=False):
     """How many points (x + dx t, y + dy t) fall in each cell of an ny by nx grid, as float32.
 
     Cell numbers are made a few lines at a time, so the work stays in the processor cache. Only the cells the
@@ -301,8 +302,20 @@ def _line_votes(x, y, dx, dy, ts, x0, y0, cell, nx, ny, block=64):
         row[:n] += col[:n]
         np.subtract(row[:n], left, out=cells[a:a + n])
     count = np.bincount(cells.ravel(), minlength=width * height).reshape(height, width)
-    acc = np.zeros((ny, nx), np.float32)
     inside = count[max(0, -top):max(0, ny - top), max(0, -left):max(0, nx - left)]
+    if crop:
+        # Leave the full row width for OpenCV. Beyond the reachable rows the
+        # votes are zero. Keep the blur support (sigma 1.2) plus the entire
+        # 30-cell neighbourhood used for the floor, clipped at true edges.
+        start = max(0, top - 40)
+        stop = min(ny, top + height + 40)
+        if inside.size:
+            acc = np.zeros((stop - start, nx), np.float32)
+            y, x = max(0, top) - start, max(0, left)
+            acc[y:y + inside.shape[0], x:x + inside.shape[1]] = inside
+            return acc, start
+        return np.zeros((1, nx), np.float32), 0
+    acc = np.zeros((ny, nx), np.float32)
     acc[max(0, top):max(0, top) + inside.shape[0], max(0, left):max(0, left) + inside.shape[1]] = inside
     return acc
 
@@ -341,7 +354,11 @@ def concentric_hough(grey, max_edges=7000, seed=2):
         gxr, gyr = gxr / n, gyr / n
         x0, y0 = -2.0 * max(h, w), -4.0 * max(h, w)
         nx, ny = int(4 * max(h, w) / cell), int(8 * max(h, w) / cell)
-        acc = _line_votes(rx, ry, gxr, gyr, ts, x0, y0, cell, nx, ny)
+        if SPARSE:
+            acc, row = _line_votes(rx, ry, gxr, gyr, ts, x0, y0, cell, nx, ny, crop=True)
+            y0 += row * cell
+        else:
+            acc = _line_votes(rx, ry, gxr, gyr, ts, x0, y0, cell, nx, ny)
         acc = cv2.GaussianBlur(acc, (0, 0), 1.2)
         j = int(acc.argmax())
         jy, jx = np.unravel_index(j, acc.shape)
@@ -557,7 +574,13 @@ def _ring_means(pol):
     m = np.isfinite(pol)
 
     def mean(a):
-        part = a.reshape(len(a), 48, 15, -1).sum(2, dtype=np.float64)     # exact: 30 float32 logs fit a double
+        if SPARSE and a.shape[-1] == 3:
+            # Reduce adjacent RGB triples in one pass. OpenCV needs bytes
+            # for the mask. Both sums still use double precision.
+            src = a.view(np.uint8) if a.dtype == bool else a
+            part = cv2.reduce(src.reshape(-1, 15, 3), 1, cv2.REDUCE_SUM, dtype=cv2.CV_64F).reshape(len(a), 48, 3)
+        else:
+            part = a.reshape(len(a), 48, 15, -1).sum(2, dtype=np.float64)  # exact: 30 float32 logs fit a double
         return ((part + np.roll(part, 1, 1)) / 30).astype(np.float32)
 
     s, d = mean(np.where(m, pol, 0).astype(np.float32)), mean(m)
@@ -746,6 +769,14 @@ def scan_L(G, good, T_hp, radii, Ls, kmax=300, nsec=16):
     best = np.zeros(len(Ls))
     best_c = np.zeros(len(Ls))
     ph_k = k[None, :] / r2[:, None]
+    if SPARSE and kmax > 0 and np.isfinite(F).all():
+        # The alignment rings and their guards have no angular contrast.
+        # Keep the order of the remaining rows and sum along the same
+        # non-contiguous axis. Leave the FFTs and template norm untouched.
+        active = np.flatnonzero(Tf.any(axis=1))
+        if 0 < len(active) < nr2:
+            F = np.take(F, active, axis=2)
+            ph_k = ph_k[active]
     for i, L in enumerate(Ls):
         ph = np.exp(1j * L * ph_k).astype(np.complex64)
         X = (F * ph).sum(2)                                              # (3, nsec, k)
