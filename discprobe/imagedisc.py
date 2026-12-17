@@ -252,14 +252,23 @@ CHUNK = 2048
 _COL = (12 + np.arange(dvd.SECTOR_BYTES)) % 172
 
 
-def _hash(lbas: np.ndarray, salt: int) -> np.ndarray:
-    """Deterministic pseudo-random uint64 per (sector, byte) (splitmix64 finaliser)."""
+def _hash_positions(positions: np.ndarray, salt: int) -> np.ndarray:
+    """SplitMix64 at absolute user-byte positions, independent of chunk boundaries."""
     with np.errstate(over="ignore"):
-        x = (lbas[:, None].astype(np.uint64) * np.uint64(2048) + np.arange(dvd.SECTOR_BYTES, dtype=np.uint64)[None, :]
-             + np.uint64(salt) * np.uint64(0x9E3779B97F4A7C15))
-        x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
-        x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
-    return x ^ (x >> np.uint64(31))
+        x = positions + np.uint64(salt) * np.uint64(0x9E3779B97F4A7C15)
+        x ^= x >> np.uint64(30)
+        x *= np.uint64(0xBF58476D1CE4E5B9)
+        x ^= x >> np.uint64(27)
+        x *= np.uint64(0x94D049BB133111EB)
+        x ^= x >> np.uint64(31)
+    return x
+
+
+def _random_bytes(spec, positions):
+    if spec == "RND":
+        return _hash_positions(positions, 1).astype(np.uint8)
+    pool = np.array([int(b, 16) for b in spec[4:].split(",")], np.uint8)
+    return pool[_hash_positions(positions, 2) % np.uint64(len(pool))]
 
 
 def texture_bytes(spec: str, lbas: np.ndarray) -> np.ndarray:
@@ -267,11 +276,9 @@ def texture_bytes(spec: str, lbas: np.ndarray) -> np.ndarray:
     "A5" one byte; "8B00" a byte sequence repeated along each row; "RND" random bytes;
     "MIX:92,4F" a random choice from the listed bytes."""
     n = len(lbas)
-    if spec == "RND":
-        return (_hash(lbas, 1) & np.uint64(0xFF)).astype(np.uint8)
-    if spec.startswith("MIX:"):
-        pool = np.array([int(b, 16) for b in spec[4:].split(",")], np.uint8)
-        return pool[(_hash(lbas, 2) % np.uint64(len(pool))).astype(np.int64)]
+    if spec == "RND" or spec.startswith("MIX:"):
+        positions = lbas[:, None].astype(np.uint64) * dvd.SECTOR_BYTES + np.arange(dvd.SECTOR_BYTES, dtype=np.uint64)
+        return _random_bytes(spec, positions)
     seq = np.frombuffer(bytes.fromhex(spec), np.uint8)
     return np.broadcast_to(seq[_COL % len(seq)], (n, dvd.SECTOR_BYTES)).copy()
 
@@ -419,10 +426,23 @@ def _sector_q(design, texs, u, v, bit_mm, lba0, count, correction, media="dvd"):
         if step == 1:
             return groups
         return np.broadcast_to(groups[:, :, None], (*groups.shape, step)).copy().reshape(count, dvd.SECTOR_BYTES)
-    labels = np.repeat(samples.astype(np.int64),
-                       step, axis=1)
-    stack = np.stack([texture_bytes(t, lbas) for t in texs])
-    return np.take_along_axis(stack, labels[None], 0)[0]
+    # A repeating texture has the same phase at a given column in every
+    # sector. Gather whole groups from one sector per texture, then fill
+    # only the groups that actually call for random data.
+    table = np.stack([texture_bytes(spec, np.array([0]))[0] for spec in texs])
+    columns = dvd.SECTOR_BYTES // step
+    labels = samples.astype(np.int64, copy=False)
+    groups = table.reshape(len(texs), columns, step)[labels, np.arange(columns)].reshape(-1, step)
+    for i, spec in enumerate(texs):
+        if spec != "RND" and not spec.startswith("MIX:"):
+            continue
+        at = np.flatnonzero(labels == i)
+        # Bound the uint64 scratch space even in an all-random band.
+        offsets = np.uint64(lba0) * np.uint64(dvd.SECTOR_BYTES) + np.arange(step, dtype=np.uint64)
+        for start in range(0, len(at), 32768):
+            index = at[start:start + 32768]
+            groups[index] = _random_bytes(spec, index.astype(np.uint64)[:, None] * step + offsets)
+    return groups.reshape(count, dvd.SECTOR_BYTES)
 
 
 # Physical sector of LBA 0 on a Blu-ray formatted with spare areas: after the inner spare area

@@ -1,4 +1,5 @@
 """Byte identity at the optimized texture, sampling and preview boundaries."""
+import hashlib
 import math
 import tempfile
 from pathlib import Path
@@ -44,6 +45,20 @@ def test_texture_and_sampling_identity():
         [None, I.Correction([.5, -.03, .1], 25, 55)], ["dvd"]
     ):
         _check_texture_and_sampling_identity(textures, correction, media)
+
+
+def test_dvd_mixed_groups_at_large_byte_offsets():
+    # Frozen before grouping the texture lookup. Include a non-power-of-two
+    # pool, since DVD MIX uses the entire hash, unlike the CD's random byte.
+    for side, expected in [
+        (6000, "2a21fc20fdfe5f0a29b50364fba70d9e6d18a7315d1e067985a776aa086605a9"),
+        (12000, "2e673b0e1119b7d5a4e696075223a3f0cc7985cc22920479bc137d33ef6f6b30"),
+        (24000, "7acb4e0d0541195a3ce5322a8f048616f6589260f2490a11894049c9c1ee3050"),
+    ]:
+        design = np.broadcast_to((np.arange(side) % 5).astype(np.uint8)[:, None], (side, side))
+        q = I._sector_q(design, ["B9", "0001FF", "MIX:80,81,82", "RND", "AA"],
+                        180518.44, 5.59, .0001333, 2145149, 48, None)
+        assert hashlib.sha256(q.tobytes()).hexdigest() == expected
 
 
 def _check_cd_texture_identity(textures):
