@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {LampPreview, lampGpuEnabled, target} from '../discprobe/web/home/design/editor-lamp.mjs';
 import {LampGpu, axisCells, opticsUniform, packCoverage, packMaterials, readExposure} from '../discprobe/web/home/design/lamp-gpu.mjs';
-import {loadTables} from '../discprobe/web/home/design/lamp-optics.mjs';
+import {coverageFrom, loadTables, render} from '../discprobe/web/home/design/lamp-optics.mjs';
 import {lampTone, pageTone, toneBytes} from '../discprobe/web/home/design/lamp-tone.mjs';
 
 const dir = new URL('../discprobe/web/home/design/', import.meta.url);
@@ -20,6 +20,19 @@ assert.deepEqual([...packCoverage({a: [0, 255], b: [2, 99], w: [128, 7]})], [0x8
 assert.deepEqual([...axisCells(8, 4)], [1, 1, 3, 3, 5, 5, 7, 7]);
 assert.equal(readExposure(Float32Array.of(-1, 6, 0, 3, -1)), 5.88);
 assert.equal(readExposure(Float32Array.of(-1, -1)), 1);
+
+// Tracing visits every sample, even those outside the exposure and artwork.
+// Skipping the flat regions must preserve the hole, rim and exact exposure.
+{
+  const cov = coverageFrom(Uint8Array.of(0, 1, 2, 0), null, 2, materials);
+  const pose = {camera: [0, 75, 330], flash: [-43, 90, 330], rotate: 33};
+  for (const opts of [{size: 127, k: 1}, {size: 113, k: 4, paper: true}, {size: 92, k: 3, edge: 59.5}]) {
+    const full = render(T, cov, materials, pose, {...opts, traceDelta: true});
+    const frame = render(T, cov, materials, pose, opts);
+    assert.equal(frame.level, full.level);
+    assert.deepEqual(frame.rgba, full.rgba);
+  }
+}
 
 const pose = {camera: [0, 70, 330], flash: [-43.66, 89.79, 330], rotate: 90, delta_scale: .93};
 const numbers = opticsUniform(T, 1024, 3, pose, {size: 792, k: 3, annulus: [24, 58]});
