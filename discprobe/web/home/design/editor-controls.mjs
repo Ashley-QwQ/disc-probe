@@ -262,6 +262,8 @@ export const controls={
         ${reason?'disabled aria-describedby="ed-colour-action-help"':''}>${w.generate}</button>
       ${reason?`<p id="ed-colour-action-help" class="note" role="status">${reason}</p>`:''}
       <label class="ed-inline"><input data-ed="directionArrow" type="checkbox" ${state.directionArrow?'checked':''}>${this.arrowWords.label}</label>
+      <label class="ed-inline"><input data-ed="fillUnseen" type="checkbox" aria-describedby="ed-fill-unseen-note" ${this.fillUnseen()?'checked':''}>${this.fillUnseenWords.label}</label>
+      <p id="ed-fill-unseen-note" class="note quiet">${this.fillUnseenWords.note}</p>
     </section>`+
     colourIntro(lang,this.rigExample?.(),state.colourIntroOpen)+
     colourShootGuide(this.shootingSetup(),lang,state.shootGuide)+

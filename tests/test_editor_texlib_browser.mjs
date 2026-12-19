@@ -156,6 +156,22 @@ try{
   assert.deepEqual(await snapshot(),arrow);
   await run('A.undo()');
   assert.deepEqual(await snapshot(),{arrows:0,filled:false,above:false,spec:null,name:null,tip:null});
+  // The wedges stay blank unless asked for; the choice is saved with the fill and survives a rebuilt panel.
+  const wedge='document.querySelector("[data-ed=fillUnseen]")';
+  const unseen=()=>run('A.editor.document().assignments.find(a=>a.colour)?.colour.fill_unseen??null');
+  assert.equal(await run(wedge+'.checked'),false);
+  await run(fill);
+  assert.equal(await unseen(),null);
+  await run('A.undo()');
+  await run(wedge+'.click();'+fill);
+  assert.equal(await unseen(),true);
+  assert.equal(await run(wedge+'.checked'),true);
+  await run('A.editor.resetPanel();A.editor.right();');
+  assert.equal(await run(wedge+'.checked'),true,'reopening the work keeps the choice');
+  await arrowShots('wedges');
+  await run(wedge+'.click();'+fill);
+  assert.equal(await unseen(),null);
+  await run('A.undo()');await run('A.undo()');
   await run('A.state().ring=[40.21,50];'+fill);
   assert.equal((await snapshot()).arrows,0,'the arrow is omitted if its tail would cross the hub');
   assert.equal((await snapshot()).filled,true);

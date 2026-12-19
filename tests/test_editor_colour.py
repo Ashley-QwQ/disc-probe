@@ -276,3 +276,38 @@ def test_fitted_unseen_band_leaves_cells_and_is_hatched(table):
     png=np.asarray(mark_unseen_angles(draft,pose_options(pose),fitted,[24,58]))
     assert unseen.any() and png[unseen].min() > 0
     assert not png[~unseen].any()
+
+
+def test_fill_unseen_only_changes_the_blank_wedges(tmp_path):
+    from discprobe import __main__ as cli, simulate
+
+    picture = tmp_path / 'flat.png'
+    out = tmp_path / 'filled.json'
+    Image.new('RGB', (8, 8), '#e04020').save(picture)
+    base = C.design(picture, 'iphone17pro', 22.3)
+    assert 'fill_unseen' not in base['assignments'][0]['colour']
+    cli.main(['colour-design', str(picture), '--phone', 'iphone17pro', '--height', '22.3',
+              '--fill-unseen', '--no-arrow', '-o', str(out)])
+    doc = json.loads(out.read_text(encoding='utf-8'))
+    assert E.validate(doc)['assignments'][0]['colour']['fill_unseen'] is True
+
+    g = E.grid(240)
+    plain, filled = E.compose(base, g), E.compose(doc, g)
+    axis = (np.arange(240) + .5) * g['cell_mm'] - 60
+    x, y = np.meshgrid(axis, -axis)
+    r = np.hypot(x, y)
+    ring = (r >= doc['annulus_mm'][0]) & (r < doc['annulus_mm'][1])
+    table = C.active_table(doc)
+    dt = simulate.along_track(x, y, **C.work_rig(doc)) * table['delta_scale']
+    seen = (dt >= table['delta'][0]) & (dt <= table['delta'][-1])
+    assert (ring & ~seen).any()
+    np.testing.assert_array_equal(filled[seen | ~ring], plain[seen | ~ring])
+    assert not plain[ring & ~seen].any()
+    assert filled[ring].all()
+    # The wedge continues the textures at its edge instead of adding new ones.
+    edge = ring & seen & (dt < table['delta'][0] + .01)
+    assert set(np.unique(filled[ring & ~seen])) <= set(np.unique(plain[edge]))
+
+    doc['assignments'][0]['colour']['fill_unseen'] = 'yes'
+    with pytest.raises(ValueError, match='fill_unseen'):
+        E.validate(doc)

@@ -184,6 +184,8 @@ def validate(d):
                 raise ValueError('colour fill needs ordered or nearest dithering')
             if c.get('mapping', 'perceptual') not in ('perceptual', 'vivid'):
                 raise ValueError('colour mapping must be perceptual or vivid')
+            if type(c.get('fill_unseen', False)) is not bool:
+                raise ValueError('colour fill_unseen must be true or false')
             candidates = c.get('materials')
             if (not isinstance(candidates, list) or not candidates or any(k not in ids for k in candidates)
                     or len(candidates) != len(set(candidates))):
@@ -295,7 +297,9 @@ def _compose(d, g, out, colour_table, native, *, report=False, painted=None):
                     raise ValueError('vivid colour mapping requires a fitted colour table')
                 matcher = editor_colour.Matcher(*args, relative=not legacy)
                 codes = None
-            colour[l['id']] = matcher, layer_table.get('delta_scale', 1.), codes
+            # Fill unseen: cells outside the table's angles take the textures chosen at its nearest edge.
+            edges = (layer_table['delta'][0], layer_table['delta'][-1]) if c.get('fill_unseen') else None
+            colour[l['id']] = matcher, layer_table.get('delta_scale', 1.), codes, edges
     dark=ids.get("dark",next((i for i,m in enumerate(d["materials"]) if m["spec"]=="A5"),1))
     # per picture: the template colour each pixel matches (-1: none) and its toned grey (editor_tone)
     source_slots={};greys={};tones={};diffusion={};tone_tables={}
@@ -361,9 +365,12 @@ def _compose(d, g, out, colour_table, native, *, report=False, painted=None):
                         # Composition rows run down the canvas; the optical frame runs toward 12 o'clock.
                         dt = simulate.along_track(x, -y, **pose)
                     slots = np.full(w, -1, dtype=int)
-                    matcher, scale, codes = colour[l['id']]
+                    matcher, scale, codes, edges = colour[l['id']]
                     target = codes[cy[hit], cx[hit]] if codes is not None else editor_colour.picture_lab(px[hit, :3])
-                    slots[hit] = matcher.row(dt[hit] * scale, target, j, columns[hit])
+                    angle = dt[hit] * scale
+                    if edges is not None:
+                        angle = np.clip(angle, *edges)
+                    slots[hit] = matcher.row(angle, target, j, columns[hit])
                 else:
                     if exact is None:
                         slots = source_slots[l["id"]][cy,cx]

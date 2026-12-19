@@ -337,7 +337,7 @@ def palette(source=None, table_path=None):
 
 
 def design(image, phone, height, materials=None, dither='ordered', fit='disc', flash_mm=None, table_path=None,
-           *, flash_offset=None, mapping='perceptual', report_icc=None):
+           *, flash_offset=None, mapping='perceptual', fill_unseen=False, report_icc=None):
     """Create a portable editor document. Its source texture specs are pinned by ID."""
     from . import editor_ops
     from .colour_input import EmbeddedICC
@@ -382,6 +382,8 @@ def design(image, phone, height, materials=None, dither='ordered', fit='disc', f
     colour = dict(materials=[m['id'] for m in choices['materials']], dither=dither, table=choices['table'])
     if mapping == 'vivid':
         colour['mapping'] = mapping
+    if fill_unseen:
+        colour['fill_unseen'] = True
     doc['assignments'].append(dict(layer=1, colour=colour))
     return doc
 

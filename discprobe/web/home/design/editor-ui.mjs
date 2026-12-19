@@ -50,6 +50,10 @@ const COLOUR_WORDS={
     advice:'Choose flat, distinct colours. Avoid large areas of bright white or vivid red. Keep the light behind you to reduce glare.',
     calibrated:'The palette uses photos of 6 test discs. Reflections can wash out colours.',picture:'Select an unlocked picture first.',unavailable:'The colour table or material set could not be loaded.',loading:'Loading colour materials…'}
 };
+const FILL_UNSEEN_WORDS={
+  zh:{label:'填满 12 点和 6 点的空白',note:'这两块在设计机位下颜色不准，也可能发暗。「灯下」算不出它们的颜色，仍画斜线。'},
+  en:{label:"Fill the blank wedges at 12 and 6 o'clock",note:'Colours there will be wrong, and may be dark, from the design position. Under the lamp cannot predict them and keeps its hatching.'}
+};
 const ARROW_WORDS={
   zh:{label:'加方向箭头（12 点）',name:'方向箭头',ring:'可刻环带太窄，未加方向箭头。',
     slots:'图层或材质填充已达上限，未加方向箭头。'},
@@ -108,6 +112,9 @@ export class Editor {
   poseNote(){const w=rigWords(this.h.lang());return this.rigOpen()?w.lampNote(rigLabel(this.rig(),this.rigData,this.h.lang())):w.lampNone;}
   get s(){return this.h.state();} get t(){return WORDS[this.h.lang()]??WORDS.zh;}
   get colourWords(){return COLOUR_WORDS[this.h.lang()]??COLOUR_WORDS.zh;}
+  get fillUnseenWords(){return FILL_UNSEEN_WORDS[this.h.lang()]??FILL_UNSEEN_WORDS.zh;}
+  // Until the box is touched, follow the saved work.
+  fillUnseen(){return this.panelState().fillUnseen??this.s.assignments?.some(a=>a.colour?.fill_unseen===true)??false;}
   get arrowWords(){return ARROW_WORDS[this.h.lang()]??ARROW_WORDS.zh;}
   hasColour(){return this.s?.assignments?.some(a=>a.colour)??false;}
   loadColourPalette(){
@@ -152,6 +159,7 @@ export class Editor {
     if(el.matches('[data-ed-layer-name]')){const l=this.s.layers.find(l=>l.id===this.s.selected);if(l&&!l.locked)this.mutate(()=>{l.name=el.value.trim()||l.name;this.h.rebuild();});return;}
     if(!el.dataset.ed)return;
     if(el.dataset.ed==='directionArrow'){this.panelState().directionArrow=el.checked;return;}
+    if(el.dataset.ed==='fillUnseen'){this.panelState().fillUnseen=el.checked;return;}
     const fillField=el.matches('[aria-describedby^="ed-fill-error-"]');
     this.options[el.dataset.ed]=el.type==='checkbox'?el.checked:el.type==='number'?(fillField?el.valueAsNumber:+el.value):el.value;
     if(fillField)this.fillFieldError();
@@ -272,7 +280,8 @@ export class Editor {
     this.mutate(()=>{
       s.materials=materials;
       s.assignments=[...assignments,{id:crypto.randomUUID(),layer:l.id,
-        colour:{materials:palette.materials.map(m=>m.id),dither:'ordered',table:palette.table}}];
+        colour:{materials:palette.materials.map(m=>m.id),dither:'ordered',table:palette.table,
+          ...(this.fillUnseen()?{fill_unseen:true}:{})}}];
       if(arrow){
         s.layers.splice(s.layers.indexOf(l)+1,0,arrow);
         s.assignments.push({id:crypto.randomUUID(),layer:arrow.id,material:arrowMaterial.id});

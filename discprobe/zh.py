@@ -455,6 +455,9 @@ TEXT = {
     "Viewing guide:": "观看说明：",
     "map a colour picture to DVD textures for a phone and shooting height": "按手机机型和拍摄高度，把彩色图映射成 DVD 纹理",
     "vivid favours brighter textures with a fitted table (default: perceptual)": "鲜艳模式使用拟合色表并优先选择更亮的纹理（默认感知映射）",
+    "also burn the two wedges the design position cannot colour, near 12 and 6 o'clock; their colours will be wrong there (left blank by default)":
+        "把设计机位上不了色的两块（12 点和 6 点附近）也刻上，那里颜色不准（默认留空）",
+    "colour fill_unseen must be true or false": "colour 的 fill_unseen 只能是 true 或 false",
     "omit the direction arrow at 12 o'clock (added by default)": "不加默认的 12 点方向箭头",
     "flash from the 1× lens, in mm. Look at the back of the upright phone. Right and up are positive.": "手机竖直，面向机背。填写闪光灯相对 1× 镜头的横向和纵向偏移（毫米）。向右、向上为正。",
     "flash-to-lens distance in mm. Direction is unknown, so the sheet assumes the iPhone 17 Pro turn.": "闪光灯到镜头的距离（毫米）。方向未知，对准纸按 iPhone 17 Pro 的角度画。",

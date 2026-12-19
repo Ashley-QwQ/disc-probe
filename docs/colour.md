@@ -111,6 +111,7 @@ Open `preview.png` before making the ISO. Check the picture at the height you ca
 | `-o` / `--out`, `--preview` | A work JSON destination is required. The optional PNG path writes a 600 × 600 prediction. Omitting it saves preview time. Keep it for the first pass or after changing the design. |
 | `--mapping` | `perceptual` (default) balances hue, saturation and local contrast using the fitted table. Try `vivid` for more visible colour and prefer the result only if the preview suits your picture. It favours brighter textures, which can shift pale or dark colours and soften tonal differences. It needs a fitted table. Its gains are model predictions. |
 | `--dither` | `ordered` (default) uses a repeating 8 × 8 grid to mix nearby candidates spatially. `nearest` chooses a single best match without that mix, which can reduce the visible pattern at the cost of coarser transitions. |
+| `--fill-unseen` | Off by default, so two wedges near 12 and 6 o'clock stay blank: from the design position the disc barely splits light into colours there. Turn it on to burn them too. Their colours will be wrong, and may be dark, from that position. In the web app: **Fill the blank wedges at 12 and 6 o'clock**. Not burned and checked yet. |
 | `--no-arrow` | Off by default, so the 12 o'clock mark of random data is added, normally from radius 43.5 to 52.8 mm. Keep it for discs you will photograph or film and check it in **Design** or **As burned**. |
 
 <details>

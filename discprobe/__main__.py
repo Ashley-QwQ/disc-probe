@@ -1258,7 +1258,7 @@ def cmd_colour_design(args):
         offset = parse_offset(args.flash_offset) if args.flash_offset is not None else None
         doc = editor_colour.design(args.image, args.phone, args.height, args.materials, args.dither, args.fit,
                                    args.flash_mm, args.table, flash_offset=offset, mapping=args.mapping,
-                                   report_icc=report_icc)
+                                   fill_unseen=args.fill_unseen, report_icc=report_icc)
         if args.phone == 'custom' and args.flash_mm is not None:
             print(tr(UNKNOWN_DIRECTION), file=sys.stderr)
         if not args.no_arrow:
@@ -2834,6 +2834,9 @@ def _build_parser(*, navigation_only=False):
     sp.add_argument('--mapping', choices=('perceptual', 'vivid'), default='perceptual',
                     help='vivid favours brighter textures with a fitted table (default: perceptual)')
     sp.add_argument('--fit', choices=('disc', 'ring'), default='disc', help='fill the disc or fit the picture above the hub')
+    sp.add_argument('--fill-unseen', action='store_true',
+                    help="also burn the two wedges the design position cannot colour, near 12 and 6 o'clock; "
+                         "their colours will be wrong there (left blank by default)")
     sp.add_argument('--no-arrow', action='store_true', help="omit the direction arrow at 12 o'clock (added by default)")
     sp.add_argument('-o', '--out', required=True, help='work JSON')
     sp.add_argument('--preview', help='write the model prediction as PNG')
