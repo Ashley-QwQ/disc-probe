@@ -138,8 +138,8 @@
   :is(.layer.ghost, .layer.burner)[data-depth="2"] { opacity: .3; }
   :is(.layer.ghost, .layer.burner)[data-depth="3"] { opacity: .2; }
   .layer.ghost[data-front="true"] { opacity: .08; }
-  /* Background racks are outlines only; the reading column has no art behind it. */
-  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .stage { mask-image: linear-gradient(to right, #000 52%, transparent 60%); }
+  /* Background racks are outlines only; they end behind the paper on the right (shelf.css). */
+  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .stage { mask-image: linear-gradient(to right, #000 60%, transparent 67%); }
   .layer.ghost:not([data-depth="0"]) { opacity: .08; }
   .layer.ghost path { fill: none; stroke: var(--ink); stroke-width: .75px; }
   :root[data-live] .layer.ghost { display: none; }
@@ -1553,10 +1553,17 @@
     const deep = item.kind === "drive" ? 0 : Math.max(0, rackIndex - 2), r = ROWPOS[ci];
     let px = -r * meta.rowStep.x - deep * meta.stackStep.x, py = -r * meta.rowStep.y - deep * meta.stackStep.y;
     if (item.kind === "drive") {
-      // put the drive's footprint centre at 38% / 56% of the window, left of the text column
+      // put the drive's footprint centre left of the text column; in the library, in the middle of what the paper
+      // leaves free, or of the strip above it in a narrow window
       const box = art.getBoundingClientRect(), s = box.width / meta.width;
-      px = (innerWidth * 0.32 - box.left) / s - meta.burnerAnchor.x;
-      py = (innerHeight * 0.47 - box.top) / s - meta.burnerAnchor.y;
+      let x = innerWidth * 0.32, y = innerHeight * 0.47;
+      if (inLibrary()) {
+        const room = art.closest(".stage").getBoundingClientRect(), paper = document.querySelector(".shelf-main").getBoundingClientRect();
+        x = paper.left > room.width / 3 ? paper.left / 2 : room.width / 2;
+        y = room.top + room.height * 0.47;
+      }
+      px = (x - box.left) / s - meta.burnerAnchor.x;
+      py = (y - box.top) / s - meta.burnerAnchor.y;
     }
     cam.style.transform = `translate(${(px / meta.width * 100).toFixed(2)}%, ${(py / meta.height * 100).toFixed(2)}%)`;
     for (const el of discs) {

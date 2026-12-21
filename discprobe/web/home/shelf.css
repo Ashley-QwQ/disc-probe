@@ -1,24 +1,61 @@
 .shelf-main { display: none; }
 :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .shelf-main { display: contents; }
 
-.shelf-nav, .shelf-main .detail {
-  position: fixed;
-  z-index: 2;
-  bottom: calc(var(--foot) + 16px);
-  max-height: calc(100dvh - 2 * var(--foot) - 32px);
+/* The rack has the left of the page to itself. What is known of its batches is one paper on the right: the list,
+   and under it the batch that stands out of the rack. */
+@media (min-width: 821px), (min-width: 700px) and (orientation: landscape) {
+  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .shelf-main {
+    display: block;
+    box-sizing: border-box;
+    position: fixed;
+    z-index: 2;
+    top: calc(var(--edge) + var(--row) + 16px);
+    right: var(--edge);
+    width: clamp(356px, 33vw, 520px);
+    max-height: calc(100dvh - 2 * var(--edge) - 2 * var(--row) - 32px);
+    overflow: auto;
+    padding: 12px 24px 20px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: var(--paper-desk);
+  }
+  :root[data-theme="dark"][data-home="library"]:is(:not([data-mode]), [data-mode=""]) .shelf-main {
+    --paper: var(--sheet); --paper-2: color-mix(in srgb, var(--sheet-ink) 8%, var(--sheet));
+    --ink: var(--sheet-ink); --ink-2: var(--sheet-ink-2); --ink-3: var(--sheet-ink-3); --ink-3-text: var(--sheet-ink-3);
+    --rule: var(--sheet-rule); --rule-strong: var(--sheet-rule-strong);
+    box-shadow: var(--paper-desk), var(--sheet-edge);
+  }
+  /* the front rack whole, clear of the paper (index.html squeezes the stage of a window this narrow) */
+  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .stage { position: fixed; inset: 0; height: auto; }
+  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .art { left: min(0px, 40vw - 384px); top: 40%; width: min(108vw, 2000px); transform: translateY(-50%); }
 }
-.shelf-nav {
-  left: var(--edge);
-  width: min(410px, 42vw);
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  background: var(--paper);
+/* The racks and the paper stand on a ground one step darker, in the lamp's pool (as on the desk pages). The pool
+   stays put while the racks move through it; the drive brings its own (index.html). */
+:root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) body { background: var(--paper-2); }
+:root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .bar::before { --paper: var(--paper-2); }
+:root[data-home="library"]:is(:not([data-mode]), [data-mode=""]):not(:has(#detail.is-drive)) body {
+  background-image: radial-gradient(47vw 40vw at 48vw 52vh, rgb(255 252 244 / .75), rgb(255 252 244 / .4) 45%, rgb(255 252 244 / 0) 100%);
 }
-.shelf-nav .kinds { display: flex; gap: 2px; margin-bottom: 4px; }
+:root[data-theme="dark"][data-home="library"]:is(:not([data-mode]), [data-mode=""]):not(:has(#detail.is-drive)) body {
+  background-image: radial-gradient(47vw 40vw at 48vw 52vh, rgb(118 150 160 / .2), rgb(118 150 160 / .09) 45%, rgb(118 150 160 / 0) 100%);
+}
+:root[data-home="library"]:is(:not([data-mode]), [data-mode=""]):not(:has(#detail.is-drive)) .layer.burner { opacity: 0; }
+/* by day the chosen disc keeps its kind's tint, deeper than its neighbours (night: --on-top in index.html) */
+:root:not([data-theme="dark"]) .layer[data-row="dvd"] .paper .disc.is-on { --disc-top: #d6c8ea; --disc-side: #b7a5cc; --rw-top: #d6c8ea; --rw-side: #b7a5cc; }
+:root:not([data-theme="dark"]) .layer[data-row="cd"] .paper .disc.is-on { --disc-top: #b9dae0; --disc-side: #97bac1; --rw-top: #b9dae0; --rw-side: #97bac1; }
+:root:not([data-theme="dark"]) .layer[data-row="bd"] .paper .disc.is-on { --disc-top: #ead0ab; --disc-side: #c9ae86; --rw-top: #ead0ab; --rw-side: #c9ae86; }
+/* the chosen disc: the light crosses it once; still no rainbow, which would say it was measured */
+:root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .layer.solid .paper .disc.is-on .glint { display: inline; }
+
+.shelf-main, .shelf-list { scrollbar-color: var(--rule-strong) transparent; scrollbar-width: thin; }
+.shelf-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.shelf-nav :is(.shelf-list, .shelf-add) { width: 100%; }
+.shelf-main .detail { position: static; margin-top: 20px; padding: 0; }
+.shelf-nav .kinds { display: flex; gap: 2px; margin-left: -14px; }
 .shelf-nav .kind { min-height: 44px; color: var(--ink-2); font-size: 16px; }
-.shelf-nav .kind[aria-pressed="true"] { border-color: var(--rule-strong); color: var(--ink); }
-.shelf-controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; text-align: center; }
-.shelf-controls .btn { min-height: 44px; width: 48px; border-color: var(--rule-strong); }
+.shelf-nav .kind[aria-pressed="true"] { border-color: transparent; background: none; color: var(--ink); text-decoration: underline 2px; text-underline-offset: 8px; }
+.shelf-controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px; margin-right: -14px; text-align: center; }
+.shelf-controls .btn { min-height: 44px; width: 44px; }
 .shelf-controls .btn:disabled { opacity: .48; cursor: default; background: transparent; }
 .shelf-controls[hidden], .shelf-list[hidden] { display: none; }
 #batch-position { color: var(--ink-2); font-variant-numeric: tabular-nums; }
@@ -46,7 +83,7 @@
 }
 .shelf-batch:hover, .shelf-batch[aria-current="true"] { background: var(--paper-2); }
 .shelf-batch:focus-visible { outline-offset: -3px; }
-.shelf-batch[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--copper); }
+.shelf-batch[aria-current="true"] { box-shadow: inset 3px 0 0 var(--ink); }
 .shelf-batch strong, .batch-source { overflow-wrap: anywhere; }
 .shelf-batch strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .shelf-batch-meta { color: var(--ink-2); font-size: 14px; }
@@ -54,13 +91,6 @@
 .shelf-add .btn, .library-actions .btn { min-height: 44px; padding: 5px 10px; font-size: 16px; line-height: 1.25; border-color: var(--rule-strong); }
 .shelf-add .btn .icon { flex: none; }
 
-.shelf-main .detail {
-  top: max(calc(var(--foot) + 16px), 24dvh);
-  right: var(--edge);
-  width: min(560px, 36vw);
-  overflow: auto;
-  padding: 4px;
-}
 .batch-copy-stage { position: relative; overflow: clip; }
 .batch-copy { overflow-wrap: anywhere; }
 .batch-copy-leaving { position: absolute; inset: 0 0 auto; pointer-events: none; }
@@ -105,7 +135,7 @@
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > .wordmark { display: none; }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 699px), (max-width: 820px) and (orientation: portrait) {
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) { --shelf-art-height: clamp(112px, 20dvh, 180px); }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .stage {
     position: fixed;
@@ -114,16 +144,17 @@
     mask-image: none;
     overflow: hidden;
   }
+  /* a strip: the front of the rack, where the chosen disc stands */
+  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .art { left: calc(50% - 350px); top: 19px; width: 760px; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .shelf-main {
     display: block;
     position: fixed;
     z-index: 2;
     inset: calc(var(--foot) + var(--shelf-art-height) + 8px) var(--edge) calc(var(--foot) + 16px);
-    overflow-y: auto;
+    overflow: hidden auto;
     overscroll-behavior: contain;
-    padding: 4px;
+    padding: 4px 14px;
   }
-  .shelf-nav, .shelf-main .detail { position: static; width: auto; max-height: none; padding: 0; }
   .shelf-main .detail { overflow: visible; margin-block: 16px 4px; }
   .shelf-list { max-height: 152px; }
 }
@@ -135,4 +166,18 @@
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools #library { display: none; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools .btn-icon { width: 38px; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools :is(.btn-lang, .drive-entry, #presetio-entry) { padding-inline: 6px; }
+}
+
+/* a short window: a shorter list, so what the chosen batch is stays on the first screen */
+@media (min-width: 821px) and (max-height: 740px), (min-width: 700px) and (orientation: landscape) and (max-height: 740px) {
+  .shelf-main { padding-top: 6px !important; }
+  .shelf-list { max-height: 114px; margin-top: 2px; }
+  .shelf-main .detail { margin-top: 12px; }
+  .batch-copy .rule { margin: 8px 0; }
+}
+@media (min-width: 700px) and (max-width: 1240px) {
+  .shelf-nav .kind { padding-inline: 8px; }
+  .shelf-nav .kinds { margin-left: -8px; }
+  .shelf-controls { gap: 0; }
+  .shelf-controls .btn { width: 36px; }
 }
