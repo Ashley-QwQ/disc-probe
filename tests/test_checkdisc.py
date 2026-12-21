@@ -110,7 +110,10 @@ def test_verification_failure_does_not_link_work(tmp_path, monkeypatch, target):
 def test_webui_whitelist(tmp_path):
     assert 'checkdisc' in webui.ACTIONS and 'checkdisc' not in webui.DRIVE_ACTIONS
     assert webui.OPTIONS['checkdisc'] == dict(geo='geo', output='path', sectors='sectors',
-                                             work='work', disc_code='disc_code')
+                                             work='work', disc_code='disc_code', dsv_safe='flag')
+    argv, _ = webui.command(dict(action='checkdisc', args=dict(geo='geo-run', output='check.iso', dsv_safe=True)),
+                            tmp_path.resolve(), [])
+    assert '--dsv-safe' in argv
     argv, drive = webui.command(dict(action='checkdisc', args=dict(
         geo='geo-run', output='check.iso', sectors=128, work='w-20261113-123456-abcd', disc_code='PCAL-C 4-02')),
         tmp_path.resolve(), [])
