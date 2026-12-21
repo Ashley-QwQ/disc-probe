@@ -1757,6 +1757,9 @@ def _export_gate(args) -> None:
           f"burn with it.")
 
 
+EXPORT_FOLLOW_DEG = 0.25   # inside the fit range; beyond it lines visibly bend on a 120 mm disc
+
+
 def cmd_disexport(args):
     from . import disinstall
     from .coverage import BD_PRESET_MM, DVD_PRESET_MM
@@ -1842,8 +1845,17 @@ def cmd_disexport(args):
     print(f"angle difference to the measured map over {f['fit_range_mm'][0]}-{f['fit_range_mm'][1]} mm: "
           f"max {f['max_angle_diff_deg']:.4f} deg, rms {f['rms_angle_diff_deg']:.4f} deg")
     print(f"Full-capacity mapping difference: max {f['full_angle_diff_deg']:.4f} deg; outside fit range: max {f['outside_angle_diff_deg']:.4f} deg.")
+    if f["max_angle_diff_deg"] > EXPORT_FOLLOW_DEG:
+        print(f"Warning: inside {f['fit_range_mm'][0]}-{f['fit_range_mm'][1]} mm this preset is up to "
+              f"{f['max_angle_diff_deg']:.2f} deg off the measured map. A DiscImageStudio preset has three pitch "
+              "terms and can't follow this disc's bend, so radial lines may come out curved. A picture made with "
+              "`image` (or burned from the disc-probe window) uses the full map.")
     if f["full_angle_diff_deg"] > 0.25:
         print("Warning: the preset differs from the input mapping outside the fitted region; check the full-capacity difference before use.")
+    photo_shift = out["source"].get("photo_shift") or {}
+    if not is_cd and photo_shift.get("written"):
+        print(f"Photo L {photo_shift['L_mm']:g} mm applied to the inner radius, the same way `image` applies it. "
+              "It was measured on a disc that disc-probe burned with this drive.")
     if output:
         print(f"DiscImageStudio {'CD' if is_cd else 'DVD'} preset object in {os.path.abspath(output)} (key 'preset')")
     audio = fit.get("track") == "audio"

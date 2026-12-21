@@ -542,3 +542,28 @@ def test_work_moved_to_a_resumed_measurement_takes_its_photo_l(tmp_path):
         taken[name] = json.loads((tmp_path / f'{name}.image.json').read_text(encoding='utf-8'))['photo_l']
     assert not taken['old']['written']
     assert taken['resumed']['written'] and taken['resumed']['L_mm'] == pytest.approx(record['offset_mm'])
+
+
+@pytest.mark.parametrize("media", ["cd", "dvd"])
+def test_preset_export_applies_accepted_photo_l_like_image(tmp_path, media):
+    """A DVD preset used to drop an accepted (automatic) photo L, so DiscImageStudio put the picture a fixed
+    distance along the track from where disc-probe's own ISO puts it."""
+    from discprobe import disexport
+
+    summary, _, _, fit = run_files(tmp_path, media)
+    decision = photo.photo_l(summary)
+    assert decision["written"] and decision.get("origin") not in ("manual-slider", "manual-cli")
+    with patch.object(disexport, "fit_preset") as fitter:
+        fitter.return_value = dict(innerRadiusMm=25, outerRadiusMm=55, pitchLinear=0, pitchQuadratic=0,
+                                   pitchCubic=0, max_angle_diff_deg=0, full_angle_diff_deg=0)
+        preset = disexport.export(str(summary), 300000 if media == "cd" else 2295104, None, None, 26, 55, "p", "P")
+    used_u = fitter.call_args.args[0]
+    if media == "dvd":
+        assert used_u == photo.shifted_u(fit, decision) != fit["u"]
+        assert preset["source"]["photo_shift"] == decision
+        assert "along-track constant 20 mm" in preset["preset"]["description"]
+    else:
+        assert used_u == pytest.approx(math.sqrt(fit["u"] ** 2 - fit["v"] * decision["frames"] * cd.FRAME_BITS / math.pi))
+    # Callers that can't apply a DVD L still get the old refusal.
+    shift = photo.photo_shift(summary)
+    assert shift == (dict(written=False, reason="not_cd") if media == "dvd" else decision)
