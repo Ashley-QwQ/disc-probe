@@ -56,6 +56,9 @@ def test_registry_exact_key_and_override():
     identity = dict(vendor=' HL-DT-ST ', product='DVDRAM GUE0N   ', revision='T.02 ')
     assert rc.resolve(identity)[0] == 16
     assert rc.resolve(dict(drive='HL-DT-ST DVD-RAM GH70N', firmware='NYA2'))[0] == 0
+    # Same slim LG family as the GUE0N; registered from check-disc photos (2026-11-30).
+    assert rc.resolve(dict(drive='HL-DT-ST DVDRAM GT32N', firmware='1.00'))[0] == 16
+    assert rc.drive_entry(dict(drive='HL-DT-ST DVDRAM GT32N', firmware='1.01')) is None
     assert rc.resolve(identity, 0)[0] == 0
     for field, value in [('revision', 'T.03'), ('product', 'GUE0N'), ('vendor', 'OTHER')]:
         assert rc.drive_entry({**identity, field:value}) is None

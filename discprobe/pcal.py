@@ -1,8 +1,8 @@
 """Prototype: read one along-track constant L (and a phi(r) curve) from phone photos of a burned target.
 
-Frozen reader from docs/goals/photo-calibration/pcal_frozen_d6375fae.py.
-Original SHA256: d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f.
-Only packaging changed: relative import, no sys.path mutation. All reader rules are unchanged.
+v1 uses the rules from docs/goals/photo-calibration/pcal_frozen_d6375fae.py.
+v2 corrects the sign of the sub-sample vote adjustment.
+Candidate rules can be enabled on either version.
 
 Model. A feature designed at (r, theta) lands on the disc at theta + tau(r), tau(r) = c + L / r + phi(r).
 c is the arbitrary rotation, L (mm) the along-track shift (L / frame_mm is the --along-track-frames
@@ -19,13 +19,52 @@ Reader:
 """
 from __future__ import annotations
 
+import functools
 import math
+import os
 
 import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter, uniform_filter1d
 
 from . import tilephoto as tp
+
+DEFAULT_READER = 'v2'
+_READER_SIGNS = {'v1': 1, 'v2': -1}
+_READER = os.environ.get('DISCPROBE_PCAL_READER', DEFAULT_READER)
+if _READER not in _READER_SIGNS:
+    raise ValueError('DISCPROBE_PCAL_READER must be v1 or v2')
+
+CANDIDATE = os.environ.get('DISCPROBE_PCAL_CANDIDATE') == '1'
+
+# Votes undo the integer roll and add back the sub-sample part of the predicted angle. The frozen reader
+# adds it (+1), which counts it twice: the recovered angle is p + lag + (p - q) where it should be
+# q + lag = p + lag - (p - q), off by up to two-tenths of a sample per zone, and L drifts between rounds.
+SUBSAMPLE_SIGN = -1 if CANDIDATE else _READER_SIGNS[_READER]
+
+# The rim search takes the square root of a running mean of squares. Rounding leaves tiny negatives
+# (about -1e-15) where the profile is exactly zero, as it is past the photo's edge; their NaN spoils the
+# sector's 90th percentile, and a disc wholly in frame can come back as no_rim. The candidate clips at 0.
+RIM_POWER_FLOOR = CANDIDATE
+
+# Votes skip a cell whose pixels are mostly unusable. v1 counts the red channel's non-zero pixels, so a
+# cell whose stripes are green or blue on a flat (or clipped) red gets no vote. The candidate counts the
+# usable-pixel mask that prepare_polar already made, when the caller passes it.
+VOTE_COVERAGE_MASK = CANDIDATE
+
+# Use the lens focal length and an outer ellipse to seed the ring fit with a perspective-correct centre.
+FOCAL_INITIAL = CANDIDATE
+
+# Sample the pattern over the width of each angular bin so chip edges retain their fractional position.
+TEMPLATE_ANTIALIAS = CANDIDATE
+
+
+def reader_version():
+    """Name the selected reader and mark any departure from its formal rules."""
+    if (CANDIDATE or SUBSAMPLE_SIGN != _READER_SIGNS[_READER]
+            or any((RIM_POWER_FLOOR, VOTE_COVERAGE_MASK, FOCAL_INITIAL, TEMPLATE_ANTIALIAS))):
+        return _READER + '-candidate'
+    return _READER
 
 CD_FRAME_MM = 588 * 277.66e-6          # one CD channel frame along the track at b = 277.66 nm
 R_MIN, R_MAX = 25.5, 58.0
@@ -234,6 +273,53 @@ def _radial_profile(lg_small, H, radii):
     return prof, coh, float(m.mean())
 
 
+def _line_votes(x, y, dx, dy, ts, x0, y0, cell, nx, ny, block=64, *, crop=False):
+    """How many points (x + dx t, y + dy t) fall in each cell of an ny by nx grid, as float32.
+
+    Cell numbers are made a few lines at a time, so the work stays in the processor cache. Only the cells the
+    lines can reach are counted, inside the grid or not, so no point needs a test; the grid is cut out after.
+    With crop, the answer is (votes, first row): only the rows the lines can reach, plus a margin."""
+    reach = float(np.abs(ts).max())
+
+    def span(p, d, start):
+        first = math.floor(((p - np.abs(d) * reach).min() - start) / cell) - 1
+        return first, math.ceil(((p + np.abs(d) * reach).max() - start) / cell) + 2 - first
+
+    (left, width), (top, height) = span(x, dx, x0), span(y, dy, y0)
+    cells = np.empty((len(x), len(ts)), np.intp)
+    buf = np.empty((block, len(ts)), np.float32)
+    row, col = np.empty((2, block, len(ts)), np.int32)
+    for a in range(0, len(x), block):
+        n = min(block, len(x) - a)
+        for p, d, start, into in ((y, dy, y0, row[:n]), (x, dx, x0, col[:n])):
+            v = np.multiply(d[a:a + n, None], ts, out=buf[:n])
+            v += p[a:a + n, None]
+            v -= start
+            v /= cell
+            into[:] = v                                                  # towards zero, like astype(int)
+        row[:n] -= top
+        row[:n] *= width
+        row[:n] += col[:n]
+        np.subtract(row[:n], left, out=cells[a:a + n])
+    count = np.bincount(cells.ravel(), minlength=width * height).reshape(height, width)
+    inside = count[max(0, -top):max(0, ny - top), max(0, -left):max(0, nx - left)]
+    if crop:
+        # Leave the full row width for OpenCV. Beyond the reachable rows the
+        # votes are zero. Keep the blur support (sigma 1.2) plus the entire
+        # 30-cell neighbourhood used for the floor, clipped at true edges.
+        start = max(0, top - 40)
+        stop = min(ny, top + height + 40)
+        if inside.size:
+            acc = np.zeros((stop - start, nx), np.float32)
+            y, x = max(0, top) - start, max(0, left)
+            acc[y:y + inside.shape[0], x:x + inside.shape[1]] = inside
+            return acc, start
+        return np.zeros((1, nx), np.float32), 0
+    acc = np.zeros((ny, nx), np.float32)
+    acc[max(0, top):max(0, top) + inside.shape[0], max(0, left):max(0, left) + inside.shape[1]] = inside
+    return acc
+
+
 def concentric_hough(grey, max_edges=7000, seed=2):
     """Centre and shape of the concentric circles of a disc, from any arcs that show. An ellipse family with
     the right aspect and direction becomes circles under an affine map, and then every edge normal passes
@@ -266,14 +352,10 @@ def concentric_hough(grey, max_edges=7000, seed=2):
         gyr = (-sa * ux + ca * uy) * q
         n = np.hypot(gxr, gyr)
         gxr, gyr = gxr / n, gyr / n
-        X = rx[:, None] + gxr[:, None] * ts[None, :]
-        Y = ry[:, None] + gyr[:, None] * ts[None, :]
         x0, y0 = -2.0 * max(h, w), -4.0 * max(h, w)
-        ix = ((X - x0) / cell).astype(np.int32).ravel()
-        iy = ((Y - y0) / cell).astype(np.int32).ravel()
         nx, ny = int(4 * max(h, w) / cell), int(8 * max(h, w) / cell)
-        ok = (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny)
-        acc = np.bincount(iy[ok] * nx + ix[ok], minlength=nx * ny).reshape(ny, nx).astype(np.float32)
+        acc, row = _line_votes(rx, ry, gxr, gyr, ts, x0, y0, cell, nx, ny, crop=True)
+        y0 += row * cell
         acc = cv2.GaussianBlur(acc, (0, 0), 1.2)
         j = int(acc.argmax())
         jy, jx = np.unravel_index(j, acc.shape)
@@ -362,6 +444,27 @@ def outer_ellipses(luma, hg, max_out=4):
     return out
 
 
+def _local_rms(prof):
+    """Running RMS along radius, 41 px. RIM_POWER_FLOOR clips the rounding negatives before the root."""
+    power = uniform_filter1d(prof * prof, 41, axis=1, mode="nearest")
+    return np.sqrt(np.maximum(power, 0.0) if RIM_POWER_FLOOR else power)
+
+
+def _focal_centres(ellipse, focal, shape):
+    h, w = shape[:2]
+    try:
+        centres = tp.centre_candidates(ellipse, focal, w / 2, h / 2)
+    except (np.linalg.LinAlgError, ValueError, OverflowError, ZeroDivisionError):
+        return []
+    conic = tp.ellipse_conic(ellipse)
+    inside = []
+    for x, y in centres:
+        point = np.array([x, y, 1.0])
+        if np.isfinite(point).all() and point @ conic @ point < 0:
+            inside.append((x, y))
+    return inside
+
+
 def initial_h(rgb_small, lg_small, design, focal_small, log=lambda *_: None):
     """First homography from concentric circles. The burned rings' unequal spacing fixes the scale."""
     luma = cv2.resize(lg_small.mean(-1), None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
@@ -388,7 +491,7 @@ def initial_h(rgb_small, lg_small, design, focal_small, log=lambda *_: None):
     prof = np.stack([hp[:, k * 30:(k + 1) * 30].sum(1) / np.maximum(m[:, k * 30:(k + 1) * 30].sum(1), 1) for k in range(nsec)])
     weight = np.stack([m[:, k * 30:(k + 1) * 30].mean(1) for k in range(nsec)])
     # Radii where many sectors show an edge at once. Noise and spoke remains do not line up between sectors.
-    loc = np.sqrt(uniform_filter1d(prof * prof, 41, axis=1, mode="nearest"))
+    loc = _local_rms(prof)
     floor = 0.3 * np.percentile(loc, 90, axis=1, keepdims=True) + 1e-5
     strong = np.abs(prof) / (loc + floor) > 1.4
     strong = strong & (weight > 0.5)
@@ -419,38 +522,84 @@ def initial_h(rgb_small, lg_small, design, focal_small, log=lambda *_: None):
             top.append(s_)
         if len(top) == 18:
             break
-    if not top:
+    use_focal = FOCAL_INITIAL and focal_small is not None and math.isfinite(focal_small) and focal_small > 0
+    if not top and not use_focal:
         return None, info
     # Several scales go on to the ring fit, which is what really tells them apart.
     info["scales_small"] = [round(v, 3) for v in top]
     out = []
+    focal_out = []
     # Circles far from the hub are not centred on it under perspective, so the family fits only near the hub.
     # The hub point and any outer ellipse fix the homography, because the polar of a circle's centre is the
     # vanishing line (tilephoto.perspective_h). These come first; the rings have the last word.
     hub = (float(c[0]), float(c[1]))
     for e in outer_ellipses(luma, hg):
         info.setdefault("outer", []).append([round(float(v), 1) for v in e[:4]])
+        centres = _focal_centres(e, focal_small, rgb_small.shape) if use_focal else []
         for radius in sorted({60.0, 58.0} | {R for R, _, _ in design.rings if R > 45}, reverse=True):
+            scale = np.diag([60.0 / radius, 60.0 / radius, 1.0])
+            for centre in centres:
+                try:
+                    H = tp.perspective_h(e, centre, 0.0, False) @ scale
+                except (np.linalg.LinAlgError, ValueError, OverflowError, ZeroDivisionError):
+                    continue
+                if np.isfinite(H).all():
+                    focal_out.append(H)
             try:
-                out.append(tp.perspective_h(e, hub, 0.0, False) @ np.diag([60.0 / radius, 60.0 / radius, 1.0]))
+                out.append(tp.perspective_h(e, hub, 0.0, False) @ scale)
             except Exception:
                 pass
     out += [make_h(v) for v in top]
+    if use_focal:
+        return (focal_out + out or None), info
     return out, info
+
+
+@functools.lru_cache(4)
+def _polar_lattice(radii, thetas):
+    """x and y of every (radius, angle), read-only; the arguments are the two float64 arrays' bytes."""
+    rr, tt = np.meshgrid(np.frombuffer(radii), np.frombuffer(thetas), indexing="ij")
+    x, y = rr * np.cos(tt), rr * np.sin(tt)
+    x.flags.writeable = y.flags.writeable = False
+    return x, y
+
+
+def _ring_means(pol):
+    """Mean over 30 samples (15 degrees) around every 15th of the 720 angles, NaN where half or more are missing.
+
+    The numbers are those of uniform_filter1d(size=30, mode="wrap") at [::15]: its running sums are exact here."""
+    m = np.isfinite(pol)
+
+    def mean(a):
+        if a.shape[-1] == 3:
+            # Reduce adjacent RGB triples in one pass. OpenCV needs bytes
+            # for the mask. Both sums still use double precision.
+            src = a.view(np.uint8) if a.dtype == bool else a
+            part = cv2.reduce(src.reshape(-1, 15, 3), 1, cv2.REDUCE_SUM, dtype=cv2.CV_64F).reshape(len(a), 48, 3)
+        else:
+            part = a.reshape(len(a), 48, 15, -1).sum(2, dtype=np.float64)  # exact: 30 float32 logs fit a double
+        return ((part + np.roll(part, 1, 1)) / 30).astype(np.float32)
+
+    s, d = mean(np.where(m, pol, 0).astype(np.float32)), mean(m)
+    return np.where(d > 0.5, s / np.maximum(d, 1e-3), np.nan)
 
 
 def polar_sample(lg, H, radii, nt=NT, thetas=None):
     """Log colour on (radius, angle). Out of frame or clipped samples are NaN."""
     th = thetas if thetas is not None else np.arange(nt) * 2 * np.pi / nt
-    rr, tt = np.meshgrid(radii, th, indexing="ij")
-    x, y = rr * np.cos(tt), rr * np.sin(tt)
-    w = H[2, 0] * x + H[2, 1] * y + H[2, 2]
-    u = ((H[0, 0] * x + H[0, 1] * y + H[0, 2]) / w).astype(np.float32)
-    v = ((H[1, 0] * x + H[1, 1] * y + H[1, 2]) / w).astype(np.float32)
+    x, y = _polar_lattice(np.asarray(radii, float).tobytes(), np.asarray(th, float).tobytes())
+    u, v = np.empty((2, *x.shape), np.float32)
+    step = max(1, 20000 // x.shape[1])                                   # rows at a time that stay in the cache
+    for a in range(0, len(x), step):
+        xs, ys = x[a:a + step], y[a:a + step]
+        w = H[2, 0] * xs + H[2, 1] * ys + H[2, 2]
+        u[a:a + step] = (H[0, 0] * xs + H[0, 1] * ys + H[0, 2]) / w
+        v[a:a + step] = (H[1, 0] * xs + H[1, 1] * ys + H[1, 2]) / w
+    if isinstance(lg, _LogImage):
+        lg, u, v = lg.part(u, v)
     out = cv2.remap(lg, u, v, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(-1e3, -1e3, -1e3))
-    bad = (out[..., 0] < -100) | (out.max(-1) > math.log(250.0))
-    out = out.astype(np.float32)
-    out[bad] = np.nan
+    top = np.maximum(np.maximum(out[..., 0], out[..., 1]), out[..., 2]) if out.shape[-1] == 3 else out.max(-1)
+    out[(out[..., 0] < -100) | (top > math.log(250.0))] = np.nan
     return out
 
 
@@ -473,11 +622,7 @@ def refine_with_rings(lg, H, design, log=lambda *_: None):
     thetas = np.arange(720) * 2 * np.pi / 720
     for it, win in enumerate((2.6, 1.0, 0.5, 0.3)):
         pol = polar_sample(lg, H, radii, thetas=thetas)                  # (nr, 720, 3)
-        # sector means over 6 degrees: spokes average away, rings stay
-        m = np.isfinite(pol)
-        s = uniform_filter1d(np.where(m, pol, 0).astype(np.float32), size=30, axis=1, mode="wrap")
-        d = uniform_filter1d(m.astype(np.float32), size=30, axis=1, mode="wrap")
-        pol6 = np.where(d > 0.5, s / np.maximum(d, 1e-3), np.nan)[:, ::15]   # (nr, 48, 3): 15 degree means
+        pol6 = _ring_means(pol)                                          # (nr, 48, 3): spokes average away, rings stay
         th6 = thetas[::15]
         obs = []
         for R, half, guard in design.rings:
@@ -488,20 +633,24 @@ def refine_with_rings(lg, H, design, log=lambda *_: None):
             lo = np.searchsorted(radii, R - win - (half + guard))
             hi = np.searchsorted(radii, R + win + (half + guard))
             seg = pol6[lo:hi]
-            for j in range(seg.shape[1]):
-                col = seg[:, j]
-                if np.isfinite(col).mean() < 0.9:
-                    continue
-                col = np.nan_to_num(col - np.nanmean(col, axis=0))
-                # remove a slow radial trend, keeps the ring response
-                col = col - uniform_filter1d(col, size=2 * n + 41, axis=0, mode="nearest")
-                resp = np.stack([np.convolve(col[:, c], k, mode="same") for c in range(3)], 1)
-                mag = np.linalg.norm(resp, axis=1)
-                mag[:n] = 0
-                mag[-n:] = 0
-                i = int(mag.argmax())
-                noise = 1.4826 * np.median(np.abs(mag - np.median(mag))) + 1e-5
-                if mag[i] < np.median(mag) + 4 * noise or i < 1 or i >= len(mag) - 1:
+            # every sector with enough pixels, side by side: (radius, sector, colour)
+            sectors = np.flatnonzero(np.isfinite(seg).mean((0, 2)) >= 0.9)
+            if not len(sectors):
+                continue
+            col = seg[:, sectors]
+            col = np.nan_to_num(col - np.nanmean(col, axis=0))
+            # remove a slow radial trend, keeps the ring response
+            col = col - uniform_filter1d(col, size=2 * n + 41, axis=0, mode="nearest")
+            lines = np.ascontiguousarray(col.transpose(1, 2, 0), np.float64)
+            power = [[np.convolve(line, k, mode="same") for line in colours] for colours in lines]
+            power = np.square(power)
+            mags = np.sqrt(power[:, 0] + power[:, 1] + power[:, 2])
+            mags[:, :n] = 0
+            mags[:, -n:] = 0
+            floors = np.median(mags, axis=1)
+            noises = 1.4826 * np.median(np.abs(mags - floors[:, None]), axis=1) + 1e-5
+            for j, mag, floor, noise, i in zip(sectors, mags, floors, noises, mags.argmax(1)):
+                if mag[i] < floor + 4 * noise or i < 1 or i >= len(mag) - 1:
                     continue
                 a, b, c_ = mag[i - 1], mag[i], mag[i + 1]
                 off = 0.5 * (a - c_) / (a - 2 * b + c_) if (a - 2 * b + c_) != 0 else 0
@@ -576,7 +725,15 @@ def prepare_polar(lg, H, design=None, r_min=R_MIN, r_max=R_MAX):
 # ---------------------------------------------------------------- reader: L scan
 
 def _template_f(design, radii):
-    T = design.template(radii)
+    if TEMPLATE_ANTIALIAS:
+        # Eight midpoint samples in a box centred on each original angle, with the same radius grid.
+        rr, tt = np.meshgrid(radii, np.arange(NT) * 2 * np.pi / NT, indexing="ij")
+        T = np.zeros_like(tt, dtype=np.float32)
+        for offset in (np.arange(8) + 0.5) / 8 - 0.5:
+            T += design.value(rr, tt + offset * 2 * np.pi / NT)
+        T /= 8
+    else:
+        T = design.template(radii)
     T_hp = T - uniform_filter1d(T, 121, axis=1, mode="wrap")
     return T_hp
 
@@ -609,6 +766,14 @@ def scan_L(G, good, T_hp, radii, Ls, kmax=300, nsec=16):
     best = np.zeros(len(Ls))
     best_c = np.zeros(len(Ls))
     ph_k = k[None, :] / r2[:, None]
+    if kmax > 0 and np.isfinite(F).all():
+        # The alignment rings and their guards have no angular contrast.
+        # Keep the order of the remaining rows and sum along the same
+        # non-contiguous axis. Leave the FFTs and template norm untouched.
+        active = np.flatnonzero(Tf.any(axis=1))
+        if 0 < len(active) < nr2:
+            F = np.take(F, active, axis=2)
+            ph_k = ph_k[active]
     for i, L in enumerate(Ls):
         ph = np.exp(1j * L * ph_k).astype(np.complex64)
         X = (F * ph).sum(2)                                              # (3, nsec, k)
@@ -629,13 +794,18 @@ def _z_peak(score):
 
 # ---------------------------------------------------------------- reader: votes
 
-def votes(G, T_hp, radii, zones, c0, L0, nsec=12, half_win_deg=3.0):
-    """Each (sector, zone) cell finds its own tau near c0 + L0 / r."""
+def votes(G, T_hp, radii, zones, c0, L0, nsec=12, half_win_deg=3.0, good=None):
+    """Each (sector, zone) cell finds its own tau near c0 + L0 / r. good: prepare_polar's usable-pixel mask,
+    used for a cell's coverage only with VOTE_COVERAGE_MASK."""
     nt = T_hp.shape[1]
     shift = np.round(((c0 + L0 / radii) % (2 * np.pi)) / (2 * np.pi) * nt).astype(int)
     # c0 + L0 / r can cross a full turn inside the disc: keep only the part below one sample.
     frac_shift = ((c0 + L0 / radii) - shift * 2 * np.pi / nt + np.pi) % (2 * np.pi) - np.pi
     Gd = np.stack([np.stack([np.roll(G[c, i], -shift[i]) for i in range(len(radii))]) for c in range(3)])
+    if VOTE_COVERAGE_MASK and good is not None:
+        usable = np.stack([np.roll(good[i], -shift[i]) for i in range(len(radii))])
+    else:
+        usable = Gd[0] != 0
     th = np.arange(nt) * 2 * np.pi / nt
     Tf = np.fft.rfft(T_hp, axis=1)
     out = []
@@ -651,7 +821,7 @@ def votes(G, T_hp, radii, zones, c0, L0, nsec=12, half_win_deg=3.0):
             rm = radii[idx].mean()
             d = (th + c0 + L0 / rm - a0 + np.pi) % (2 * np.pi) - np.pi
             w = (np.abs(d) < np.pi / nsec).astype(np.float32)
-            if float((Gd[0, idx][:, w > 0] != 0).mean()) < 0.5:
+            if float(usable[idx][:, w > 0].mean()) < 0.5:
                 continue
             X = np.zeros((3, nt // 2 + 1), complex)
             for c in range(3):
@@ -671,7 +841,7 @@ def votes(G, T_hp, radii, zones, c0, L0, nsec=12, half_win_deg=3.0):
                 sub = 0.5 * (a - c_) / (a - 2 * b + c_) if (a - 2 * b + c_) != 0 else 0.0
             else:
                 sub = 0.0
-            tau = (lags[j] + sub) * 2 * np.pi / nt + float(frac_shift[idx].mean()) + c0 + L0 / rm - (c0 + L0 / rm)
+            tau = (lags[j] + sub) * 2 * np.pi / nt + SUBSAMPLE_SIGN * float(frac_shift[idx].mean()) + c0 + L0 / rm - (c0 + L0 / rm)
             out.append((a0, rm, tau + c0 + L0 / rm, snr, j in (0, len(seg) - 1)))
     return out
 
@@ -694,10 +864,362 @@ def fit_votes(t, r, tau, w0=None):
     return q, e, cov, sc
 
 
+# ---------------------------------------------------------------- reader: phi(r) without the 1/r model
+
+PHI_BIN_MM = 0.75          # radial bin for phi(r): three polar rows
+PHI_MIN_SNR = 3.5
+PHI_MIN_VOTES = 3
+PHI_MIN_BINS = 6
+PHI_MIN_SPAN_MM = 15.0
+PHI_BEND_CHI2 = 4.0
+PHI_BEND_DEG = 0.15        # bins further than this (rms) from c + L/r: the pattern is bent, not just shifted
+
+
+def _phi_bins(radii, zones, energy, bin_mm=PHI_BIN_MM):
+    """Row indices of each radial bin, zone by zone; a short remainder joins the last bin of its zone.
+    Rows where the template is blank (a zone's exact edge) are left out: they would pull a bin's radius."""
+    bins = []
+    for lo, hi in zones:
+        idx = np.nonzero((radii >= lo) & (radii <= hi) & (energy > 0.25 * np.median(energy[energy > 0])))[0]
+        if len(idx) == 0:
+            continue
+        per = max(1, int(round(bin_mm / DR)))
+        groups = [idx[i:i + per] for i in range(0, len(idx), per)]
+        if len(groups) > 1 and len(groups[-1]) < per:
+            groups[-2] = np.concatenate([groups[-2], groups[-1]])
+            groups.pop()
+        bins.extend(groups)
+    return bins
+
+
+def _peak(seg):
+    j = int(seg.argmax())
+    if 0 < j < len(seg) - 1:
+        a, b, c_ = seg[j - 1], seg[j], seg[j + 1]
+        den = a - 2 * b + c_
+        return j, (0.5 * (a - c_) / den if den != 0 else 0.0)
+    return j, 0.0
+
+
+def phi_votes(G, Tf, usable, radii, bins, centre, nsec=12, half_win_deg=4.0):
+    """Each (sector, radial bin) cell finds its own tau within half_win_deg of centre[bin] (radians)."""
+    nt = G.shape[-1]
+    th = np.arange(nt) * 2 * np.pi / nt
+    w_half = max(2, int(half_win_deg / 360 * nt))
+    far = int(8.0 / 360 * nt)
+    lags = np.arange(-w_half, w_half + 1)
+    off_mask = np.ones(nt, bool)
+    off_mask[np.arange(-far, far + 1) % nt] = False
+    out = []
+    for b, rows in enumerate(bins):
+        if not np.isfinite(centre[b]):
+            continue
+        k = int(np.round((centre[b] % (2 * np.pi)) / (2 * np.pi) * nt))
+        frac = ((centre[b] - k * 2 * np.pi / nt) + np.pi) % (2 * np.pi) - np.pi
+        rm = float(radii[rows].mean())
+        Gd = np.roll(G[:, rows], -k, axis=-1)
+        ud = np.roll(usable[rows], -k, axis=-1)
+        for s in range(nsec):
+            a0 = 2 * np.pi * (s + 0.5) / nsec
+            # the sector is fixed in the photo; in the detwisted frame it sits at a0 - centre
+            d = (th + centre[b] - a0 + np.pi) % (2 * np.pi) - np.pi
+            w = (np.abs(d) < np.pi / nsec).astype(np.float32)
+            if float(ud[:, w > 0].mean()) < 0.5:
+                continue
+            X = np.zeros((3, nt // 2 + 1), complex)
+            for c in range(3):
+                X[c] = (np.fft.rfft(Gd[c] * w, axis=1) * np.conj(Tf[rows])).sum(0)
+            cc = np.fft.irfft(X, n=nt, axis=-1)
+            m = np.sqrt((cc * cc).sum(0))
+            seg = m[lags % nt]
+            j, sub = _peak(seg)
+            off = m[off_mask]
+            noise = 1.4826 * np.median(np.abs(off - np.median(off))) + 1e-9
+            snr = (seg[j] - np.median(off)) / noise
+            tau = centre[b] + (lags[j] + sub) * 2 * np.pi / nt - frac
+            out.append((a0, rm, tau, snr, j in (0, len(seg) - 1), b))
+    return np.array(out, float).reshape(-1, 6)
+
+
+def fit_phi(t, r, tau, b, nbin, w0=None):
+    """IRLS for tau = phi[b] + ty cos t / r - tx sin t / r + 2-theta terms. phi is free in every bin."""
+    used = np.unique(b.astype(int))
+    col = {k: i for i, k in enumerate(used)}
+    A = np.zeros((len(r), len(used) + 4))
+    A[np.arange(len(r)), [col[int(k)] for k in b]] = 1
+    A[:, -4:] = np.column_stack([np.cos(t) / r, np.sin(t) / r, np.cos(2 * t), np.sin(2 * t)])
+    w = np.ones(len(r)) if w0 is None else w0.copy()
+    for _ in range(10):
+        q, *_ = np.linalg.lstsq(A * w[:, None], tau * w, rcond=None)
+        e = tau - A @ q
+        sc = max(1.4826 * np.median(np.abs(e)), math.radians(0.05))
+        w = np.sqrt(np.minimum(1.0, 1.5 * sc / np.maximum(np.abs(e), 1e-9))) * (1.0 if w0 is None else w0)
+    AtA = (A * (w * w)[:, None]).T @ A
+    cov = np.linalg.pinv(AtA) * float(np.sum((w * e) ** 2) / max(len(r) - A.shape[1], 1))
+    phi, sig = np.full(nbin, np.nan), np.full(nbin, np.nan)
+    phi[used] = q[:len(used)]
+    sig[used] = np.sqrt(np.maximum(np.diag(cov)[:len(used)], 0))
+    return phi, sig, q[-4:], e, sc
+
+
+def phi_curve(G, good, T_hp, radii, zones, c0, L0, nsec=12):
+    """tau(r) bin by bin, without assuming c + L / r. Every zone's code is the same at all its radii, so each
+    radial bin can be read alone; a pattern bent like < or > inside a zone then shows instead of failing the
+    1 / r fit. Returns radii, tau (deg, includes the free rotation), its sigma and the bend from c + L / r."""
+    nt = T_hp.shape[1]
+    Tf = np.fft.rfft(T_hp, axis=1)
+    usable = good if good is not None else (G[0] != 0)
+    energy = (T_hp * T_hp).sum(1)
+    bins = _phi_bins(radii, zones, energy)
+    # Each row counts by its template energy, so the bin's radius is where its signal comes from.
+    rb = np.array([float(np.average(radii[rows], weights=energy[rows])) for rows in bins])
+    # Start every bin from the whole-photo reading; a bend of a few degrees is still inside the first window.
+    centre = c0 + L0 / rb
+    phi = sig = None
+    V = np.zeros((0, 6))
+    for half in (4.0, 2.0, 1.0):
+        v = phi_votes(G, Tf, usable, radii, bins, centre, nsec=nsec, half_win_deg=half)
+        V = v[(v[:, 3] >= PHI_MIN_SNR) & (v[:, 4] == 0)] if len(v) else v
+        if len(V) < 8:
+            break
+        phi, sig, pose, e, sc = fit_phi(V[:, 0], V[:, 1], V[:, 2], V[:, 5], len(bins))
+        # A bin with fewer than three votes has little check on itself: keep its old centre.
+        counts = np.bincount(V[:, 5].astype(int), minlength=len(bins))
+        ok = np.isfinite(phi) & (counts >= PHI_MIN_VOTES)
+        centre = np.where(ok, phi, centre)
+    out = dict(bin_mm=PHI_BIN_MM, radius_mm=rb.round(4).tolist(), n_votes=int(len(V)))
+    if phi is None or len(V) < 8:
+        return dict(out, status="too_few_votes", tau_deg=None, sigma_deg=None)
+    counts = np.bincount(V[:, 5].astype(int), minlength=len(bins))
+    ok = np.isfinite(phi) & (counts >= PHI_MIN_VOTES)
+    # No bin is surer than its votes' robust scatter allows, whatever the covariance says.
+    sig = np.maximum(sig, sc / np.sqrt(np.maximum(counts, 1)))
+    tau_deg = np.where(ok, np.degrees(phi), np.nan)
+    sig_deg = np.where(ok, np.degrees(sig), np.nan)
+    out.update(tau_deg=[None if not np.isfinite(x) else round(float(x), 5) for x in tau_deg],
+               sigma_deg=[None if not np.isfinite(x) else round(float(x), 5) for x in sig_deg],
+               votes_per_bin=counts.tolist(), n_bins=int(ok.sum()),
+               pose={"ty_mm": float(pose[0]), "tx_mm": float(-pose[1]), "c2": math.degrees(pose[2]),
+                     "s2": math.degrees(pose[3])})
+    if ok.sum() < PHI_MIN_BINS or rb[ok].max() - rb[ok].min() < PHI_MIN_SPAN_MM:
+        return dict(out, status="too_few_bins")
+    # How far the bins are from the best c + L / r: that is what a single L cannot take up.
+    A = np.column_stack([np.ones(ok.sum()), 1 / rb[ok]])
+    wts = 1 / np.maximum(sig_deg[ok], 0.02)
+    q, *_ = np.linalg.lstsq(A * wts[:, None], tau_deg[ok] * wts, rcond=None)
+    bend = tau_deg[ok] - A @ q
+    chi2 = float(np.mean((bend / sig_deg[ok]) ** 2))
+    out.update(L_mm=float(math.radians(q[1])), bend_rms_deg=float(np.sqrt(np.mean(bend ** 2))),
+               bend_max_deg=float(np.abs(bend).max()), bend_chi2=chi2,
+               r_span_mm=float(rb[ok].max() - rb[ok].min()))
+    # Bent only when the bend is both large and well above what the bins' own scatter would make.
+    out["status"] = "bent" if out["bend_rms_deg"] > PHI_BEND_DEG and chi2 > PHI_BEND_CHI2 else "ok"
+    return out
+
+
+def combine_phi(curves):
+    """One phi(r) from several photos of one disc: a common curve plus each photo's own rotation."""
+    use = [c for c in curves if c and c.get("status") in ("ok", "bent")]
+    if not use:
+        return {"status": "no_curve", "n_photos": 0}
+    rb = np.array(use[0]["radius_mm"])
+    if any(c["radius_mm"] != use[0]["radius_mm"] for c in use):
+        return {"status": "different_bins", "n_photos": len(use)}
+    nb, npho = len(rb), len(use)
+    rows, ys, ws = [], [], []
+    for p, c in enumerate(use):
+        for b, (t, s) in enumerate(zip(c["tau_deg"], c["sigma_deg"])):
+            if t is None:
+                continue
+            a = np.zeros(nb + npho)
+            a[b], a[nb + p] = 1, 1
+            rows.append(a), ys.append(t), ws.append(1 / max(s, 0.02))
+    A, y, w = np.array(rows), np.array(ys), np.array(ws)
+    # gauge: the curve's weighted mean is zero (the rotation is free)
+    have = np.unique(np.nonzero(A[:, :nb])[1])
+    g = np.zeros(nb + npho)
+    g[have] = 1
+    A2 = np.vstack([A * w[:, None], 1e3 * g])
+    y2 = np.r_[y * w, 0]
+    q, *_ = np.linalg.lstsq(A2, y2, rcond=None)
+    e = y - A @ q
+    phi = np.full(nb, np.nan)
+    phi[have] = q[have]
+    n = np.bincount(np.nonzero(A[:, :nb])[1], minlength=nb)
+    spread = np.full(nb, np.nan)
+    for b in have:
+        m = A[:, b] == 1
+        spread[b] = float(np.sqrt(np.mean(e[m] ** 2))) if m.sum() > 1 else np.nan
+    return {"status": "ok", "n_photos": npho, "radius_mm": rb.tolist(),
+            "phi_deg": [None if not np.isfinite(x) else round(float(x), 5) for x in phi],
+            "photos_per_bin": n.tolist(),
+            "spread_deg": [None if not np.isfinite(x) else round(float(x), 5) for x in spread],
+            "rms_between_photos_deg": float(np.sqrt(np.mean(e ** 2))) if len(e) > nb else None}
+
 # ---------------------------------------------------------------- reader: whole photo
 
-def read_photo(rgb8, design, focal_px=None, L_range=(-45.0, 45.0), log=lambda *_: None):
-    """rgb8: uint8 H x W x 3. Returns a dict; 'status' is 'ok' or names why L should not be trusted."""
+DEFAULT_L_RANGE = (-45.0, 45.0)
+
+
+def _dvd_block_mm(bit_nm):
+    from .calib import SECTOR_BITS
+    from .dvd import BLOCK_SECTORS
+    return BLOCK_SECTORS * SECTOR_BITS * (bit_nm * 1e-6)
+
+
+def dvd_completion_blocks(L_mm, bit_nm):
+    """Signed ECC blocks relative to the convention used for this measurement."""
+    block = _dvd_block_mm(bit_nm)
+    for n in (-2, -1, 1, 2):
+        expected = n * block
+        # Allow 1% in bit length plus 3 mm of path residual: registered GT32N
+        # photos measure 79–80 mm for one nominal 82.5 mm block.
+        if abs(L_mm - expected) <= 0.01 * abs(expected) + 3.0:
+            return n
+    return None
+
+
+def read_photo(rgb8, design, focal_px=None, L_range=DEFAULT_L_RANGE, log=lambda *_: None,
+               *, dvd_bit_nm=None, phi=False):
+    """Supply the measured DVD fit's bit length to search for ECC-block offsets.
+
+    CD and DVD use the same target pattern. An unlabelled photo keeps its original search.
+    phi=True also reads tau(r) bin by bin (result key "phi"); without it the result is unchanged.
+    """
+    step = min(0.6, 0.5 * design.min_feature_mm)
+    Ls = np.arange(L_range[0], L_range[1] + 1e-6, step)
+    # The rim, ring and polar stages do not depend on L: a retry reuses them and only scans the new windows.
+    # Redoing them doubled the time of a failing photo (20 s to 45 s on a Disc Lab photo, 2026-12-05).
+    geometry = {}
+    first = _read_range(rgb8, design, focal_px, Ls, log, geometry, phi=phi)
+    if first["status"] == "ok" and tuple(L_range) != DEFAULT_L_RANGE and dvd_bit_nm is not None:
+        blocks = dvd_completion_blocks(first["L_mm"], dvd_bit_nm)
+        if blocks is not None:
+            first["completion_blocks"] = blocks
+    if (first["status"] not in ("too_few_votes", "weak_peak") or tuple(L_range) != DEFAULT_L_RANGE
+            or dvd_bit_nm is None):
+        return first
+
+    block = _dvd_block_mm(dvd_bit_nm)
+    # Put all four windows and the original peak on one lattice. The runner-up
+    # and peak z are then evaluated across all competing hypotheses together.
+    indices = np.arange(len(Ls))
+    offsets = [round(n * block / step) for n in (-2, -1, 0, 1, 2)]
+    grid = L_range[0] + step * np.unique(np.concatenate([indices + k for k in offsets]))
+    wide = _read_range(rgb8, design, focal_px, grid, log, geometry, phi=phi)
+    if wide["status"] == "ok" and not L_range[0] <= wide["L_scan_mm"] <= L_range[1]:
+        blocks = dvd_completion_blocks(wide["L_mm"], dvd_bit_nm)
+        if blocks is not None:
+            wide["completion_blocks"] = blocks
+            return wide
+    return first
+
+
+LOG_BLUR_ROWS = 512
+
+
+def _log_blur(rgb8, sigma, rows=LOG_BLUR_ROWS, box=None):
+    """log(GaussianBlur(rgb8 as float32) + 2), the same numbers as in one call, made a band of rows at a time.
+
+    One call held the whole photo as float32 two or three times over (0.32 GiB for a 12 MP photo, 1.15 GiB for
+    49 MP); in bands only the result is full size. Each band is blurred with margins wider than the kernel
+    (OpenCV's radius is about 4 sigma for float images), so no row kept sees a band edge: bit-identical.
+    box = (x0, y0, x1, y1) makes only that part, with the same numbers it has in the whole photo."""
+    h, w = rgb8.shape[:2]
+    x0, top, x1, bottom = box or (0, 0, w, h)
+    out = np.empty((bottom - top, x1 - x0, 3), np.float32)
+    margin = int(math.ceil(4 * sigma)) + 8
+    # A left edge on a multiple of 32 keeps every pixel in the same vector lane as in the whole photo.
+    left, right = max(0, x0 - margin) // 32 * 32, min(w, x1 + margin)
+    for y0 in range(top, bottom, rows):
+        y1 = min(bottom, y0 + rows)
+        a, b = max(0, y0 - margin), min(h, y1 + margin)
+        band = cv2.GaussianBlur(rgb8[a:b, left:right].astype(np.float32), (0, 0), sigma)
+        out[y0 - top:y1 - top] = band[y0 - a:y1 - a, x0 - left:x1 - left]
+    out += 2.0
+    np.log(out, out=out)
+    return out
+
+
+class _LogImage:
+    """The blurred log photo for one sigma, made only where a candidate geometry looks.
+
+    Each candidate says where the disc is, so the table around it is never blurred or kept, and no rim has to be
+    found first: a wrong candidate looks in the wrong place and costs the others nothing. On real photos the
+    disc's box is 57-76% of the frame. shrink > 1: rgb8 is the photo made that many times smaller, and positions
+    are still asked for in the photo's own pixels."""
+    def __init__(self, rgb8, sigma, shrink=1):
+        self.rgb8, self.sigma, self.shrink, self.box, self.image = rgb8, sigma, shrink, None, None
+
+    def part(self, u, v):
+        """The image part holding every in-frame sample at (u, v), and the positions within it."""
+        if self.shrink > 1:
+            u, v = (np.float32((p + 0.5) / self.shrink - 0.5) for p in (u, v))
+        h, w = self.rgb8.shape[:2]
+        need = []
+        for p, size in ((u, w), (v, h)):
+            lo, hi = float(p.min()), float(p.max())
+            if not (math.isfinite(lo) and math.isfinite(hi)):
+                inside = p[np.isfinite(p)]
+                lo, hi = (float(inside.min()), float(inside.max())) if inside.size else (0.0, 0.0)
+            need.append((int(np.clip(math.floor(lo) - 1, 0, size - 1)), int(np.clip(math.ceil(hi) + 2, 1, size))))
+        (x0, x1), (y0, y1) = need
+        b = self.box
+        if b is None or x0 < b[0] or y0 < b[1] or x1 > b[2] or y1 > b[3]:
+            # The ring fit moves the edge by up to 2.6 of 60 mm, so leave room for it and blur only once.
+            gx, gy = (x1 - x0) // 32 + 8, (y1 - y0) // 32 + 8
+            new = [max(0, x0 - gx), max(0, y0 - gy), min(w, x1 + gx), min(h, y1 + gy)]
+            if b is not None:
+                new = [min(new[0], b[0]), min(new[1], b[1]), max(new[2], b[2]), max(new[3], b[3])]
+            self.image = None                      # let the old one go before the new one is made
+            self.box = tuple(new)
+            self.image = _log_blur(self.rgb8, self.sigma, box=self.box)
+        # Whole pixels, so the sub-pixel part and the result stay the same.
+        return self.image, u - np.float32(self.box[0]), v - np.float32(self.box[1])
+
+
+SHRINK_PIXELS = 20e6      # photos up to this size are read as they are
+SHRINK_PX_MM = 20.0       # and a larger one keeps at least this many pixels per mm
+
+
+def _shrink(px_mm, pixels):
+    """How many times smaller to make the photo for a candidate geometry that has px_mm pixels per mm.
+
+    The reader blurs by 0.08 mm before it looks, so pixels much finer than that are work and memory for nothing.
+    12 MP photos that read have 21-27 pixels per mm; a 48 MP one has twice that."""
+    k = 1
+    while pixels > SHRINK_PIXELS and k < 8 and px_mm / (2 * k) >= SHRINK_PX_MM:
+        k *= 2
+    return k
+
+
+class _LogCache(dict):
+    """The blurred log image for one (sigma, shrink) at a time, made when asked for; asking for another lets the last go.
+
+    A photo whose rings do not lock tries about 34 candidate geometries. Keeping every sigma among them held 14 to
+    24 full-size float32 images at once on real 12 MP photos (1.9-3.3 GiB; four times that at 48 MP: the 8 GB
+    laptop of 2026-12-12 ran out). Making a blur again costs about 2% of such a read and gives the same numbers."""
+    def __init__(self, rgb8):
+        super().__init__()
+        self.sizes = {1: rgb8}
+
+    def __missing__(self, key):
+        self.clear()
+        sigma, k = key
+        if k not in self.sizes:
+            full = self.sizes[1]
+            h, w = (n // k for n in full.shape[:2])
+            self.sizes[k] = cv2.resize(full[:h * k, :w * k], (w, h), interpolation=cv2.INTER_AREA)
+        value = self[key] = _LogImage(self.sizes[k], sigma / k, k)
+        return value
+
+
+def _read_range(rgb8, design, focal_px, Ls, log, geometry=None, phi=False):
+    """rgb8: uint8 H x W x 3. Returns a dict; 'status' is 'ok' or names why L should not be trusted.
+
+    geometry, when given, keeps the L-independent stages for a second scan of the same photo."""
+    if geometry:
+        return _scan_range(dict(geometry["base"]), geometry, design, Ls, phi=phi)
     h, w = rgb8.shape[:2]
     if focal_px is None:
         focal_px = 26.0 / 36.0 * max(w, h)
@@ -718,13 +1240,12 @@ def read_photo(rgb8, design, focal_px=None, L_range=(-45.0, 45.0), log=lambda *_
 
     # A wrong scale leaves ring residuals like noise in the last search window (0.17 mm rms for +-0.3 mm);
     # the right one falls well below that. So the fit itself picks the scale.
-    lg_cache = {}
+    lg_cache = _LogCache(rgb8)
     tried = []
     for H0s_ in H0s:
         H0 = S @ H0s_
-        sig = round(max(0.5, 0.08 * px_mm_of(H0)), 1)
-        if sig not in lg_cache:
-            lg_cache[sig] = np.log(cv2.GaussianBlur(rgb8.astype(np.float32), (0, 0), sig) + 2.0)
+        px_mm = px_mm_of(H0)
+        sig = round(max(0.5, 0.08 * px_mm), 1), _shrink(px_mm, h * w)
         H1, info = refine_with_rings(lg_cache[sig], H0, design)
         rms = info["ring_rms_mm"] if info["ring_rms_mm"] is not None else 1.0
         lock = info["ring_frac"] * max(0.0, 0.17 - rms)
@@ -732,20 +1253,30 @@ def read_photo(rgb8, design, focal_px=None, L_range=(-45.0, 45.0), log=lambda *_
         if rms < 0.09 and info["ring_frac"] > 0.3:
             break
     tried = sorted(tried, key=lambda t: -t[0])[:3]
-    T_hp, step, Ls = None, min(0.6, 0.5 * design.min_feature_mm), np.arange(L_range[0], L_range[1] + 1e-6, min(0.6, 0.5 * design.min_feature_mm))
+    state = dict(base=dict(res), tried=tried, lg=lg_cache, polar={}, px_mm_of=px_mm_of, T_hp=None)
+    if geometry is not None:
+        geometry.update(state)
+    return _scan_range(res, state, design, Ls, phi=phi)
+
+
+def _scan_range(res, state, design, Ls, phi=False):
+    """Scan L over the located geometries, then vote; the second half of _read_range."""
+    tried, lg_cache, polar, px_mm_of = state["tried"], state["lg"], state["polar"], state["px_mm_of"]
+    T_hp = state["T_hp"]
     # The pattern itself decides among the best geometries: only a right one gives a sharp peak in L.
     best_scan = None
-    for lock, H_, info_, sig_ in tried:
-        radii, G_, good_ = prepare_polar(lg_cache[sig_], H_, design)
+    for k, (lock, H_, info_, sig_) in enumerate(tried):
+        if k not in polar:
+            polar[k] = prepare_polar(lg_cache[sig_], H_, design)
+        radii, G_, good_ = polar[k]
         if T_hp is None:
-            T_hp = _template_f(design, radii)
+            T_hp = state["T_hp"] = _template_f(design, radii)
         score_, cs_ = scan_L(G_, good_, T_hp, radii, Ls)
         z_ = float(_z_peak(score_).max())
         if best_scan is None or z_ > best_scan[0]:
             best_scan = (z_, H_, info_, G_, good_, score_, cs_)
         if z_ > 15:
             break
-    lg_cache = None
     zmax, H, info, G, good, score, cs = best_scan
     res.update(info)
     res["px_per_mm"] = px_mm_of(H)
@@ -760,12 +1291,15 @@ def read_photo(rgb8, design, focal_px=None, L_range=(-45.0, 45.0), log=lambda *_
     L0, c0 = float(Ls[i]), float(cs[i])
     res["L_scan_mm"] = L0
     res["c_scan_rad"] = c0
+    if phi:
+        # Read before the votes: a bent pattern is exactly what can leave too few of them for L.
+        res["phi"] = phi_curve(G, good, T_hp, radii, design.zones, c0, L0)
     q, e_, cov, sc, V = None, None, None, None, None
     for it in range(3):
         V = None
         # Thirty-degree cells first. With few votes, sixty-degree cells have twice the signal per cell.
         for nsec in (12, 6):
-            v = votes(G, T_hp, radii, design.zones, c0, L0, nsec=nsec, half_win_deg=(4.0, 2.0, 1.0)[it])
+            v = votes(G, T_hp, radii, design.zones, c0, L0, nsec=nsec, half_win_deg=(4.0, 2.0, 1.0)[it], good=good)
             V = np.array([x for x in v if x[3] >= 3.5 and not x[4]], float).reshape(-1, 5)
             if len(V) >= 12:
                 break

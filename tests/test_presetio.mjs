@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-const source = readFileSync(new URL('../discprobe/web/home/presetio.js', import.meta.url), 'utf8');
-const {request, selectedIndexes, rowSummary, init} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+import {request, selectedIndexes, rowSummary, init} from '../discprobe/web/home/presetio.js';
 let call;
 const fetcher = async (url, options) => { call = {url, options}; return {ok: true, json: async () => ({version: 1, presets: []})}; };
 assert.equal((await request(fetcher)).version, 1);

@@ -83,7 +83,7 @@ class Alignment:
         radii, G, good, T = self._polar_samples()
         res = pcal_assist.seeded_read(G, T, radii, self.design.zones, c["L_scan_mm"], c["c_scan_rad"],
                                       peak_z=c["peak_z"], runner_up_ratio=c["runner_up_ratio"],
-                                      ring_locked=self.ring["ring_locked"], design_name=self.design.name)
+                                      ring_locked=self.ring["ring_locked"], design_name=self.design.name, good=good)
         cells = pcal_assist.vote_cells(self.H, res.get("votes") or [], self.design.zones, res.get("vote_nsec", 12))
         # Counts only as the reader would count it: its verdict 'ok', and a clicked registration must lock the rings.
         trusted = res.get("status") == "ok" and (self.source == "reader" or bool(self.ring["ring_locked"]))
@@ -141,7 +141,7 @@ class Alignment:
         # A zero search window evaluates the exact hypothesis. SNR is against
         # each cell's off-angle correlations, using the reader's RGB magnitude.
         votes = pcal.votes(self.G, self.template, self.radii, self.design.zones,
-                           math.radians(angle), offset, half_win_deg=0)
+                           math.radians(angle), offset, half_win_deg=0, good=self._polar_samples()[2])
         evidence = [(sector, radius) for sector, radius, _, snr, _ in votes if snr >= pcal.CRED_SNR]
         # A concentration in one radius band or one angle is weak evidence for L.
         sectors = len({sector for sector, _ in evidence})

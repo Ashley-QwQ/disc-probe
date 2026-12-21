@@ -90,6 +90,14 @@ class BurnerTests(unittest.TestCase):
         self.assertFalse(result["verified"])
         self.assertEqual(result["actual_speed_x"], 4.01)
         self.assertEqual(event.call_args_list[1].args, ("progress",))
+        # the recorder's own figure is kept apart; too little is written yet for an estimate of ours
+        self.assertEqual({k: event.call_args_list[1].kwargs[k] for k in ("eta_s", "tool_eta_s")},
+                         {"eta_s": None, "tool_eta_s": 2})
+        self.assertEqual(event.call_args_list[2].args, ("burn_progress",))
+        rows = [json.loads(line) for line in Path(result["log_path"]).read_text(encoding="utf-8").splitlines()]
+        logged = [r for r in rows if r["type"] == "burn_progress"]
+        self.assertEqual([(r["fraction"], r["elapsed_s"], r["tool_eta_s"], r["eta_s"]) for r in logged],
+                         [(.5, 2, 2, None)])
         self.assertEqual(event.call_args_list[-1].args, ("burn_result",))
 
     def test_durable_speed_log_and_events(self):
@@ -252,6 +260,13 @@ class BurnerTests(unittest.TestCase):
             rec.write(self.iso, 4, threading.Event(), progress)
         self.assertEqual(rec.popen.call_count, 1)
 
+    def test_windows_scripts_run_under_any_execution_policy(self):
+        # Windows blocks .ps1 files by default, and RemoteSigned refuses one unpacked from a download.
+        rec, _ = self.windows([])
+        argv = rec.base
+        self.assertEqual(argv[argv.index("-ExecutionPolicy") + 1], "Bypass")
+        self.assertLess(argv.index("-ExecutionPolicy"), argv.index("-File"))
+
     def test_fake_windows_cancel_creates_marker(self):
         cancel = threading.Event()
         def spawn(argv, **kw):
@@ -312,6 +327,11 @@ class BurnerTests(unittest.TestCase):
         report = rec.inspect()
         self.assertEqual({k:report[k] for k in ('media','blank','free_sectors','speeds_x')}, dict(media="cd", blank=True, free_sectors=359549, speeds_x=[4]))
         self.assertFalse(report['rewritable'])
+        # A default-size CD image made on Linux fits this blank; the Windows size does not.
+        from discprobe import burn_gate
+        self.assertIsNone(burn_gate.capacity_problem(burn_gate.cd_image_sectors('linux'), report['free_sectors']))
+        self.assertEqual(burn_gate.capacity_problem(burn_gate.cd_image_sectors('win32'), report['free_sectors'])['code'],
+                         'too_small')
         with self.assertRaisesRegex(burner.BurnError, "unusable"):
             rec.write(self.iso, 4, cancel, Mock())
         toc = Path(cd.toc_path(str(self.iso)))
@@ -452,6 +472,14 @@ class BurnerTests(unittest.TestCase):
                 scsi.check_allowed(bytes([opcode]) + bytes(15))
 
     @unittest.skipUnless(os.name == "nt", "Windows compiler-only fake COM test")
+    def test_external_imapi_preflight_with_fake_discs(self):
+        result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                 "-File", str(ROOT / "tests/test_burn_imapi_gate.ps1"), "-Iso", str(self.iso)],
+                                capture_output=True, text=True, errors="replace", timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("IMAPI fixture:"), 8, result.stdout)
+
+    @unittest.skipUnless(os.name == "nt", "Windows compiler-only fake COM test")
     def test_compiled_imapi_with_fake_objects(self):
         # Extract ONLY Add-Type's source; never execute the burn script or create COM objects.
         script = (ROOT / "tools" / "burn_imapi.ps1").read_text(encoding="utf-8")
@@ -460,7 +488,8 @@ class BurnerTests(unittest.TestCase):
 public class FakeMaster { public int Count { get { return 1; } } public string this[int i] { get { return "fake"; } } }
 public class FakeRecorder {
     public string[] VolumePathNames { get { return new [] { "H:\\" }; } }
-    public int[] CurrentProfiles { get { return new [] { 0x1B }; } }
+    public static int Profile = 0x1B;
+    public int[] CurrentProfiles { get { return new [] { Profile }; } }
     public void InitializeDiscRecorder(string id) { }
 }
 public class FakeProgress {
@@ -471,12 +500,12 @@ public class FakeFormat : IBurnVerification {
     public object Recorder { get; set; }
     public string ClientName { get; set; }
     public int CurrentPhysicalMediaType = 6, CurrentMediaStatus = 2;
-    public bool MediaPhysicallyBlank = true;
-    public long FreeSectorsOnMedia = 100, NextWritableAddress = 0;
+    public bool MediaPhysicallyBlank = true, MediaHeuristicallyBlank = false;
+    public long FreeSectorsOnMedia = 100, NextWritableAddress = 0, TotalSectorsOnMedia = 100;
     public int[] SupportedWriteSpeeds = new [] { 5400, 2700 };
     public bool BufferUnderrunFreeDisabled = true, ForceMediaToBeClosed = false, ForceOverwrite = true;
     public int CurrentWriteSpeed = 0, Level = -1, Writes = 0, Cancels = 0;
-    public bool Fail, ExpectKeepOpen;
+    public bool Fail, ExpectKeepOpen, ExpectOverwrite;
     public string CancelMarker;
     public MachineBurn.UpdateHandler Handler;
     public bool IsCurrentMediaSupported(object recorder) { return true; }
@@ -486,7 +515,7 @@ public class FakeFormat : IBurnVerification {
     public void CancelWrite() { Cancels++; }
     public void Write(object stream) {
         Writes++;
-        if (BufferUnderrunFreeDisabled || ForceMediaToBeClosed == ExpectKeepOpen || ForceOverwrite || Level != 0)
+        if (BufferUnderrunFreeDisabled || ForceMediaToBeClosed == ExpectKeepOpen || ForceOverwrite != ExpectOverwrite || Level != 0)
             throw new Exception("Unsafe settings");
         if (CancelMarker != null) System.IO.File.WriteAllText(CancelMarker, "");
         Handler(this, new FakeProgress());
@@ -495,15 +524,27 @@ public class FakeFormat : IBurnVerification {
 }
 public static class FakeHarness {
     public static void Run(string image) {
-        for (int mode = 0; mode < 15; mode++) {
+        for (int mode = 0; mode < 21; mode++) {
             FakeFormat format = new FakeFormat();
+            bool appendMode = mode >= 9 && mode < 15, overwrite = mode >= 15 && mode != 18;
+            FakeRecorder.Profile = 0x1B;
+            if (mode >= 15) {
+                // A formatted DVD+RW after an erase: OVERWRITE_ONLY, never BLANK, old track full.
+                FakeRecorder.Profile = 0x1A; format.CurrentPhysicalMediaType = 7;
+                format.MediaPhysicallyBlank = false; format.CurrentMediaStatus = 1; format.FreeSectorsOnMedia = 0;
+                format.ExpectOverwrite = true;
+            }
+            if (mode == 16) { FakeRecorder.Profile = 0x1B; format.CurrentPhysicalMediaType = 6; }
+            if (mode == 17) format.CurrentMediaStatus = 0;
+            if (mode == 19) format.CurrentMediaStatus = 1 | 0x2000;
+            if (mode == 20) format.ExpectKeepOpen = true;
             if (mode == 1) format.MediaPhysicallyBlank = false;
             if (mode == 2) format.CurrentPhysicalMediaType = 2;
             if (mode == 3) format.FreeSectorsOnMedia = 1;
             if (mode == 5) format.Fail = true;
             if (mode == 6) format.CancelMarker = image + ".cancel";
             if (mode == 7) format.CurrentMediaStatus = 0;
-            if (mode >= 9) { format.MediaPhysicallyBlank = false; format.CurrentMediaStatus = 4; format.NextWritableAddress = 1640000; }
+            if (appendMode) { format.MediaPhysicallyBlank = false; format.CurrentMediaStatus = 4; format.NextWritableAddress = 1640000; }
             if (mode == 8) format.ExpectKeepOpen = true;
             if (mode == 10) format.NextWritableAddress++;
             if (mode == 11) { format.MediaPhysicallyBlank = true; format.CurrentMediaStatus = 2; }
@@ -514,9 +555,10 @@ public static class FakeHarness {
                     name => name.EndsWith("Master2") ? (object)new FakeMaster() :
                             name.EndsWith("Recorder2") ? (object)new FakeRecorder() : format,
                     (obj, handler) => format.Handler = handler,
-                    (obj, handler) => format.Handler = null, mode == 8 || mode == 14, mode >= 9, mode >= 9 && mode != 13 ? 1640000 : -1);
+                    (obj, handler) => format.Handler = null, mode == 8 || mode == 14 || mode == 20, appendMode,
+                    appendMode && mode != 13 ? 1640000 : -1, "", 43008, overwrite);
             } catch { failed = true; }
-            if (mode == 0 || mode == 8 || mode == 9) {
+            if (mode == 0 || mode == 8 || mode == 9 || mode == 15) {
                 if (failed || format.Writes != 1 || format.CurrentWriteSpeed != 2700) throw new Exception("success path failed");
             } else if (mode == 5 || mode == 6) {
                 if (!failed || format.Writes != 1) throw new Exception("failed write retried or hidden");

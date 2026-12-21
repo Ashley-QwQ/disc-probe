@@ -3,7 +3,8 @@
 // printer, and the bell when a parcel arrives. They follow the home page's mute switch (M) and stay quiet until
 // the person has used the page, like sfx.js. Every sound has words on the page next to it.
 
-import { allowed } from "./sfx.js";
+import {loadModule} from "./kit/load-module.mjs";
+const {allowed} = await loadModule("./sfx.js", import.meta.url, {quiet: true});
 
 const VOLUME = 0.12;
 let ctx = null;

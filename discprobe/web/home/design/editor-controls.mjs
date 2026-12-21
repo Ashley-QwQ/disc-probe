@@ -1,12 +1,14 @@
 import { isActionEnter } from "../kit/shared.js";
 import * as O from './editor-ops.mjs';
-import {colourWord} from './editor-materials.mjs';
+import {EFFECT_MAX_MM, MAX_FILLS, MAX_PATTERN_ANGLE, MAX_PATTERN_PITCH, MAX_SELECTIONS,
+  MIN_PATTERN_PITCH, fillCount, limitWords} from './work-limits.mjs';
+import {bwFillWords,colourWord} from './editor-materials.mjs';
 import {curated,held,warning,visible} from './editor-texlib.mjs';
 import {tone as toneOf} from './tone.mjs';
-import {colourIntro,colourPictureWords,colourRigSteps,shownDistance,rigReady,rigSteps,rigWords,rigLabel} from './editor-rig.mjs';
+import {hasColourPicture} from './export-rules.mjs';
+import {colourIntro,colourPictureWords,colourRigSteps,offsetMM,rigReady,rigSteps,rigWords,rigLabel} from './editor-rig.mjs';
 import {colourShootGuide,mountColourShootStyles} from './colour-shoot-guide.mjs';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const COLOUR_INTRO_SEEN='dp-colour-intro-seen';
 const paths={
   undo:'<path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10"/>',redo:'<path d="M15 5l5 5-5 5M20 10H10a5 5 0 0 0 0 10"/>',
   move:'<path d="M5 3l13 8-6 1-3 6z"/>',rectangle:'<rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2"/>',
@@ -57,6 +59,7 @@ export const controls={
       const active=k==='shape'?['rectangleShape','ellipse','polygon','line'].includes(this.tool):this.tool===k;
       return `<button class="tb" type="button" data-ed-tool="${k}" title="${this.toolHint(k)} (${key.toUpperCase()})" aria-label="${this.toolName(k)}" aria-keyshortcuts="${key.toUpperCase()}" aria-pressed="${active}">${icon(k)}<span class="ed-tip">${this.toolHint(k)} <kbd>${key.toUpperCase()}</kbd></span></button>`;}).join('');
     w.tools.onclick=e=>{const a=e.target.closest('[data-history]')?.dataset.history;if(a){this.h[a]();return;}this.click(e);};
+    floatTips(w.tools);
   },
   optionsBar(){const w=this.h.dom(),t=this.t;if(!w)return;
     let bar=w.cv.querySelector('.ed-options');if(!bar){bar=document.createElement('div');bar.className='ed-options';bar.setAttribute('role','toolbar');w.cv.append(bar);bar.addEventListener('input',e=>this.input(e));bar.addEventListener('change',e=>{if(e.target.tagName==='SELECT')this.input(e);});bar.addEventListener('click',e=>this.optionClick(e));}
@@ -72,22 +75,59 @@ export const controls={
     if(tool==='pan')options+=`<button class="sbtn" data-ed-fit>${this.h.lang()==='zh'?'适应整盘':'Fit disc'}</button>`;
     if(['ring','sector'].includes(tool))options+=`<button class="ib" data-ed-action="select" aria-label="${t.apply}" title="${t.apply}">${icon('save')}</button>`;
     if(this.s.activeMask){const zh=this.h.lang()==='zh',l=this.s.layers.find(l=>l.id===this.s.selected),off=!l?.px||l.locked;
-      const actions=[['copy',zh?'拷贝到新图层':'Copy to new layer','Ctrl+J'],['cut',zh?'剪切到新图层':'Cut to new layer','Ctrl+Shift+J'],['delete',zh?'删掉选区里的内容':'Delete selected contents','Delete'],['keep',zh?'只留选区里的内容':'Keep selected contents','']];
+      const actions=[['copy',zh?'拷贝到新图层':'Copy to new layer','Ctrl+J'],['cut',zh?'剪切到新图层':'Cut to new layer','Ctrl+Shift+J'],['delete',zh?'删掉选区里的内容':'Delete contents','Delete'],['keep',zh?'只留选区里的内容':'Keep contents','']];
       options=`<div class="ed-selection-actions">${actions.map(([a,label,key])=>`<button class="sbtn" type="button" data-ed-action="${a}" title="${label}${key?' ('+key+')':''}" ${off||(['copy','cut'].includes(a)&&this.s.layers.length>=16)?'disabled':''}>${label}</button>`).join('')}<button class="sbtn" data-ed-action="clear">${t.clear}</button></div>`+options+this.n('feather',zh?'柔化 mm':'Feather mm',0,4,.2)+`<span class="ed-option-hint">${t.hint}</span>`;
     }
+    if(this.bwFillTarget()?.selection)options+=this.bwFillHTML(t.mask);
     bar.innerHTML=options;bar.hidden=tool==='move'&&!this.s.activeMask;bar.setAttribute('aria-label',this.toolName(['rectangleShape','ellipse','polygon','line'].includes(tool)?'shape':tool));
   },
+  bwFillHTML(target){
+    const buttons=Object.entries(bwFillWords(this.h.lang())).map(([tone,label])=>
+      `<button class="sbtn" type="button" data-ed-tone-fill="${tone}">${label}</button>`);
+    return `<div class="ed-bw-fill" role="group" aria-label="${target}">${buttons.join('')}</div>`;
+  },
   optionClick(e){const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.edToneFill){
+      const bar=b.closest('.fbar, .ed-options');
+      this.fill(b.dataset.edToneFill);
+      bar.querySelector(`[data-ed-tone-fill="${b.dataset.edToneFill}"]`)?.focus({preventScroll:true});
+      return;
+    }
     if(b.dataset.edOp){this.options.operation=b.dataset.edOp;this.optionsBar();return;}
     if(b.hasAttribute('data-ed-fit')){this.h.fit();return;}this.click(e);
   },
   left(){const w=this.h.dom(),t=this.t;if(!w)return;this.init();w.left.querySelector('.ed-selections')?.remove();w.left.querySelectorAll('.ed-layer-actions').forEach(n=>n.remove());
-    const masks=this.s.selections.filter(s=>s.named!==false);
-    w.leftContent.insertAdjacentHTML('beforeend',`<section class="ed-selections"><h3><span class="grow">${this.h.lang()==='zh'?'选区':'Selections'}</span><button class="ib" data-ed-action="save-mask" title="${t.saveMask}" aria-label="${t.saveMask}" ${this.s.activeMask?'':'disabled'}>${icon('save')}</button><button class="ib" data-ed-action="clear" title="${t.clear}" aria-label="${t.clear}" ${this.s.activeMask?'':'disabled'}>${icon('clear')}</button></h3><ul class="ed-mask-list" role="listbox" aria-label="${t.choose}">${masks.map(m=>`<li role="option" tabindex="0" class="ed-mask" data-mask-id="${esc(m.id)}" aria-selected="${m.id===this.s.activeMask}"><canvas width="32" height="32"></canvas><span class="mask-name">${esc(m.name)}</span><button class="ib" data-delete-mask="${esc(m.id)}" title="${t.removeMask}" aria-label="${t.removeMask}">${icon('remove')}</button></li>`).join('')}</ul>${masks.length?'':`<p class="note quiet">${this.h.lang()==='zh'?'保存的选区会列在这里。':'Saved selections appear here.'}</p>`}</section>`);
-    for(const row of w.left.querySelectorAll('.ed-mask')){const mask=masks.find(m=>m.id===row.dataset.maskId),bits=O.bytes(mask.bits),g=this.s.maskGrid,c=row.querySelector('canvas').getContext('2d'),im=c.createImageData(32,32);for(let y=0;y<32;y++)for(let x=0;x<32;x++){const hit=bits[Math.min(g.height-1,Math.floor(y*g.height/32))*g.width+Math.min(g.width-1,Math.floor(x*g.width/32))];im.data.set(hit?[60,60,60,255]:[205,200,190,255],4*(y*32+x));}c.putImageData(im,0,0);}
+    const s=this.s, lang=this.h.lang(), limits=limitWords(lang);
+    const references=new Set(s.assignments.map(fill=>fill.selection));
+    const masks=s.selections.filter(mask=>mask.named!==false||references.has(mask.id));
+    const maskSlots=Math.max(0,MAX_SELECTIONS-s.selections.length);
+    w.leftContent.insertAdjacentHTML('beforeend',`<section class="ed-selections"><h3><span class="grow">${this.h.lang()==='zh'?'选区':'Selections'}</span><button class="ib" data-ed-action="save-mask" title="${t.saveMask}" aria-label="${t.saveMask}" ${this.s.activeMask?'':'disabled'}>${icon('save')}</button><button class="ib" data-ed-action="clear" title="${t.clear}" aria-label="${t.clear}" ${this.s.activeMask?'':'disabled'}>${icon('clear')}</button></h3>${maskSlots<=16?`<p class="note">${limits.masks(maskSlots)}</p>`:''}${this.importIssuesHTML(limits)}<ul class="ed-mask-list" role="listbox" aria-label="${t.choose}">${masks.map(m=>`<li role="option" tabindex="0" class="ed-mask" data-mask-id="${esc(m.id)}" aria-selected="${m.id===this.s.activeMask}"><canvas width="32" height="32"></canvas><span class="mask-name">${esc(m.name)}</span><button class="ib" data-delete-mask="${esc(m.id)}" title="${t.removeMask}" aria-label="${t.removeMask}">${icon('remove')}</button></li>`).join('')}</ul>${this.fillListHTML(limits)}</section>`);
+    w.left.querySelector('.ed-fill-list')?.addEventListener('toggle',e=>{if(e.target.isConnected)this.panelState().fillListOpen=e.target.open;});
+    for(const row of w.left.querySelectorAll('.ed-mask')){const mask=masks.find(m=>String(m.id)===row.dataset.maskId),bits=O.bytes(mask.bits),g=s.maskGrid,c=row.querySelector('canvas').getContext('2d'),im=c.createImageData(32,32);for(let y=0;y<32;y++)for(let x=0;x<32;x++){const hit=bits[Math.min(g.height-1,Math.floor(y*g.height/32))*g.width+Math.min(g.width-1,Math.floor(x*g.width/32))];im.data.set(hit?[60,60,60,255]:[205,200,190,255],4*(y*32+x));}c.putImageData(im,0,0);}
     if(!w.left.dataset.edBound){w.left.dataset.edBound='yes';w.left.addEventListener('click',e=>{if(e.target.closest('[data-ed-action]'))this.click(e);else this.maskClick(e);});w.left.addEventListener('dblclick',e=>this.maskRename(e));w.left.addEventListener('keydown',e=>this.listKey(e),true);}
     for(const li of w.left.querySelectorAll('.lay'))li.tabIndex=0;
     this.toolbar();this.optionsBar();
+  },
+  fillListHTML(words){
+    const s=this.s,t=this.t, slots=Math.max(0,MAX_FILLS-fillCount(s));
+    if(!s.assignments.length)return '';
+    const names=new Map(s.selections.map(mask=>[mask.id,mask.name]));
+    const layers=new Map(s.layers.map(layer=>[layer.id,layer.name]));
+    return `${slots<=32?`<p class="note">${words.fills(slots)}</p>`:''}
+      <details class="ed-fill-list" ${this.panelState().fillListOpen?'open':''}><summary>${words.fillList} (${s.assignments.length})</summary>
+        <ol>${s.assignments.map((fill,index)=>{
+          const name=names.get(fill.selection)??layers.get(fill.layer)??t.target;
+          const kind=fill.effect?t[fill.effect.kind]??t.effect:fill.pattern?t.pattern:fill.colour?this.colourWords.label:t.material;
+          return `<li><span>${esc(name)} · ${kind}</span> <button class="sbtn" type="button" data-ed-action="delete-fill" data-index="${index}">${words.deleteFill}</button></li>`;
+        }).join('')}</ol></details>`;
+  },
+  importIssuesHTML(words){
+    const issues=this.s.importIssues??[];
+    if(!issues.length)return '';
+    return `<div class="ed-import-issues"><p class="note" role="status">${words.repair}</p>
+      <ul>${issues.map(({kind,index,name},i)=>`<li>${words[kind]}${index===undefined?'':` #${index+1}`}${name?` · ${esc(name)}`:''}
+        <button class="sbtn" type="button" data-ed-action="delete-issue" data-index="${i}">${words.deleteIssue}</button></li>`).join('')}</ul>
+      ${issues.length>1?`<button class="sbtn" type="button" data-ed-action="delete-issues">${words.deleteIssues}</button>`:''}</div>`;
   },
   toggleLayerActions(id){const state=this.panelState();state.layerActions=state.layerActions===id?null:id;this.syncLayerActions();},
   syncLayerActions(){const left=this.h.dom()?.left;if(!left)return;
@@ -98,72 +138,87 @@ export const controls={
     this.h.dom()?.left.querySelector(`[data-id="${id}"] [data-a="more"]`)?.focus({preventScroll:true});return true;
   },
   maskClick(e){const row=e.target.closest('[data-mask-id]');if(!row||e.target.closest('input'))return;
-    const id=row.dataset.maskId;
+    const m=this.s.selections.find(s=>String(s.id)===row.dataset.maskId);if(!m)return;
+    const id=m.id;
     if(e.target.closest('[data-delete-mask]')){this.mutate(()=>{this.s.selections=this.s.selections.filter(s=>s.id!==id);this.s.assignments=this.s.assignments.filter(a=>a.selection!==id);if(this.s.activeMask===id)this.s.activeMask=null;});return;}
-    const m=this.s.selections.find(s=>s.id===id);this.selectionOptions(m.definition);this.mutate(()=>{this.s.activeMask=id;this.options.target='mask';});this.h.tool(['rectangle','lasso','ring','sector','colour'].includes(m.definition?.tool)?m.definition.tool:'rectangle');
+    this.selectionOptions(m.definition);this.mutate(()=>{this.s.activeMask=id;this.options.target='mask';});this.h.tool(['rectangle','lasso','ring','sector','colour'].includes(m.definition?.tool)?m.definition.tool:'rectangle');
   },
   maskRename(e){const row=e.target.closest('[data-mask-id]');if(!row||e.target.closest('button,input'))return;
-    const m=this.s.selections.find(s=>s.id===row.dataset.maskId),input=document.createElement('input');input.value=m.name;input.className='num';row.querySelector('.mask-name').replaceWith(input);input.focus();input.select();let done=false;
+    const m=this.s.selections.find(s=>String(s.id)===row.dataset.maskId),input=document.createElement('input');input.value=m.name;input.className='num';row.querySelector('.mask-name').replaceWith(input);input.focus();input.select();let done=false;
     const finish=ok=>{if(done)return;done=true;if(ok&&input.value.trim()!==m.name)this.mutate(()=>{m.name=input.value.trim()||m.name;});else this.left();};input.onkeydown=e=>{e.stopPropagation();if(isActionEnter(e)){e.preventDefault();finish(true);}if(e.key==='Escape')finish(false);};input.onblur=()=>finish(true);
   },
   listKey(e){if(e.target.closest('input'))return;const row=e.target.closest('[data-mask-id]');if(row){if(isActionEnter(e)){e.preventDefault();e.stopPropagation();this.maskClick(e);}if(e.key==='F2'){e.preventDefault();e.stopPropagation();this.maskRename(e);}if(e.key==='Delete'){e.preventDefault();e.stopPropagation();row.querySelector('button').click();}return;}this.layerKey(e);},
   right(){const w=this.h.dom();if(!w)return;this.init();this.rigSync?.();const scroll=w.right.querySelector('.ed-material-scroll')?.scrollTop??0;
     mountColourShootStyles();
+    const state=this.panelState(),holo=this.h.holo,previousTab=state.tab;
+    const group=this.h.gratingPanelGroup?.();
+    if ((group?.id ?? null) !== (state.gratingGroup ?? null)) {
+      state.gratingGroup = group?.id ?? null;
+      if (group) { if (state.tab !== 'grating') state.beforeGrating = state.tab; state.tab = 'grating'; }
+      else if (state.tab === 'grating') state.tab = state.beforeGrating ?? 'tone';
+    }
+    const selected=holo?.supported()&&this.s.layers.find(l=>l.id===this.s.selected&&l.holo);
+    if((selected?.id??null)!==(state.holoLayer??null)){
+      state.holoLayer=selected?.id??null;
+      if(selected){if(state.tab!=='holo')state.beforeHolo=state.tab;state.tab='holo';}
+      else if(state.tab==='holo')state.tab=state.beforeHolo??'tone';
+    }
+    holo?.unmount();
     w.right.innerHTML=this.materialsHTML();
-    if(this.rigOpen?.())this.swatches();w.right.querySelector('.ed-material-scroll').scrollTop=scroll;
+    if(this.rigOpen?.())this.swatches();const content=w.right.querySelector('.ed-material-scroll');
+    holo?.mount(content.querySelector('#ed-holo-panel:not([hidden])'));
+    this.h.mountGratingPanel?.(content.querySelector('#ed-grating-panel:not([hidden])'), group);
+    content.scrollTop=previousTab===state.tab?scroll:0;
     if(!w.right.dataset.edBound){
       w.right.dataset.edBound='yes';
       w.right.addEventListener('click',e=>this.materialClick(e));
       w.right.addEventListener('input',e=>{
-        if(e.target.matches('[data-ed-distance]'))this.panelState().distanceDraft=e.target.value;
+        if(e.target.matches('[data-ed-offset]')){
+          const form=e.target.form;
+          this.panelState().offsetDraft=Array.from(form.querySelectorAll('[data-ed-offset]'),input=>input.value);
+          form.querySelector('[data-ed-offset-error]').textContent='';
+        }
         else this.input(e);
       });
-      w.right.addEventListener('change',e=>{if(e.target.tagName==='SELECT'||e.target.matches('[data-ed-rig-mm]'))this.input(e);});
+      w.right.addEventListener('change',e=>{if(e.target.tagName==='SELECT')this.input(e);});
       w.right.addEventListener('submit',e=>{
-        if(!e.target.matches('.ed-rig-distance'))return;
+        if(!e.target.matches('.ed-rig-offset'))return;
         e.preventDefault();
-        const input=e.target.querySelector('[data-ed-distance]');
-        if(!input.reportValidity())return;
-        delete this.panelState().distanceDraft;
-        if(input.valueAsNumber!==shownDistance(this.rig(),this.rigData))
-          this.setRig({phone:'custom',flash_mm:input.valueAsNumber});
-        else this.rigSync();
-        w.right.querySelector('.ed-colour-picture [data-ed-rig="height"]:not(:disabled)')?.focus();
+        const offset=Array.from(e.target.querySelectorAll('[data-ed-offset]'),input=>input.valueAsNumber);
+        if(offsetMM(offset,this.rigData)==null){
+          e.target.querySelector('[data-ed-offset-error]').textContent=rigWords(this.h.lang()).distanceBad;
+          return;
+        }
+        delete this.panelState().offsetDraft;
+        this.setRig({phone:'custom',flash_offset_mm:offset});
+        w.right.querySelector('[data-ed-rig="height"]:not(:disabled)')?.focus();
       });
       w.right.addEventListener('toggle',e=>{
         if(!e.target.isConnected)return;
         if(e.target.matches('.colour-shoot-guide'))this.panelState().shootGuide=e.target.open;
-        if(e.target.matches('.ed-colour-intro')){
-          this.panelState().colourIntroOpen=e.target.open;
-          if(!e.target.open)this.rememberColourIntro();
-        }
+        if(e.target.matches('.ed-colour-intro'))this.panelState().colourIntroOpen=e.target.open;
       },true);
     }
     if(this.panelState().tab==='colour-picture'&&!this.colourPalette&&!this.colourPaletteLoading&&!this.colourPaletteError)
       this.loadColourPalette();
-  },
-  rememberColourIntro(){
-    this.colourIntroSeen=true;
-    try{globalThis.window?.localStorage.setItem(COLOUR_INTRO_SEEN,'1');}catch{}
   },
   materialClick(e){
     const w=this.h.dom(),state=this.panelState();
     if(e.target.closest('[data-ed-dismiss-colour-intro]')){
       w.right.querySelector('.ed-colour-intro').open=false;
       state.colourIntroOpen=false;
-      this.rememberColourIntro();
-      (w.right.querySelector('[data-ed-distance]')??w.right.querySelector('.ed-colour-intro summary'))?.focus();
+      (w.right.querySelector('[data-ed-offset]')??w.right.querySelector('.ed-colour-intro summary'))?.focus();
       return;
     }
-    if(e.target.closest('.ed-material-advanced > summary')){
+    if(e.target.closest('.ed-material-advanced > summary[data-ed-tab]')){
       e.preventDefault();
       this.showTab(state.tab==='colour'?'colour-picture':'colour');
-      w.right.querySelector('.ed-material-advanced > summary')?.focus({preventScroll:true});
+      w.right.querySelector('.ed-material-advanced > summary[data-ed-tab]')?.focus({preventScroll:true});
       return;
     }
     const rigButton=e.target.closest('.ed-colour-picture [data-ed-rig]');
+    if(e.target.closest('[data-ed-rig="phone"]'))delete state.offsetDraft;
     if(rigButton&&!rigButton.disabled){
-      if(rigButton.dataset.edRig==='phone')delete state.distanceDraft;
       this.click(e);
       const follow=rigButton.dataset.edRig==='phone'?'[data-ed-rig="height"]:not(:disabled)':
         '[data-ed-rig="height"][aria-checked="true"]';
@@ -194,46 +249,54 @@ export const controls={
     const reason=!picture?(available?w.pickPicture:w.needsPicture):picture.locked?w.lockedPicture:!open?poseStatus:
       this.colourPaletteError?words.unavailable:!this.colourPalette?words.loading:'';
     const table=this.colourPalette?.table??s.assignments.find(a=>a.layer===s.selected&&a.colour)?.colour.table;
-    if(this.colourIntroSeen===undefined){
-      try{this.colourIntroSeen=globalThis.window?.localStorage.getItem(COLOUR_INTRO_SEEN)==='1';}
-      catch{this.colourIntroSeen=false;}
-    }
-    const intro=colourIntro(lang,this.rigExample?.(),state.colourIntroOpen??!this.colourIntroSeen);
     const steps=colourRigSteps(rig,this.rigData,lang,{
-      distanceDraft:state.distanceDraft,state:this.rigState,error:this.rigError,
+      offsetDraft:state.offsetDraft,state:this.rigState,error:this.rigError,
     });
-    return intro+steps+`<section class="ed-rig-step">
+    // Empty works start here. An existing black-and-white picture already opens on Tone.
+    const skip=available||hasColourPicture(s)?'':`<p class="note quiet ed-bw-skip">${lang==='zh'
+      ?'刻黑白图可直接去“影调”。'
+      :'For black and white, go straight to Tone.'}</p>`;
+    return skip+steps+`<section class="ed-rig-step">
       <h3>${w.preview}</h3>
-      ${reason?`<p id="ed-colour-action-help" class="note" role="status">${reason}</p>`:''}
       <button class="sbtn ed-apply" type="button" data-ed-action="fill" data-ed-colour-preview
         ${reason?'disabled aria-describedby="ed-colour-action-help"':''}>${w.generate}</button>
+      ${reason?`<p id="ed-colour-action-help" class="note" role="status">${reason}</p>`:''}
       <label class="ed-inline"><input data-ed="directionArrow" type="checkbox" ${state.directionArrow?'checked':''}>${this.arrowWords.label}</label>
-      <p class="note ed-colour-estimate">${w.validation}</p>
+      <label class="ed-inline"><input data-ed="fillUnseen" type="checkbox" aria-describedby="ed-fill-unseen-note" ${this.fillUnseen()?'checked':''}>${this.fillUnseenWords.label}</label>
+      <p id="ed-fill-unseen-note" class="note quiet">${this.fillUnseenWords.note}</p>
     </section>`+
+    colourIntro(lang,this.rigExample?.(),state.colourIntroOpen)+
     colourShootGuide(this.shootingSetup(),lang,state.shootGuide)+
     `<details class="ed-help"><summary>${words.about}</summary>
       <p class="note quiet">${words.advice}</p>
-      <p class="note quiet">${words.poseWarning}</p>
+      <p class="note quiet">${words.poseWarning} ${w.validation}</p>
       ${table?.fitted?`<p class="note quiet">${words.calibrated}</p><p class="note quiet">${words.unseen}</p>`:''}
     </details>`;
   },
+  fillNumber(key,label,min,max){
+    const id=`ed-fill-error-${key}`,value=Number.isFinite(this.options[key])?this.options[key]:'';
+    return `<label>${label}<input data-ed="${key}" type="number" ${min===undefined?'':`min="${min}"`}
+      max="${max}" step="any" value="${value}" aria-describedby="${id}" class="num">
+      <span class="note" id="${id}" data-fill-error="${key}" role="status"></span></label>`;
+  },
   // DVD opens the picture workflow; hand-picked materials share the existing rig.
   materialsHTML(){const s=this.s,t=this.t,lang=this.h.lang(),w=rigWords(lang),open=!!this.rigOpen?.(),zh=lang==='zh';
-    const tab=this.panelState().tab,info=zh?'说明':'About',hasMask=this.hasFillSelection(),dvd=s.media==='dvd';
+    const state=this.panelState(),tab=state.tab,info=zh?'说明':'About',hasMask=this.hasFillSelection(),dvd=s.media==='dvd',holo=this.h.holo;
     const segments=(key,label,keys,disabled=()=>false)=>`<div class="ed-fill-choice"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${keys.map(k=>`<button type="button" data-ed-choice="${key}" data-value="${k}" aria-pressed="${this.options[key]===k}" ${disabled(k)?'disabled aria-describedby="ed-mask-why"':''}>${t[k]}</button>`).join('')}</div></div>`;
     const modes=segments('fillKind',t.pattern,['material','pattern','effect']);
     const canFill=open&&(this.options.target==='mask'?hasMask:!!s.layers.find(l=>l.id===s.selected&&!l.locked));
     const fill=`<button class="sbtn ed-apply" data-ed-action="fill" ${canFill?'':'disabled'} ${open?'':`title="${w.locked}"`}>${open?(zh?'填充':'Fill'):w.locked}</button>`;
-    let colour=rigSteps(this.rig?.()??{},this.rigData,lang,{ex:this.rigExample?.(),state:this.rigState??'ready',error:this.rigError,expanded:this.panelState().rigExpanded});
+    let colour=rigSteps(this.rig?.()??{},this.rigData,lang,{ex:this.rigExample?.(),state:this.rigState??'ready',error:this.rigError,
+      expanded:this.panelState().rigExpanded,offsetDraft:this.panelState().offsetDraft});
     if(open)colour+=`<div class="ed-colour-sticky"><div class="ed-current"><span class="ed-current-chip" aria-hidden="true"></span><output class="ed-colour-name" aria-live="polite"></output></div>${fill}</div>`+
       colourShootGuide(this.shootingSetup(),lang,this.panelState().shootGuide)+
       segments('target',zh?'填到':'Fill to',['layer','mask'],k=>k==='mask'&&!hasMask)+
       (hasMask?'':`<p id="ed-mask-why" class="note quiet">${zh?'还没有选区，先在画布上建立选区。':'No selection yet. Create one on the canvas first.'}</p>`)+
       modes+
-      `<div class="ed-pattern-options" ${this.options.fillKind==='pattern'?'':'hidden'}><select data-ed="pattern" aria-label="${t.pattern}">${['diamond','dots','stripes'].map(k=>`<option value="${k}" ${this.options.pattern===k?'selected':''}>${t[k]}</option>`).join('')}</select><select data-ed="coordinates" aria-label="${t.pattern}">${['cartesian','polar'].map(k=>`<option value="${k}" ${this.options.coordinates===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.n('pitch_mm',t.pitch,.001,50,.1)}${this.n('size_mm',t.size,.001,25,.1)}${this.n('angle_deg',t.angle,-360,360)}</div></div>`+
-      `<div class="ed-effect-options" ${this.options.fillKind==='effect'?'':'hidden'}><select data-ed="effect" aria-label="${t.effect}">${['flow','ox','merge','sync'].map(k=>`<option value="${k}" ${this.options.effect===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.n('y1',t.y1,0,150)}${this.n('y2',t.y2,0,150)}</div></div>`;
+      `<div class="ed-pattern-options" ${this.options.fillKind==='pattern'?'':'hidden'}><select data-ed="pattern" aria-label="${t.pattern}">${['diamond','dots','stripes'].map(k=>`<option value="${k}" ${this.options.pattern===k?'selected':''}>${t[k]}</option>`).join('')}</select><select data-ed="coordinates" aria-label="${t.pattern}">${['cartesian','polar'].map(k=>`<option value="${k}" ${this.options.coordinates===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.fillNumber('pitch_mm',t.pitch,MIN_PATTERN_PITCH,MAX_PATTERN_PITCH)}${this.fillNumber('size_mm',t.size,undefined,MAX_PATTERN_PITCH/2)}${this.fillNumber('angle_deg',t.angle,-MAX_PATTERN_ANGLE,MAX_PATTERN_ANGLE)}</div></div>`+
+      `<div class="ed-effect-options" ${this.options.fillKind==='effect'?'':'hidden'}><select data-ed="effect" aria-label="${t.effect}">${['flow','ox','merge','sync'].map(k=>`<option value="${k}" ${this.options.effect===k?'selected':''}>${t[k]}</option>`).join('')}</select><div class="ed-values">${this.fillNumber('y1',t.y1,0,EFFECT_MAX_MM)}${this.fillNumber('y2',t.y2,0,EFFECT_MAX_MM)}</div></div>`;
     if(!open)colour+=fill;
-    if(open)colour+=`<div class="ed-rig-colours"><div class="ed-colour-explanation"><span>${zh?'颜色是模型预测，还没逐块对照':'Colours are model predictions, not yet checked swatch by swatch'}</span><details class="ed-help"><summary>${info}</summary><p class="ed-model-note">${esc(w.pose(rigLabel(this.rig(),this.rigData,lang)))}</p><p class="note quiet">${esc(w.model)}</p></details></div>`+
+    if(open)colour+=`<div class="ed-rig-colours"><div class="ed-colour-explanation"><span>${zh?'预计颜色':'Estimated colours'}</span><details class="ed-help"><summary>${info}</summary><p class="ed-model-note">${esc(w.pose(rigLabel(this.rig(),this.rigData,lang)))}</p><p class="note quiet">${esc(w.model)}</p></details></div>`+
       (this.palette?.source==='texlib'?`<div class="seg" role="group" aria-label="${zh?'观看方式':'Viewing mode'}">${['camera','held'].map(k=>`<button type="button" data-ed-choice="viewMode" data-value="${k}" aria-pressed="${(this.options.viewMode??'camera')===k}">${k==='held'?(zh?'拿在手里看':'Held in hand'):(zh?'固定机位拍照':'Fixed camera')}</button>`).join('')}</div>`:'')+
       `<input data-ed-search type="search" aria-label="${zh?'查找颜色':'Find a colour'}" placeholder="${zh?'查找颜色，如“红”':'Find a colour, e.g. red'}" value="${esc(this.search??'')}">`+
       `<div class="ed-swatches ed-shown" role="group" aria-label="${w.title}"></div><p class="note quiet ed-hidden-note"></p>`+
@@ -243,12 +306,15 @@ export const controls={
     const picture=dvd?`<section id="ed-colour-picture-panel" class="ed-rig ed-colour-picture" aria-label="${this.colourWords.label}" ${tab==='colour-picture'?'':'hidden'}>
       ${tab==='colour-picture'?this.colourPictureHTML():''}</section>`:'';
     const manual=`<section id="ed-colour-panel" class="ed-rig" aria-label="${w.title}" ${tab==='colour'?'':'hidden'}>${!dvd||tab==='colour'?colour:''}</section>`;
-    const advanced=dvd?`<details class="ed-material-advanced" ${tab==='colour'?'open':''}>
+    const advanced=dvd?`<details class="ed-material-advanced" ${tab==='colour'?'open':''} ${['holo','grating'].includes(tab)?'hidden':''}>
       <summary data-ed-tab="colour" aria-controls="ed-colour-panel">${colourPictureWords(lang).advanced}</summary>${manual}</details>`:manual;
     return `<section class="ed-materials"><div class="seg ed-panel-tabs" role="group" aria-label="${zh?'编辑':'Edit'}">
-      ${dvd?button('colour-picture',this.colourWords.label):''}${button('tone',t.toneH)}${dvd?'':button('colour',w.title)}</div>
+      ${dvd?button('colour-picture',this.colourWords.label):''}${button('tone',t.toneH)}${dvd?'':button('colour',w.title)}
+      ${state.holoLayer==null?'':button('holo',holo.t.name)}${state.gratingGroup==null?'':button('grating',this.h.gratingPanelName())}</div>
       <div class="ed-material-scroll">${picture}<div id="ed-tone-panel" ${tab==='tone'?'':'hidden'}>
       ${this.toneSection()||`<p class="note quiet">${zh?'先选一张图片，再调整影调。':'Select a picture to adjust its tone.'}</p>`}</div>
+      ${state.holoLayer==null?'':`<section id="ed-holo-panel" class="holo-panel" aria-label="${holo.t.name}" ${tab==='holo'?'':'hidden'}></section>`}
+      ${state.gratingGroup==null?'':`<section id="ed-grating-panel" class="grating-panel" aria-label="${this.h.gratingPanelName()}" ${tab==='grating'?'':'hidden'}></section>`}
       ${advanced}</div></section>`;
   },
   showTab(tab){
@@ -259,32 +325,69 @@ export const controls={
     this.h.dom().right.querySelector('.ed-material-scroll').scrollTop=0;
   },
   // UI preferences belong to a work without changing its saved document or undo history.
-  panelState(){this.panelStates??=new WeakMap();let state=this.panelStates.get(this.s);if(!state){state={tab:this.s.media==='dvd'?'colour-picture':'tone',rigExpanded:false,directionArrow:true};this.panelStates.set(this.s,state);}return state;},
+  panelState(){this.panelStates??=new WeakMap();let state=this.panelStates.get(this.s);if(!state){state={tab:this.s.media==='dvd'&&(hasColourPicture(this.s)||!this.s.layers.some(l=>l.kind==='image'))?'colour-picture':'tone',rigExpanded:false,directionArrow:true};this.panelStates.set(this.s,state);}return state;},
+  resetPanel(){this.panelStates?.delete(this.s);},
   hasFillSelection(){const mask=this.s.selections.find(m=>m.id===this.s.activeMask);return !!mask&&O.bytes(mask.bits).some(v=>v!==0);},
   // The selected picture's tone and dither (tone.mjs): what its greys become on the burn grid.
   pictureLayer(){const l=this.s.layers.find(l=>l.id===this.s.selected);return l&&l.kind==='image'&&l.px&&!l.shape?l:null;},
   toneSection(){const l=this.pictureLayer(),t=this.t;if(!l)return '';const tn=toneOf(l.tone),off=l.locked?'disabled':'';
     const slider=(k,min,max)=>`<label class="ed-tone-ctl"><span>${t[k]}</span><input type="range" style="--range-pct:${(tn[k]-min)/(max-min)*100}%" data-tone="${k}" min="${min}" max="${max}" step="1" value="${tn[k]}" ${off}><output>${tn[k]}</output></label>`;
-    return `<section class="ed-tone"><h3>${t.toneH}</h3><label>${t.dither}<select data-tone="dither" ${off}>${Object.entries(t.modes).map(([k,v])=>`<option value="${k}" ${tn.dither===k?'selected':''}>${v}</option>`).join('')}</select></label>`+
-      slider('strength',0,100)+slider('brightness',-100,100)+slider('contrast',-100,100)+slider('highlights',-100,100)+slider('shadows',-100,100)+
-      `<button class="sbtn" type="button" data-ed-action="tone-reset" ${off}>${t.toneReset}</button><details class="ed-help"><summary>${this.h.lang()==='zh'?'说明':'About'}</summary><p class="note quiet">${t.toneNote(Math.round((this.s.cell||.02)*1000))}</p></details></section>`;},
+    const pure=tn.dither==='threshold',choice=(on,key,label)=>`<button type="button" data-ed-action="${key}" aria-pressed="${on}" ${off}>${label}</button>`;
+    return `<section class="ed-tone"><h3>${t.toneH}</h3><div class="seg" role="group" aria-label="${t.toneH}">${choice(!pure,'tone-grey',t.toneGrey)}${choice(pure,'tone-pure',t.tonePure)}</div>`+
+      (pure?'':`<label>${t.dither}<select data-tone="dither" ${off}>${Object.entries(t.modes).map(([k,v])=>`<option value="${k}" ${tn.dither===k?'selected':''}>${v}</option>`).join('')}</select></label>`+slider('strength',0,100))+slider('brightness',-100,100)+slider('contrast',-100,100)+slider('highlights',-100,100)+slider('shadows',-100,100)+
+      `<button class="sbtn" type="button" data-ed-action="tone-reset" ${off}>${t.toneReset}</button><details class="ed-help"><summary>${this.h.lang()==='zh'?'说明':'About'}</summary><p class="note quiet">${(pure?t.pureNote:t.toneNote)(Math.round((this.s.cell||.02)*1000))}</p></details></section>`;},
   toneInput(el){const l=this.pictureLayer();if(!l||l.locked)return;const k=el.dataset.tone,value=k==='dither'?el.value:Math.round(+el.value);
     this.h.checkpoint(`tone-${k}-${l.id}`);l.tone={...toneOf(l.tone),[k]:value};
     if(el.type==='range')el.style.setProperty('--range-pct',((value-Number(el.min))/(Number(el.max)-Number(el.min))*100)+'%');
     const o=el.nextElementSibling;if(o?.tagName==='OUTPUT')o.textContent=value;
     this.invalidate();this.h.changed();},
-  materialName(m,light=this.light(m)){if(this.palette?.source==='texlib')return [colourWord(light,this.h.lang()),m.period_um?`${Number(m.period_um.toPrecision(3))} µm`:''].filter(Boolean).join(' · ');return [m.name||m.id,colourWord(light,this.h.lang())].join(' · ');},
+  materialName(m,light=this.light(m)){if(m.id==='background')return `${this.h.lang()==='zh'?'浅色':'Light'} · ${m.spec}`;if(this.palette?.source==='texlib')return [colourWord(light,this.h.lang()),m.period_um?`${Number(m.period_um.toPrecision(3))} µm`:''].filter(Boolean).join(' · ');return [m.name||m.id,colourWord(light,this.h.lang())].join(' · ');},
   light(m){return (this.palette?.source==='texlib'?this.poseLights?.[m.id]:this.rigLights?.()?.[m.id])??this.poseLights?.[m.id]??this.palette?.display_colours?.[m.id]??{rgb:[105,105,105],hue:0,dark:true};
   },
   swatches(){const w=this.h.dom();if(!w?.right.querySelector('.ed-shown'))return;const zh=this.h.lang()==='zh',rw=rigWords(this.h.lang());
-    const lib=this.palette?.source==='texlib',all=(this.palette?.swatches??this.s.materials??[]).map(m=>({m,light:this.light(m)})).sort((a,b)=>a.light.dark-b.light.dark||a.light.hue-b.light.hue||a.m.id.localeCompare(b.m.id));
-    const matches=({m,light})=>!this.search||(m.id+' '+m.name+' '+(m.texture_ids??[]).join(' ')+' '+m.spec+' '+colourWord(light,this.h.lang())).toLowerCase().includes(this.search.toLowerCase());
+    const lib=this.palette?.source==='texlib',materials=this.palette?.swatches??this.s.materials??[];
+    const pair=['light','dark'].map(tone=>this.bwFillMaterial(tone)).filter(m=>m&&!materials.some(v=>v.id===m.id));
+    const all=[...materials,...pair].map(m=>({m,light:this.light(m)})).sort((a,b)=>a.light.dark-b.light.dark||a.light.hue-b.light.hue||a.m.id.localeCompare(b.m.id));
+    const matches=({m,light})=>!this.search||(m.id+' '+m.name+' '+(m.texture_ids??[]).join(' ')+' '+m.spec+' '+this.materialName(m,light)).toLowerCase().includes(this.search.toLowerCase());
     const list=all.filter(matches);
     const button=({m,light,count=1})=>{const note=lib?warning(m,zh):'',title=[this.materialName(m,light),note,count>1?(zh?`${count} 种近似颜色`:`${count} similar colours`):''].filter(Boolean).join(' · ');return `<button type="button" data-ed-material="${esc(m.id)}" aria-label="${esc(title)}" title="${esc(title)}" aria-pressed="${m.id===this.material}"><svg viewBox="0 0 64 48" aria-hidden="true"><path fill="rgb(${light.rgb})" d="M5 40 A38 38 0 0 1 59 40 L45 47 A19 19 0 0 0 19 47 Z"/><path d="M8 39 A34 34 0 0 1 56 39 M11 41 A30 30 0 0 1 53 41 M14 43 A26 26 0 0 1 50 43" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width=".65"/></svg></button>`;};
     const shown=lib?curated(list,this.options.viewMode??'camera'):list.filter(v=>!v.light.dark),hidden=lib?all.filter(({m})=>(this.options.viewMode==='camera'?!visible(m):!held(m))).length:all.filter(v=>v.light.dark).length;
     w.right.querySelector('.ed-shown').innerHTML=shown.map(button).join('')||`<p class="note">${all.some(v=>!v.light.dark)?this.t.empty:rw.none}</p>`;
-    w.right.querySelector('.ed-hidden-note').textContent=(lib&&this.options.viewMode==='held'?(zh?'拿在手里转着看时，只有这几种颜色不怎么变，适合单色调的图；彩色图要按上面的机位拍。':'Held and tilted, only these colours stay put: good for a one-tone picture. A colour picture needs the camera position above.')+' ':'')+(hidden?(lib?(zh?`${hidden} 种可在“全部材质”中查找和使用。`:`Find and use ${hidden} more in All materials.`):rw.hidden(hidden)):'');
+    w.right.querySelector('.ed-hidden-note').textContent=(lib&&this.options.viewMode==='held'?(zh?'转动时这些颜色较稳定。看彩色图请用选好的机位。':'These colours change least when tilted. View full colour from your chosen camera position.')+' ':'')+(hidden?(lib?(zh?`${hidden} 种可在“全部材质”中查找和使用。`:`Find and use ${hidden} more in All materials.`):rw.hidden(hidden)):'');
     w.right.querySelector('.ed-all-swatches').innerHTML=list.map(button).join('');w.right.querySelector('.ed-all summary span').textContent=all.length;
-    const m=[...(this.palette?.swatches??[]),...(this.s.materials??[])].find(m=>m.id===this.material);if(m){const light=this.light(m);w.right.querySelector('.ed-colour-name').textContent=this.materialName(m,light);w.right.querySelector('.ed-current-chip').style.background=`rgb(${light.rgb})`;w.right.querySelector('.ed-material-detail p').textContent=lib?`${m.tested?(zh?'实刻过':'Burned before'):(zh?'模型预测':'Model prediction')} · ${zh?'手持稳定：':'Held stability: '}${held(m)?(zh?'好':'good'):m.stability==null?(zh?'未知':'unknown'):m.stability<=25&&!m.fades?(zh?'一般':'fair'):(zh?'差':'poor')} · ${warning(m,zh)} · ${m.spec} · ${zh?'LED 灯下模型预测，实际亮度与颜色可能不同。':'LED model prediction; actual brightness and colour may differ.'}`:`${m.period_um??m.periods_um?.[0]} µm · ${m.spec} · ${m.risk??''}${m.period_conflict?' · period conflict':''}${light.dark?(zh?' · 这个机位下看不出颜色':' · no colour at this position'):''}`;}
+    const m=[...materials,...(this.s.materials??[])].find(m=>m.id===this.material);
+    if(m){
+      const light=this.light(m);
+      w.right.querySelector('.ed-colour-name').textContent=this.materialName(m,light);
+      w.right.querySelector('.ed-current-chip').style.background=`rgb(${light.rgb})`;
+      w.right.querySelector('.ed-material-detail p').textContent=m.id==='background'||pair.includes(m)?m.spec:lib?`${m.tested?(zh?'实刻过':'Burned before'):(zh?'模型预测':'Model prediction')} · ${zh?'手持稳定：':'Held stability: '}${held(m)?(zh?'好':'good'):m.stability==null?(zh?'未知':'unknown'):m.stability<=25&&!m.fades?(zh?'一般':'fair'):(zh?'差':'poor')} · ${warning(m,zh)} · ${m.spec} · ${zh?'LED 灯下估色':'Estimated under LED light'}`:`${m.period_um??m.periods_um?.[0]} µm · ${m.spec} · ${m.risk??''}${m.period_conflict?' · period conflict':''}${light.dark?(zh?' · 这个机位下看不出颜色':' · no colour at this position'):''}`;
+    }
   }
 };
+
+// A tool's hint floats beside the rail, outside it: a short window makes the rail scroll, and a scroller clips
+// what hangs out of it. One hint at a time, set from the button's own words; it goes on leave, blur or scroll.
+function floatTips(rail){
+  if(rail.dataset.tips)return; rail.dataset.tips='1';
+  let tip=null,on=null;
+  const hide=()=>{if(tip)tip.hidden=true;on?.removeAttribute('aria-describedby');on=null;};
+  const show=b=>{
+    const words=b?.querySelector('.ed-tip');if(!words){hide();return;}
+    if(!tip){tip=document.createElement('div');tip.className='ed-float-tip';tip.id='ed-float-tip';tip.setAttribute('role','tooltip');document.body.append(tip);}
+    if(on&&on!==b)on.removeAttribute('aria-describedby');
+    on=b;tip.innerHTML=words.innerHTML;tip.hidden=false;b.setAttribute('aria-describedby',tip.id);
+    const r=b.getBoundingClientRect(),room=innerWidth-r.right-14;
+    tip.style.maxWidth=`${Math.max(120,Math.min(room,32*14))}px`;
+    const h=tip.offsetHeight;
+    tip.style.left=`${Math.round(r.right+6)}px`;
+    tip.style.top=`${Math.round(Math.min(Math.max(8,r.top+r.height/2-h/2),innerHeight-h-8))}px`;
+  };
+  rail.addEventListener('pointerover',e=>{const b=e.target.closest('.tb');if(b&&b!==on)show(b);});
+  rail.addEventListener('pointerleave',()=>{if(!rail.contains(document.activeElement)||!document.activeElement.matches(':focus-visible'))hide();});
+  rail.addEventListener('focusin',e=>{const b=e.target.closest('.tb');if(b?.matches(':focus-visible'))show(b);});
+  rail.addEventListener('focusout',e=>{if(!rail.contains(e.relatedTarget))hide();});
+  rail.addEventListener('scroll',hide,{passive:true});
+  rail.addEventListener('click',()=>{if(on&&on.isConnected)show(on);else hide();});
+  addEventListener('resize',hide);
+  new MutationObserver(()=>{if(on&&!on.isConnected)hide();if(!rail.isConnected||rail.closest('[hidden]'))hide();}).observe(rail,{childList:true});
+}

@@ -56,34 +56,30 @@ def texture_bytes(spec, frame, slot, random_bytes):
 
 
 def _sector_q(design, textures, u, v, bit_mm, lba0, count, correction):
-    lbas = np.arange(lba0, lba0 + count)
-    if all(len(t) == 2 for t in textures):
-        # CIRC's byte/slot permutation repeats each sector: a sector translates
-        # frame numbers by exactly 98 (2352 raw bytes / 24). Resolve 2048 byte
-        # positions once, not count*2048 full physical coordinate triples.
-        frame, slot = cd.user_to_physical(0, np.arange(2048))
-        first = int(frame.min())
-        start, end = lba0 * 98 + first, (lba0 + count - 1) * 98 + int(frame.max())
-        labels = _labels(design, u, v, bit_mm, np.arange(start, end + 1)[:, None],
-                         np.array([0, 16])[None, :], correction)
-        palette = np.array([bytes.fromhex(t)[0] for t in textures], np.uint8)
-        indices = labels.astype(np.uint8) if labels.dtype == bool else labels.astype(np.int64, copy=False)
-        by_frame = palette[indices]
-        return by_frame[(np.arange(count) * 98)[:, None] + (frame - first)[None, :],
-                        (slot >= 16).astype(np.int8)[None, :]]
-    frame, slot = cd.user_to_physical(lbas[:, None], np.arange(2048)[None, :])
-    # Evaluate the geometry once per physical half-frame, then gather in user
-    # order. CIRC scatters a sector, but many bytes still share one sample.
-    first, last = int(frame.min()), int(frame.max())
-    labels_by_frame = _labels(design, u, v, bit_mm, np.arange(first, last + 1)[:, None],
-                              np.array([0, 16])[None, :], correction)
-    labels = labels_by_frame[frame - first, (slot >= 16).astype(np.int8)]
-    # Deterministic textures do not need the multi-megabyte splitmix stream.
-    rnd = I.texture_bytes("RND", lbas) if any(t == "RND" or t.startswith("MIX:") for t in textures) else None
-    q = np.empty(labels.shape, np.uint8)
+    # CIRC repeats every sector. Its 2048 user bytes move by 98 frames
+    # without changing slots, even for a mix or a repeating sequence.
+    frame, slot = cd.user_to_physical(lba0, np.arange(2048))
+    first = int(frame.min())
+    last = int(frame.max()) + (count - 1) * cd.FRAMES_PER_SECTOR
+    labels = _labels(design, u, v, bit_mm, np.arange(first, last + 1)[:, None],
+                     np.array([0, 16])[None, :], correction).astype(np.intp, copy=False)
+    half = 2 * (frame - first) + (slot >= 16)
+    index = (2 * cd.FRAMES_PER_SECTOR * np.arange(count))[:, None] + half
+    palette = np.array([bytes.fromhex(t)[0] if len(t) == 2 else 0 for t in textures], np.uint8)
+    q = palette[labels].ravel()[index]
     for i, spec in enumerate(textures):
-        m = labels == i
-        q[m] = texture_bytes(spec, frame[m], slot[m], rnd[m] if rnd is not None else None)
+        if len(spec) == 2 or not np.any(labels == i):
+            continue
+        # Only expand the positions of the selected bytes. MIX uses the low
+        # byte of the CD random stream, not the DVD MIX hash.
+        at = np.flatnonzero((labels == i).ravel()[index])
+        if spec == "RND" or spec.startswith("MIX:"):
+            positions = np.uint64(lba0) * np.uint64(2048) + at.astype(np.uint64)
+            rnd = I._random_bytes("RND", positions)
+            q.ravel()[at] = texture_bytes(spec, None, None, rnd)
+        else:
+            sector, byte = np.divmod(at, 2048)
+            q.ravel()[at] = texture_bytes(spec, frame[byte] + sector * cd.FRAMES_PER_SECTOR, slot[byte], None)
     return q
 
 
@@ -96,7 +92,7 @@ def _new_paths(path, suffix):
 
 
 def write_iso(path, design, u, v, bit_nm, total_sectors, dark="0D", light="AA", log=print,
-              meta=None, correction=None, textures=None, disc_id=False, disc_id_code=None):
+              meta=None, correction=None, textures=None, disc_id=False, disc_id_code=None, iso_time=None):
     cd.check_capacity(total_sectors)
     texs = I._textures(design, dark, light, textures)
     # Metadata sectors and their CIRC footprint must be in background label 0.
@@ -126,7 +122,7 @@ def write_iso(path, design, u, v, bit_nm, total_sectors, dark="0D", light="AA", 
             if done / total_sectors >= next_report - 1e-9:   # (steps of 0.01 add up to a hair over 1)
                 log(f"  {100 * done / total_sectors:5.1f} %")
                 next_report += getattr(log, "every", 0.2)
-    iso9660.add(path, total_sectors, "DISCPROBE_CD_IMAGE", identity)
+    iso9660.add(path, total_sectors, "DISCPROBE_CD_IMAGE", identity, when=iso_time)
     spec = {"kind": "cd-picture", "media": "cd", "user_offset": cd.USER_OFFSET, "u": u, "v": v, "bit_nm": bit_nm,
             "total_sectors": total_sectors, "textures": texs, "cell_mm": I.cell_mm(design),
             "sampling": "physical 12-data-symbol half-frame", "origin": "ECMA-130 fig C.4, sector byte 0 at F1 slot 1",

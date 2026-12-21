@@ -30,7 +30,7 @@ test("the animated return hands back the saved batch once after releasing calibr
     flow: { item: {}, savedBatch: batch, savedId: batch.id, realPhase: "saved" },
     returnTo: result => trace.push(result),
     returnAnim: complete => { finish = complete; return Promise.resolve(); },
-    returnLabel: null, closeBurnStop() {}, release() { trace.push("released"); }, api: {},
+    returnLabel: null, $: id => id, closeBurnStop(button) { assert.equal(button, "job-cancel"); }, release() { trace.push("released"); }, api: {},
   };
   const source = calSection("function giveBack(", "export function start(")
     + "\nlet leaving = false;\n" + calSection("function leave()", "function back()") + "\nleave;";
@@ -64,7 +64,8 @@ test("the lobby attributes observations to a check and still reports a busy driv
   const state = { drives: [{ id: "X:", disc }], selectedDrive: "X:" };
   assert.equal(lastDiscCheck(state, "en", 305000), "Last checked 3 min ago");
   assert.equal(lastDiscCheck(state, "zh", 305000), "上次检测：3 分钟前");
-  assert.match(lobbyStatus(state, "en"), /Recorded disc.*DVD-ROM/);
+  assert.equal(lobbyStatus(state, "en"), "Recorded DVD");
+  assert.equal(lobbyStatus(state, "zh"), "已刻好的 DVD");
   assert.match(lobbyStatus({ ...state, checking: true }, "en"), /^Checking/);
   assert.match(lobbyStatus({ ...state, checkFailed: true }, "en"), /^Could not check/);
   assert.match(lobbyStatus({ ...state, checking: true, jobs: [{ drive: "X:", exit: null }] }, "en"), /busy/);

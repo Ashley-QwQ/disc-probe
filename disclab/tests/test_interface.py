@@ -50,6 +50,19 @@ def measured(tmp_path_factory):
     return Lab(lab), result["scores"]["geo-wide"][0]
 
 
+def test_cd_is_measured_as_a_cd(tmp_path):
+    """The Lab once left out --media cd, and geo counted the CD's turns as a DVD's."""
+    lab = tmp_path / "cd"
+    envelope(cli("box", "--json", "--lab", lab, "--media", "cd-r", "--count", "1", "--seed", "17"))
+    envelope(cli("swap", "--json", "--lab", lab))
+    for step in ("blank", "measure_image", "measure_burn", "timing", "geo"):
+        envelope(cli("step", step, "--quick", "--json", "--lab", lab))
+    wrong = cli("dp", "--lab", lab, "--", "geo", "--drive", "X:", "--out", lab / "wrong")
+    assert wrong.returncode and "Add --media cd" in wrong.stdout + wrong.stderr, wrong.stdout + wrong.stderr
+    failure, = (lab / "wrong").glob("*/failure.json")
+    assert "No new burn is needed" in json.loads(failure.read_text(encoding="utf-8"))["next_step"]
+
+
 @pytest.mark.parametrize("command", ["tray", "env", "dp", "score", "photos", "poses", "tui", "upload"])
 def test_command_envelopes(measured, command, monkeypatch):
     lab, row = measured

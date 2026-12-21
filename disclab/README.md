@@ -6,11 +6,11 @@ Disc Lab gives disc-probe a virtual optical drive, a box of made-up discs with h
 
 ## Install and open
 
-Use Python 3.11 or newer. This snapshot requires **disc-probe 0.1.2.1**, the value of `discprobe.version.__version__`. Version strings must be exactly equal, including pre-release tags. A missing package or a different version stops with a plain sentence. The planned release asset name is `disc-lab-1.0.0.0-alpha.zip`; this source snapshot still uses 0.1.2.1. The release maintainer must align `disclab/compat.py` with the actual matching disc-probe release and repeat verification before publishing that release.
+Use Python 3.11 or newer. Install Disc Lab and disc-probe from the **same release**. Disc Lab checks `discprobe.version.__version__` against `REQUIRED_DISCPROBE_VERSION` in `disclab/compat.py`, including any pre-release tag. In this checkout the required version is `1.0.0.0-alpha`. The release build sets the required version in the packaged copy.
 
 Two layouts work:
 
-1. Install the matching wheel into the Python environment you will use: `python -m pip install disc_probe-0.1.2.1-py3-none-any.whl`. It supplies NumPy, SciPy, Pillow and OpenCV dependencies through its package requirements. For offline use, provide those dependencies locally. Unpack the Disc Lab zip anywhere and open a terminal in the folder containing `disclab/`.
+1. Install the matching wheel into the Python environment you will use. For example, run `python -m pip install disc_probe-1.0.0.0a0-py3-none-any.whl` with the wheel filename for your release. Prepare the NumPy, SciPy, Pillow and OpenCV wheels in advance for offline installation. Unpack the Disc Lab archive and open a terminal in the folder containing `disclab/`.
 2. Unpack the matching Windows full package, with its Python runtime and dependencies. Unpack the Disc Lab zip into the folder containing `discprobe/`, so `disclab/` and `discprobe/` are siblings. Use that package's Python executable for every command (replace `python` below with its path). Disc Lab does not bundle disc-probe or another Python runtime.
 
 Run `python -m disclab --help`. All examples below start from the folder containing `disclab/`; lab folders may be elsewhere. The boot hook locates its own package, finds a sibling discprobe first or the installed wheel otherwise, and checks the version before loading device hooks. It also works when the child process starts inside the lab folder, as the web launcher does. Keep the unpacked package at its location while running; saved lab records contain resolved paths.
@@ -99,6 +99,7 @@ Every subcommand accepts `--json`, returning one object with `status`, `lab`, `o
 
 ```bash
 python -m disclab box --lab LAB-json --count 3 --json
+python -m disclab tray --lab LAB-json --disc "LAB-A 1-01" --json
 python -m disclab dp --lab LAB-json --json -- info --drive X: --out LAB-json/results
 ```
 
@@ -113,7 +114,7 @@ Use a separate, full-size lab. This path can take much longer and temporarily ne
 
 ```bash
 python -m disclab box --lab LAB-photo --media dvd-r --count 12 --seed 1
-python -m disclab loop photo --lab LAB-photo --targets 6 --photos 6 --workers 3
+python -m disclab loop photo --lab LAB-photo --targets 6 --photos 6 --workers 2
 ```
 
 It writes a random image on disc 1 in the virtual recorder, measures geo, writes the lab's A5/B9 target on discs 2–7, renders phone photos, runs disc-probe's photo reader, and compares the reported L against truth. If a photo group applies L, it generates picture images with and without L, scores both on the picture disc, and virtually records the corrected picture. Summary and per-photo results are in `LAB-photo/scores/photo.json`; logs are in `loop-photo.log`. Refused photos and groups remain refused.

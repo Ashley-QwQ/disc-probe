@@ -6,13 +6,18 @@ import * as photowords from '../discprobe/web/home/photowords.mjs';
 import * as burnStop from '../discprobe/web/home/burn-stop.js';
 import * as jobClock from '../discprobe/web/home/kit/countdown.mjs';
 import * as burnPreflight from '../discprobe/web/home/burn-preflight.js';
+import {detailHTML, errorHTML, explain} from '../discprobe/web/home/kit/errors.mjs';
+import {photosForRead} from '../discprobe/web/home/photo-limits.mjs';
 
 // Execute the actual flow with a small host and a photo-page adapter. No drive, server or timers run.
 const source = readFileSync(new URL('../discprobe/web/home/calibrate.js',import.meta.url),'utf8');
-const strip = source.replace(/^import .*;.*$/gm,'').replace(/^export /gm,'');
+const strip = source.replace(/^import .*;.*$/gm,'').replace(/^export /gm,'')
+  .replace(/^const (?:sfx|calchart) = await loadModule\(.*$/gm, '')
+  .replaceAll('import.meta.url', JSON.stringify(new URL('../discprobe/web/home/calibrate.js', import.meta.url).href));
 const escapeHTML = v => String(v ?? '').replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVerdict='ok', phone=null, photos=[], gate, savedShift={written:true,frames:2.5}}={}) {
   const nodes = new Map(), timers = new Map(), calls = [], show = [], pages = [];
+  let timerId = 0;
   class Element {
     constructor() { this.dataset={}; this.hidden=false; this.disabled=false; this.style={removeProperty(){}}; this.children=[]; this.events={}; this.textContent=''; this.html=''; }
     classList={add(){},remove(){},toggle(){},contains(){return false;}};
@@ -51,18 +56,22 @@ function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVer
       state:async()=>({catalogue:{[media]:[{id:'saved',geo:geo.path,name:'MID'}]}}),
     }};
   let opts;
-  const context = vm.createContext({...guidance,...photowords,...burnStop,...jobClock,...burnPreflight,photoSeconds:photowords.seconds,hasCapability:()=>false,document,location:{search:''},URLSearchParams,console,
+  const context = vm.createContext({...guidance,...photowords,...burnStop,...jobClock,...burnPreflight,detailHTML,errorHTML,explain,photoSeconds:photowords.seconds,hasCapability:()=>false,document,location:{search:''},URLSearchParams,console,
+    showError:(el,notice,lang)=>{el.innerHTML=errorHTML(notice,lang);},
+    showNotice:(el,value,lang)=>{if (value && typeof value==='object') el.innerHTML=errorHTML(value,lang); else el.textContent=value ?? '';},
     flipValue:el=>el.textContent,nextConfirm:(btn,options={})=>{btn.hidden=!!options.active;btn.confirmOptions=options;},ringButton:()=>({progress(){},done(){},destroy(){}}),
-    setTimeout:(fn,ms)=>{const id=timers.size+1;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),clearInterval(){},performance,
+    setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),clearInterval(){},performance,
     loadDisc:{desk(){}},calchart:{resultChart:()=>''},sfx:{done(){},problem(){},failure(){}},
     floorLog:()=>({mount(){},start(){},end(){},title(){}}),
     curveEditor:(host,options)=>{f.curveOptions=options;return {};},
     photoPage:(host,o)=>{
       opts=o;
       const visible=[...o.photos];
-      const p={reasons:[],destroy(){this.destroyed=true;},state:()=>({photos:visible,focus:false}),setReasons(v){this.reasons=v;},setPhotoId(){},
+      const p={reasons:[],destroy(){this.destroyed=true;},state:()=>({photos:visible,focus:false}),photosForRead:()=>photosForRead(visible),setReasons(v){this.reasons=v;},setPhotoId(){},
         setDevices(values){p.devices=values;},setPhoneLink(value){p.link=value;},addPhotos:async values=>{p.added=values;visible.push(...values);if(values.length)o.onPhotos?.();},back(){o.onBack();},use:()=>o.onUse({id:'p1'},[30,38,47,55])};
-      o.paperHost.paper=new Element(); o.onStateChange({canUse:true}); pages.push(p); return p;
+      o.paperHost.paper=new Element(); o.onStateChange({canUse:true}); pages.push(p);
+      if(visible.length)queueMicrotask(()=>o.onPhotos?.());
+      return p;
     },
   });
   vm.runInContext(strip+`; globalThis.wire={set(a,f){api=a;$=id=>document.getElementById(id);flow=f;discWentIn=true;st={show:v=>globalThis.shows.push(v),set(){},time(){}};},job:realJob,paint:realPaint,next:realNext,save:realSave,back,enterPhoto,closePhoto,photoRun,photoStamp,pollPhotos,queuePhotoRead,readPhoto,getUI:()=>photoUI};`,context);
@@ -71,9 +80,48 @@ function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVer
 }
 const flush=async()=>{for(let i=0;i<20;i++) await Promise.resolve();};
 
+// A legacy status still works, while a diagnostic can explain why the same status needs a different retake.
+{
+  const photo = {verdict:'unsure', status:'too_few_votes'};
+  assert.match(photowords.photoReasonWords(photo).zh, /条纹太少/);
+  assert.match(photowords.photoReasonWords({...photo, reject_stage:'geometry'}).zh, /没认出圆环/);
+  assert.match(photowords.photoStage({...photo, reject_stage:'geometry'}).why.en, /move back/);
+  assert.match(photowords.photoStage({...photo, status:'poor_angle_coverage', reject_stage:'visibility'}).why.zh, /四分之一圈/);
+  assert.match(photowords.photoStage({...photo, status:'poor_radius_coverage', reject_stage:'visibility'}).why.en, /too dark/);
+  assert.match(photowords.photoStage({...photo, reject_stage:'votes'}).why.en, /Too little readable colour/);
+  assert.match(photowords.photoStage({...photo, status:'unstable_L', reject_stage:'consistency'}).why.en, /disagree/);
+}
+
+// photo --phi-correction found the pattern bent inside a ring band: a shape refusal is not a shooting problem then.
+{
+  const bent = {status:'bent', bend_rms_deg:.31};
+  for (const photo of [{verdict:'unsure', status:'shape_not_1_over_r', reject_stage:'consistency', phi:bent},
+                       {verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:bent},
+                       {verdict:'unsure', status:'shape_not_1_over_r', phi:bent}]) {
+    assert.equal(photowords.reasonOf(photo), photowords.bentRetake);
+    assert.match(photowords.photoReasonWords(photo).zh, /不是拍法问题.*重拍也没用/);
+    assert.match(photowords.photoStage(photo).why.en, /< or > shapes.*Retaking won’t help/);
+  }
+  // not for a disc or pattern that was not seen, or one too faint, nor without a bent reading
+  for (const photo of [{verdict:'unsure', status:'rings_not_found', reject_stage:'geometry', phi:bent},
+                       {verdict:'unsure', status:'too_few_votes', reject_stage:'votes', phi:bent},
+                       {verdict:'unsure', status:'poor_angle_coverage', reject_stage:'visibility', phi:bent},
+                       {verdict:'unsure', status:'shape_not_1_over_r', reject_stage:'consistency', phi:{status:'too_few_bins'}},
+                       {verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:{status:'too_few_votes'}},
+                       {verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:{status:'ok'}}])
+    assert.notEqual(photowords.reasonOf(photo), photowords.bentRetake, JSON.stringify(photo));
+  assert.match(photowords.reasonOf({verdict:'unsure', status:'large_residual', reject_stage:'geometry', phi:{status:'too_few_bins'}}).why.zh, /没认出圆环/);
+  // a photo that passed keeps its verdict, with a light note on the bend left in
+  const kept = photowords.photoStage({verdict:'ok', status:'ok', phi:bent});
+  assert.equal(kept.stage, 'ok');
+  assert.match(kept.why.zh, /读出来了。有残余弯曲（约 0\.31°）/);
+  assert.match(kept.why.en, /Some bend is left \(about 0\.31°\)/);
+  assert.equal(photowords.photoStage({verdict:'ok', status:'ok', phi:{status:'ok'}}).why.zh, '这张照片读出来了。');
+}
+
 // Saving an assisted curve invalidates the cached preset; concurrent Next waits.
 {
-  const x=fixture({verdict:'good'});x.wire.paint();
+  const x=fixture({verdict:'good'});x.geo.measurement.correction='correction.json';x.wire.paint();
   assert.equal(x.f.curveOptions.run,x.geo.path);
   x.f.preset='presets/old.json';x.f.curveOptions.onSaved();assert.equal(x.f.preset,null);
   x.f.curveOptions.onBusy(true);assert.equal(x.nodes.get('next').disabled,true);
@@ -167,11 +215,18 @@ for(const missing of ['/api/phone-link','/api/photos']) {
   assert.deepEqual(JSON.parse(JSON.stringify(x.calls.find(c=>c.action==='photo').args)),{run:'run-one',media:'cd',photos:['p1'],rings_mm:null,burner:null,burn_path:null,burn_mode:null});
   assert.equal(x.pages[0].reasons[0].reason,'反光强 <script>');
   assert.match(x.wire.getUI().result.innerHTML,/已采用/,'two agreeing photos: adopted');
-  // Reasons are escaped; an unknown status keeps the core's own reason after a plain action.
-  assert.match(x.wire.photoStamp({verdict:'unsure',per_photo:[{id:'p1',verdict:'unsure',reason:'反光强 <script>'}]}),/重拍：反光强 &lt;script&gt;/);
+  // Unknown photo reasons remain verbatim inside the expandable details.
+  const unknown = x.wire.photoStamp({verdict:'unsure',per_photo:[{id:'p1',verdict:'unsure',reason:'反光强 <script>'}]});
+  assert.match(unknown,/这张照片没读出来/);
+  assert.match(unknown,/<details[^>]*><summary>详情<\/summary><span>反光强 &lt;script&gt;<\/span>/);
   // Adopted, then the core's own application gate: applied with its value, or why not.
-  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:true,L_mm:-2.12,frames:-12.98,disc_id:'T1'}}),/出图会用 L −2.120 mm · -12.98 frames（标靶盘 T1）/);
-  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:false,reason:'unknown_disc'}}),/<dd class="act">没填标靶盘号/);
+  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:true,L_mm:-2.12,frames:-12.98,disc_id:'T1'}}),/出图时校正 −2.120 mm · -12.98 frames（标靶盘 T1）/);
+  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[],adoption:{state:'adopted'},application:{written:false,reason:'unknown_disc'}}),/<dd class="act">没填标靶盘号，出图不会用这次修正。填好编号再读一次/);
+  // the photos' angle correction is named on the card only when it exists and a photo was bent
+  const bentOk = {id:'p1',verdict:'ok',status:'ok',phi:{status:'bent',bend_rms_deg:.28}};
+  assert.match(x.wire.photoStamp({verdict:'ok',per_photo:[bentOk],adoption:{state:'adopted'},phi:{status:'ok',correction:true}}),/角度修正.*用照片读出的角度修正.*默认不用/s);
+  assert.doesNotMatch(x.wire.photoStamp({verdict:'ok',per_photo:[bentOk],adoption:{state:'adopted'},phi:{status:'no_curve',correction:false}}),/角度修正/);
+  assert.doesNotMatch(x.wire.photoStamp({verdict:'ok',per_photo:[{...bentOk,phi:{status:'ok'}}],adoption:{state:'adopted'},phi:{status:'ok',correction:true}}),/角度修正/);
   // Majority: an adopted read names its outliers; a two-camp tie is held and names nobody.
   {
     const outliers=[{id:'p3',name:'IMG_7912.jpeg',L_mm:.3}];
@@ -190,8 +245,8 @@ for(const missing of ['/api/phone-link','/api/photos']) {
   await x.wire.next();
   assert.equal(x.f.realPhase,'saved'); assert.equal(x.f.photoResult.L_frames,2.5);
   assert.equal(x.calls.filter(c=>c.action==='photo').length,1);
-  assert.match(x.nodes.get('cal').innerHTML,/L = 2.5 frames/);
-  assert.match(x.nodes.get('cal').innerHTML,/沿轨常数已写入/);
+  assert.match(x.nodes.get('cal').innerHTML,/2.5 frames/);
+  assert.match(x.nodes.get('cal').innerHTML,/已保存照片偏移量/);
   assert.doesNotMatch(x.nodes.get('cal').innerHTML,/尚未写入预设|CD photo calibration is not ready/);
   const save=x.calls.find(c=>c.action==='disexport');
   assert.equal(save.args.photo,'results/run-one/photo.json');
@@ -210,16 +265,16 @@ for(const missing of ['/api/phone-link','/api/photos']) {
   assert.equal(x.f.savedPhotoShift.reason,'no_photo');
 }
 for (const reason of ['different_run','different_drive','verdict_not_ok','missing_L']) {
-  const x=fixture({media:'cd',savedShift:{written:false,reason}});
+  const x=fixture({media:'cd',photos:[{id:'p1',url:'/1'}],savedShift:{written:false,reason}});
   x.f.preset='presets/previous.json';
   x.wire.enterPhoto(); await flush(); await x.wire.next();
   assert.equal(x.f.realPhase,'saved');
   assert.ok(x.calls.some(c=>c.action==='disexport'),'an existing preset must be re-exported for photo L');
-  assert.match(x.nodes.get('cal').innerHTML,/沿轨常数没写进去/);
-  assert.doesNotMatch(x.nodes.get('cal').innerHTML,/沿轨常数已写入|尚未写入预设/);
+  assert.match(x.nodes.get('cal').innerHTML,/未保存照片偏移量/);
+  assert.doesNotMatch(x.nodes.get('cal').innerHTML,/已保存照片偏移量|尚未写入预设/);
 }
 for(const photoVerdict of ['unsure','rejected']) {
-  const x=fixture({photoVerdict}); x.wire.enterPhoto(); await flush(); await x.wire.next();
+  const x=fixture({photoVerdict,photos:[{id:'p1',url:'/1'}]}); x.wire.enterPhoto(); await flush(); await x.wire.next();
   const u=x.wire.getUI();
   assert.equal(x.f.realPhase,'photo'); assert.equal(x.f.geo,x.geo);
   assert.equal(u.retry.hidden,false); assert.equal(u.skip.hidden,false);
@@ -228,7 +283,7 @@ for(const photoVerdict of ['unsure','rejected']) {
   assert.ok(!x.calls.some(c=>c.action==='disexport'));
 }
 {
-  const x=fixture({failJob:true}); x.wire.enterPhoto(); await flush(); await x.wire.next();
+  const x=fixture({failJob:true,photos:[{id:'p1',url:'/1'}]}); x.wire.enterPhoto(); await flush(); await x.wire.next();
   assert.equal(x.wire.getUI().status,'unavailable');
   assert.equal(x.pages[0].destroyed,true); assert.equal(x.timers.size,0);
 }

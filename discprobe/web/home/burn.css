@@ -3,10 +3,9 @@
 /* The scene is the home page's drive, flipped so its tray faces the other way, with the calibration
    flow's disc that drops into the tray and its cutaway while burning (drive-scene.js). */
 :root[data-mode="burn"] .layer.burner .rig{transform:none!important;container-type:inline-size}
-/* The baked floor shadow belongs to the mirrored lobby drive; flipped here it fell to the lower right, off any
-   desk. As the library does: no baked shadow, a drop shadow cast lower left (the rig is not mirrored here). */
-:root[data-mode="burn"] .layer.burner .shadows{display:none}
-:root[data-mode="burn"] .layer.burner :is(.body,.slot-shadow){filter:drop-shadow(calc(-40 * var(--drive-mm)) calc(22 * var(--drive-mm)) calc(3.5 * var(--drive-mm)) var(--glass-ink))}
+/* The rig is drawn in the render's own frame here (not mirrored), so the baked floor shadow is the right one:
+   lamp up right, a soft shadow to the lower left plus a tight contact shadow, joined to the drive's foot
+   (burner.json shadows). A drop shadow of the whole picture made a detached block instead (2026-12-14). */
 :root[data-mode="burn"] .burn-page{pointer-events:none}
 :root[data-mode="burn"] .burn-panel,:root[data-mode="burn"] .burn-page h1{pointer-events:auto}
 .burn-art,.burn-scene-caption{display:none!important}
@@ -28,7 +27,7 @@
 .burn-speed{border-top:1px solid var(--rule);padding-top:20px;display:grid;grid-template-columns:1fr 116px;gap:8px 16px;align-items:center}
 .burn-speed select{font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--rule-strong);border-radius:4px;background:var(--paper);color:var(--ink)}
 .burn-speed p{grid-column:1/-1;color:var(--ink-2);margin:0 0 16px}
-.burn-warning{margin:8px 0 16px;color:var(--warn)}
+.burn-warning{margin:8px 0 16px;color:var(--warn-text)}
 .burn-consent,.burn-batch-consent{display:flex;align-items:flex-start;gap:12px;min-height:44px;cursor:pointer;padding:12px 0;border-top:1px solid var(--rule)}
 .burn-consent input,.burn-batch-consent input{flex:none;width:20px;height:20px;margin:3px 0;accent-color:var(--copper)}
 .burn-medium{margin:0 0 20px}
@@ -47,11 +46,11 @@
 .burn-page button:disabled{opacity:.5;cursor:default}
 .burn-page :focus-visible,.burn-mini:focus-visible{outline:2px solid var(--copper);outline-offset:3px}
 .burn-cancel-check{margin:16px 0;padding:16px 0;border-block:1px solid var(--rule)}
-.burn-cancel-check p{color:var(--warn);margin:0 0 12px}
+.burn-cancel-check p{color:var(--warn-text);margin:0 0 12px}
 .burn-cancel-check button{margin:0 8px 8px 0}
 .burn-other{margin-top:24px;border-top:1px solid var(--rule);padding-top:8px}
 .burn-page summary{min-height:44px;cursor:pointer;display:list-item;padding:10px 0;transition:color 150ms}
-.burn-page summary:hover{color:var(--copper)}
+.burn-page summary:hover{color:var(--copper-text)}
 .burn-page summary:active{opacity:.7}
 .burn-path{font-family:var(--mono);overflow-wrap:anywhere;user-select:all;padding:12px;background:var(--paper-2)}
 .burn-scene{position:relative;min-height:420px;align-self:stretch;display:flex;flex-direction:column;justify-content:center}
@@ -80,7 +79,12 @@
 .burn-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @keyframes burn-breathe{50%{opacity:.85}}
 @media(max-width:850px){.burn-page{inset:124px var(--edge) 120px}.burn-layout{grid-template-columns:1fr;gap:16px}.burn-scene{min-height:230px;max-width:520px;width:100%;justify-self:center}.burn-art{max-height:300px}.burn-disc{top:8%;width:140px}.burn-panel{max-width:none}.burn-page h1{font-size:24px;margin-bottom:12px}.burn-primary{min-width:0}.burn-facts{grid-template-columns:90px minmax(0,1fr)}}
-@media(max-width:600px){:root[data-mode="burn"] #next{width:calc(100vw - 190px);max-width:calc(100vw - 190px);white-space:normal;gap:4px}.burn-hold-ring{width:28px;height:28px;margin-left:4px}}
+@media(max-width:600px){
+  :root[data-mode="burn"] #next{width:calc(100vw - 190px);max-width:calc(100vw - 190px);white-space:normal;gap:4px}
+  :root[data-mode="burn"] #next .next-key{flex:none}
+  :root[data-mode="burn"] #next .next-key kbd{white-space:nowrap}
+  .burn-hold-ring{width:28px;height:28px;margin-left:4px}
+}
 :root[data-motion="off"] .burn-page *, :root[data-motion="off"] .burn-primary, :root[data-motion="off"] .burn-mini {animation:none!important;transition:none!important}
 .burn-page.burn-reduce *{animation:none!important;transition:none!important}
 /* after a write: four answers, each with its own state (good / warn / unknown) */

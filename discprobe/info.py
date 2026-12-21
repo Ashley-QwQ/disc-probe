@@ -31,6 +31,10 @@ class Unsupported(OSError):
     """The drive refused one command quickly; info carries on."""
 
 
+class _Stuck(TimeoutError):
+    """The drive call itself has not returned: nothing more can be sent to it."""
+
+
 class InfoDevice:
     """Wall-clock and native bounds for info, including optional identity reads."""
     def __init__(self, dev=None, budget_s=INFO_BUDGET_S, *, opener=None, operation=None):
@@ -77,7 +81,7 @@ class InfoDevice:
         try:
             value, error = result.get(timeout=max(.001, seconds))
         except queue.Empty:
-            raise TimeoutError(f'{step} timed out after {seconds:g}s. {NEXT_ACTION}') from None
+            raise _Stuck(f'{step} timed out after {seconds:g}s. {NEXT_ACTION}') from None
         if error is not None:
             raise error
         return value
@@ -85,7 +89,9 @@ class InfoDevice:
     def __getattr__(self, name):
         return getattr(self.dev, name)
 
-    def execute(self, cdb, data_len=0, direction=DATA_IN, timeout_s=COMMAND_TIMEOUT_S):
+    def execute(self, cdb, data_len=0, direction=DATA_IN, timeout_s=COMMAND_TIMEOUT_S, *, optional=False):
+        """optional: a check info can do without. When the drive answers it with a timeout of its own, info
+        notes it and carries on; a call that has not returned still stops info."""
         from .scsi import check_allowed
         step = check_allowed(cdb)
         remaining = self.deadline - time.monotonic()
@@ -100,7 +106,7 @@ class InfoDevice:
                                 timeout_s=min(timeout_s, COMMAND_TIMEOUT_S)),
                                 min(COMMAND_TIMEOUT_S + 1, remaining), step)
         except OSError as exc:
-            if not _timed_out(exc):
+            if not _timed_out(exc) or optional and not isinstance(exc, _Stuck):
                 # The drive answered with an error (blank DVD-R: READ DISC
                 # STRUCTURE gives ERROR_IO_DEVICE). It is not stuck, so note the
                 # command as unavailable and keep asking the rest.
@@ -172,6 +178,7 @@ def collect(dev) -> dict:
         r["track_last"] = _run(dev, "READ TRACK INFORMATION", mmc.read_track_information(last), 48,
                                mmc.parse_track_information)
     r["capacity"] = _run(dev, "READ CAPACITY", mmc.read_capacity(), 8, mmc.parse_capacity)
+    _unformatted_bd_re(dev, r)
     r["toc"] = _run(dev, "READ TOC", mmc.read_toc(0), 2048, mmc.parse_toc)
     r["atip"] = _run(dev, "READ ATIP", mmc.read_toc(4, msf=True), 2048, mmc.parse_atip)
     r["dvd_physical"] = _run(dev, "DVD physical format", mmc.read_disc_structure(0, 0x00), 2052,
@@ -195,11 +202,23 @@ def collect(dev) -> dict:
     r["mode_page_2a"] = _run(dev, "MODE SENSE 2A", mmc.mode_sense10(0x2A), 256, mmc.parse_mode_page_2a)
     from .recorded import check
     audio = any(not t['data'] and t['track'] != 0xAA for t in (r['toc'].get('parsed') or {}).get('tracks', []))
-    capacity_check = check(r, lambda cdb, size: dev.execute(cdb, size, DATA_IN, timeout_s=COMMAND_TIMEOUT_S), audio=audio)
+    optional = dict(optional=True) if isinstance(dev, InfoDevice) else {}
+    capacity_check = check(r, lambda cdb, size: dev.execute(cdb, size, DATA_IN, timeout_s=COMMAND_TIMEOUT_S, **optional),
+                           audio=audio, recorded_end=True)
     if capacity_check['warnings']:
         r['capacity_check'] = capacity_check
     _collect_dvd_details(dev, r)
     return r
+
+
+def _unformatted_bd_re(dev, report: dict) -> None:
+    """A BD-RE that was never formatted answers READ CAPACITY with zero (or not at all), so its size comes from
+    READ FORMAT CAPACITIES. Only that disc is asked: nothing else sends a command it did not send before."""
+    profile = (report.get("configuration", {}).get("parsed") or {}).get("current_profile")
+    last = (report.get("capacity", {}).get("parsed") or {}).get("last_lba")
+    if profile == 0x43 and not (type(last) is int and last > 0):
+        report["format_capacities"] = _run(dev, "READ FORMAT CAPACITIES", mmc.read_format_capacities(), 252,
+                                           mmc.parse_format_capacities)
 
 
 def _collect_dvd_details(dev, report: dict) -> None:
@@ -250,6 +269,7 @@ def quick(dev) -> dict:
     r["track_1"] = _run(dev, "READ TRACK INFORMATION", mmc.read_track_information(1), 48,
                         mmc.parse_track_information)
     r["capacity"] = _run(dev, "READ CAPACITY", mmc.read_capacity(), 8, mmc.parse_capacity)
+    _unformatted_bd_re(dev, r)
     if family == "cd":
         r["atip"] = _run(dev, "READ ATIP", mmc.read_toc(4, msf=True), 2048, mmc.parse_atip)
     elif family == "dvd":
@@ -301,11 +321,21 @@ def summarize(r: dict) -> list[str]:
     words = capacity_words(r)
     geometric = words['geometric_total_sectors'] if words['geometric_total_sectors'] is not None else 'unknown'
     writable = words['blank_writable_sectors'] if words['blank_writable_sectors'] is not None else 'unknown'
-    lines += [f"Geometric total: {geometric} sectors (whole medium; unknown is not zero)",
-              f"Writable capacity of this blank: {writable} sectors (burn limit; unknown is not zero)",
-              'Random-mirror length: not measured by info; random --sectors chooses the file length (DVD default 2295104).',
+    profile = parsed('configuration').get('current_profile')
+    # The DVD numbers below (random default, DVD-R vs DVD+R) mean nothing on a CD or Blu-ray.
+    dvd_words = mmc.media_family(profile) not in ('cd', 'bd')
+    last_lba = parsed('capacity').get('last_lba')
+    lines.append(f"Geometric total: {geometric} sectors (whole medium; unknown is not zero)")
+    if profile == 0x43 and words['blank_writable_sectors'] is None and type(last_lba) is int and last_lba > 0:
+        # A formatted BD-RE is never "blank"; a burn overwrites the formatted address space READ CAPACITY reports.
+        lines.append(f"Writable capacity: {last_lba + 1} sectors (this BD-RE is formatted; a burn overwrites this whole space)")
+    else:
+        lines.append(f"Writable capacity of this blank: {writable} sectors (burn limit; unknown is not zero)")
+    lines += ['Random-mirror length: not measured by info; random --sectors chooses the file length'
+              + (' (DVD default 2295104).' if dvd_words else '.'),
               'disexport --sectors chooses the mapping total to match DiscImageStudio; timing / geo use the readable recorded area.']
-    lines.append('A blank DVD-R writable count such as 2297888 and a DVD+R random/preset length such as 2295104 can both be correct; they describe different limits.')
+    if dvd_words:
+        lines.append('A blank DVD-R writable count such as 2297888 and a DVD+R random/preset length such as 2295104 can both be correct; they describe different limits.')
     from .capacity import recordable_capacity
     recordable = recordable_capacity(r)
     if recordable:

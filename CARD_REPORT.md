@@ -1,95 +1,63 @@
-# 社区提示卡交付报告
+# 立体字卡交付报告
 
-工作树：`D:/dp-dev/community`，分支：`dev/community-presets`。仅在本分支提交，没有推送、合并或切换分支。
+工作树 `I:/dp-tmp/wt/holo-text-1206`，分支 `codex/holo-text-1206`，基点 `4b2df323`。只在本分支提交。按本轮约定，从共同基点 `6c73b8c3` 应用 `codex/multiview-1206` 到 `6834b62` 的净变更，保留线性历史。无推送或分支合并。
 
-## 按提交交付
+## 提交
 
-- `39c41a0`：更新 DIS 研究数据，收录社区文字参数与内置预设，归并复用报告，保留不完整证据。
-- `138b32d`：定义 `dp-community` v1，增加严格校验器、可重复生成工具、线上及包内数据，补充 `news/README.md` 维护步骤。
-- `93fb5ef`：核心下载/缓存/回退、CLI 筛选和主动导入，补齐中文帮助与 guide 提示。
-- `e65a1b5`：保留重复出处的原始数值字典，核对同日帖子时间，修正最早出处，追加 I171 的新复用报告。
-- `a211d86`：CLI JSON 只输出筛选结果，导入被拒时明确报错，增加 Windows 源码打包阶段和 wheel 回退文件校验。
-- 本网页提交：本地社区 API、传真机浏览和次要导入按钮、新作品提示、相关浏览器测试，以及本报告。
+- `cce95baa` 引入 DVD 合成光栅、段字典、串流、独立通道检查、16 视角求解与盘面字段。当前卡报告覆盖旧的根目录报告，源分支根报告仍可从其原提交查看。
+- `6d0a2e68` 在 DVD 设计页的 PRO-Experimental 加入立体字。文字、字体、等效深度、视差倍数、限白、渐暗和暗混铺可编辑。画布和后端校验共用固定机位的可用视角模型。图层沿用现有移动、缩放、旋转、锁定和撤销。浏览器用 Canvas 2D 窗口投影生成 16 张目标图。后台复用多视角求解器与现有任务机制，支持进度和取消。右栏并排显示目标和模型预测，可逐角查看或来回播放。生成时复用 `multiview_field`、`synth-image` 和 `discprobe.synth.verify`，经检查的镜像进入作品库和既有预览、刻录页流程。盘面目标包含 12 点随机数据对准箭头。API 1.14 以 `holo-text` 能力声明提供入口。未加依赖或字体。
 
-## 数据及出处
+## 整合时的五处冲突
 
-本轮主刷新窗口为 `2026-11-13T00:46:21Z` 到 `2026-11-17T01:38:57Z`（多伦多仍是 11 月 16 日）。只通过 `gh` 只读访问 DIS GitHub：62 个更新过的 issue/PR、35 个 discussion、14 个 release、26 个 commit；另检查 PR review/comment，得到 2 条 review 文字。discussion 的 comments/replies 做了分页，包括超过 100 条评论的帖子。最后对同日重复帖补查创建时间，未将补查误记为整库重新刷新。
-
-原始抓取与检查脚本在 `F:/dp-dev-tmp/community/`：`issues.json`、`discussions.json`、`releases.json`、`commits.json`、`pr-reviews.json`、`fetch.json`、`earliest-audit.json`。没有下载附件图片、ZIP 或外部购买链接内容。图片中的数值未猜测。
-
-相对卡开始时的文件，新增 **27 个 canonical id**（社区 17、内置独立数值组 10），修改 **30 个既有 entry**。原有 24 条空参数复用报告归到原数值记录，12 条不完整/指代不清记录移入 `skipped`，另有 6 个既有重复数值 id 归并。原始报告及重复来源的数值字典均保留。因此 `entries` 从 178 变为 **163**，不是简单追加后的条数；`skipped` 从 17 变为 **34**。具体对应关系在最后一条 `updates` 的 `merged`、`consolidated_reuse`、`moved_to_skipped`。
-
-新增 id：
-
-```text
-D328-1 D337-1 D340-1 D344-1 D352-1 D360-1 D362-1 D363-1 D365-1
-I308-1 I329-1 I332-1 I335-1 I339-1 I341-1 PR298-3 PR368-1
-DIS160-bd-r-ritek-10x DIS160-bd-r-sl-25gb DIS160-bd-r-verbatim-64099
-DIS160-cd-74 DIS160-cd-80 DIS160-dvd-5-120mm DIS160-dvd-5-80mm
-DIS160-ritek-medical-aqua DIS160-verbatim-dvd-plus-r-azo-43498
-DISmain-verbatim-dvd-plus-rw-94520-95043
-```
-
-修改 id（含仅补充来源/复用报告的记录）：
-
-```text
-D107-22 D109-1 D127-1 D169-1 D191-1 D208-1 D210-1 D214-1 D216-1 D275-1
-I119-1 I132-1 I144-1 I171-1 I228-1 I248-1 I25-1 I311-1 I327-1 I35-1
-I36-1 I41-1 I50-1 I53-1 I58-1 I60-1 I65-1 I74-1 I79-1 I87-1
-```
-
-新的结果说明包括：I327 在另一台光驱上“almost worked”，标为 `partly`，不把评论者的 MID 当作原作者确认的 MID；D275 商务版复用报告仍保留原来的部分有效结论；I171 增加另一位用户的首次尝试报告。D352 同组数值在新批次有效、旧批次失败，两个结果都写明。I329/D349 保留圈码和多批次不可通用的提醒。
-
-内置来源完整记录 **v1.6.0 的 17 条**和 **main 的 6 处变更**，后者为 1 条新预设、5 条 MID/圈码描述更新。使用只读本地克隆；`gh` 核实远端 main 同为 `28310c8700646808bffa434feb2db68ab2c26a50`，v1.6.0 为卡指定的 `4915b7d`。同值预设不另造独立数值组，但在 `source` / `additional_sources` 中保留标签/提交、内置 id、描述、贡献者用户名及 GPL-3.0-or-later。标准预设、DIS 声称实测/验证、社区实际结果分开陈述，未标成 DP 实测。
-
-同日重复帖额外核对：I132 早于 I94、D133；I311 早于 D313；I335 早于 D336。保留最早出处，时间证据写入 `updates.earliest_source_timestamps`。
-
-## 下发与程序行为
-
-`news/community.json` 与 `discprobe/web/home/faxnews/community.json` 一致，**169,234 字节**，163 条，数据日期 `2026-11-17`。SHA-256：
-
-```text
-f89392ba00699001e983bc9d4c5dcb7dddc14026b6f8f81b1ff341b6b6c291ff
-```
-
-生成：`python -X utf8 tools/build_community_feed.py`；检查：同命令加 `--check`。维护顺序已写入 `news/README.md`：改研究数据 → 生成两份 → 提交 → 用户决定进 main → 用户下次取传真时更新。`.gitattributes` 保持两份生成文件的字节，避免 Windows 换行转换破坏重复生成检查。
-
-`community.get_community()` 复用传真机的 DNS 检查、固定解析地址、HTTPS/重定向检查、公网限制、超时和 1 MiB 上限。顺序为 GitHub Raw → jsDelivr → 独立社区缓存 → 包内。坏 JSON、坏字段、长度、重复 id、日期、链接、非有限数等都当作来源失败。返回 `from`、数据日期、总条数、实际来源和错误记录。网页选盘时只读缓存/包内；传真机取报纸时才刷新社区数据。
-
-CLI：`python -m discprobe community`，支持卡要求的全部筛选参数和 JSON。类型是硬筛选；MID、扇区数、品牌/型号文字作为候选匹配，按 MID 完全一致、扇区数一致、文字匹配排序，也考虑同值记录的其他盘片出处。失败 entry 默认不列，显式 `--include-failed` 才列。
-
-仅 `--import ID` 或网页明确点击导入才写预设库。继续走 `presets.import_file` 的校验及换算，保留 id、原帖、作者、日期、结果、可信度、来源版本和“不是 DP 测的，这批盘还没确认，只当起点”。导入后的 `fit.calibrated` 仍为 false，外来实测范围只记在来源中，未冒充本机测量。既有几何兼容门槛继续生效。
-
-## 网页位置和需要人工审查的选择
-
-传真机第一栏顶部增加“社区提示”，沿用现有报纸文字、分隔线、按钮和主题；显示日期/总数/联网、上次的或程序自带，按 CD/DVD/BD 浏览。记录折叠展开后可看数值、结果及各原帖，导入是次要按钮。失败复用报告可能属于一个非失败的主记录，展开后仍按原出处写清，不掩盖失败。
-
-新作品页只在原来的光盘帮助文字下面添加一段提示。识别盘与记录同 MID 或同扇区数才显示；默认排除失败 entry，最多列三条原帖链接，其余提示去传真机。没有改变已有选择、光盘识别、标定文案和进入设计页的流程，也没有自动导入。
-
-请审查者决定是否保留目前的**传真机第一栏顶部、折叠记录、选盘帮助行及三条链接上限**。目前是依现有样式实现的可审查位置，没有替用户作新的视觉方向决定。1440px 两种主题和 390px 传真布局已做浏览器检查；新作品页的实际截图位于下述目录。未做人工外观批准。
+| 文件 | 处理 |
+| --- | --- |
+| `discprobe/__main__.py` | 保留现有图片几何与照片 L 解析，加入多视角 CLI 和合成镜像子命令。 |
+| `discprobe/burner.py` | 保留刻录前身份复核、UTF-8 子进程输出、盘号贴印与原有 CD 补丁处理，加入串流源、管道写入和串流复读。 |
+| `discprobe/data/troubleshoot.json` | 保留当前版说明与引用关键词，按整合后源码重定位变动的行号。 |
+| `docs/MANUAL.en.md` | 保留 CD/DVD 照片校准步骤，旁边补上多视角 CLI 说明。 |
+| `tools/burn_imapi.ps1` | 保留复写、介质检查与 UTF-8 输出，加入标准输入串流字节数。两个参数经独立可选参数传递，假 COM 测试显式绑定串流参数。 |
 
 ## 验收
 
-所有测试均在本地/模拟环境进行，没有连接真实光驱或刻盘。运行前设置 `TEMP`、`TMP=F:/dp-dev-tmp/community`，pytest 使用 `-n 2`。开跑和全量 Node 前 D 盘约 40.7 GB、F 盘约 20–22 GB，均高于 5 GB。
+下列 Python 命令都用 `python -B -X utf8 -m pytest -n 2`，缓存、`--basetemp`、浏览器配置和日志放在 `I:/dp-tmp/holo-text-1206/`。全量 Node 开跑时 D 盘剩约 9.19 GB。
 
-| 命令/检查 | 结果 |
+| 验收 | 结果 |
 | --- | --- |
-| `python -X utf8 -m pytest -n 2 tests/test_community.py tests/test_community_feed.py tests/test_community_http.py tests/test_news.py tests/test_presets.py tests/test_dis_pitch.py tests/test_gui_handshake.py -q --basetemp=F:/dp-dev-tmp/community/pytest-acceptance` | 159 passed，8 subtests passed |
-| 最后修订出处后，重新跑 community、feed、HTTP 三个模块 | 29 passed |
-| 增加 Windows 打包阶段测试后，跑 feed 与 gui_handshake | 27 passed，8 subtests passed；包含新增 Windows 源码复制校验、wheel 内文件字节一致检查 |
-| `tests/` 下全部 `test_*.mjs`，逐个 `node` 执行 | 52 个文件全部通过，详见 `F:/dp-dev-tmp/community/node-results.json` 和 `node-*.log` |
-| 最后增加展开数值不溢出检查后，重跑 `node tests/test_faxnews_browser.mjs` | 3 个视口/主题场景全部通过 |
-| `python -X utf8 -m discprobe selftest` | exit 0，`all checks passed`；日志 `F:/dp-dev-tmp/community/selftest.log` |
-| `python -X utf8 tools/build_community_feed.py --check` | 163 entries，两份文件一致，可重复生成 |
-| 数据 id、数值、GitHub HTTPS 链接及字段检查 | 通过；不完整记录留在 skipped |
-| `git diff --check`、中文 UTF-8 检查 | 通过；应含中文的改动文件均有非 ASCII 字符，无连续三个问号的损坏迹象 |
+| pytest `tests/test_holo_text.py tests/test_multiview.py tests/test_synth_dict.py tests/test_synth_target.py tests/test_synth_layout.py tests/test_synth_verify.py tests/test_synth_stream.py tests/test_burner.py tests/test_works.py tests/test_gui_handshake.py tests/test_webui.py` | 166 通过、69 个子测试通过。日志 `python-final.log`。 |
+| pytest `tests/test_holo_text.py tests/test_multiview_parity.py::test_original_multiview_fields`，加 `DP_MULTIVIEW_FIELD_PARITY=1` | 5 通过，包括按原任务机制结束求解和取消任务。T7、T8、T9 各 133,009 个采样点的周期和纹理指纹一致。日志 `python-acceptance.log`。 |
+| `node tests/test_holo_text.mjs` | 正面坐标固定，右视角看见右侧面。深度 6→12 mm 时测试侧宽 29.50→57.65 px。 |
+| `node tests/test_holo_text_browser.mjs` | chrome-headless-shell。两行短字生成 16 张目标，946 个像素求解，10 条进度事件，亮度上限 0.014700618，相对亮度平均绝对误差 0.575%，低于阈值的视角 0 个。生成及读回 64 扇区小样，独立检查 LBA 0、32 的两个 ECC 块及 6 个光栅帧。确认作品为 `iso_ready`，镜像可从现有恢复接口读回。小样在测试后清理。日志 `browser-acceptance.log`。 |
+| `python -B -X utf8 I:/dp-tmp/holo-text-1206/check_dark_mix.py` | 从 D 盘原配方启用 `flat` 暗混铺。64 扇区小样中，59 个扇区读回通过。独立检查 2 个 ECC 块、6 个光栅帧，最大 DSV 12。小样已清理。日志 `dark-mix.log`。 |
+| `tests/` 下所有 `test_*.mjs` | 共 85 个脚本通过，含独立执行的立体字浏览器测试。CD 靶盘测试因注销中断，重跑通过。窄屏提示断言首轮波动，启用截图记录后重跑通过。复拍测试前 3 个场景通过，回归启动器到时后单独重跑刷新页面的容量场景通过。汇总 `node-final-results.json`，日志 `node.log`、`node-resumed.log`、`node-cd-rerun.log`、`node-novice-rerun.log`、`node-reshoot-rerun.log`。 |
 
-初次测试暴露的测试问题已修正：超大字节串不再用作 pytest 用例名称（会超过 Windows 环境变量长度）；新作品页异步返回使用等待条件；浏览器 mock 明确允许新增的只读社区请求；失败记录断言只检查主记录结果，避免误把保留的失败复用证据当作筛选失效。没有放松生产数据校验。
+通道抽样按基准编码器的帧末绝对 DSV ≤ 100 和有效光栅帧判定。本次最大 DSV 12，7–15 cb 幅度检查通过。跨编码策略的整帧和设计槽波形比较均出现差异，API 和镜像布局记录保留这些结果。Windows Security 4625/4740 前后检查新增 0 条，记录见 `security-*.txt`。回归用到的整盘模拟镜像已清理，保留了可取得的哈希和中断现场日志。
 
-截图：`F:/dp-dev-tmp/community/fax-shots/`、`disc-shots/`、`review-shots/`、`own-shots/`。测试产生的工作树外观证据、作品夹和 editor 证据已可逆地移到 F 盘的 `generated-*` 目录，工作树没有留下这些测试产物。自动审核拒绝了合并执行的递归清理命令，未返回更具体原因；因此未删除成功测试的临时目录，仍保留在 F 盘，日志、截图和失败现场也全部保留。
+截图 `I:/dp-tmp/holo-text-1206/screenshots/holo-text-prediction.png`，1440 × 900，中文夜色主题，目标和预测并排。
 
-## 未测及边界
+## 未测及待人工确认
 
-没有重新构建完整 Windows 内置 Python 发布 ZIP；测试实际执行了 `build_winpack.copy_source(worktree=True)` 并核实社区模块、网页模块和回退数据会进入 Windows 源码打包阶段，wheel 则实际构建并检查内容。没有发布线上数据、推送或合并，远端 main 目前不会因本分支发生变化。
+- 本功能验收使用 64 扇区模拟几何小样。整盘立体字镜像、实体光盘、录制后的光学效果和不同刻录机的通道差异未测。运行本功能未接触实体光驱或刻盘。
+- 实际导出需要 DVD 照片标定和已有段字典。暗混铺默认关闭。立体字镜像支持多个立体字图层，当前需隐藏普通图层、清除填充和随盘文件。单层目标画幅原设上限为 300,000 个求解格，生成耗时随字像素数变化。
+- 首版界面入口位于右栏编辑内容下方，续卡已调整。入口位置、叠层明暗、措辞和并排预览的观感请人工审查。可用视角的模型阈值为峰值亮度 0.005，低于目标的报告阈值为预测与目标亮度比中位数 0.65。
 
-附件图片/视频/ZIP 没有读取，图中才有的完整值、仅称成功而未贴最终数值的报告没有补成预设。相同 MID、容量或型号只表示可以参考，不构成这批盘几何匹配或 DP 实测。界面位置/外观请人工复核，其余没有需要用户先回答才能运行的事项。
+## 界面修正
+
+- `a912ef20` 将目标和模型预测改为占满右栏内容宽度、保持比例的上下对照。大图覆盖画布区域，和右栏共享视角，支持来回播放、Esc 和点击关闭。右栏顶部仅在 PRO 开启且选中立体字时显示「立体字」标签，选中后自动切过去。新建默认放在 6 点，盘心下方 38.6 mm，正面画幅 25 × 15 mm。后端画幅上限从 300,000 调至 400,000 个求解格，以容纳默认画幅和视差留边。较窄的标定环带可回退到较小尺寸。拖出可用区域时保留原位置并显示提示。
+- `f8f78f90` 为默认尺寸的截图验收使用两行简字，保留 25 × 15 mm 画幅并实际求解。
+- `cf6e10aa` 将「查看大图」放到预览图上方，默认尺寸下也可直接看到入口。
+
+| 验收 | 结果 |
+| --- | --- |
+| `node tests/test_holo_text_browser.mjs` | 覆盖 PRO 开关、标签选中切换、默认尺寸、无效拖放、两种大图关闭方式、焦点返回、视角同步、来回播放和 375 px 窄屏。64 扇区小样导出与作品库恢复通过。 |
+| `node tests/test_holo_text_browser.mjs --default-preview` | 25 × 15 mm 的「十 / 一」共求解 21,389 个像素。右栏图片各 278 × 153 px，大图框宽 718 px。无头浏览器日志 `browser-fix-photos.log`。 |
+| `python -B -X utf8 -m pytest -n 2` 运行 `tests/test_holo_text.py tests/test_multiview.py tests/test_gui_handshake.py` | 17 项通过，20 个子测试通过。日志 `python-fix-final.log`。 |
+| `tests/` 下全部 `test_*.mjs` | 85 个脚本通过。逐项日志与 `final-results.json` 在 `I:/dp-tmp/holo-text-1206/fix-node-regression/`。 首轮未通过的 `test_phone_page_browser.mjs`、`test_reread_browser.mjs`、`test_rw_discs_browser.mjs` 单独复跑通过，复跑日志在 `I:/dp-tmp/holo-text-1206/fix-node-retries/`。 |
+
+中文夜色主题截图均为 1440 × 900。
+
+- 选中默认尺寸立体字，顶部选中「立体字」，右栏显示真实求解的预测图。`I:/dp-tmp/holo-text-1206/screenshots/holo-text-prediction.png`
+- 画布上方打开目标和模型预测对照。`I:/dp-tmp/holo-text-1206/screenshots/holo-text-expanded.png`
+
+浏览器测试前后 Windows Security 4625/4740 新增 0 条。实体盘仍未测试。
+
+STATUS: DONE

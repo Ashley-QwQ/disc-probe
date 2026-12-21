@@ -1,4 +1,11 @@
+import {loadModule} from "./kit/load-module.mjs";
+import {errorToast, explain, showNotice} from "./kit/errors.mjs";
+import { responseError } from "./api.js";
+import { withCores } from "./cores.mjs";
+import { jobCleanup } from "./iso-recipes.mjs";
 import { isActionEnter, observeActivity, dataURLBlob } from "./kit/shared.js";
+import {HoloPanel, runHoloJob} from "./design/holo-panel.mjs";
+import {textSettings} from "./design/holo-text.mjs";
 // The design page: put pictures on the disc and set the tone. A mode of the home page, like
 // calibrate.js. Brief: docs/goals/gui-pages/design.md.
 //
@@ -12,16 +19,21 @@ import { selectionPixels, uniqueLayerName } from "./design/selection-edit.mjs";
 import { Editor } from "./design/editor-ui.mjs";
 import * as EditorOps from "./design/editor-ops.mjs";
 import { updateDesk } from "./design/editor-desk.mjs";
+import { drawLampStage, lampStage } from "./design/lamp-stage.mjs";
+import { lampPose } from "./design/lamp-pose.mjs";
 
 import { processingWorker } from "./design/worker-client.mjs";
 import { downloadTemplate, gridArtworkPitch, GRID_PNG_LIMIT, templateDetails, templateWords } from "./design/template-download.mjs";
+import { MAX_FILLS, fillCount, keptSelections, limitWords, recoverWorkFills } from "./design/work-limits.mjs";
 import { mountFilesStep, occupiedRings, filePictureRange, fileArguments, refreshFiles, drawFileGuides, fileDisplay } from "./design/disc-files.mjs";
 import { hasCapability } from "./handshake.mjs";
-import { CELLS, COST, geoChoice, measuredRings, burnDocument, checkTextures, experimentalContent, hasColourPicture, pictureSampling } from "./design/export-rules.mjs";
+import { CELLS, COST, geoChoice, passedOver, measuredRings, burnDocument, checkTextures, experimentalContent, possibleSlots, hasColourPicture, pictureSampling } from "./design/export-rules.mjs";
+import { bwModeLabel } from "./design/editor-materials.mjs";
 import { colourPictureWords } from "./design/editor-rig.mjs";
 import directionArrow from "./design/direction-arrow.json" with {type: "json"};
 import { calibratedBatch, discDisplayKind } from "./batches.mjs";
 import { checkBurn, confirmBurn } from "./burn-preflight.js";
+import { GratingPanel, defaultSpans, gratingWords, motionPlace, validRect } from "./design/grating-panel.mjs";
 
 let api, $;
 const root = document.documentElement;
@@ -32,35 +44,36 @@ const STR = {
   zh: {
     untitled: "未命名作品", next: "下一步：预览", whyNoPicture: "先放一张图",
     burnLooking: "正在看光驱里的盘…",
-    burnCdWindows: "这台电脑上还不能从页面刻 CD。放一张这批的空白 CD，在 PowerShell 里运行下面这条命令：它用仓库里的刻录脚本以 8x 刻。Windows 自带的“刻录光盘映像”会用 40x，在 GH70N 上刻便宜的 CD-R 失败过。",
-    burnCdWindowsNoDrive: "这台电脑上还不能从页面刻 CD，而且没找到光驱。接好光驱后回到这一页，这里会给出刻录命令。",
+    burnCdWindows: "放入同批空白 CD，在 PowerShell 运行下面的命令以 8x 刻录。Windows 默认的 40x 可能刻坏盘。",
+    burnCdWindowsNoDrive: "接好光驱，再回这里复制 CD 刻录命令。",
     burnNoDrive: "没找到光驱。接好光驱后再回到这一页。", burnNoDisc: (why) => `读不了光驱里的盘：${why || "可能没放盘"}。放一张空白盘再回到这一页。`,
-    burnNotBlank: "光驱里这张不是空白盘。换一张同一批的空白盘，再回到这一页。", burnTooBig: "刻录文件比这张盘放得下的大。",
+    burnNotBlank: "这张盘已有内容。换同批空白盘再回来。", burnTooBig: "刻录文件比这张盘放得下的大。",
     burnNotBlankSwap: (what) => `光驱里这张${what ? ` ${what} ` : ""}已经刻过了。按光驱上的弹出键把它取出来。`,
     burnPutBlank: (mid) => `放一张空白的 ${mid || "同一批"} 盘，把托盘推回去。推回后会自动检查。`,
-    burnOtherBatch: (got, want) => `这张是 ${got}，几何是在 ${want} 上测的。取出它，换一张 ${want} 空白盘。`,
+    burnOtherBatch: (got, want) => `这张是 ${got}，测的是 ${want}。请换 ${want} 空白盘。`,
     burnChecking: "正在检查这张盘（只读）…", burnTrayOpen: "托盘开着。放一张空白盘，再推回去。",
-    burnFailed: "刻录没有完成。这张盘可能已经写了一部分，不要再用。详细原因在任务日志里。",
+    burnFailed: "刻录中断，可能已写入。别再用这张盘，请查任务日志。",
     burnNotStarted: "刻录没有开始，盘没有被写过，还能用。",
     open: "打开作品", save: "保存作品", saveAs: "另存为", saved: (n) => `已保存：${n}`, opened: (n) => `已打开：${n}`,
+    savedInWorks: "作品存在往期作品里", canvas: "盘面编辑画布",
     notProject: (n) => `${n} 不是 disc-probe 的作品文件。`, newer: (n) => `${n} 是新版本存的，这一版读不了。`,
     changeDiscs: "换一批盘（打开盘库）", noDiscYet: "还没选盘",
-    nominalBatch: "还没选盘的批次，先按标称范围画，刻之前要选好批次。",
+    nominalBatch: "先按标准范围画，刻前选批次。",
     needBatch: "请先在盘库选好批次，再生成刻录文件。",
     otherMedia: (a, b) => `这件作品是给 ${a} 做的，现在打开在 ${b} 上；可刻范围按 ${b} 算。`,
     unsaved: "作品还没保存，关掉页面会丢失。",
     exp: {
-      drawing: "正在画整张盘的设计图…", sending: "正在交给后端…", making: "正在生成刻录文件…",
+      drawing: "正在画整张盘的设计图…", sending: "正在提交设计…", making: "正在生成刻录文件…",
       noBackend: "生成刻录文件前请启动 disc-probe。Windows 完整包双击“Start (Windows).bat”，Linux 完整包运行 bash start-linux.sh。用源码时运行 python -m discprobe webui --open。",
-      noGeo: "这种盘还没有测好的盘面几何，先校准。",
+      noGeo: "这种盘还没测过，请先标定。",
       failed: "生成失败。", empty: "盘上还没有图。", four: "4 级灰阶还不能导出：先用 2 级。",
     },
-    layers: "图层", undo: "撤销（Ctrl+Z）", redo: "重做（Ctrl+Shift+Z）", import: "导入图片", noLayers: "还没有图层。",
+    layers: "图层", selectLayers: "多选", undo: "撤销（Ctrl+Z）", redo: "重做（Ctrl+Shift+Z）", import: "导入图片", noLayers: "还没有图层。",
     show: "显示", hide: "隐藏", lock: "锁定", unlock: "解锁", remove: "删除",
     files: "随盘文件", pickFolder: "选择文件夹", inner: "内圈", outer: "外圈", clear: "清除",
     filesN: (n, size) => `${n} 个文件 · ${size}`, filesRing: (a, b) => `占半径 ${a}–${b} mm，这一圈放文件，不刻图。`,
     filesNone: "不带文件时，整个可刻范围都给图。",
-    filesLater: "还不能把文件一起刻进盘：核心还没有这项功能。现在整个可刻范围都给图。", cdFiles: "CD：不带文件就刻音轨，带文件就刻数据盘。",
+    filesLater: "暂不支持随盘文件，整个可刻区都能画图。", cdFiles: "CD：不带文件就刻音轨，带文件就刻数据盘。",
     tone: "影调", dither: "抖动强度", bright: "亮度", levels: "灰阶", lv: (n) => n === 4 ? '4 级 · 只能预览' : `${n} 级`, lv4: "4 级仅供 CD 预览，导出请选 2 级",
     lin: "sRGB 线性化", inv: "反转 3T/6T 映射",
     more: "更多", auto: "自动色阶", autoOff: "取消自动色阶", autoOn: (b, w) => `黑点 ${b} · 白点 ${w}`,
@@ -76,20 +89,19 @@ const STR = {
     iccFallback: "无法使用图片内嵌的 ICC 配置文件，已按 sRGB 读取。",
     iccUnavailable: "无法检查图片的 ICC 配置文件，已用浏览器读取。",
     tooMany: "最多 16 个图层。",
-    fb: { x: "X", y: "Y", w: "宽", h: "高", rot: "旋转", op: "不透明" },
+    fb: { x: "X", y: "Y", w: "宽", h: "高", rot: "旋转", op: "不透明", more: "更多操作" },
     sel: { tol: "容差", feather: "柔化", cut: "删掉选区", keep: "只留选区", cancel: "取消", hint: "Shift 加选 · Alt 减选" },
-    pro: "PRO-Experimental", proAria: "打开实验功能",
-    proNote: "实验功能：只在一台光驱（GH70N）、一种盘（RITEKF1 DVD-R）、一部手机（iPhone 17 Pro）上实刻过。",
+    proNote: "实验功能，换盘或换手机可能偏色。",
     colour: "颜色", colourEv: "实刻：红、蓝、紫",
-    colourNote: "红色在设计位置接近红，手机差约 1 cm 会变橙或变绿；蓝色暗，偏蓝紫；玫瑰盘拍出过整片紫，还不统一。",
-    chartNote: "挑纹理要先刻一张纹路表、拍一组照片实测。现在没有纹路表，预测是按光栅方程粗算的，只看色相。",
+    colourNote: "手机偏约 1 cm，红色可能变橙或绿。蓝色偏暗、偏紫。",
+    chartNote: "没有实测色表，只能估算色相。",
     preset: "机位", presets: { design: "我们的设计机位", flash: "手机闪光灯，正上方", lamp: "台灯 + 手机" },
     phone: "手机", lamp: "灯", sceneHint: "拖动挪位置；按住 Shift 拖动改高度。",
     target: "选中图层的颜色", pickLayer: "先在画布上选一个图层。",
     colours: { none: "不上色", red: "红", green: "绿", blue: "蓝", purple: "紫（红蓝交织）" },
     look: "从这个机位看（粗略）",
     fx: "特效", fxEv: "实刻验证过",
-    fxNote: "每个位置写“手机移到 y mm 时这里亮”。手机一动，亮的地方按设计跑。放在盘心左右两侧（3 点、9 点方向）最明显：那里轨道是上下走的，和手机移动的方向一致。",
+    fxNote: "移动手机，亮点就会跟着变。放在 3 点或 9 点方向最明显。",
     fxAdd: "加一个特效区域",
     fxKinds: {
       flow: ["流光", "手机移约 4 cm，亮带走约 16 mm（两条可反向）。实刻通过。"],
@@ -106,52 +118,53 @@ const STR = {
       10: "显微镜下线条和棋盘格都清楚。",
       5: "线条能分开但带颗粒，棋盘格是临界失败。",
     },
-    precCost: (n) => `整盘 ${n} × ${n} 格，由后端导出。10 / 5 µm：DVD 和 BD 沿轨、半径两个方向都更细；CD 沿轨最细约 80 µm，只有半径方向更细。格子更小会多用内存和时间。彩色材质需要成片的区域，单个 5 µm 小格看不出颜色。`,
+    precCost: (n) => `整盘 ${n} × ${n} 格。10 / 5 µm 更费时、更占内存。CD 沿轨道仍约 80 µm。单个 5 µm 格子不显色。`,
     loupe: "放大镜", loupeHint: (c, f) => `1 格 = ${c} µm · 视野 ${f} mm`,
     sampleName: "示例：山和太阳",
     fit: "适应", hundred: "100%",
     grid: "刻录格子",
-    cellCost: (um, c) => (um === 20 ? `默认。生成约 ${c.minutes} 分钟。` : `生成约 ${c.minutes} 分钟，要 ${c.gb} GB 左右内存。10 / 5 µm：DVD 和 BD 沿轨、半径两个方向都更细；CD 沿轨最细约 80 µm，只有半径方向更细。${um === 5 ? "显微镜下 5 µm 棋盘格是临界失败。" : ""}`) + "彩色材质需要成片的区域，单个 5 µm 小格看不出颜色。",
-    coarse: (um) => `图片本身每像素约 ${um} µm，比格子粗：格子再细，图也不会更清楚。`,
+    cellCost: (um, c) => (um === 20 ? `默认。生成约 ${c.minutes} 分钟。` : `约 ${c.minutes} 分钟，需约 ${c.gb} GB 内存。10 / 5 µm 下，CD 沿轨道仍约 80 µm。${um === 5 ? "5 µm 棋盘格在显微镜下仍难分辨。" : ""}`) + "彩色要用大色块，单个 5 µm 格子不显色。",
+    coarse: (um) => `原图每像素约 ${um} µm，格子再细也不会更清楚。`,
     limits: "随盘文件目前支持 DVD±R 单层。颜色、彩色图案和特效只是预览实验，默认按黑白刻。",
     cdLimit: "CD 只刻深浅两级，四级灰度和颜色都还不能刻。",
-    lost: (names) => `这些图层没能读出来，已跳过：${names}。其余照原样打开；再保存就不带它们了。`,
+    lost: (names) => `没读出这些图层：${names}。再次保存会丢失它们。`,
     tooLarge: (n, mb) => `${n} 有 ${mb} MB，超过这一版能打开的 400 MB。`,
-    bigWork: (mb) => `这件作品有 ${mb} MB，超过一次能交给后端的 384 MB：删掉几个图层或换小一点的图再试。`,
+    bigWork: (mb) => `作品有 ${mb} MB，超过 384 MB。请减少图层或换小图。`,
     exp2: { bwOnly: (s) => `刻录文件里出现了黑白以外的纹理（${s}），没有生成。`, noCell: "格子只能是 20、10 或 5 µm。" },
   },
   en: {
     untitled: "Untitled work", next: "Next: preview", whyNoPicture: "Add a picture first",
     burnLooking: "Looking at the disc in the drive…",
-    burnCdWindows: "This computer cannot burn CDs from the page yet. Put in a blank CD from this batch and run the command below in PowerShell: it burns at 8x with the repo's script. Windows' own Burn disc image picks 40x, which failed on a GH70N with cheap CD-R.",
-    burnCdWindowsNoDrive: "This computer cannot burn CDs from the page yet, and no drive was found. Connect the drive and come back to this page for the burn command.",
+    burnCdWindows: "Insert a blank CD from this batch. Run this PowerShell command to burn at 8x. The Windows burner may fail at 40x.",
+    burnCdWindowsNoDrive: "Connect the drive, then return for the CD burn command.",
     burnNoDrive: "No drive found. Connect the drive and come back to this page.", burnNoDisc: (why) => `Couldn't read the disc in the drive: ${why || "maybe there is none"}. Put in a blank disc and come back to this page.`,
-    burnNotBlank: "The disc in the drive isn't blank. Put in a blank from the same batch and come back to this page.", burnTooBig: "The burn file is bigger than this disc can hold.",
+    burnNotBlank: "This disc has data. Return with a blank from the same batch.", burnTooBig: "The burn file is bigger than this disc can hold.",
     burnNotBlankSwap: (what) => `The disc in the drive${what ? ` (${what})` : ""} has already been written. Press the drive's eject button and take it out.`,
     burnPutBlank: (mid) => `Put in a blank ${mid || "disc from the same batch"} and push the tray in. It is checked as soon as the tray closes.`,
-    burnOtherBatch: (got, want) => `This disc is ${got}; the geometry was measured on ${want}. Take it out and put in a blank ${want}.`,
+    burnOtherBatch: (got, want) => `This is ${got}. You measured ${want}. Insert a blank ${want} disc.`,
     burnChecking: "Checking this disc (read-only)…", burnTrayOpen: "The tray is open. Put in a blank disc and push it in.",
-    burnFailed: "The burn didn't finish. The disc may be partly written; don't use it. The job log has the details.",
+    burnFailed: "Burn interrupted. The disc may be partly written. Don’t reuse it. Check the job log.",
     burnNotStarted: "The burn did not start: nothing was written, and the disc can still be used.",
     open: "Open work", save: "Save work", saveAs: "Save as", saved: (n) => `Saved: ${n}`, opened: (n) => `Opened: ${n}`,
+    savedInWorks: "Saved in past works", canvas: "Disc editor canvas",
     notProject: (n) => `${n} isn't a disc-probe work file.`, newer: (n) => `${n} was saved by a newer version; this one can't read it.`,
     changeDiscs: "Use other discs (opens the disc library)", noDiscYet: "No discs chosen yet",
-    nominalBatch: "No disc batch chosen. Design within the nominal range and choose a batch before burning.",
+    nominalBatch: "Design within the nominal range. Choose a batch before burning.",
     needBatch: "Choose a batch from the disc library before making a burn file.",
     otherMedia: (a, b) => `This work was made for ${a} and is now open on ${b}; the burnable range is ${b}'s.`,
     unsaved: "The work isn't saved; closing the page loses it.",
     exp: {
-      drawing: "Drawing the whole disc…", sending: "Handing it to the back end…", making: "Making the burn file…",
+      drawing: "Drawing the whole disc…", sending: "Sending the design…", making: "Making the burn file…",
       noBackend: "Start disc-probe before making a burn file. Double-click “Start (Windows).bat” in the Windows full package or run bash start-linux.sh in the Linux full package. From source, run python -m discprobe webui --open.",
-      noGeo: "No measured disc geometry for this disc type yet. Calibrate first.",
+      noGeo: "Calibrate this disc type first.",
       failed: "Making the file failed.", empty: "There's no picture on the disc yet.", four: "4 grey levels can't be exported yet: use 2 for now.",
     },
-    layers: "Layers", undo: "Undo (Ctrl+Z)", redo: "Redo (Ctrl+Shift+Z)", import: "Import picture", noLayers: "No layers yet.",
+    layers: "Layers", selectLayers: "Select", undo: "Undo (Ctrl+Z)", redo: "Redo (Ctrl+Shift+Z)", import: "Import picture", noLayers: "No layers yet.",
     show: "Show", hide: "Hide", lock: "Lock", unlock: "Unlock", remove: "Delete",
     files: "Files on the disc", pickFolder: "Choose folder", inner: "Inner", outer: "Outer", clear: "Clear",
     filesN: (n, size) => `${n} files · ${size}`, filesRing: (a, b) => `Radius ${a}–${b} mm holds the files; no picture there.`,
     filesNone: "Without files, the whole burnable range is the picture's.",
-    filesLater: "Files can't be burned onto the disc yet: the core does not do it. The whole burnable range is the picture's.", cdFiles: "CD: without files it burns an audio track; with files, a data disc.",
+    filesLater: "Files are unavailable. Use the whole writable area for artwork.", cdFiles: "CD: without files it burns an audio track; with files, a data disc.",
     tone: "Tone", dither: "Dither strength", bright: "Brightness", levels: "Grey", lv: (n) => n === 4 ? '4 · preview only' : `${n} levels`, lv4: "4 levels are for CD preview only; choose 2 to export",
     lin: "sRGB linearisation", inv: "Swap the 3T/6T mapping",
     more: "More", auto: "Auto levels", autoOff: "Undo auto levels", autoOn: (b, w) => `Black ${b} · white ${w}`,
@@ -167,20 +180,19 @@ const STR = {
     iccFallback: "Could not use the embedded ICC profile. The picture was read as sRGB.",
     iccUnavailable: "Could not check the picture's ICC profile. The browser read the picture.",
     tooMany: "At most 16 layers.",
-    fb: { x: "X", y: "Y", w: "W", h: "H", rot: "Rotate", op: "Opacity" },
+    fb: { x: "X", y: "Y", w: "W", h: "H", rot: "Rotate", op: "Opacity", more: "More actions" },
     sel: { tol: "Tolerance", feather: "Feather", cut: "Delete selection", keep: "Keep selection", cancel: "Cancel", hint: "Shift adds · Alt removes" },
-    pro: "PRO-Experimental", proAria: "Turn on experimental features",
-    proNote: "Experimental: burned and photographed with one drive (GH70N), one disc (RITEKF1 DVD-R) and one phone (iPhone 17 Pro).",
+    proNote: "Experimental. Colours may vary by disc and phone.",
     colour: "Colour", colourEv: "Burned: red, blue, purple",
-    colourNote: "Red is close to red at the design position and turns orange or green about 1 cm away; blue is dim and leans violet; the rose disc showed a purple patch, not yet even.",
-    chartNote: "Choosing textures needs a texture chart burned and photographed first. Without one, the prediction is a rough grating-equation estimate of hue only.",
+    colourNote: "Moving the phone about 1 cm can turn reds orange or green. Blues look dark and purplish.",
+    chartNote: "Without a measured chart, only hue can be estimated.",
     preset: "Setup", presets: { design: "Our design position", flash: "Phone flash, straight above", lamp: "Desk lamp + phone" },
     phone: "Phone", lamp: "Lamp", sceneHint: "Drag to move; hold Shift and drag to change height.",
     target: "Colour of the selected layer", pickLayer: "Select a layer on the canvas first.",
     colours: { none: "None", red: "Red", green: "Green", blue: "Blue", purple: "Purple (red + blue)" },
     look: "See it from this position (rough)",
     fx: "Effects", fxEv: "Verified on a burned disc",
-    fxNote: "Each spot says “light up when the phone is at y mm”. Move the phone and the lit parts move as designed. It shows most left and right of the centre (3 and 9 o'clock), where the track runs the way the phone moves.",
+    fxNote: "Move the phone to shift the highlights. The effect is strongest at 3 and 9 o’clock.",
     fxAdd: "Add an effect area",
     fxKinds: {
       flow: ["Flowing band", "Phone moves ~4 cm, band moves ~16 mm (two can run opposite). Passed."],
@@ -197,22 +209,53 @@ const STR = {
       10: "Lines and checkerboards both clear under the microscope.",
       5: "Lines separate but grainy; the checkerboard is a borderline fail.",
     },
-    precCost: (n) => `${n} × ${n} cells for the whole disc; the back end exports it. At 10 / 5 µm, DVD and BD are finer both along the track and radially; CD stays about 80 µm along the track and is finer only radially. Finer grids need more memory and time. Coloured textures need broad areas: a single 5 µm cell cannot show colour.`,
+    precCost: (n) => `${n} × ${n} cells. At 10 / 5 µm, allow more time and memory. CDs still resolve about 80 µm along the track. A single 5 µm cell shows no colour.`,
     loupe: "Loupe", loupeHint: (c, f) => `1 cell = ${c} µm · ${f} mm across`,
     sampleName: "Sample: hills and sun",
     fit: "Fit", hundred: "100%",
     grid: "Burn grid",
-    cellCost: (um, c) => (um === 20 ? `Default. Takes about ${c.minutes} min to make.` : `Takes about ${c.minutes} min and ${c.gb} GB of memory to make. At 10 / 5 µm, DVD and BD are finer both along the track and radially; CD stays about 80 µm along the track and is finer only radially.${um === 5 ? " A 5 µm checkerboard is a borderline fail under the microscope." : ""}`) + " Coloured textures need broad areas: a single 5 µm cell cannot show colour.",
-    coarse: (um) => `The picture itself has about ${um} µm per pixel, coarser than the grid: a finer grid won't make it sharper.`,
+    cellCost: (um, c) => (um === 20 ? `Default. Takes about ${c.minutes} min to make.` : `About ${c.minutes} min and ${c.gb} GB of memory. At 10 / 5 µm, CDs still resolve about 80 µm along the track.${um === 5 ? " A 5 µm checkerboard is hard to resolve under a microscope." : ""}`) + " Use broad areas for colour. One 5 µm cell is too small.",
+    coarse: (um) => `At ${um} µm per pixel, a finer grid won’t sharpen this picture.`,
     limits: "Files on the disc currently support single-layer DVD±R. Colours, coloured patterns and effects are a preview experiment; they burn in black and white by default.",
     cdLimit: "A CD burns two levels, dark and light; four grey levels and colours can't be burned yet.",
-    lost: (names) => `These layers couldn't be read and were left out: ${names}. The rest opened as saved; saving again drops them.`,
+    lost: (names) => `Unreadable layers: ${names}. Saving again will drop them.`,
     tooLarge: (n, mb) => `${n} is ${mb} MB, more than the 400 MB this version can open.`,
-    bigWork: (mb) => `This work is ${mb} MB, more than the 384 MB the back end takes at once: remove a few layers or use smaller pictures.`,
+    bigWork: (mb) => `This work is ${mb} MB. Remove layers or use smaller pictures to stay within 384 MB.`,
     exp2: { bwOnly: (s) => `The burn file had textures other than black and white (${s}); nothing was made.`, noCell: "The grid can only be 20, 10 or 5 µm." },
   },
 };
 const T = () => STR[api.lang()] ?? STR.zh;
+// Layer groups. A group's effect is none (only kept together) or grating: each picture in it is seen at its own
+// tilt of the disc, made by the core's `gratingcard` (gratingcard.py). The words for the tilt are the core's.
+const GSTR = {
+  zh: {
+    name: (n) => `组 ${n}`, group: "编组", groupKeys: "编组（Ctrl+G）", ungroup: "取消编组（Ctrl+Shift+G）",
+    pickHint: "按住 Ctrl 点几个图层，就能编组。", selectHint: "用“多选”点几个图层，就能编组。", effect: "组效果", none: "无", grating: "光栅",
+    axisX: "上下倾斜", axisY: "左右倾斜", axis: "倾斜方向",
+    angle: (name) => `${name} 的倾角`, tilt: "倾角", how: "怎么看", see: "在画布上看这一张",
+    about: "数据面朝向你，倾斜盘面，每个角度看到组里的一张图。绕 X 轴向正角转，抬高 12 点。绕 Y 轴向正角转，压低 3 点。",
+    dvd: "光栅只能刻 DVD。", count: "光栅组要 2–3 张图片。",
+    angles: "请选择 −15° 至 +15° 内两个或三个不同的目标倾角。",
+    one: "一件作品只能有一个光栅组。", files: "光栅组暂时不能带随盘文件。",
+    ready: (list) => `刻出来：${list}。角度是设计值，请用指定的灯和机位检查第一张盘。`,
+    drawing: "正在准备光栅组的图片", sending: (i, n) => `正在提交图片 ${i}/${n}`, making: "正在生成光栅镜像（约 3 分钟）",
+    oldCore: "请更新 disc-probe 后再生成光栅组。",
+  },
+  en: {
+    name: (n) => `Group ${n}`, group: "Group", groupKeys: "Group (Ctrl+G)", ungroup: "Ungroup (Ctrl+Shift+G)",
+    pickHint: "Hold Ctrl and click a few layers to group them.", selectHint: "Use Select to pick layers to group.", effect: "Group effect", none: "None", grating: "Grating",
+    axisX: "Up/down", axisY: "Left/right", axis: "Tilt direction",
+    angle: (name) => `Tilt for ${name}`, tilt: "Tilt", how: "How to view", see: "Show this one on the canvas",
+    about: "Face the data side and tilt the disc: each angle shows one picture of the group. Positive X tilt raises 12 o’clock. Positive Y tilt lowers 3 o’clock.",
+    dvd: "A grating burns only on DVD.", count: "A grating group needs 2–3 pictures.",
+    angles: "Choose two or three distinct target angles between −15° and +15°.",
+    one: "A work can have only one grating group.", files: "A grating group cannot carry files on the disc yet.",
+    ready: (list) => `On the disc: ${list}. Angles are design estimates. Check the first disc under the specified light.`,
+    drawing: "Preparing the grating pictures", sending: (i, n) => `Sending picture ${i}/${n}`, making: "Making the grating burn file (about 3 min)",
+    oldCore: "Update disc-probe to generate grating groups.",
+  },
+};
+const GT = () => GSTR[api.lang()] ?? GSTR.zh;
 
 // ---------------------------------------------------------------- icons (one line weight)
 const I = {
@@ -228,6 +271,7 @@ const I = {
   pan: '<svg viewBox="0 0 24 24"><path d="M8.5 12V5.8a1.5 1.5 0 013 0V11M11.5 10.5V4.5a1.5 1.5 0 013 0v6M14.5 10.5V6a1.5 1.5 0 013 0v7.5c0 4-2.5 6.5-6 6.5-2.6 0-4-1.2-5.4-3.3L4 13.4a1.4 1.4 0 012.3-1.6l2.2 2.7"/></svg>',
   image: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>',
   folder: '<svg viewBox="0 0 24 24"><path d="M3.5 6.5a1 1 0 011-1h4.6l2 2h8.4a1 1 0 011 1V18a1 1 0 01-1 1H4.5a1 1 0 01-1-1z"/></svg>',
+  ungroup: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="10" height="10" rx="1"/><rect x="10.5" y="10.5" width="10" height="10" rx="1" stroke-dasharray="2 2"/></svg>',
   fx: '<svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="2.5"/></svg>',
   loupe: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/></svg>',
   swap: '<svg viewBox="0 0 24 24"><path d="M7 4L3.5 7.5 7 11M3.5 7.5h14M17 13l3.5 3.5L17 20M20.5 16.5h-14"/></svg>',
@@ -247,6 +291,8 @@ const FLASH = [-43.66, 19.79];               // iPhone 17 Pro flash relative to 
 const FWHM = 0.08;                           // measured peak width in δ (the model said 0.04)
 
 let editor = null;
+let holo = null;
+let gratingPanel = null;
 let S = null;                                // the project on screen
 // The plans (works) made or opened while the page lives, newest first. A plan is a work, not a disc:
 // one batch of discs can carry many plans (docs/goals/gui-flow.md 1.1).
@@ -255,6 +301,7 @@ const projects = new Map();                  // the shelf's old way in: one plan
 export const recentPlans = () => plans.filter((P) => P.layers.length || P.name);
 let W = null;                                // the workspace's DOM
 let parkedWorkspace = null;
+const layerSelectMedia = matchMedia("(pointer: coarse), (max-width: 850px)");
 const V = { s: 5, cx: 0, cy: 0, w: 0, h: 0, dpr: 1 };   // canvas view: px per mm and the disc centre
 let followFit = true;
 let focus = { x: 0, y: 0, w: 0, h: 0, dock: 0 };
@@ -266,7 +313,7 @@ function newProject(item, media) {
     tone: { ...DEFAULT_TONE }, files: null, dirty: false, name: null, handle: null,
     pro: false, cell: 0.02, loupe: false, lookColour: false, lookY: 70, playing: 0,
     scene: { preset: "design", cam: [0, -70, 330], lamp: [0, 0, 0], follows: true },
-    past: [], future: [],
+    past: [], future: [], groups: [], picked: [], selectLayers: false,
   };
 }
 const unsetBatch = () => ({ kind: "unset", name: T().noDiscYet, mid: "", s: "none" });
@@ -277,11 +324,20 @@ function newLayerId() {
   while (S.layers.some(L => String(L.id) === String(nextId))) nextId++;
   return nextId++;
 }
-// The ring a picture may use: the disc kind's burnable ring, cut to what this plan's geometry measured
-// (S.ring, set by useMeasured). Outside it the core refuses to place a picture: an unmeasured radius is a guess.
+// Which measurement this work burns with, on the corner card of the editor and the preview.
+let geoInUse = null;
+function sayGeo() {
+  const path = geoInUse?.path ?? "", en = api.lang() === "en", line = $("drivebar-geo");
+  const name = geoInUse?.source?.startsWith("imported") ? geoInUse.name : /geo-[^\\/]+/.exec(path)?.[0] ?? path.split(/[\\/]/).at(-1);
+  if (!line) return;
+  line.textContent = path ? `${en ? "Measurement" : "测量"}${en ? ": " : "："}${name}` : "";
+  line.title = path;
+}
+// The disc kind's burnable ring, clipped to the measured intervals and any accepted interpolation.
 const range = () => S?.ring ?? RANGE[S.media] ?? RANGE.dvd;
 function useMeasured(geo) {
   if (!S) return;
+  geoInUse = geo; sayGeo();
   const limit = geo?.nominal && S.media === "cd" ? [26, 58] : RANGE[S.media] ?? RANGE.dvd;
   const rings = measuredRings(geo?.intervals, geo?.measured ?? geo?.nominal, limit);
   const ring = rings.length ? [rings[0][0], rings.at(-1)[1]] : null;
@@ -305,9 +361,9 @@ function pictureRange() {
 // ---------------------------------------------------------------- history (undo / redo)
 // A snapshot is the layer list with each layer's properties; pixels are immutable ImageData, so a
 // snapshot only holds references to them.
-const PROPS = ["name", "x", "y", "width", "height", "rot", "opacity", "visible", "locked", "px", "colour", "y1", "y2", "fxKind", "tone", "alphaEdited", "shape", "sourceKind"];
+const PROPS = ["name", "x", "y", "width", "height", "rot", "opacity", "visible", "locked", "px", "colour", "y1", "y2", "fxKind", "tone", "alphaEdited", "shape", "sourceKind", "group", "angle", "holo", "motionSpan", "w", "h", "file", "gridSource", "svg"];
 function snapshot() {
-  return { editor: structuredClone({selections:S.selections, assignments:S.assignments, activeMask:S.activeMask, maskGrid:S.maskGrid, materials:S.materials, cell:S.cell, scene:S.scene, lookY:S.lookY}), layers: S.layers.map((L) => ({ obj: L, props: Object.fromEntries(PROPS.map((k) => [k, L[k]])) })), selected: S.selected };
+  return { editor: structuredClone({groups:S.groups ?? [], selections:S.selections, assignments:S.assignments, activeMask:S.activeMask, maskGrid:S.maskGrid, importIssues:S.importIssues ?? [], materials:S.materials, cell:S.cell, scene:S.scene, lookY:S.lookY, holoDark:S.holoDark}), layers: S.layers.map((L) => ({ obj: L, props: Object.fromEntries(PROPS.map((k) => [k, L[k]])) })), selected: S.selected };
 }
 let lastMark = { key: "", t: 0 };
 function checkpoint(key = "") {
@@ -337,6 +393,139 @@ function restore(snap) {
 function undo() { if(editor?.drag){editor.cancelGesture();return;}if (!S.past.length) return; S.future.push(snapshot()); restore(S.past.pop()); }
 function redo() { if (!S.future.length) return; S.past.push(snapshot()); restore(S.future.pop()); }
 
+// ---------------------------------------------------------------- layer groups
+// A group is a run of neighbouring layers with the same `group` id (S.groups holds its name and effect). In a
+// grating group each picture has its `angle`; only one of them is visible at a time, the one the canvas shows,
+// and all of them go to the disc.
+const GRATING_ANGLES = [0, 6, -2.5];         // the tested two-picture card (SHOWCASE-BLINK 4-20, X axis), then a third
+const groupsOf = (P = S) => (P.groups ??= []);
+const groupOf = (L, P = S) => (L?.group != null && groupsOf(P).find((G) => G.id === L.group)) || null;
+const members = (G, P = S) => P.layers.filter((L) => L.group === G.id);
+const gratingGroup = (P = S) => groupsOf(P).find((G) => G.mode === "grating") ?? null;
+const groupFrames = (G, P = S) => members(G, P).reverse();
+const groupEffect = (G, P = S) => G.mode === "grating" ? G.effect ?? (members(G, P).length === 2 ? "flip" : "pages") : G.mode;
+const motionGroups = P => groupsOf(P).filter(G => G.mode === "motion" && groupFrames(G, P)[0]?.opacity > 0);
+const motionEnabled = () => hasCapability("mixed-grating") && hasCapability("holo-text");
+const motionRings = () => S.rings?.length ? S.rings : [pictureRange()];
+const gratingPanelGroup = () => S.media === "dvd" ? groupOf(sel()) : null;
+function leaveGroup(L, G) {
+  if (G && G.mode !== "none") L.visible = true;
+  L.group = undefined; L.angle = undefined;
+}
+// keep each group one run of rows (the longest, after a drag or a removal), of two layers or more
+function normaliseGroups() {
+  if (!S) return;
+  const kept = [];
+  for (const G of groupsOf()) {
+    let best = [], run = [];
+    for (const L of S.layers) {
+      if (L.group === G.id) { run.push(L); continue; }
+      if (run.length > best.length) best = run;
+      run = [];
+    }
+    if (run.length > best.length) best = run;
+    for (const L of S.layers) if (L.group === G.id && (best.length < 2 || !best.includes(L))) leaveGroup(L, G);
+    if (best.length < 2) continue;
+    kept.push(G);
+    if (G.mode !== "none" && !best.some((L) => L.visible)) best.at(-1).visible = true;
+  }
+  S.groups = kept;
+  for (const L of S.layers) if (L.group != null && !kept.some((G) => G.id === L.group)) leaveGroup(L);
+}
+function groupPicked() {
+  const picked = S.layers.filter((L) => S.picked?.includes(L.id) && L.group == null);
+  if (picked.length < 2) return false;
+  checkpoint();
+  const id = `g${crypto.randomUUID().slice(0, 8)}`;
+  const top = Math.max(...picked.map((L) => S.layers.indexOf(L)));
+  const above = S.layers.slice(top + 1).find((L) => !picked.includes(L));
+  const rest = S.layers.filter((L) => !picked.includes(L));
+  rest.splice(above ? rest.indexOf(above) : rest.length, 0, ...picked);
+  S.layers = rest;
+  for (const L of picked) L.group = id;
+  let n = groupsOf().length + 1;
+  while (S.groups.some((G) => G.name === GT().name(n))) n++;
+  S.groups.push({ id, name: GT().name(n), mode: "none", axis: "x" });
+  if (!picked.some(L => L.id === S.selected)) S.selected = picked.at(-1).id;
+  S.picked = [];
+  S.selectLayers = false;
+  changed(); buildLeft(); buildRight(); openGroupPanel();
+  return true;
+}
+function ungroup(G) {
+  checkpoint();
+  for (const L of members(G)) leaveGroup(L, G);
+  S.groups = groupsOf().filter((x) => x !== G);
+  changed(); buildLeft(); buildRight();
+}
+async function setGroupEffect(G, effect) {
+  if (groupEffect(G) === effect) return;
+  const list = groupFrames(G), model = effect === "motion" ? await holo.load() : null;
+  if (!groupsOf().includes(G)) return;
+  const w = gratingWords(api.lang());
+  if (effect !== "none" && list.some(L => L.kind !== "image" || L.holo || L.shape?.directionArrow)) { toast(w.pictures); return; }
+  checkpoint();
+  const mode = effect === "motion" || effect === "none" ? effect : "grating";
+  if (mode === "grating") {
+    for (const other of groupsOf()) if (other !== G && other.mode === "grating") {
+      other.mode = "none";
+      for (const L of members(other)) L.visible = true;
+    }
+    G.effect = effect;
+    G.axis = "x";
+    list.forEach((L, i) => { if (!Number.isFinite(L.angle)) L.angle = GRATING_ANGLES[i] ?? 0; });
+  }
+  if (mode === "motion") {
+    const main = list[0], rings = motionRings();
+    if (!main.locked && !motionPlace(main, model, rings)) {
+      const fitted = [Math.min(20, main.width), 12, 8, 4].map(width => ({x:0, y:38.6, width, rot:0}))
+        .find(placement => motionPlace({...main, ...placement}, model, rings));
+      if (fitted) Object.assign(main, fitted);
+    }
+    for (const L of list.slice(1)) if (!L.locked) Object.assign(L, {x:main.x, y:main.y, width:main.width, rot:main.rot});
+    S.selected = main.id;
+  }
+  const shown = list.find((L) => L.id === S.selected) ?? list[0];
+  for (const L of list) L.visible = mode === "none" || L === shown;
+  G.mode = mode;
+  changed(); buildLeft(); buildRight();
+}
+// a grating group shows one picture on the canvas at a time: the one at the tilt being looked at
+function showMember(G, L) {
+  for (const M of members(G)) M.visible = M === L;
+  changed();
+}
+// What stops the grating group from going to the disc, in the core's words where it has them; null when nothing.
+// forBurn adds restrictions that only apply when writing the image.
+function gratingProblem(G, P = S, forBurn = false) {
+  const g = GT(), list = members(G, P);
+  if (P.media !== "dvd") return g.dvd;
+  if (list.length < 2 || list.length > (groupEffect(G, P) === "flip" ? 2 : 3) || list.some((L) => L.kind !== "image")) return g.count;
+  const angles = list.map((L) => L.angle);
+  if (!angles.every((a) => Number.isFinite(a) && Math.abs(a) <= 15) || new Set(angles).size !== angles.length) return g.angles;
+  if (!forBurn) return null;
+  if (groupsOf(P).filter((x) => x.mode === "grating").length > 1) return g.one;
+  if (P.files) return g.files;
+  return null;
+}
+function refreshGroupRows() {
+  for (const see of W?.left.querySelectorAll('.grp [data-a="see"]') ?? []) {
+    const L = layerRow(see.closest('.lay'));
+    if (!L) continue;
+    see.setAttribute("aria-pressed", String(L.visible));
+    see.innerHTML = L.visible ? I.eye : I.eyeOff;
+  }
+}
+
+function openGroupPanel() {
+  if (!gratingPanelGroup()) return;
+  if (layerSelectMedia.matches) {
+    W.ws.dataset.panel = "tone";
+    for (const button of W.panelPicker.children) button.setAttribute("aria-expanded", String(button.dataset.panel === "tone"));
+  }
+  editor?.showTab("grating");
+}
+
 // ---------------------------------------------------------------- layers
 function pixelsChanged(L) {
   const c = L.src ?? document.createElement("canvas");
@@ -362,7 +551,7 @@ function drawShape(g, shape, rgb = [30, 30, 30]) {
   g.putImageData(px, 0, 0);
   return px;
 }
-function addImageLayer(name, source, w, h, gridSource) {
+function addImageLayer(name, source, w, h, gridSource, placement = {}) {
   if (S.layers.length >= 16) { toast(T().tooMany); return null; }
   const k = Math.min(1, MAX_SIDE / Math.max(w, h));
   const c = document.createElement("canvas");
@@ -378,14 +567,65 @@ function addImageLayer(name, source, w, h, gridSource) {
     id: newLayerId(), kind: "image", name: uniqueLayerName(S.layers, name, api.lang()==="zh"?"图片":"Image"), w: c.width, h: c.height,
     x: 0, y: 0, width, rot: 0, opacity: 1, visible: true, locked: false, colour: "none",
     px: g.getImageData(0, 0, c.width, c.height), src: c, version: 1,
+    ...placement,
   };
   if (gridSource) L.gridSource = gridSource;
-  S.layers.push(L);
+  if (placement.group != null) {
+    const first = S.layers.findIndex(layer => layer.group === placement.group);
+    S.layers.splice(first, 0, L);
+    const group = groupOf(L);
+    for (const frame of members(group)) frame.visible = frame === L;
+    if (group.mode === "motion") {
+      const frames = groupFrames(group), spans = defaultSpans(frames.length, holo.model);
+      frames.forEach((frame, i) => { frame.motionSpan = spans[i]; });
+    }
+  } else S.layers.push(L);
   S.selected = L.id;
   changed(); buildLeft(); buildRight();
   return L;
 }
+
+function addHoloText(settings, picture) {
+  const candidate = {holo:settings, x:0, y:38.6, w:picture.width, h:picture.height, width:25, rot:0};
+  // Prefer six o'clock, then look for a usable place inside the currently drawable ranges.
+  for (const width of [25, 20, 15, 12, 8, 4]) {
+    for (const direction of [1, -1]) {
+      for (const radius of [38.6, 32, 45, 28, 49]) {
+        Object.assign(candidate, {width, y:radius * direction});
+        if (holo.canPlace(candidate)) return addImageLayer(holo.t.name, picture, picture.width, picture.height, null, candidate);
+      }
+    }
+  }
+  toast(holo.t.misplaced);
+}
+
+function validHoloMove(layer, changes) {
+  const group = groupOf(layer), motion = group?.mode === "motion" && groupFrames(group)[0] === layer;
+  if (!layer.holo && !motion) return true;
+  const check = candidate => motion ? holo.model && motionPlace(candidate, holo.model, motionRings()) : holo.canPlace(candidate);
+  const valid = check({...layer, ...changes}) || (motion && !check(layer));
+  if (drag?.L === layer) {
+    if (!valid && !drag.holoWarned) toast(motion ? gratingWords(api.lang()).place : holo.t.misplaced);
+    drag.holoWarned = !valid;
+  }
+  return valid;
+}
+
+function paintGratingArrow(g, v) {
+  g.save();
+  g.fillStyle = cssVar('--face-ink');
+  g.beginPath();
+  directionArrow.data_side_mm.forEach(([x, y], i) => {
+    const point = [v.cx + x * v.s, v.cy - y * v.s];
+    if (i) g.lineTo(...point); else g.moveTo(...point);
+  });
+  g.closePath();
+  g.fill();
+  g.restore();
+}
 function addEffect(kind) {
+  if(S.layers.length>=16){toast(T().tooMany);return;}
+  if(fillCount(S)>=MAX_FILLS){toast(limitWords(api.lang()).fills(0));return;}
   checkpoint();
   const size = { flow: [24, 30], ox: [20, 20], merge: [22, 22], sync: [30, 30] }[kind];
   const ys = { flow: [55, 100], ox: [55, 90], merge: [72, 100], sync: [70, 70] }[kind];
@@ -418,13 +658,13 @@ async function colourInput(file, words) {
   return {source:file, message:words.iccUnavailable};
 }
 
-async function importFiles(files, explicitGrid = false) {
+async function importFiles(files, explicitGrid = false, frame = null) {
   const t = T(), plan = S, words = templateWords(api.lang());
   const manageIcc = location.protocol !== 'file:' && hasCapability('colour-input-icc');
   for (const f of files) {
     if (plan !== S) return;
     if (!/^image\/(png|jpeg|webp|bmp|svg\+xml)$/.test(f.type)) { toast(t.badType(f.name)); continue; }
-    if (f.type === 'image/png' && hasCapability('grid-templates')) {
+    if (!frame && f.type === 'image/png' && hasCapability('grid-templates')) {
       let pitch;
       try { pitch = await gridArtworkPitch(f, explicitGrid); }
       catch { toast(t.badType(f.name)); continue; }
@@ -444,7 +684,7 @@ async function importFiles(files, explicitGrid = false) {
             toast(message ? `${imported} · ${message}` : imported, message ? 6500 : 2600);
           }
         } catch (error) {
-          toast(error.message || words.badArtwork);
+          toast(explain(error, api.lang()));
         } finally {
           preview?.close();
         }
@@ -473,7 +713,7 @@ async function importFiles(files, explicitGrid = false) {
       if (S !== plan) return;
       toast(t.tooBig(f.name)); continue;
     }
-    const L = addImageLayer(f.name, bmp, bmp.width, bmp.height);
+    const L = frame ? importGroupFrame(frame, bmp, f.name) : addImageLayer(f.name, bmp, bmp.width, bmp.height);
     if (L) {
       L.file = f;  // The original, for export at full size and for saving.
       L.sourceKind = svg ? "svg" : "bitmap";
@@ -482,6 +722,33 @@ async function importFiles(files, explicitGrid = false) {
     }
     bmp.close?.();
   }
+}
+function importGroupFrame({group, layer}, picture, name) {
+  if (!groupsOf().includes(group) || group.mode === "none") return null;
+  const frames = groupFrames(group), main = frames[0];
+  if (!layer) {
+    const model = holo.model, moving = group.mode === "motion";
+    const count = moving ? Math.floor(model.angles.length / model.min_state_views) : groupEffect(group) === "flip" ? 2 : 3;
+    if (frames.length >= count) return null;
+    const angle = [...GRATING_ANGLES, -6, 9, -9].find(candidate => frames.every(L => L.angle !== candidate));
+    return addImageLayer(name, picture, picture.width, picture.height, null,
+      {group:group.id, x:main.x, y:main.y, width:main.width, rot:main.rot, ...(moving ? {} : {angle})});
+  }
+  if (layer.locked || !frames.includes(layer)) return null;
+  const limit = Math.min(1, MAX_SIDE / Math.max(picture.width, picture.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(picture.width * limit));
+  canvas.height = Math.max(1, Math.round(picture.height * limit));
+  const g = canvas.getContext('2d');
+  g.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  const dimensions = {w:canvas.width, h:canvas.height};
+  if (!validHoloMove(layer, dimensions)) { toast(gratingWords(api.lang()).place); return null; }
+  checkpoint();
+  Object.assign(layer, dimensions, {name:uniqueLayerName(S.layers.filter(candidate => candidate !== layer), name, api.lang()==="zh"?"图片":"Image"),
+    px:g.getImageData(0, 0, canvas.width, canvas.height), shape:undefined, svg:undefined, gridSource:undefined, alphaEdited:false});
+  pixelsChanged(layer);
+  changed(); buildLeft(); buildRight();
+  return layer;
 }
 // a picture for trying the page: a flat white ground (good for the selection tool), hills and a sun
 function sampleLayer() {
@@ -509,12 +776,15 @@ function selectionEdit(action) {
   if(!L?.px||L.locked||!m)return null;
   const split=action==='copy'||action==='cut';
   if(split&&S.layers.length>=16){toast(T().tooMany);return null;}
+  const fills=split?S.assignments.filter(a=>a.layer===L.id):[];
+  const slots=MAX_FILLS-fillCount(S);
+  if(fills.length>slots){toast(limitWords(api.lang()).fills(Math.max(0,slots)));return null;}
   const {selected,remaining}=selectionPixels(L,EditorOps.bytes(m.bits),S.maskGrid,editor.options.feather??0);
   checkpoint();
   let next=null;
   if(split){next={...L,id:newLayerId(),name:uniqueLayerName(S.layers,L.name,api.lang()==='zh'?'图片':'Image',false),px:new ImageData(selected,L.w,L.h),alphaEdited:true,shape:undefined,sourceKind:'bitmap',thumb:null,src:null};
     pixelsChanged(next);S.layers.splice(S.layers.indexOf(L)+1,0,next);S.selected=next.id;
-    S.assignments.push(...S.assignments.filter(a=>a.layer===L.id).map(a=>({...structuredClone(a),id:crypto.randomUUID(),layer:next.id})));}
+    S.assignments.push(...fills.map(a=>({...structuredClone(a),id:crypto.randomUUID(),layer:next.id})));}
   if(action!=='copy'){L.px=new ImageData(action==='keep'?selected:remaining,L.w,L.h);L.alphaEdited=true;L.shape=undefined;L.sourceKind='bitmap';pixelsChanged(L);}
   S.activeMask=null;changed();buildLeft();buildRight();return next;
 }
@@ -556,23 +826,38 @@ function fit() {
   V.s = Math.min(focus.w - 64 * side, focus.h - top - bottom) * 0.92 / 120;
   V.cx = focus.x + focus.w / 2 + 20 * side;
   V.cy = focus.y + top + (focus.h - top - bottom) / 2;
-  settleView();editor?.invalidate();
+  // Fitting only changes the view. The lamp status can wrap and resize the
+  // dock as a frame arrives. Invalidating the work here would restart it.
+  settleView();
   draw(); queueCompose();
 }
-let motion=null,motionTimer;
+// While the wheel or a pinch keeps zooming, the canvas shows its last painting scaled; 150 ms after it stops,
+// or when the scaled painting no longer serves (see stale), it is painted again. `motion` is the view of that
+// painting. The selection frame has its own canvas (paintFrame), so it stays sharp throughout.
+let motion=null,motionTimer,lastZoom=-Infinity;         // lastZoom: the last zoom step, or the end of the painting it led to
+const MOTION_MS=150;
 function settleView(){clearTimeout(motionTimer);if(!motion)return;motion=null;W.canvas.style.transform='';W.canvas.style.willChange='';draw();queueCompose();}
-function viewChanged(){
-  if(S.view!=='burn'||!paintedView){draw();queueCompose();return;}
-  motion??={...paintedView};clearTimeout(motionTimer);motionTimer=setTimeout(settleView,150);
+function viewChanged(zooming=false){
+  const now=performance.now(),follows=zooming&&now-lastZoom<MOTION_MS;
+  if(zooming)lastZoom=now;
+  // One wheel notch or key press, and any plain move, is painted at once, as sharp as ever. 'burn' always waits.
+  if(!paintedView||S.view!=='burn'&&!follows){settleView();draw();queueCompose();return;}
+  motion??={...paintedView};clearTimeout(motionTimer);motionTimer=setTimeout(settleView,MOTION_MS);
   draw();
 }
-let paintedView=null;
+// The scaled painting is of another view, too coarse, or leaves more than a fifth of the opening empty at one side.
+function stale(){
+  const k=V.s/motion.s,x=V.cx-motion.cx*k,y=V.cy-motion.cy*k;
+  return motion.view!==S.view||k>2||x-focus.x>focus.w/5||y-focus.y>focus.h/5||
+    focus.x+focus.w-x-V.w*k>focus.w/5||focus.y+focus.h-y-V.h*k>focus.h/5;
+}
+let paintedView=null,paintedAt=0;
 function zoomAt(f, sx, sy) {
   followFit = false;
   const s = Math.min(Math.max(V.s * f, Math.min(focus.w, focus.h) * 0.2 / 120), 4 / S.cell);
   const k = s / V.s;
   V.cx = sx - (sx - V.cx) * k; V.cy = sy - (sy - V.cy) * k; V.s = s;
-  viewChanged();
+  viewChanged(true);
 }
 const zoomPct = () => Math.round(V.s * S.cell * 100);
 
@@ -813,9 +1098,9 @@ function paintNow() {
 function draw() {
   if (drawQueued || !canPaint()) return;
   drawQueued = true;
-  const run = () => { if (drawQueued) paintNow(); };
-  requestAnimationFrame(run);
-  setTimeout(run, 60);                      // a hidden page gets no animation frames
+  // A timeout from an earlier frame can otherwise paint the next frame's
+  // work early. Hidden pages don't paint and resume with the next frame.
+  requestAnimationFrame(() => { if (drawQueued) paintNow(); });
 }
 const cssVar = (n) => getComputedStyle(root).getPropertyValue(n).trim();
 function annulus(g, a, b) {
@@ -860,38 +1145,69 @@ function ruler(g, rings, ink) {
   }
   g.restore();
 }
-function paintCanvas() {
-  if (!W || !S) return;
-  W.zoom.textContent = followFit ? T().fit : `${zoomPct()}%`;
-  updateDesk(W, V, focus);
-  const cv = W.canvas, g = cv.getContext("2d");
-  if(motion&&S.view==='burn'){
-    const k=V.s/motion.s;cv.style.transformOrigin='0 0';cv.style.willChange='transform';
-    cv.style.transform=`translate(${V.cx-motion.cx*k}px,${V.cy-motion.cy*k}px) scale(${k})`;return;
+// The disc and layers below the selection can be reused while its transform changes.
+// Cache the composite at backing-store resolution, with the disc underneath it so the
+// original source-over order and alpha rounding are preserved.
+function paintPictures(g, face, face2) {
+  const layers = imageLayers(), projection = S.view === "proj";
+  const split = projection ? layers.findIndex(L => L.id === S.selected) : -1;
+  const coloured = L => projection && S.assignments?.some(a => a.colour && a.layer === L.id);
+  const below = split > 0 ? layers.slice(0, split) : [];
+  const sources = below.map(L => L.src ?? L.px);
+  const key = split > 0 ? JSON.stringify([V, g.canvas.width, g.canvas.height, face, face2,
+    below.map(L => [L.visible, L.version, L.x, L.y, L.rot, L.width, L.w, L.h, L.opacity, coloured(L)])]) : "";
+  const base = W.pictureBase;
+  const reuse = key && base?.plan === S && base.key === key && sources.every((source, i) => source === base.sources[i]);
+  if (reuse) {
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(base.canvas, 0, 0); g.restore();
+  } else {
+    g.fillStyle = face; g.beginPath(); g.arc(V.cx, V.cy, 60 * V.s, 0, Math.PI * 2); g.fill();
+    g.fillStyle = face2; annulus(g, 7.5, 17); g.fill("evenodd");
+    if (!key) W.pictureBase = null;
   }
-  if(motion)settleView();
-  paintedView={...V};
-  g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
-  g.clearRect(0, 0, V.w, V.h);
-  const face = cssVar("--face"), face2 = cssVar("--face-2"), dim = cssVar("--dim"), paper = cssVar("--paper");
-  const [r0, r1] = range(), [p0, p1] = pictureRange(), fr = filesRing();
-  const gaps = ringGaps();
-  // the disc, data side up
-  g.fillStyle = face; g.beginPath(); g.arc(V.cx, V.cy, 60 * V.s, 0, Math.PI * 2); g.fill();
-  g.fillStyle = face2; annulus(g, 7.5, 17); g.fill("evenodd");
-  // the pictures as they are (grey in the projection), everywhere, so what falls outside still shows
-  const grey = S.view !== "orig";
-  for (const L of imageLayers()) {
-    if (!L.visible) continue;
-    if (S.view === "lamp") continue;       // this view shows only the core's disc image
+  // What falls outside the disc stays visible until the final desk mask is drawn.
+  for (let i = reuse ? split : 0; i < layers.length; i++) {
+    const L = layers[i];
+    if (i === split && key && !reuse && W.lastBaseKey === key) {
+      const canvas = base?.canvas ?? document.createElement("canvas");
+      canvas.width = g.canvas.width; canvas.height = g.canvas.height;
+      canvas.getContext("2d").drawImage(g.canvas, 0, 0);
+      W.pictureBase = {plan:S, key, sources:below.map(L => L.src ?? L.px), canvas};
+    }
+    if (!L.visible || S.view === "lamp") continue;
     g.save();
     g.globalAlpha = L.opacity;
-    if (grey && !(S.view === "proj" && S.assignments?.some(a => a.colour && a.layer === L.id))) g.filter = "grayscale(1)";
+    if (S.view !== "orig" && !coloured(L)) g.filter = "grayscale(1)";
     g.translate(V.cx + L.x * V.s, V.cy + L.y * V.s); g.rotate(L.rot * Math.PI / 180);
     const hh = heightOf(L) * V.s;
     g.drawImage(rasterSource(L), -L.width * V.s / 2, -hh / 2, L.width * V.s, hh);
     g.restore();
   }
+  // Copying the full canvas forces pending draws to finish. Wait until the
+  // same backdrop is needed twice, so continuous zoom and pan skip the copy.
+  W.lastBaseKey = key;
+}
+function paintCanvas() {
+  if (!W || !S) return;
+  W.zoom.textContent = followFit ? T().fit : `${zoomPct()}%`;
+  updateDesk(W, V, focus);
+  const cv = W.canvas, g = cv.getContext("2d");
+  paintFrame();
+  if(motion&&!stale()){
+    const k=V.s/motion.s;cv.style.transformOrigin='0 0';cv.style.willChange='transform';
+    cv.style.transform=`translate(${V.cx-motion.cx*k}px,${V.cy-motion.cy*k}px) scale(${k})`;return;
+  }
+  if(motion){motion={...V,view:S.view};cv.style.transform='';}      // still zooming: go on from this fresh painting
+  const zoomed=lastZoom>paintedAt;
+  paintedView={...V,view:S.view};
+  g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+  g.clearRect(0, 0, V.w, V.h);
+  const face = cssVar("--face"), face2 = cssVar("--face-2");
+  const [r0, r1] = range(), picture = pictureRange(), [p0, p1] = picture;
+  const [firstFileRing, ...fileRings] = occupiedRings(S.files);
+  const gaps = ringGaps();
+  paintPictures(g, face, face2);
+  const grey = S.view !== "orig";
   // the projection (after tone and dithering) inside the burnable ring
   if (grey && comp) {
     g.save(); annulus(g, p0, p1); g.clip("evenodd");
@@ -911,7 +1227,8 @@ function paintCanvas() {
     g.restore();
   }
   editor?.paint(g);
-  const L = sel();
+  if (S.media === "dvd" && hasCapability("holo-text")) holo?.paint(g, V, p0, p1);
+  W.gratingPanel?.paint(g, V, p0, p1);
   // everything outside the burnable ring stays in sight at about a quarter, with its outline (as DIS does)
   // Reveal the continuous desk under the out-of-disc picture at 25% opacity.
   g.save(); g.globalCompositeOperation = "destination-out"; g.fillStyle = "rgb(0 0 0 / .75)";
@@ -931,19 +1248,16 @@ function paintCanvas() {
   // what is not yours to draw on, as on a drawing: fine 45° hatching on the clamp ring and the rim
   hatch(g, 7.5, r0, ink); hatch(g, r1, 60, ink);
   for (const [a, b] of gaps) hatch(g, a, b, ink);
+  const staged = lampStage && editor && S.view === "lamp" && S.media === "dvd";
+  if (staged) drawLampStage(g, V, lampPose(S), [p0, p1], S.files?.layout?.occupied_radius_mm ?? [], root.dataset.theme === "dark");
+  if (firstFileRing) drawFileGuides(g, V, [firstFileRing], cssVar, picture, [0, 0, V.w, V.h]);
+  drawFileGuides(g, V, fileRings, cssVar, picture);
+  if (gratingGroup() || multiviewLayers(S).length) paintGratingArrow(g, V);
   // the hole shows the page through it
-  // the ring that holds files: light diagonal lines
-  if (fr) {
-    g.save(); annulus(g, fr[0], fr[1]); g.clip("evenodd");
-    g.fillStyle = dim; g.fillRect(0, 0, V.w, V.h);
-    g.strokeStyle = cssVar("--ink-3"); g.globalAlpha = 0.45; g.lineWidth = 1;
-    const R = fr[1] * V.s;
-    for (let k = -2 * R; k < 2 * R; k += 9) { g.beginPath(); g.moveTo(V.cx + k - R, V.cy + R); g.lineTo(V.cx + k + R, V.cy - R); g.stroke(); }
-    g.restore();
+  if (!staged) {
+    g.save(); g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
+    g.beginPath(); g.arc(V.cx, V.cy, 7.5 * V.s, 0, Math.PI * 2); g.fill(); g.restore();
   }
-  drawFileGuides(g, V, occupiedRings(S.files).slice(1), cssVar);
-  g.save(); g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
-  g.beginPath(); g.arc(V.cx, V.cy, 7.5 * V.s, 0, Math.PI * 2); g.fill(); g.restore();
   // Screen-only thickness: a fine 1 px dark outer edge; structure stays at 70%.
   g.save(); g.strokeStyle = ink;
   g.lineWidth = 1; g.beginPath(); g.arc(V.cx, V.cy, 60 * V.s, 0, Math.PI * 2); g.stroke();
@@ -961,19 +1275,6 @@ function paintCanvas() {
     g.fillStyle = cssVar("--copper"); g.font = `600 13px ${cssVar("--font")}`;
     g.fillText(F.name, cs[0][0] + 4, cs[0][1] - 6);
   }
-  // the selected layer's frame and handles
-  if (L && S.tool === "move" && !spaceDown) {
-    const cs = corners(L), acc = cssVar("--copper");
-    g.strokeStyle = acc; g.lineWidth = 1.5;
-    g.beginPath(); cs.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
-    if (!L.locked) {
-      const top = [(cs[0][0] + cs[1][0]) / 2, (cs[0][1] + cs[1][1]) / 2], rh = rotHandle(L);
-      g.beginPath(); g.moveTo(...top); g.lineTo(...rh); g.stroke();
-      g.fillStyle = paper;
-      for (const [x, y] of cs) { g.fillRect(x - 5, y - 5, 10, 10); g.strokeRect(x - 5, y - 5, 10, 10); }
-      g.beginPath(); g.arc(rh[0], rh[1], 6, 0, Math.PI * 2); g.fill(); g.stroke();
-    }
-  }
   // words over the canvas
   const out = imageLayers().some((L) => L.visible && cornersOutside(L, p0, p1, gaps));
   W.note.hidden = !out && !gaps.length;
@@ -983,6 +1284,27 @@ function paintCanvas() {
     : `Hatched bands are unmeasured (${missing}). Place the picture within one measured band or measure the gaps.`) : T().outside;
   W.empty.hidden = S.layers.length > 0 || !!S.assignments?.length;
   placeBar();
+  // a slow painting must not look like a pause between two wheel steps
+  paintedAt=performance.now();if(zoomed)lastZoom=paintedAt;
+}
+// the selected layer's frame and handles, on their own canvas over the picture
+function paintFrame() {
+  const g = W.frame.getContext("2d"), L = sel();
+  const shown = !!L && S.tool === "move" && !spaceDown;
+  if (!shown && W.frame.hidden) return;
+  W.frame.hidden = !shown;
+  if (!shown) return;
+  g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+  g.clearRect(0, 0, V.w, V.h);
+  const cs = corners(L);
+  g.strokeStyle = cssVar("--copper"); g.lineWidth = 1.5;
+  g.beginPath(); cs.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
+  if (L.locked) return;
+  const top = [(cs[0][0] + cs[1][0]) / 2, (cs[0][1] + cs[1][1]) / 2], rh = rotHandle(L);
+  g.beginPath(); g.moveTo(...top); g.lineTo(...rh); g.stroke();
+  g.fillStyle = cssVar("--paper");
+  for (const [x, y] of cs) { g.fillRect(x - 5, y - 5, 10, 10); g.strokeRect(x - 5, y - 5, 10, 10); }
+  g.beginPath(); g.arc(rh[0], rh[1], 6, 0, Math.PI * 2); g.fill(); g.stroke();
 }
 function cornersOutside(L, p0, p1, gaps = ringGaps()) {
   const a = L.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
@@ -1008,23 +1330,39 @@ function placeBar() {
   const mode = "props";
   if (bar.dataset.mode !== mode || bar.dataset.id !== String(L.id) || bar.dataset.lang !== api.lang()) fillBar(L, mode);
   else syncBar(L);
+  bar.querySelector('.ed-bw-fill').hidden = !editor.bwFillTarget()?.layer;
+  // With no room for one row, the position, width and angle stay and the rest goes behind "more actions".
+  // Either way the bar is one row inside TOP_DOCK, so it never lies on the disc.
+  const compact = focus.w - BAR_LEFT < BAR_ROOM;
+  if (bar.hasAttribute("data-compact") !== compact) { bar.toggleAttribute("data-compact", compact); barMore(false); }
   bar.hidden = false;
-  // docked: the middle of the canvas's bottom strip, under the disc, the same place whatever is selected
-  // (above the tilt bar when that one is out)
-  const bw = bar.offsetWidth, bh = bar.offsetHeight, tilt = W.tilt?.offsetParent ? W.tilt.offsetHeight + 8 : 0;
-  const top = 4;
-  const left = 56;
-  bar.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  bar.style.transform = `translate(${BAR_LEFT}px, 4px)`;   // docked at the canvas's top, beside the tools
+}
+const BAR_LEFT = 56, BAR_ROOM = 720;   // px: right of the tool rail; the longest row (English, with the fill buttons) is 715
+function barMore(open, refocus = false) {
+  const bar = W?.bar, button = bar?.querySelector(".fb-more");
+  if (!button) return;
+  bar.toggleAttribute("data-open", open);
+  button.setAttribute("aria-expanded", String(open));
+  if (refocus) button.focus({ preventScroll: true });
 }
 function fillBar(L, mode) {
   const t = T(), bar = W.bar;
+  const open = bar.hasAttribute("data-open") && bar.dataset.id === String(L.id);   // the same layer keeps its open actions
+  const focused = bar.contains(document.activeElement) ? document.activeElement.dataset.a : null;
   bar.dataset.mode = mode; bar.dataset.id = String(L.id); bar.dataset.lang = api.lang();
     const f = t.fb, fx = L.kind === "fx";
     bar.innerHTML = `<label>${f.x}<input type="number" step="0.1" data-k="x"></label><label>${f.y}<input type="number" step="0.1" data-k="y"></label>` +
-      `<label>${f.w}<input type="number" step="0.5" min="1" data-k="width"></label>` + (fx ? `<label>${f.h}<input type="number" step="0.5" min="1" data-k="height"></label>` : "") +
-      `<label>${f.rot}<input class="short" type="number" step="1" data-k="rot"></label>` + (fx ? "" : `<label>${f.op}<input class="short" type="number" step="5" min="0" max="100" data-k="opacity"></label>`) +
-      `<span class="sep"></span><button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}" aria-pressed="${L.locked}">${L.locked ? I.lock : I.unlock}</button>` +
-      `<button class="ib" type="button" data-a="del" aria-label="${t.remove}" title="${t.remove}">${I.trash}</button>`;
+      `<label>${f.w}<input type="number" step="0.5" min="1" data-k="width"></label>` +
+      `<label>${f.rot}<input class="short" type="number" step="1" data-k="rot"></label>` +
+      `<button class="sbtn fb-more" type="button" data-a="more" aria-expanded="false" aria-controls="fbar-rest">${f.more}</button>` +
+      // one set of controls: in the row when it fits, in the panel under "more actions" when it does not
+      `<div class="fb-rest" id="fbar-rest" role="group" aria-label="${f.more}">` +
+      (fx ? `<label>${f.h}<input type="number" step="0.5" min="1" data-k="height"></label>` : `<label>${f.op}<input class="short" type="number" step="5" min="0" max="100" data-k="opacity"></label>`) +
+      `<span class="sep"></span><button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}" aria-pressed="${L.locked}">${L.locked ? I.lock : I.unlock}<span class="fb-word">${L.locked ? t.unlock : t.lock}</span></button>` +
+      `<button class="ib" type="button" data-a="del" aria-label="${t.remove}" title="${t.remove}">${I.trash}<span class="fb-word">${t.remove}</span></button>` + editor.bwFillHTML(editor.t.layer) + `</div>`;
+  barMore(open);
+  if (focused) bar.querySelector(`[data-a="${focused}"]`)?.focus({ preventScroll: true });
   syncBar(L);
 }
 function syncBar(L) {
@@ -1039,40 +1377,53 @@ function barInput(e) {
   const L = sel(), inp = e.target.closest("input[data-k]");
   if (!L || !inp) return;
   const k = inp.dataset.k, v = Number(inp.value);
-  if (!Number.isFinite(v)) return;
+  if (!Number.isFinite(v) || inp.value === "") return;
+  let value = k === "opacity" ? Math.max(0, Math.min(1, v / 100)) : k === "width" || k === "height" ? Math.max(1, v) : v;
+  if (L.holo && k === "rot") value = ((v % 360) + 540) % 360 - 180;
+  if (!validHoloMove(L, {[k]:value})) { toast(holo.t.misplaced); return; }
   checkpoint(`bar-${k}-${L.id}`);
-  if (k === "opacity") L.opacity = Math.max(0, Math.min(1, v / 100));
-  else if (k === "width" || k === "height") L[k] = Math.max(1, v);
-  else L[k] = v;
+  L[k] = value;
   changed();
 }
 function barClick(e) {
+  if (e.target.closest('[data-ed-tone-fill]')) return editor.optionClick(e);
   const b = e.target.closest("button[data-a]"), L = sel();
   if (!b || !L) return;
   const a = b.dataset.a;
-  if (a === "lock") { checkpoint(); L.locked = !L.locked; W.bar.dataset.mode = ""; changed(); buildLeft(); }
+  if (a === "more") barMore(b.getAttribute("aria-expanded") !== "true");
+  else if (a === "lock") { checkpoint(); L.locked = !L.locked; W.bar.dataset.mode = ""; changed(); buildLeft(); }
   else if (a === "del") removeLayer(L);
 }
 function removeLayer(L) {
   if(L.locked)return;
+  const group = groupOf(L);
   checkpoint();
   S.layers = S.layers.filter((x) => x !== L);
   S.assignments = (S.assignments??[]).filter(a=>a.layer!==L.id);
-  if (S.selected === L.id) S.selected = null;
+  if (S.selected === L.id) {
+    const next = group && groupFrames(group)[0];
+    S.selected = next?.id ?? null;
+    if (next && group.mode !== "none") next.visible = true;
+  }
   changed(); buildLeft(); buildRight();
 }
 
 // a change to the project: redraw, recompute the projection, mark unsaved
 function changed() {
   S.dirty = true;
+  if (S.selections && S.assignments) S.selections = keptSelections(S);
   editor?.invalidate();
+  gratingRevision++;
   if (!isOn() || !W) return;
+  W.gratingPanel?.update();
   settleView();
   if(S.view==='burn'&&(drag&&['move','scale','rot'].includes(drag.kind)||editor?.drag?.kind==='pixels'))editor?.deferPreview();
   W?.dirty.classList.toggle("on", S.dirty);
   if (W) W.dirty.title = T().unsaved;
   draw(); queueCompose();
   refreshLayerRows();
+  refreshGroupRows();
+  if (!drag) holo?.refresh();
   $("next").disabled = !imageLayers().length && !S.assignments?.length; api.nextWhy?.(T().whyNoPicture);
 }
 
@@ -1121,7 +1472,7 @@ function onDown(e) {
   }
   const hit = hitLayer(mm);
   if (hit) {
-    if (S.selected !== hit.id) { S.selected = hit.id; buildLeft(); buildRight(); }
+    if (S.selected !== hit.id || S.picked?.length) { S.selected = hit.id; S.picked = []; buildLeft(); buildRight(); }
     checkpoint();
     drag = { kind: "move", L: hit, m0: mm, x0: hit.x, y0: hit.y };
   } else {
@@ -1142,7 +1493,7 @@ function onMove(e) {
     const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const s = Math.min(Math.max(drag.s0 * d / drag.d0, Math.min(focus.w, focus.h) * 0.2 / 120), 4 / S.cell), k = s / drag.s0;
     V.s = s; V.cx = c[0] - (drag.c0[0] - drag.cx) * k; V.cy = c[1] - (drag.c0[1] - drag.cy) * k;
-    viewChanged();
+    viewChanged(true);
   } else if (drag.kind === "pan") {
     const dx = p[0] - drag.p0[0], dy = p[1] - drag.p0[1];
     if (followFit && !dx && !dy) return;
@@ -1153,18 +1504,24 @@ function onMove(e) {
     const mm = toMm(...p);
     let dx = mm[0] - drag.m0[0], dy = mm[1] - drag.m0[1];
     if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
-    drag.L.x = drag.x0 + dx; drag.L.y = drag.y0 + dy;
+    const position = {x:drag.x0 + dx, y:drag.y0 + dy};
+    if (!validHoloMove(drag.L, position)) return;
+    Object.assign(drag.L, position);
     changed();
   } else if (drag.kind === "scale") {
     const L = drag.L, cx = V.cx + L.x * V.s, cy = V.cy + L.y * V.s, k = Math.max(0.02, Math.hypot(p[0] - cx, p[1] - cy) / drag.d0);
-    L.width = Math.max(1, drag.w0 * k);
+    const width = Math.max(1, drag.w0 * k);
+    if (!validHoloMove(L, {width})) return;
+    L.width = width;
     if (L.kind === "fx") L.height = Math.max(1, drag.h0 * k);
     changed();
   } else if (drag.kind === "rot") {
     const L = drag.L, a = Math.atan2(p[1] - (V.cy + L.y * V.s), p[0] - (V.cx + L.x * V.s));
     let r = drag.rot0 + (a - drag.a0) * 180 / Math.PI;
     if (e.shiftKey) r = Math.round(r / 15) * 15;
-    L.rot = ((r % 360) + 540) % 360 - 180;
+    const rot = ((r % 360) + 540) % 360 - 180;
+    if (!validHoloMove(L, {rot})) return;
+    L.rot = rot;
     changed();
   }
 }
@@ -1174,6 +1531,7 @@ function onUp(e) {
   if (drag?.kind === "pan") W.cv.classList.remove("panning");
   if (pointers.size < 2 && drag?.kind === "pinch") drag = null;
   if (!pointers.size) drag = null;
+  holo?.refresh();
 }
 function onWheel(e) {
   const p = canvasPoint(e);
@@ -1188,11 +1546,17 @@ function onWheel(e) {
   else { followFit = false; V.cx -= e.deltaX; V.cy -= e.deltaY; viewChanged(); }
 }
 function onKey(e) {
-  if (!isOn() || !S) return;
+  if (!isOn() || !S || holo?.dialog?.open) return;
   if (e.key === "Escape" && editor?.closeLayerActions()) { e.preventDefault(); e.stopPropagation(); return; }
   if (e.target.closest?.("input, select, textarea")) return;
-  if (e.target.closest?.(".lay button, .ed-colour-picture :is(button, summary), .ed-material-advanced > summary") &&
+  if (e.target.closest?.(".lay button, .ed-materials :is(button, summary)") &&
       (e.key === " " || isActionEnter(e))) return;
+  if ((e.ctrlKey || e.metaKey) && (e.key === "g" || e.key === "G")) {
+    e.preventDefault();
+    const G = groupOf(sel());
+    if (e.shiftKey) { if (G) ungroup(G); } else groupPicked();
+    return;
+  }
   if(!spaceDown&&editor?.key(e)){e.preventDefault();return;}
   const L = sel(), k = e.key;
   if (k === "Escape" && editor?.drag) {editor.cancelGesture();return;}
@@ -1223,9 +1587,11 @@ function onKey(e) {
   } else if (k.startsWith("Arrow") && L && !L.locked) {
     e.preventDefault();
     const step = e.shiftKey ? 1 : 0.1;
+    const x = L.x + (k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0);
+    const y = L.y + (k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0);
+    if (!validHoloMove(L, {x, y})) return;
     checkpoint(`nudge-${L.id}`);
-    if (k === "ArrowLeft") L.x -= step; if (k === "ArrowRight") L.x += step;
-    if (k === "ArrowUp") L.y -= step; if (k === "ArrowDown") L.y += step;
+    Object.assign(L, {x, y});
     changed();
   }
 }
@@ -1290,26 +1656,62 @@ function templateControls() {
     </div></details>`;
 }
 
+// The layer rows, top first, each group's rows inside a box headed by its name, its effect and how to undo it.
+function groupedRows(rows, layerLi) {
+  const g = GT();
+  let out = "", open = null;
+  for (const L of rows) {
+    const G = groupOf(L);
+    if (open && G !== open) { out += "</ul></li>"; open = null; }
+    if (G && !open) {
+      open = G;
+      const gid = esc(G.id), effect = groupEffect(G), w = gratingWords(api.lang());
+      out += `<li class="grp${effect !== "none" ? " grating" : ""}" role="group" aria-labelledby="grp-${gid}" data-group="${gid}">` +
+        `<div class="grp-head"><span class="grp-name" id="grp-${gid}">${esc(G.name)}</span>` +
+        `<button class="ib" type="button" data-g="ungroup" aria-label="${g.ungroup}" title="${g.ungroup}">${I.ungroup}</button></div>` +
+        (S.media === "dvd" ? `<button class="sbtn" type="button" data-g="grating">${w[effect]?.[0] ?? w.title}</button>` : "") +
+        `<ul class="grp-lays" role="none">`;
+    }
+    out += layerLi(L);
+  }
+  return out + (open ? "</ul></li>" : "");
+}
+let gratingRevision = 0;
+// under the list: group what is picked, or say how to pick
+function groupControls() {
+  const g = GT(), picked = S.layers.filter((L) => S.picked?.includes(L.id) && L.group == null);
+  if (picked.length >= 2) return `<button class="sbtn wide grp-make" type="button" data-a="group">${S.selectLayers ? g.group : g.groupKeys}</button>`;
+  if (S.layers.filter((L) => L.group == null).length >= 2 && !groupsOf().length) return `<p class="note quiet grp-hint">${layerSelectMedia.matches ? g.selectHint : g.pickHint}</p>`;
+  return "";
+}
+function layerRowSelected(L, picked) {
+  return picked || (!S.selectLayers && L.id === S.selected);
+}
 function buildLeft() {
   if (!W) return;
+  normaliseGroups();
   const t = T();
   const rows = [...S.layers].reverse(), panel = editor?.panelState();
   if(panel?.layerActions!=null&&!S.layers.some(L=>L.id===panel.layerActions))panel.layerActions=null;
   const layerActions = panel?.layerActions;
+  const layerLi = (L) => {
+    const id = esc(L.id), group = groupOf(L), grating = group && group.mode !== "none", picked = !!S.picked?.includes(L.id);
+    return `<li class="lay${L.visible || grating ? "" : " hid"}${grating ? " grating" : ""}${picked ? " picked" : ""}" role="option" draggable="true" data-id="${id}" aria-selected="${layerRowSelected(L, picked)}">` +
+    (L.kind === "fx" ? `<span class="fxmark">${I.fx}</span>` : `<span class="th"></span>`) +
+    `<span class="nm"><span class="ed-layer-label">${esc(L.name)}${L.kind === "fx" ? `<small>${t.fxY(L.y1, L.y2)}</small>` : ""}</span>${L.locked?`<span class="ed-lock-mark" role="img" aria-label="${api.lang()==="zh"?"已锁定":"Locked"}" title="${api.lang()==="zh"?"已锁定":"Locked"}">${I.lock}</span>`:""}</span>` +
+    (grating ? `<button class="ib" type="button" data-a="see" aria-pressed="${L.visible}" aria-label="${GT().see}" title="${GT().see}">${L.visible ? I.eye : I.eyeOff}</button>`
+      : `<button class="ib" type="button" data-a="vis" aria-label="${L.visible ? t.hide : t.show}" title="${L.visible ? t.hide : t.show}">${L.visible ? I.eye : I.eyeOff}</button>`) +
+    `<button class="ib" type="button" data-a="more" aria-label="${api.lang()==="zh"?"图层操作":"Layer actions"}" title="${api.lang()==="zh"?"图层操作":"Layer actions"}" aria-expanded="${layerActions===L.id}" aria-controls="ed-layer-actions-${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>` +
+    `<div class="ed-layer-more" id="ed-layer-actions-${id}" role="group" aria-label="${api.lang()==="zh"?"图层操作":"Layer actions"}" ${layerActions===L.id?"":"hidden"}>` +
+    `<button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}">${L.locked ? I.lock : I.unlock}</button><button class="ib" data-a="up" aria-label="${api.lang()==="zh"?"上移图层":"Raise layer"}" title="Alt+↑" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6M12 8v12"/></svg></button><button class="ib" data-a="down" aria-label="${api.lang()==="zh"?"下移图层":"Lower layer"}" title="Alt+↓" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6M12 4v12"/></svg></button><button class="ib" data-a="del" aria-label="${t.remove}" title="Delete" ${L.locked?"disabled":""}>${I.trash}</button></div></li>`;
+  };
   W.leftContent.innerHTML = `<section><h3><span class="grow">${t.layers}</span>` +
-    `</h3>` +
-    (rows.length ? `<ul class="lays" role="listbox" aria-label="${t.layers}">${rows.map((L) => {
-      const id = esc(L.id);
-      return `<li class="lay${L.visible ? "" : " hid"}" role="option" draggable="true" data-id="${id}" aria-selected="${L.id === S.selected}">` +
-      (L.kind === "fx" ? `<span class="fxmark">${I.fx}</span>` : `<span class="th"></span>`) +
-      `<span class="nm"><span class="ed-layer-label">${esc(L.name)}${L.kind === "fx" ? `<small>${t.fxY(L.y1, L.y2)}</small>` : ""}</span>${L.locked?`<span class="ed-lock-mark" role="img" aria-label="${api.lang()==="zh"?"已锁定":"Locked"}" title="${api.lang()==="zh"?"已锁定":"Locked"}">${I.lock}</span>`:""}</span>` +
-      `<button class="ib" type="button" data-a="vis" aria-label="${L.visible ? t.hide : t.show}" title="${L.visible ? t.hide : t.show}">${L.visible ? I.eye : I.eyeOff}</button>` +
-      `<button class="ib" type="button" data-a="more" aria-label="${api.lang()==="zh"?"图层操作":"Layer actions"}" title="${api.lang()==="zh"?"图层操作":"Layer actions"}" aria-expanded="${layerActions===L.id}" aria-controls="ed-layer-actions-${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>` +
-      `<div class="ed-layer-more" id="ed-layer-actions-${id}" role="group" aria-label="${api.lang()==="zh"?"图层操作":"Layer actions"}" ${layerActions===L.id?"":"hidden"}>` +
-      `<button class="ib" type="button" data-a="lock" aria-label="${L.locked ? t.unlock : t.lock}" title="${L.locked ? t.unlock : t.lock}">${L.locked ? I.lock : I.unlock}</button><button class="ib" data-a="up" aria-label="${api.lang()==="zh"?"上移图层":"Raise layer"}" title="Alt+↑" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6M12 8v12"/></svg></button><button class="ib" data-a="down" aria-label="${api.lang()==="zh"?"下移图层":"Lower layer"}" title="Alt+↓" ${L.locked?"disabled":""}><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6M12 4v12"/></svg></button><button class="ib" data-a="del" aria-label="${t.remove}" title="Delete" ${L.locked?"disabled":""}>${I.trash}</button></div></li>`;
-    }).join("")}</ul>`
+    `<button class="ib layer-select" type="button" data-a="select-layers" aria-pressed="${!!S.selectLayers}" ${layerSelectMedia.matches ? "" : "hidden"}>${t.selectLayers}</button></h3>` +
+    (rows.length ? `<ul class="lays" role="listbox" aria-multiselectable="true" aria-label="${t.layers}">${groupedRows(rows, layerLi)}</ul>`
       : `<p class="empty-l">${t.noLayers}</p>`) +
+    `<div class="grp-ctl">${groupControls()}</div>` +
     `<button class="sbtn wide" type="button" data-a="import">${I.image}${t.import}</button>` +
+    (holo?.supported() ? `<div class="holo-add"></div>` : "") +
     templateControls() + `</section>` +
     burnSection() +
     // files on the disc: the core cannot write them yet (`image` has no files, the ISO no entries), so the page
@@ -1326,6 +1728,7 @@ function buildLeft() {
     const L = layerRow(li);
     if (L.kind === "image") li.querySelector(".th").replaceWith(thumb(L));
   }
+  holo?.mountAdd(W.leftContent.querySelector(".holo-add"));
   editor?.left();
   mountFilesStep(W.leftContent, {getFiles:()=>S.files, setFiles:value=>{S.files=value;queueMicrotask(refreshFilesHelp);},
     context:async()=>{const state=await api.backend.state();return {media:S.media,geo:planGeo(state).path,r_max:range()[1]};},
@@ -1362,7 +1765,9 @@ function refreshLayerRows() {
   for (const li of W?.left.querySelectorAll(".lay") ?? []) {
     const L = layerRow(li);
     if (!L) continue;
-    li.setAttribute("aria-selected", String(L.id === S.selected));
+    const picked = !!S.picked?.includes(L.id);
+    li.setAttribute("aria-selected", String(layerRowSelected(L, picked)));
+    li.classList.toggle("picked", picked);
     const small = li.querySelector("small");
     if (small && L.kind === "fx") small.textContent = T().fxY(L.y1, L.y2);
   }
@@ -1380,15 +1785,28 @@ function leftClick(e) {
   const a = b?.dataset.a;
   if (a === "undo") return undo();
   if (a === "redo") return redo();
+  if (a === "select-layers" && layerSelectMedia.matches) return setLayerSelectionMode(!S.selectLayers);
   if (a === "import") return W.file.click();
   if (a === "template-import") return W.gridFile.click();
   if (a === "template" && hasCapability('templates')) {
     const grid = b.closest('.template-picker')?.querySelector('[data-template-grid]')?.value;
     const work = grid ? { ...S, geo: geoChoice(S, api.catalogue?.(S.media) ?? []).path } : S;
-    return downloadTemplate(work, b, toast, grid ? Number(grid) : undefined, api.lang());
+    return downloadTemplate(work, b, error => toast(explain(error, api.lang())), grid ? Number(grid) : undefined, api.lang());
   }
   const um = Number(e.target.closest("[data-um]")?.dataset.um);
   if (CELLS[um] && um !== Math.round(S.cell * 1000)) { checkpoint(); S.cell = um / 1000; changed(); buildLeft(); buildRight(); return; }
+  const gb = e.target.closest("[data-g]"), G = gb && groupsOf().find((x) => x.id === gb.closest(".grp")?.dataset.group);
+  if (G) {
+    const k = gb.dataset.g;
+    if (k === "ungroup") return ungroup(G);
+    S.selected = (members(G).find(L => L.visible) ?? groupFrames(G)[0]).id;
+    S.picked = [];
+    refreshLayerRows();
+    buildRight(); openGroupPanel(); draw();
+    return;
+  }
+  if (a === "group") { groupPicked(); return; }
+  if (L && a === "see") { const LG = groupOf(L); if (LG) { S.selected = L.id; S.picked = []; showMember(LG, L); buildRight(); } return; }
   if(L && a === "more") { editor.toggleLayerActions(L.id); return; }
   if(L && ["up","down","del"].includes(a)){S.selected=L.id;editor.click({target:{closest:()=>({dataset:{edAction:a==="del"?"remove":a}})},preventDefault(){},stopPropagation(){}});return;}
   if (a === "folder") return W.folder.click();
@@ -1396,17 +1814,52 @@ function leftClick(e) {
   if (a === "inner" || a === "outer") { S.files.where = a; changed(); buildLeft(); return; }
   if (L && a === "vis") { checkpoint(); L.visible = !L.visible; changed(); buildLeft(); return; }
   if (L && a === "lock") { checkpoint(); L.locked = !L.locked; if (W.bar) W.bar.dataset.mode = ""; changed(); buildLeft(); return; }
-  if (L) { S.selected = L.id; refreshLayerRows(); buildRight(); draw(); }
+  if (L && S.selectLayers) {
+    if (!e.target.closest("label, input")) pickRows(L, false, false);
+    return;
+  }
+  if (L && (e.ctrlKey || e.metaKey || e.shiftKey)) { pickRows(L, e.shiftKey); return; }
+  if (L) {
+    S.selected = L.id; S.picked = [];
+    const LG = groupOf(L);
+    if (LG && LG.mode !== "none" && !L.visible) showMember(LG, L);
+    refreshLayerRows(); refreshGroupControls(); buildRight(); draw();
+  }
+}
+// Ctrl-click starts from the current layer; the Select button starts from an empty set.
+function pickRows(L, run, fromSelected = true) {
+  const order = [...S.layers].reverse();
+  let picked = S.picked?.length ? [...S.picked] : fromSelected && S.selected != null ? [S.selected] : [];
+  if (run && S.selected != null) {
+    const a = order.findIndex((x) => x.id === S.selected), b = order.indexOf(L);
+    picked = a < 0 ? [L.id] : order.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id);
+  } else picked = picked.includes(L.id) ? picked.filter((id) => id !== L.id) : [...picked, L.id];
+  S.picked = picked;
+  refreshLayerRows(); refreshGroupControls();
+}
+function setLayerSelectionMode(enabled) {
+  S.selectLayers = enabled;
+  S.picked = [];
+  refreshLayerRows(); refreshGroupControls();
+}
+function refreshGroupControls() {
+  const box = W?.left.querySelector(".grp-ctl");
+  if (box) box.innerHTML = groupControls();
+  const toggle = W?.left.querySelector('[data-a="select-layers"]');
+  if (toggle) {
+    toggle.hidden = !layerSelectMedia.matches;
+    toggle.setAttribute("aria-pressed", String(!!S.selectLayers));
+  }
 }
 function leftDbl(e) {
   const li = e.target.closest(".lay");
-  if (!li || e.target.closest("button")) return;
+  if (!li || e.target.closest("button, input")) return;
   const L = layerRow(li), nm = li.querySelector(".nm");
   const inp = document.createElement("input");
   inp.value = L.name; inp.className = "num"; inp.style.textAlign = "left";
   nm.replaceWith(inp); inp.focus(); inp.select();
   let finished=false;
-  const done = (ok) => { if(finished)return;finished=true;if (ok && inp.value.trim() && inp.value !== L.name) { checkpoint(); L.name = inp.value.trim(); } buildLeft(); };
+  const done = (ok) => { if(finished)return;finished=true;if (ok && inp.value.trim() && inp.value !== L.name) { checkpoint(); L.name = inp.value.trim(); gratingRevision++; } buildLeft(); };
   inp.addEventListener("keydown", (ev) => { if (isActionEnter(ev)) { ev.preventDefault(); done(true); } if (ev.key === "Escape") done(false); ev.stopPropagation(); });
   inp.addEventListener("blur", () => done(true));
 }
@@ -1439,8 +1892,6 @@ function buildRight() {
   if(editor){editor.right();return;}
   if (!W) return;
   const t = T(), tone = S.tone, L = sel();
-  const proSw = `<div class="pro-sw"><span class="lbl"><span class="pr">PRO</span>-Experimental</span>` +
-    `<button class="sw" type="button" role="switch" aria-checked="${S.pro}" aria-label="${t.proAria}" data-a="pro"></button></div>`;
   const toneS = `<section><h3>${t.tone}</h3>` +
     slider("dither", t.dither, 0, 100, 1, tone.dither) + slider("bright", t.bright, -64, 64, 1, tone.bright) +
     `<div class="ctl-line"><span>${t.levels}</span><div class="seg" role="group" aria-label="${t.levels}">` +
@@ -1488,7 +1939,7 @@ function buildRight() {
     `<p class="note">${t.precNote[um]}</p>` + (um < 20 ? `<p class="note quiet">${t.precCost(cells)}</p>` : "") +
     `<label class="chk"><input type="checkbox" data-k="loupe" ${S.loupe ? "checked" : ""}>${t.loupe}</label></section>`;
 
-  W.right.innerHTML = proSw + toneS + `<p class="note quiet pro-only" style="padding:0 0 12px">${t.proNote}</p>` + colourS + fxS + precS;
+  W.right.innerHTML = toneS + `<p class="note quiet pro-only" style="padding:0 0 12px">${t.proNote}</p>` + colourS + fxS + precS;
   W.ws.classList.toggle("pro-on", S.pro);
   bindScene();
   updateTilt();
@@ -1525,7 +1976,6 @@ function rightInput(e) {
 function rightClick(e) {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.a === "pro") { S.pro = !S.pro; buildRight(); draw(); return; }
   if (b.dataset.lv) { S.tone.levels = Number(b.dataset.lv); buildRight(); queueCompose(); return; }
   if (b.dataset.a === "reset") { S.tone = { ...DEFAULT_TONE }; buildRight(); queueCompose(); return; }
   if (b.dataset.a === "auto") {
@@ -1648,7 +2098,7 @@ const blobURL = (blob) => new Promise((ok, no) => { const r = new FileReader(); 
 const gridPngURL = source => source.dataURL ?? blobURL(source.blob);
 const GRID_PNG_PREFIX = 'data:image/png;base64,';
 const canvasBlob = (c) => new Promise((ok) => c.toBlob(ok, "image/png"));
-async function projectText() {
+async function projectText({grating = false} = {}) {
   const plan = S, portable = editor?.document();
   const meta = {
     ...portable,
@@ -1658,14 +2108,18 @@ async function projectText() {
     ...(plan.batchDeferred ? { batch_deferred: true } : {}),
     tone: plan.tone, files: fileDisplay(plan.files), pro: plan.pro, cell: plan.cell,
     scene: plan.scene, lookColour: plan.lookColour, lookY: plan.lookY,
+    ...(plan.holoDark ? {holoDark:true} : {}),
+    ...(plan.groups?.length ? { groups: plan.groups } : {}),
   };
   const layers = [];
   for (const L of plan.layers) {
-    const e = { kind: L.kind, name: L.name, x: L.x, y: L.y, width: L.width, rot: L.rot, opacity: L.opacity, visible: L.visible, locked: L.locked };
+    const e = { kind: L.kind, name: L.name, x: L.x, y: L.y, width: L.width, rot: L.rot, opacity: L.opacity, visible: L.visible, locked: L.locked,
+      ...(L.group != null ? { group: L.group, angle: L.angle, motionSpan: L.motionSpan } : {}) };
     if (L.kind === "image") {
       Object.assign(e, { colour: L.colour, w: L.w, h: L.h, alphaEdited: !!L.alphaEdited, picture: await blobURL(await canvasBlob(rasterSource(L))) });
-      if (L.file) e.original = await blobURL(L.file);
-      if (L.gridSource && !L.alphaEdited) {
+      if (L.holo) e.holo = L.holo;
+      if (!grating && L.file) e.original = await blobURL(L.file);
+      if (!grating && L.gridSource && !L.alphaEdited) {
         e.gridPng = await gridPngURL(L.gridSource);
         e.gridBounds = L.gridSource.bounds;
       }
@@ -1674,13 +2128,19 @@ async function projectText() {
   }
   return JSON.stringify({ ...meta, layers: layers.map((l,i)=>({...l,...portable?.layers[i]})) });
 }
+async function gratingDocument(group) {
+  const doc = JSON.parse(await projectText({grating:true}));
+  const layers = doc.layers.filter(layer => layer.group === group.id), ids = new Set(layers.map(layer => layer.id));
+  return JSON.stringify({...doc, files:null, groups:[group], layers, assignments:doc.assignments.filter(fill => ids.has(fill.layer))});
+}
 const baseName = (n) => n.replace(/\.discdesign$/i, "").replace(/\.json$/i, "");
 // Ctrl+S files the design in the core's works library (pastworks/save.mjs: made on the first save, a 409
 // asks overwrite or keep both). Undefined when this core keeps no works: the file picker below saves it.
-async function saveToWorks(plan = S) {
-  const client = await (await import("./pastworks/works.mjs")).worksFor(api, { capable: hasCapability("works") });
+async function saveToWorks(plan = S, reportError = error => toast(explain(error, api.lang()))) {
+  if (plan.importIssues?.length) { toast(limitWords(api.lang()).repair); return false; }
+  const client = await (await loadModule("./pastworks/works.mjs", import.meta.url)).worksFor(api, { capable: hasCapability("works") });
   if (!client) return undefined;
-  const { saveToLibrary, sayings } = await import("./pastworks/save.mjs");
+  const { saveToLibrary } = await loadModule("./pastworks/save.mjs", import.meta.url);
   if (plan !== S) return false;
   const name = plan.name ?? T().untitled;
   try {
@@ -1691,17 +2151,17 @@ async function saveToWorks(plan = S) {
     if (plan === S && W) { W.dirty.classList.remove("on"); W.pname.textContent = S.name; }
     toast(r.note);
     return true;
-  } catch (e) { toast(sayings(api.lang()).failed + (e?.message ?? e)); return false; }
+  } catch (e) { reportError(e); return false; }
 }
 // An ISO belongs to a library work: the plan is saved first (made on its first save; unsaved edits filed) so
 // the work's design is what the disc carries; the image job then takes its id and the core records the ISO
 // and sets iso_ready when the job succeeds. Null when this core keeps no works.
 async function workForISO() {
-  const client = await (await import("./pastworks/works.mjs")).worksFor(api, { capable: hasCapability("works") });
+  const client = await (await loadModule("./pastworks/works.mjs", import.meta.url)).worksFor(api, { capable: hasCapability("works") });
   if (!client || client.mock) return null;                  // the demo's library cannot hear the core's job
   const plan = S;
   if (!plan.work?.id || plan.dirty) {
-    if (!await saveToWorks()) throw new Error(T().failed);
+    if (!await saveToWorks(plan, error => { throw error; })) throw new Error(T().failed);
     document.dispatchEvent(new Event("dp-image-work-saved"));
   }
   return plan.work?.id ? { id: plan.work.id, before: plan.work.updated_at, plan } : null;
@@ -1709,12 +2169,13 @@ async function workForISO() {
 // after a successful ISO: the geometry it was made with, and the stamps the core moved (pastworks/save.mjs)
 async function afterWorkISO(link, geo) {
   try {
-    const client = await (await import("./pastworks/works.mjs")).worksFor(api, { capable: hasCapability("works") });
-    await (await import("./pastworks/save.mjs")).afterISO({ client, plan: link.plan, before: link.before, geo });
+    const client = await (await loadModule("./pastworks/works.mjs", import.meta.url)).worksFor(api, { capable: hasCapability("works") });
+    await (await loadModule("./pastworks/save.mjs", import.meta.url)).afterISO({ client, plan: link.plan, before: link.before, geo });
   } catch { /* the ISO is made; the record is the core's */ }
 }
 async function saveProject(as = false) {
   const t = T();
+  if (S.importIssues?.length) { toast(limitWords(api.lang()).repair); return false; }
   if (!S.layers.length && !S.assignments?.length) { toast(t.exp.empty); return false; }
   if (!as) { const saved = await saveToWorks(); if (saved !== undefined) return saved; }
   const text = await projectText();
@@ -1725,7 +2186,7 @@ async function saveProject(as = false) {
       const w = await S.handle.createWritable();
       await w.write(text); await w.close();
       name = S.handle.name;
-    } catch (e) { if (e?.name !== "AbortError") toast(String(e?.message ?? e)); return false; }
+    } catch (e) { if (e?.name !== "AbortError") toast(explain(e, api.lang())); return false; }
   } else {                                   // no file handles: download a copy
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: name });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -1757,7 +2218,10 @@ async function openProject(file, handle = null, work = null, dirty = false) {
     }
     usedIds.add(String(id));
     const base = { id, kind: e.kind === "fx" ? "fx" : "image", name: String(e.name ?? ""), x: +e.x || 0, y: +e.y || 0,
-      width: Math.max(1, +e.width || 1), rot: +e.rot || 0, opacity: Math.min(1, Math.max(0, e.opacity ?? 1)), visible: e.visible !== false, locked: !!e.locked };
+      width: Math.max(1, +e.width || 1), rot: +e.rot || 0, opacity: Math.min(1, Math.max(0, e.opacity ?? 1)), visible: e.visible !== false, locked: !!e.locked,
+      ...(validId(e.group) ? { group: String(e.group), ...(Number.isFinite(e.angle) ? { angle: e.angle } : {}),
+        ...(Array.isArray(e.motionSpan) && e.motionSpan.length === 3 && e.motionSpan.slice(0, 2).every(n => Number.isInteger(n) && n >= 0 && n <= 15)
+          && ['blend', 'cut'].includes(e.motionSpan[2]) ? {motionSpan:e.motionSpan} : {}) } : {}) };
     if (base.kind === "fx") {
       if (!["flow", "ox", "merge", "sync"].includes(e.fxKind)) continue;
       layers.push({ ...base, fxKind: e.fxKind, height: Math.max(1, +e.height || 1), y1: +e.y1 || 70, y2: +e.y2 || 70 });
@@ -1779,6 +2243,7 @@ async function openProject(file, handle = null, work = null, dirty = false) {
       else drawShape(g, e.shape, e.shape.directionArrow === true ? directionArrow.material.rgb : undefined);
       const L = { ...base, w: c.width, h: c.height, colour: e.colour ?? "none", alphaEdited: !!e.alphaEdited, px: g.getImageData(0, 0, c.width, c.height), src: c, version: 1 };
       Object.assign(L,{sourceKind:e.sourceKind,shape:e.shape,svg:e.svg,tone:e.tone});
+      if (e.holo && data.media === "dvd") L.holo = textSettings(e.holo);
       if (typeof e.original === "string" && e.original.startsWith("data:image/")) L.file = dataURLBlob(e.original);
       if (!L.alphaEdited && typeof e.gridPng === 'string' && e.gridPng.startsWith(GRID_PNG_PREFIX)) {
         // Keep large saved originals encoded. Only the IHDR is needed here.
@@ -1812,16 +2277,20 @@ async function openProject(file, handle = null, work = null, dirty = false) {
   }
   if (S !== plan) return;
   S.layers = layers.slice(0, 16);
-  S.selections=structuredClone(data.selections??[]);S.activeMask=data.activeMask??null;
-  // fills of a layer that is gone would make the export refuse the whole work
-  const kept = new Set(S.layers.map((l) => l.id));
-  S.assignments = (data.assignments ?? []).filter(a => a && typeof a === "object")
-    .map(a => a.layer === undefined ? a : {...a, layer:layerIds.get(a.layer) ?? null})
-    .filter(a => a.layer === undefined || kept.has(a.layer));
-  S.maskGrid=structuredClone(data.maskGrid??EditorOps.grid());S.materials=data.materials?structuredClone(data.materials):null;
+  // groups the file names, each kept only as far as its layers are (normaliseGroups, when the list is drawn)
+  S.groups = (Array.isArray(data.groups) ? data.groups : []).filter((G) => G && validId(G.id) && S.layers.some((L) => L.group === String(G.id)))
+    .slice(0, 8).map((G) => ({ id: String(G.id), name: String(G.name ?? "").slice(0, 40) || GT().name(1),
+      mode: ["grating", "motion"].includes(G.mode) ? G.mode : "none", axis: G.axis === "y" ? "y" : "x",
+      ...(G.effect === "flip" || G.effect === "pages" ? {effect:G.effect} : {}),
+      ...(validRect(G.rect) ? {rect:G.rect} : {}),
+      ...(Array.isArray(G.fades) && G.fades.length === 16 && G.fades.every(n => Number.isFinite(n) && n >= 0 && n <= 1) ? {fades:G.fades} : {}) }));
+  S.picked = [];
+  Object.assign(S, recoverWorkFills(data, S.layers, layerIds));
+  S.materials=data.materials?structuredClone(data.materials):null;
   editor?.init();editor?.invalidate();
   S.selected = null;
   S.files = fileDisplay(data.files);
+  S.holoDark = data.holoDark === true;
   for (const k of ["pro", "lookColour"]) if (k in data) S[k] = !!data[k];
   if (data.tone) S.tone = { ...DEFAULT_TONE, ...data.tone };
   if (data.scene) S.scene = { ...S.scene, ...data.scene };
@@ -1832,6 +2301,7 @@ async function openProject(file, handle = null, work = null, dirty = false) {
   else if (editor?.hasColour() && editor.rigSet()) S.lookY = editor.rigSet().camera[1];
   if (editor?.hasColour()) editor.rigSync();
   S.name = baseName(file.name); S.handle = handle; S.work = work;
+  editor?.resetPanel();
   changed();
   S.dirty = dirty || !!lost.length;
   if (!W || !isOn()) return;
@@ -1849,7 +2319,7 @@ async function pickProject() {
     try {
       const [h] = await showOpenFilePicker({ types: [{ description: "disc-probe", accept: { "application/json": [FILE_EXT, ".json"] } }] });
       await openProject(await h.getFile(), h);
-    } catch (e) { if (e?.name !== "AbortError") toast(String(e?.message ?? e)); }
+    } catch (e) { if (e?.name !== "AbortError") toast(explain(e, api.lang())); }
   } else W.proj.click();
 }
 
@@ -1912,10 +2382,10 @@ export function isoStem(name) {
   return String(name ?? "").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "design";
 }
 // Draw the design, hand it to the back end and run `image`; resolves with the ISO's path and size.
-// onProgress({ stage, fraction }) — fraction is null while unknown.
+// onProgress({ stage, fraction, composing, imageStage }) — fraction is null while unknown.
 // effects: "bw" (default) burns colours, colour patterns and effects as plain dark areas; "experimental" (DVD
 // only) burns the textures the model chose. Either way the result says which, and which geometry it used.
-export async function makeBurnFile(onProgress = () => {}, { signal, effects } = {}) {
+export async function makeBurnFile(onProgress = () => {}, { signal, effects, photoPhi = false } = {}) {
   const t = T().exp, t2 = T();
   const plan = S;
   if (plan.batchDeferred) throw new Error(t2.needBatch);
@@ -1923,12 +2393,25 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   let files = plan.files;
   if (files?.folder && !files.token) throw Error(api.lang() === "en" ? "Check and confirm the files list before exporting." : "请先检查并确认随盘文件清单。");
   let state;
-  try { const r = await fetch(`/api/state?media=${S.media}`, { signal }); if (!r.ok) throw 0; state = await r.json(); }
-  catch (e) { if (e?.name === "AbortError") throw e; throw new Error(t.noBackend); }
+  try {
+    const r = await fetch(`/api/state?media=${S.media}`, { signal });
+    state = await r.json();
+    if (!r.ok) throw new Error(state.error || r.statusText);
+  } catch (e) { if (e?.name === "AbortError") throw e; throw Object.assign(e,{display:t.noBackend}); }
   if (S !== plan) throw new DOMException("cancelled", "AbortError");
   const geo = planGeo(state), geoPath = geo.path;
   if (!geoPath) throw Object.assign(new Error(t.noGeo), { code: "nogeo" });
   useMeasured(geo);                                    // the burn file keeps the picture inside the measured ring
+  // the photos' angle correction only when asked for and this very measurement has one (the server checks again)
+  const usePhi = photoPhi === true && !!state?.catalogue?.[plan.media]?.find(x => x.geo === geoPath)?.photo_phi;
+  const grating = gratingGroup(plan);
+  const multi = multiviewLayers(plan);
+  if (multi.length) return makeHoloFile(plan, multi, grating, geo, onProgress, {signal, stop, effects});
+  if (grating) {
+    const problem = gratingProblem(grating, plan, true);
+    if (problem) throw Error(problem);
+    if (!baseArtwork(plan)) return makeGratingFile(plan, grating, geo, onProgress, { signal, stop });
+  }
   if (files?.folder) {
     const current = await refreshFiles(files,{media:S.media,geo:geoPath,r_max:range()[1]});
     if (S !== plan || plan.files !== files) throw Error(api.lang() === "en" ? "The files selection changed." : "随盘文件选择已改变。");
@@ -1938,25 +2421,20 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   const um = Math.round(S.cell * 1000);
   if (!CELLS[um]) throw new Error(t2.exp2.noCell);
   let saved, rMax, burn = null;
-  if(editor){
+  if (grating) {
+    saved = await composeMixed(plan, false, effects, onProgress, signal);
+    rMax = pictureRange()[1];
+  } else if(editor){
     onProgress({stage:t.drawing,fraction:null});
     burn = burnDocument(editor.document(), S.media, effects);
-    const sources = new Map(plan.layers.filter(L => L.gridSource && !L.alphaEdited)
-      .map(L => [L.id, L.gridSource]));
-    for (const l of burn.doc.layers) {
-      const source = sources.get(l.id);
-      if (!source || !l.visible) continue;
-      if (!hasCapability('grid-templates')) {
-        throw Error(api.lang() === 'en' ? 'Update the core to compose template artwork.' : '请更新核心，再合成模板作品。');
-      }
-      l.gridPng = await gridPngURL(source);
-    }
+    await addNativeArtwork(plan, burn.doc);
     stop();
     if (S !== plan) throw new DOMException("cancelled", "AbortError");
     const body = JSON.stringify(burn.doc);
     if (body.length > COMPOSE_LIMIT) throw new Error(t2.bigWork(Math.round(body.length / 2 ** 20)));
+    onProgress({ composing: true, fraction: null });
     const response=await fetch("/api/compose",{method:"POST",headers:{"Content-Type":"application/json"},body,signal});
-    saved=await response.json().catch(()=>({}));if(!response.ok)throw Error(localImageError(saved.error)||t.failed);rMax=pictureRange()[1];
+    saved=await response.json().catch(()=>({}));if(!response.ok)throw responseError(response, saved);rMax=pictureRange()[1];
     // what the composed array really holds: in black and white, nothing but the two textures
     const extra = checkTextures(saved.textures_used ?? saved.textures, S.media, burn.mode);
     if (extra.length) throw new Error(t2.exp2.bwOnly(extra.join(" ")));
@@ -1985,10 +2463,10 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   }
   const run = await fetch("/api/run", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(saved.textures?{textures:saved.textures}:{}), ...fileArguments(files), output, r_max: rMax } }),
+    body: JSON.stringify(withCores({ action: "image", media: plan.media, ...(link ? { work: link.id } : {}), ...(filesToken ? {files_token:filesToken} : {}), args: { geo: geoPath, design_npy: saved.design_npy, ...(grating ? {no_photo_l:true} : saved.textures ? {textures:saved.textures} : {}), ...(usePhi && !grating ? {photo_phi:true} : {}), ...fileArguments(files), output, r_max: rMax } })),
   });
   const job = await run.json().catch(() => ({}));
-  if (!run.ok) throw new Error(localImageError(job.error) || t.failed);
+  if (!run.ok) throw responseError(run, job);
   onProgress({ stage: t.making, fraction: 0, jobId: job.job });
   let why = "", lastLine = "";
   const exit = await new Promise((resolve, reject) => {
@@ -1999,7 +2477,10 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
       reject(new DOMException("cancelled", "AbortError"));
     }, { once: true });
     const mine = (e) => { const d = JSON.parse(e.data); return d.job === job.job ? d : null; };
-    es.addEventListener("progress", (e) => { const d = mine(e); if (d) onProgress({ stage: t.making, fraction: d.fraction ?? null }); });
+    es.addEventListener("progress", (e) => {
+      const d = mine(e);
+      if (d) onProgress({ stage: t.making, imageStage: d.stage, fraction: d.fraction ?? null });
+    });
     // what the core said last, so a failure says why (the error event if there is one, else its last line)
     es.addEventListener("error", (e) => { if (!e.data) return; const d = mine(e); if (d?.message) why = d.message; });
     es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
@@ -2007,26 +2488,192 @@ export async function makeBurnFile(onProgress = () => {}, { signal, effects } = 
   });
   if (exit !== 0) {
     const said = why || lastLine || (await jobWords(job.job)).why;
-    // the core's coverage gate, said in the page's words (it should not happen: the ring is cut to the measurement)
-    if (/EXTRAPOLATION|outside measured intervals|外推/.test(said ?? "")) throw new Error(api.lang() === "zh"
-      ? "图有一部分超出这批盘实测到的范围，那里的位置不可信。把图缩进圈内，或者重测这张盘、把范围测宽；不用重刻。"
-      : "Part of the picture is outside the range this batch was measured over, where positions are a guess. Shrink it inside the ring, or measure this disc again over a wider range; no new burn is needed.");
-    throw new Error([t.failed, localImageError(said)].filter(Boolean).join(" "));
+    throw new Error(said);
   }
   stop();
   const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
-  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(t.failed);
+  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
   plan.geo = geoPath;                                  // the project keeps the geometry it was made with
   if (link) await afterWorkISO(link, geoPath);
-  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath,
+  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath, cleanup: await jobCleanup(api.backend, job.job),
     geoSource: geo.source, geoName: geo.name, cellUm: um, effects: burn?.mode ?? "bw", experimental: burn?.mode === "experimental",
-    textures: saved.textures_used ?? null };
+    textures: saved.textures_used ?? null, ...(grating ? {grating:true, grating_view:info.grating_view ?? saved.grating_view} : {}) };
 }
-function localImageError(message) {
-  if (!message) return "";
-  const bilingual = String(message).split(" / ");
-  if (bilingual.length === 2 && /[\u3400-\u9fff]/.test(bilingual[0])) return bilingual[api.lang() === "en" ? 1 : 0];
-  return api.lang() === "en" || /^\s*[\u3400-\u9fff]/.test(message) ? message : "";
+
+async function addNativeArtwork(plan, doc) {
+  const sources = new Map(plan.layers.filter(L => L.gridSource && !L.alphaEdited).map(L => [L.id, L.gridSource]));
+  for (const layer of doc.layers) {
+    const source = sources.get(layer.id);
+    if (!source || !layer.visible) continue;
+    if (!hasCapability('grid-templates')) {
+      throw Error(api.lang() === 'en' ? 'Update the core to compose template artwork.' : '请更新核心，再合成模板作品。');
+    }
+    layer.gridPng = await gridPngURL(source);
+  }
+}
+
+function baseArtwork(plan) {
+  const ordinary = new Set(plan.layers.filter(L => !L.holo && !L.shape?.directionArrow &&
+    (groupOf(L, plan)?.mode ?? 'none') === 'none' && L.visible && L.opacity > 0).map(L => L.id));
+  return ordinary.size > 0 || plan.assignments?.some(fill => fill.selection != null);
+}
+
+function multiviewLayers(plan) {
+  const motion = new Map(motionGroups(plan).map(group => {
+    const frames = groupFrames(group, plan);
+    return [frames[0], {group, frames}];
+  }));
+  return plan.layers.flatMap(layer => motion.has(layer) ? [motion.get(layer)] :
+    layer.holo && layer.visible && layer.opacity > 0 ? [{layer}] : []);
+}
+
+async function composeMixed(plan, synth, effects, onProgress, signal) {
+  if (!hasCapability('mixed-grating')) throw Error(GT().oldCore);
+  onProgress({stage:T().exp.drawing, fraction:null});
+  const doc = editor.document();
+  doc.groups = groupsOf(plan);
+  doc.layers.forEach((layer, i) => {
+    const L = plan.layers[i];
+    Object.assign(layer, {group:L.group, angle:L.angle, holo:L.holo});
+  });
+  const burn = burnDocument(doc, plan.media, effects);
+  await addNativeArtwork(plan, burn.doc);
+  signal?.throwIfAborted();
+  if (S !== plan) throw new DOMException('cancelled', 'AbortError');
+  const body = JSON.stringify({document:burn.doc, synth});
+  if (body.length > COMPOSE_LIMIT) throw Error(T().bigWork(Math.round(body.length / 2 ** 20)));
+  onProgress({composing:true, fraction:null});
+  const response = await fetch('/api/mixed-compose', {method:'POST', headers:{'Content-Type':'application/json'}, body, signal});
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw responseError(response, result);
+  return result;
+}
+
+async function makeHoloFile(plan, layers, grating, geo, onProgress, {signal, stop, effects}) {
+  const t = holo.t;
+  if (plan.files) throw Error(t.files);
+  if (!hasCapability('holo-text') || plan.media !== 'dvd') throw Error(GT().oldCore);
+  const problem = grating && gratingProblem(grating, plan, true);
+  if (problem) throw Error(problem);
+  await holo.load();
+  const motion = gratingPanel.motion;
+  const signature = () => layers.map(({layer, group, frames}) => layer ? holo.signature(layer) : motion.signature(group, frames)).join('\n');
+  const key = signature(), revision = gratingRevision;
+  const base = grating || baseArtwork(plan) ? await composeMixed(plan, true, effects, onProgress, signal) : null;
+  const ids = [];
+  const opts = {signal, onProgress:p => onProgress({stage:t.waiting, fraction:p.fraction})};
+  for (const {layer, group, frames} of layers) {
+    const result = layer ? await holo.solve(layer, opts) : await motion.solve(group, frames, motionRings(), api.lang(), opts);
+    ids.push(result.job);
+    stop();
+  }
+  const link = await workForISO();
+  stop();
+  if (S !== plan || revision !== gratingRevision || key !== signature()) throw new DOMException("cancelled", "AbortError");
+  const output = `iso/${isoStem(plan.name)}-${layers.every(entry=>entry.layer) ? '3d-text' : 'multiview'}-${crypto.randomUUID()}.iso`;
+  const result = await runHoloJob('/api/run', {action:'holo-text-export', ...(link ? {work:link.id} : {}),
+    args:{geo:geo.path, output, layers:ids, ...(base ? {base_design:base.design_npy} : {}), background:plan.holoDark ? 'flat' : null}},
+  {signal, onProgress:p => onProgress({...p, stage:t.making, imageStage:p.stage})});
+  plan.geo = geo.path;
+  if (link) await afterWorkISO(link, geo.path);
+  return {path:result.path, bytes:result.sectors * 2048, sectors:result.sectors, job:result.job,
+    geo:geo.path, geoSource:geo.source, geoName:geo.name, cellUm:20, effects:'grating', grating:true,
+    ...(base?.grating_view ? {grating_view:base.grating_view} : {})};
+}
+// A grating group's burn file. Each picture is drawn where it sits on the canvas into one common box on the
+// core's 0.06 mm picture grid (gratingcard.py GRID), so the core, which centres every picture in that box, puts
+// them back where they were; the core solves the textures for the angles and writes and checks the ISO.
+const GRATING_PITCH = 120 / 2000;
+async function legacyGratingPictures(plan, G, onProgress, {signal, stop}, headers) {
+  const g = GT();
+  const list = members(G, plan).reverse();
+  let i0 = 2000, j0 = 2000, i1 = 0, j1 = 0;
+  for (const L of list) {
+    const hw = L.width / 2, hh = heightOf(L) / 2, a = L.rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    for (const [u, v] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+      const x = (L.x + u * c - v * sn + 60) / GRATING_PITCH, y = (L.y + u * sn + v * c + 60) / GRATING_PITCH;
+      i0 = Math.min(i0, Math.floor(x)); i1 = Math.max(i1, Math.ceil(x)); j0 = Math.min(j0, Math.floor(y)); j1 = Math.max(j1, Math.ceil(y));
+    }
+  }
+  [i0, j0, i1, j1] = [i0, j0, i1, j1].map((n) => Math.min(2000, Math.max(0, n)));
+  if (i1 <= i0 || j1 <= j0) throw new Error(g.count);
+  const ids = [];
+  for (const [k, L] of list.entries()) {
+    onProgress({ stage: k ? g.sending(k + 1, list.length) : g.drawing, fraction: null });
+    const box = [i0, j0, i1, j1].map((n) => n * GRATING_PITCH - 60);
+    const { c } = rasterise(...box, 1 / GRATING_PITCH, false, null, [{ ...L, visible: true }]);
+    const response = await fetch("/api/grating-picture", { method: "POST", signal, body: await canvasBlob(c),
+      headers: { ...headers, "Content-Type": "image/png" } });
+    const saved = await response.json().catch(() => ({}));
+    if (response.status === 404) throw Object.assign(responseError(response, saved), { display: g.oldCore });
+    if (!response.ok || !saved.id) throw responseError(response, saved);
+    ids.push(saved.id);
+    stop();
+  }
+  // the pictures' names say what each angle shows in the core's viewing guide; a leading - would read as an option
+  const titles = list.map((L, k) => String(L.name).replace(/[\u0000-\u001f]/g, "").replace(/^-+/, "").trim().slice(0, 80) || `${k + 1}`);
+  return {pictures: ids, angles: list.map(L => L.angle), titles, axis: G.axis === "y" ? "y" : "x",
+    width: (i1 - i0) * GRATING_PITCH, centre: [(i0 + i1) / 2 * GRATING_PITCH - 60, 60 - (j0 + j1) / 2 * GRATING_PITCH]};
+}
+async function makeGratingFile(plan, G, geo, onProgress, { signal, stop }) {
+  const g = GT(), t = T().exp;
+  const problem = gratingProblem(G, plan, true);
+  if (problem) throw new Error(problem);
+  const token = new URLSearchParams(location.search).get("token");
+  const headers = {"Content-Type": "application/json", ...(token ? {"X-Discprobe-Token": token} : {})};
+  let artwork;
+  if (hasCapability("grating-preview") && hasCapability("grating-compose")) {
+    onProgress({stage: g.drawing, fraction: null});
+    const body = await projectText({grating: true});
+    stop();
+    if (S !== plan) throw new DOMException("cancelled", "AbortError");
+    const response = await fetch("/api/grating-compose", {method: "POST", headers, signal, body});
+    artwork = await response.json().catch(() => ({}));
+    if (!response.ok || !artwork.pictures) throw responseError(response, artwork);
+  } else {
+    artwork = await legacyGratingPictures(plan, G, onProgress, {signal, stop}, headers);
+  }
+  stop();
+  if (S !== plan) throw new DOMException("cancelled", "AbortError");
+  const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+  const output = `iso/${isoStem(plan.name)}-grating-${stamp}-${crypto.randomUUID().slice(0, 8)}.iso`;
+  const link = await workForISO();
+  stop();
+  if (S !== plan) throw new DOMException("cancelled", "AbortError");
+  onProgress({ stage: g.making, fraction: 0 });
+  const run = await fetch("/api/run", {
+    method: "POST", headers, signal,
+    body: JSON.stringify(withCores({ action: "gratingcard", media: "dvd", ...(link ? { work: link.id } : {}), args: {
+      ...artwork, geo: geo.path, output, lang: api.lang() === "en" ? "en" : "zh" } })),
+  });
+  const job = await run.json().catch(() => ({}));
+  if (!run.ok) throw responseError(run, job);
+  onProgress({ stage: g.making, fraction: 0, jobId: job.job });
+  let why = "", lastLine = "";
+  const exit = await new Promise((resolve, reject) => {
+    const es = new EventSource("/api/events");
+    signal?.addEventListener("abort", () => {
+      es.close();
+      fetch(`/api/jobs/${job.job}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+      reject(new DOMException("cancelled", "AbortError"));
+    }, { once: true });
+    const mine = (e) => { const d = JSON.parse(e.data); return d.job === job.job ? d : null; };
+    es.addEventListener("progress", (e) => { const d = mine(e); if (d) onProgress({ stage: g.making, fraction: d.fraction ?? null }); });
+    es.addEventListener("error", (e) => { if (!e.data) return; const d = mine(e); if (d?.message) why = d.message; });
+    es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
+    es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
+  });
+  if (exit !== 0) throw new Error(why || lastLine || (await jobWords(job.job)).why);
+  stop();
+  const response = await fetch(`/api/iso?path=${encodeURIComponent(output)}`, { signal });
+  const info = await response.json().catch(() => ({}));
+  if (!response.ok) throw responseError(response, info);
+  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
+  plan.geo = geo.path;
+  if (link) await afterWorkISO(link, geo.path);
+  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geo.path, cleanup: await jobCleanup(api.backend, job.job),
+    geoSource: geo.source, geoName: geo.name, cellUm: 20, effects: "grating", experimental: false, textures: null, grating: true,
+    grating_view: info.grating_view };
 }
 // The check disc (checkdisc.py): the photo target, laid out with this plan's measured geometry and without any
 // photo correction, since its photos are what measure it. Burned, photographed, then the picture's own file is
@@ -2041,7 +2688,7 @@ async function makeCheckFile(onProgress, { signal, plan = S } = {}) {
   const output = `iso/check-${stamp}.iso`;
   onProgress({ stage: t.making, fraction: 0 });
   const run = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "checkdisc", media: plan.media, args: { geo: geoPath, output } }) });
+    body: JSON.stringify(withCores({ action: "checkdisc", media: plan.media, args: { geo: geoPath, output } })) });
   const job = await run.json().catch(() => ({}));
   if (!run.ok) throw new Error(job.error ?? t.failed);
   let why = "", lastLine = "";
@@ -2058,10 +2705,10 @@ async function makeCheckFile(onProgress, { signal, plan = S } = {}) {
     es.addEventListener("log", (e) => { const d = mine(e); if (d?.text && !/^\s*$/.test(d.text)) lastLine = d.text; });
     es.addEventListener("done", (e) => { const d = mine(e); if (d) { es.close(); resolve(d.exit); } });
   });
-  if (exit !== 0) throw new Error([t.failed, why || lastLine || (await jobWords(job.job)).why].filter(Boolean).join(" "));
+  if (exit !== 0) throw new Error(why || lastLine || (await jobWords(job.job)).why);
   const info = await (await fetch(`/api/iso?path=${encodeURIComponent(output)}`)).json().catch(() => ({}));
-  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(t.failed);
-  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath,
+  if (!(info.bytes > 0) || !(info.sectors > 0)) throw new Error(info.error || t.failed);
+  return { path: info.path ?? output, bytes: info.bytes, sectors: info.sectors, job: job.job, geo: geoPath, cleanup: await jobCleanup(api.backend, job.job),
     geoSource: geo.source, geoName: geo.name, target: true, effects: "bw" };
 }
 export async function checkBatch(homeApi, item, back, onProgress = () => {}) {
@@ -2071,6 +2718,16 @@ export async function checkBatch(homeApi, item, back, onProgress = () => {}) {
   if (root.dataset.home === "library" && !root.dataset.mode && api.current().item.id === item.id) {
     await toBurn(iso, back, plan, back);
   }
+}
+// Burn an image of a saved work again (pastworks.js, after it was made again): the usual burn page, with the usual
+// check of the disc and slide to confirm. The burn is recorded in that work.
+export async function burnSavedImage(homeApi, work, record, path, back) {
+  api = homeApi; $ = api.$;
+  const iso = await api.backend.request(`/api/iso?path=${encodeURIComponent(path)}`);
+  const batch = (api.catalogue?.(work.media) ?? []).find(x => x.geo && x.geo === record.geo_run) ?? work.batch ?? {};
+  const plan = { ...newProject({ ...batch, name: batch.name ?? work.name }, work.media), work: { id: work.id, updated_at: work.updated_at },
+    backText: () => api.lang() === "zh" ? "返回大厅" : "Back to the lobby" };
+  await toBurn({ ...iso, geo: record.geo_run ?? null }, back, plan);
 }
 const COMPOSE_LIMIT = 384 * 2 ** 20;                   // webui.COMPOSE_BYTES
 // Which measured geometry this plan's burn file is made from (export-rules.geoChoice): its batch's own
@@ -2083,7 +2740,7 @@ export const projectGeo = (state, plan = S) => planGeo(state, plan).path;
 function viewNote(){
   const lamp=S.view==='lamp',zh=api.lang()==='zh';
   const phase=editor?.lamp?.phase,note=W.cv.querySelector('.ed-view-status');
-  const colour=editor?.hasColour(),compare=W.view.querySelector('[data-colour-compare]');
+  const colour=lamp?editor?.lampMode()==='experimental':editor?.hasColour(),compare=W.view.querySelector('[data-colour-compare]');
   const prediction=W.cv.querySelector('.ed-colour-prediction');
   prediction.hidden=!(lamp&&colour);
   if(!prediction.hidden){
@@ -2095,12 +2752,16 @@ function viewNote(){
   compare.textContent=zh?'对照':'Compare';
   compare.title=zh?'左边原图，右边预测':'Original on the left, prediction on the right';
   compare.setAttribute('aria-pressed',String(!!(colour&&editor.panelState().compare)));
+  if(lamp&&S.media==='cd'){
+    note.textContent=zh?'黑白模式 · 暂不预测 CD 在灯下的外观。':'Black-and-white mode · CD appearance under a lamp is not available yet.';
+    note.setAttribute('aria-busy','false');return;
+  }
   if(colour&&(lamp||S.view==='burn')){
     const preview=editor.colourRenderer,ready=preview?.phase==='ready'&&preview.frame?.view===S.view&&preview.frame.rev===editor.revision;
-    note.textContent=preview?.phase==='error'?(lamp?(zh?'预览未完成。再点“灯下”重试。':'Preview failed. Click Under the lamp to retry.'):
-      (zh?'预览未完成：':'Preview failed: ')+preview.error):
+    showNotice(note,preview?.phase==='error'?explain(preview.error,api.lang(),{fallback:{text:zh?'预览未完成。':'Preview failed.',
+      next:lamp?(zh?'再点“灯下”重试。':'Click Under the lamp to retry.'):undefined}}):
       ready?(lamp?(editor.panelState().compare?compare.title:editor.poseNote()):(zh?'刻出来 · 纹理分布':'As burned · texture placement')):
-        lamp?(zh?'正在按机位预测颜色…':'Predicting colours for this shooting position…'):(zh?'正在合成刻录纹理…':'Composing burn textures…');
+        lamp?(zh?'正在按机位预测颜色…':'Predicting colours for this shooting position…'):(zh?'正在合成刻录纹理…':'Composing burn textures…'),api.lang());
     note.setAttribute('aria-busy',String(!ready&&preview?.phase!=='error'));
     return;
   }
@@ -2109,8 +2770,9 @@ function viewNote(){
     note.textContent=zh?'设计 · 原图；到“灯下”看机位预测':'Design · original picture. See Under the lamp for the prediction.';
     note.setAttribute('aria-busy','false');return;
   }
-  if(exact&&exact!=='off'){note.textContent=exact==='computing'?(zh?'正在算刻录格子…':'Working out the burn cells…'):exact==='error'?(zh?'刻录格子没算出来：':'Burn cells failed: ')+(editor.exact.error??''):(zh?'刻录格子 · 这里就是刻进去的格子':'Burn cells · these are the cells that are burned');note.setAttribute('aria-busy',String(exact==='computing'));return;}
-  note.textContent=lamp?(phase==='ready'?(editor?.poseNote?.()??(zh?'模型预测':'Model prediction')):phase==='error'?(zh?'预览未完成 · 再点“灯下”重试':'Preview failed · click Under the lamp to retry'):phase==='refining'?(zh?'低清预览 · 正在计算细采样…':'Quick preview · rendering fine samples…'):(zh?'正在计算灯下预览…':'Rendering under the lamp…')):S.view==='burn'?(zh?'刻出来 · 哪里刻哪种纹理，细格子按肉眼混合；放大看刻录格子，真实颜色看“灯下”':'As burned · which texture goes where, fine cells mixed as the eye sees them; zoom in for the cells, Under the lamp for the colours'):(zh?'设计 · 原图（灰度），刻录区外压暗；看刻出来的样子点“刻出来”':'Design · the picture itself (grey); outside the burnable ring dimmed. See the burned result under As burned');
+  if(exact&&exact!=='off'){showNotice(note,exact==='computing'?(zh?'正在算刻录格子…':'Working out the burn cells…'):exact==='error'?explain(editor.exact.error,api.lang(),{fallback:{text:zh?'刻录格子没算出来。':'Burn cells could not be calculated.'}}):(zh?'刻录格子 · 这里就是刻进去的格子':'Burn cells · these are the cells that are burned'),api.lang());note.setAttribute('aria-busy',String(exact==='computing'));return;}
+  note.textContent=lamp?(phase==='ready'?(editor?.poseNote?.()??(zh?'模型预测':'Model prediction')):phase==='error'?(zh?'预览未完成 · 再点“灯下”重试':'Preview failed · click Under the lamp to retry'):phase==='refining'?(zh?'低清预览 · 正在计算细采样…':'Quick preview · rendering fine samples…'):(zh?'正在计算灯下预览…':'Rendering under the lamp…')):S.view==='burn'?(zh?'放大看刻录格子，选“灯下”看颜色。':'Zoom in for individual cells. Choose Under the lamp for colour.'):(zh?'灰度原图 · 压暗的内外圈不刻图':'Greyscale original · No artwork on the dimmed rings');
+  if(lamp&&editor?.lampMode()==='bw')note.textContent=`${bwModeLabel(api.lang())} · ${note.textContent}`;
   note.setAttribute('aria-busy',String(lamp&&!['ready','error'].includes(phase)));
 }
 function build() {
@@ -2126,12 +2788,12 @@ function build() {
   }
   const ws = document.createElement("div");
   ws.className = "ws";
-  ws.innerHTML = `<div class="ws-title"><svg class="work-bag" viewBox="0 0 20 24" width="16" height="20" style="flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.3" role="img" aria-label="作品存在往期作品里 / Saved in past works"><title>作品存在往期作品里 / Saved in past works</title><path d="M3 5h14v17H3zM3 5l3-3h8l3 3M7 9h6M7 12h6"/></svg><b class="pname"></b><button class="sub" type="button"></button><span class="dirty" aria-hidden="true"></span>` +
+  ws.innerHTML = `<div class="ws-title"><svg class="work-bag" viewBox="0 0 20 24" width="16" height="20" style="flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.3" role="img"><title></title><path d="M3 5h14v17H3zM3 5l3-3h8l3 3M7 9h6M7 12h6"/></svg><b class="pname"></b><button class="sub" type="button"></button><span class="dirty" aria-hidden="true"></span>` +
     `<span class="filebtns"><button class="sbtn" type="button" data-a="open"></button><button class="sbtn" type="button" data-a="save"></button></span></div>` +
     `<div class="ed-panel-picker"><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-left ed-files" data-panel="layers"></button><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-right" data-panel="colour-picture"></button><button class="sbtn" type="button" aria-expanded="false" aria-controls="ed-right" data-panel="tone"></button></div>` +
     `<aside class="col col-l" id="ed-left"><div class="ed-layer-content"></div></aside>` +
     `<div class="ed-layer-fade" aria-hidden="true" hidden></div><aside class="col col-r" id="ed-right"></aside>` +
-    `<div class="cv"><div class="ed-desk" aria-hidden="true"></div><div class="ed-surface"><div class="ed-disc-shadow" aria-hidden="true"></div><canvas class="main"></canvas></div>` +
+    `<div class="cv"><div class="ed-desk" aria-hidden="true"></div><div class="ed-surface"><div class="ed-disc-shadow" aria-hidden="true"></div><canvas class="main"></canvas><canvas class="frame" aria-hidden="true" hidden></canvas></div>` +
     `<div class="tools-v" role="toolbar"></div>` +
     `<div class="ed-view-dock"><div class="ed-view-note"><p class="ed-batch-note" hidden></p><p class="ed-view-status" aria-live="polite"></p><p class="ed-colour-prediction" hidden></p><p class="cv-note warn" hidden></p></div>` +
     `<div class="ed-view-actions"><button class="zoomr" type="button"></button><div class="seg viewsw" role="group"><button type="button" data-v="proj"></button><button type="button" data-v="burn"></button><button type="button" data-v="lamp"></button><button type="button" data-colour-compare hidden></button></div></div></div>` +
@@ -2146,7 +2808,7 @@ function build() {
   const q = (s) => ws.querySelector(s);
   W = {
     life,
-    ws, left: q(".col-l"), right: q(".col-r"), cv: q(".cv"), canvas: q("canvas.main"), tools: q(".tools-v"), view: q(".viewsw"),
+    ws, left: q(".col-l"), right: q(".col-r"), cv: q(".cv"), canvas: q("canvas.main"), frame: q("canvas.frame"), tools: q(".tools-v"), view: q(".viewsw"),
     leftContent: q(".ed-layer-content"), leftFade: q(".ed-layer-fade"),
     desk: q(".ed-desk"), surface: q(".ed-surface"), shadow: q(".ed-disc-shadow"), viewDock: q(".ed-view-dock"),
     note: q(".cv-note"), empty: q(".empty-c"), bar: q(".fbar"), tilt: q(".tilt"), loupe: q(".loupe"), zoom: q(".zoomr"),
@@ -2162,7 +2824,7 @@ function build() {
     if (!button) return;
     ws.dataset.panel = ws.dataset.panel === button.dataset.panel ? "" : button.dataset.panel;
     if (ws.dataset.panel === "colour-picture") editor.showTab("colour-picture");
-    if (ws.dataset.panel === "tone" && S.media === "dvd") editor.showTab("tone");
+    if (ws.dataset.panel === "tone" && S.media === "dvd") editor.showTab(gratingPanelGroup() ? "grating" : "tone");
     for (const b of W.panelPicker.children) b.setAttribute("aria-expanded", String(b.dataset.panel === ws.dataset.panel));
   });
   // Keep the existing glass panel's shadow beneath the picture, as it was before the canvas
@@ -2209,7 +2871,7 @@ function build() {
   let temporaryTool=null;
   on("keydown",e=>{
     if(!isOn()||!S||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.("input,select,textarea,[contenteditable=true]"))return;
-    if(e.key===" "&&e.target.closest?.(".lay button, .ed-colour-picture :is(button, summary), .ed-material-advanced > summary"))return;
+    if(e.key===" "&&e.target.closest?.("button, summary"))return;
     if(e.key===" "){if(!e.repeat&&temporaryTool===null){temporaryTool=S.tool;editor.cancelGesture();spaceDown=true;setTool("pan");}e.preventDefault();e.stopPropagation();return;}
     const t=({v:"move",r:"rectangle",f:"lasso",c:"ring",g:"sector",w:"colour",y:"shape",n:"pen",h:"pan"})[e.key.toLowerCase()];
     if(t&&!e.shiftKey){if(!e.repeat){editor.cancelGesture();setTool(t);}e.preventDefault();e.stopPropagation();}
@@ -2239,15 +2901,24 @@ function build() {
   });
   W.bar.addEventListener("input", barInput);
   W.bar.addEventListener("click", barClick);
-  W.bar.addEventListener("keydown", (e) => e.stopPropagation());
+  W.bar.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape" && W.bar.hasAttribute("data-open")) { e.preventDefault(); barMore(false, true); }
+  });
+  W.bar.addEventListener("focusout", (e) => { if (e.relatedTarget && !W.bar.contains(e.relatedTarget)) barMore(false); });
+  on("pointerdown", (e) => { if (!W.bar.contains(e.target)) barMore(false); }, true);
   W.left.addEventListener("click", leftClick);
+  layerSelectMedia.addEventListener("change", () => {
+    if (!layerSelectMedia.matches && S.selectLayers) setLayerSelectionMode(false);
+    else refreshGroupControls();
+  }, {signal});
   W.left.addEventListener("change", e => {
     if (e.target.matches('[data-template-grid]')) {
       S.templateGrid = Number(e.target.value);
       W.left.querySelector('#template-size').textContent = templateDetails(S.templateGrid, api.lang());
     }
   });
-  W.left.addEventListener("dblclick", leftDbl);
+  W.left.addEventListener("dblclick", (e) => { if (!S.selectLayers) leftDbl(e); });
   for (const ev of ["dragstart", "dragover", "drop", "dragend"]) W.left.addEventListener(ev, leftDrag);
   W.right.addEventListener("input", rightInput);
   W.right.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") rightInput(e); });
@@ -2280,7 +2951,35 @@ function build() {
     const files = [...e.dataTransfer.files], proj = files.find((f) => /\.(discdesign|json)$/i.test(f.name));
     if (proj) openProject(proj); else importFiles(files);
   });
+  holo ??= new HoloPanel({plan:()=>S, layer:sel, rings:()=>S.rings?.length ? S.rings : [pictureRange()],
+    lang:()=>api.lang(), active:isOn, supported:()=>hasCapability("holo-text"),
+    bounds:()=>W.cv.getBoundingClientRect(), draw, error:toast, add:addHoloText,
+    dark(value) { checkpoint(); S.holoDark = value; changed(); },
+    change(layer, settings, picture) {
+      checkpoint();
+      layer.holo = settings;
+      if (picture) {
+        layer.px = picture.getContext('2d').getImageData(0, 0, picture.width, picture.height);
+        pixelsChanged(layer);
+      }
+      changed();
+    }});
+  W.gratingPanel = gratingPanel ??= new GratingPanel({plan:()=>S, selected:sel, lang:()=>api.lang(), members:groupFrames,
+    group:gratingPanelGroup, effect:groupEffect, rings:motionRings, revision:()=>gratingRevision,
+    motionEnabled, opticalEnabled:()=>hasCapability("grating-preview"), draw, error:toast,
+    problem:group=>gratingProblem(group), document:group=>gratingDocument(group),
+    changeEffect:(group, effect)=>setGroupEffect(group, effect).catch(error=>toast(explain(error, api.lang()))),
+    importFrame:(file, group, layer)=>importFiles([file], false, {group, layer}),
+    remove:(group, layer)=>removeLayer(layer),
+    edit(key, fn) { checkpoint(key); fn(); changed(); },
+    select(group, layer) {
+      S.selected = layer.id; S.picked = [];
+      showMember(group, layer);
+      buildRight();
+    }}, holo);
   editor ??= new Editor({state:()=>S,dom:()=>W,lang:()=>api.lang(),view:()=>V,colour:cssVar,active:isOn,source:rasterSource,
+    holo, gratingPanelGroup, gratingPanelName:()=>gratingWords(api.lang()).title,
+    mountGratingPanel:(el, group)=>W?.gratingPanel?.mount(el, group),
     checkpoint, changed, draw, status:viewNote, annulus, fit, undo, redo, selectionEdit, rollback:history=>{const snap=S.past.pop();if(snap)restore(snap);Object.assign(S,history);W.dirty.classList.toggle('on',S.dirty);refreshLayerRows();}, rename:id=>{const row=W.left.querySelector(`[data-id="${id}"]`);if(row)leftDbl({target:row.querySelector(".nm")});}, error:toast,tool:setTool,rebuild:()=>{buildLeft();buildRight();},
     raster:g=>rasterise(-60,-60,60,60,g.width/120,false),
     shapeLayer:(name, geometry, rgb)=>{
@@ -2297,7 +2996,7 @@ function build() {
       const c=document.createElement("canvas");c.width=Math.max(1,Math.ceil(width*8));c.height=Math.max(1,Math.ceil(height*8));
       drawShape(c.getContext("2d"),shape);const l=addImageLayer(editor.t[kind]??kind,c,c.width,c.height);if(l){Object.assign(l,{x:x0+width/2,y:y0+height/2,width,sourceKind:kind==="pen"?"stroke":"shape",shape});changed();}
     }});
-  W.canvas.tabIndex=0;W.canvas.setAttribute("aria-label","Disc editor canvas");
+  W.canvas.tabIndex=0;
   W.canvas.addEventListener("keydown",e=>{if(!spaceDown&&e.key!==" "&&editor.key(e)){e.preventDefault();e.stopPropagation();}});
   const observer = new ResizeObserver(() => resize()); observer.observe(W.cv); observer.observe(W.surface); observer.observe(W.viewDock);
   on("resize", () => resize());
@@ -2316,6 +3015,7 @@ addEventListener("beforeunload", e => {
 });
 function resize(force = false) {
   const r = W.cv.getBoundingClientRect(), stage = W.surface.getBoundingClientRect();
+  holo?.positionDialog();
   if (!(stage.width > 0 && stage.height > 0 && r.width > 0 && r.height > 0)) return;
   // Both rectangles move together during the editor's entrance.
   const x = r.left - stage.left, y = r.top - stage.top, dpr = devicePixelRatio || 1;
@@ -2330,8 +3030,10 @@ function resize(force = false) {
   focus = { x, y, w: r.width, h: r.height, dock };
   V.w = stage.width; V.h = stage.height; V.dpr = dpr;
   const width = Math.round(V.w * dpr), height = Math.round(V.h * dpr);
-  if (W.canvas.width !== width) W.canvas.width = width;
-  if (W.canvas.height !== height) W.canvas.height = height;
+  for (const canvas of [W.canvas, W.frame]) {
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+  }
   settleView();
   if (followFit) fit();
   else { V.cx = focus.x + focus.w / 2 + ox; V.cy = focus.y + focus.h / 2 + oy; draw(); queueCompose(); }
@@ -2354,6 +3056,9 @@ function placeTitle() {
 // all the words, in the current language
 function words() {
   const t = T();
+  sayGeo();
+  W.ws.querySelector(".work-bag title").textContent = t.savedInWorks;
+  W.canvas.setAttribute("aria-label", t.canvas);
   const [layers, colourPicture, tone] = W.panelPicker.children;
   layers.textContent = t.layers;
   colourPicture.textContent = editor.colourWords.label;
@@ -2396,8 +3101,9 @@ function words() {
 let toastT = 0, toastEl = null;
 function toast(text, ms = 2600) {
   if (!toastEl) { toastEl = document.createElement("div"); toastEl.className = "toast"; toastEl.setAttribute("role", "status"); document.body.append(toastEl); }
-  toastEl.textContent = text; toastEl.classList.add("on");
-  clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("on"), ms);
+  toastEl.classList.add("on");
+  clearTimeout(toastT);
+  if (errorToast(toastEl, text, api.lang(), () => toastEl.classList.remove("on"))) toastT = setTimeout(() => toastEl.classList.remove("on"), ms);
 }
 
 // ---------------------------------------------------------------- coming in, going out
@@ -2488,8 +3194,10 @@ export function start(homeApi, { fly = true, plan = null, newPlan = false, file 
     S = projects.get(item);
     if (!S) { S = newProject(item, col); projects.set(item, S); }
   }
+  if (!layerSelectMedia.matches && S.selectLayers) setLayerSelectionMode(false);
   plans.splice(0, plans.length, S, ...plans.filter((P) => P !== S));
   if (!fromWork) api.rememberBatch?.(S.item);
+  editor?.invalidate(); // the workspace can be reused for a different plan
   useMeasured(geoChoice(S, api.catalogue?.(S.media) ?? [], null));
   const layout = !W ? parkedWorkspace : null;
   if (!W) build();
@@ -2536,9 +3244,27 @@ export function useBatch(homeApi, plan, item, col) {
 }
 
 // ---------------------------------------------------------------- on to preview and burn
+const sketchSide = ppm => Math.min(1200, Math.round(120 * ppm));
+// the direction arrow the core burns on a disc with groups, drawn on a copy of the picture
+function withArrow(sketch, marked) {
+  if (!marked) return sketch;
+  const canvas = document.createElement('canvas');
+  canvas.width = sketch.width; canvas.height = sketch.height;
+  const g = canvas.getContext('2d');
+  g.drawImage(sketch, 0, 0);
+  paintGratingArrow(g, {cx:canvas.width / 2, cy:canvas.height / 2, s:canvas.width / 120});
+  return canvas;
+}
+const arrowMarked = () => !!gratingGroup() || multiviewLayers(S).length > 0;
+// projection() without holding the page: a promise of the same canvas, composed in a worker (the preview page's)
+const projectionLater = async ppm => {
+  if (!editor) return projection(ppm);
+  const marked = arrowMarked();
+  return withArrow((await editor.sketch(sketchSide(ppm))).canvas, marked);
+};
 // The projection of the whole disc (120 mm square, centre in the middle) at ppm px per mm.
 function projection(ppm) {
-  if(editor)return editor.preview(Math.min(1200,Math.round(120*ppm)),true);
+  if (editor) return withArrow(editor.preview(sketchSide(ppm), true), arrowMarked());
   ppm = Math.min(ppm, 20);
   const { c, g, pw, ph } = rasterise(-GRID_MM / 2, -GRID_MM / 2, GRID_MM / 2, GRID_MM / 2, ppm);
   const { adjustments, output } = toneOptions();
@@ -2550,10 +3276,30 @@ function projection(ppm) {
 // Whether the work holds colour, colour-pattern or effect content (export-rules.experimentalContent), from the
 // label slots of the editor's own composed preview; remembered per edit.
 let expMemo = null;
+const expKey = P => `${editor.revision}|${P.media}`;
+// the answer when no composing can change it: nothing the work could put on the disc is a colour. Else null.
+function plainContent(P) {
+  editor.init();
+  const doc = { materials: P.materials, assignments: P.assignments ?? [], layers: P.layers }, slots = possibleSlots(doc);
+  const value = slots && experimentalContent(doc, P.media, slots);
+  return value && !value.colours.length ? value : null;
+}
+// The burn mode decides what the preview draws, so it is settled before that page opens; a work that may hold colour
+// is composed in the worker for it, at the size the preview's own picture has (and then uses).
+async function settleExperimental(P) {
+  if (!editor || expMemo?.key === expKey(P)) return;
+  const key = expKey(P), plain = plainContent(P);
+  if (plain) { expMemo = { key, value: plain }; return; }
+  const sketch = await editor.sketch(sketchSide(12)).catch(() => null);      // failed: composed here when asked
+  if (!sketch || S !== P || key !== expKey(P)) return;
+  expMemo = { key, value: experimentalContent({ materials: P.materials, assignments: P.assignments ?? [], layers: P.layers }, P.media, sketch.slots) };
+}
 function experimentalNow(P = S) {
   if (!editor) return { any: false, colours: [], effects: 0 };
-  const key = `${editor.revision}|${P.media}`;
+  const key = expKey(P);
   if (expMemo?.key === key) return expMemo.value;
+  const plain = plainContent(P);
+  if (plain) { expMemo = { key, value: plain }; return plain; }
   if (!editor.labelCache?.key?.endsWith(`:${editor.revision}`)) editor.preview(600, true);
   const { materials, labels } = editor.labelCache, seen = new Uint8Array(256);
   for (let i = 0; i < labels.length; i++) seen[labels[i]] = 1;
@@ -2563,6 +3309,8 @@ function experimentalNow(P = S) {
   return value;
 }
 function hideDesign() {
+  holo?.unmount();
+  W?.gratingPanel?.pause();
   editor?.lamp?.pause();
   editor?.colourRenderer?.pause();
   composeRevision++;
@@ -2602,16 +3350,21 @@ function scheduleWorkspaceRelease() {
 let previewOpening = false;
 async function toPreview() {
   if (previewOpening) return;
+  if (S.importIssues?.length) { toast(limitWords(api.lang()).repair); return; }
   previewOpening = true;
   try { await openPreview(); }
   finally { previewOpening = false; }
 }
 async function openPreview() {
-  const P = S, preview = await import("./preview.js");
+  const P = S, preview = await loadModule("./preview.js", import.meta.url);
   // the newest finished geo run, for a plan with no batch (named in the checklist, never used silently)
   const served = await fetch(`/api/state?media=${P.media}`).then((r) => r.ok ? r.json() : null).catch(() => null);
   if (!isOn() || S !== P) return;
+  await settleExperimental(P);
+  await new Promise(r => setTimeout(r));              // the page is built in a turn of its own, after the answer's
+  if (!isOn() || S !== P) return;
   const catalogue = () => api.catalogue?.(P.media) ?? served?.catalogue?.[P.media] ?? [];
+  const burnMode = () => experimentalNow(P).any ? ctx.effects : "bw";
   function connectBatch(item) {
     if (P.item?.id !== item.id || P.geo !== item.geo) P.dirty = true;
     P.item = ctx.item = item;
@@ -2628,16 +3381,22 @@ async function openPreview() {
     // what a file being made belongs to (preview.js jobs): this plan while open, and its saved work once it has one
     keys: () => P.batchDeferred ? [] : P.work?.id ? (P.dirty ? [] : [P, `work:${P.work.id}`]) : [P],
     imageWork: () => !P.batchDeferred && !P.dirty && hasCapability("image-job-recovery") ? P.work?.id : null,
-    project: { name: P.name ?? P.item?.name, cellMm: P.cell, render: projection, lamp: editor?.lampProject() ?? null,
+    project: { name: P.name ?? P.item?.name, cellMm: P.cell, render: projection, compose: projectionLater,
+      lamp: editor?.lampProject(() => gratingGroup(P) ? null : burnMode()) ?? null,
+      artworkRange: () => filePictureRange(P.files, P.ring ?? RANGE[P.media]),
+      dataRings: () => P.files?.layout?.occupied_radius_mm ?? [],
       fileRegions:()=>occupiedRings(P.files) },
-    colourGuide: editor?.shootingSetup() ?? null,
+    colourGuide: gratingGroup(P) ? null : editor?.shootingSetup() ?? null,
     // colours and effects burn in black and white unless the person asks for the experiment (DVD only)
     effects: hasColourPicture(P) && P.media === "dvd" ? "experimental" : "bw",
     setEffects(mode) { ctx.effects = mode === "experimental" && P.media === "dvd" ? "experimental" : "bw"; },
+    // the check disc photos' angle correction for this measurement (photo --phi-correction): offered, never the default,
+    // since the correction the target was burned with is assumed and not yet checked on a real re-burn
+    photoPhi: false,
+    setPhotoPhi(on) { ctx.photoPhi = !!on; },
     // the check disc for the phone photos: DVD only for now (checkdisc.py)
     exportCheck: P.media === "dvd" ? (onProgress, opts) => makeCheckFile(onProgress, opts) : null,
-    exportIso: (onProgress, opts) => makeBurnFile(onProgress,
-      { ...opts, effects: experimentalNow(P).any ? ctx.effects : "bw" }),
+    exportIso: (onProgress, opts) => makeBurnFile(onProgress, { ...opts, effects: burnMode(), photoPhi: ctx.photoPhi }),
     // what the preview's checklist reads before burning; each answer is what is known now, never a guess
     checks: () => {
       const d = api.driveDisc?.();
@@ -2645,21 +3404,24 @@ async function openPreview() {
       if (S === P) useMeasured(geo);
       const exp = experimentalNow(P);
       return {
-        geo: geo.source, geoName: geo.name, geoWhen: geo.when ?? "",
+        geo: geo.source, geoName: geo.name, geoWhen: geo.when ?? "", passedOver: passedOver(geo, catalogue()),
+        skipped: geo.skipped,
         inRange: !imageLayers().some((L) => L.visible && cornersOutside(L, ...pictureRange())),
         ring: geo.nominal ? null : P.files?.layout ? pictureRange() : P.ring ?? null,
         nominal: !!geo.nominal || geo.source.startsWith("imported"),
         importProblem: geo.importProblem,
         levels: 2,                                    // the editor burns two textures; tone levels no longer apply
+        pure: imageLayers().some((L) => L.visible) && imageLayers().every((L) => !L.visible || L.tone?.dither === "threshold"),
         disc: !d?.present ? "none" : d.media !== P.media ? "kind" : P.item?.mid && d.mid && d.mid !== P.item.mid ? "other" : d.blank === true ? "blank" : "written",
         discName: d?.mid || (d?.present ? discDisplayKind(d, api.lang()) : ""),
         cellUm: Math.round(P.cell * 1000),
         effects: !exp.any ? "none" : ctx.effects,
         canExperiment: P.media === "dvd",
+        photoPhi: gratingGroup(P) || !geo.path ? null : catalogue().find(x => x.geo === geo.path)?.photo_phi ?? null,
       };
     },
     back: () => start(api, { plan: P, fly: false }),           // the same work, not the shelf disc's own plan
-    next: (iso) => toBurn(iso.experimental && !iso.target && ctx.colourGuide ? {...iso, colourGuide:ctx.colourGuide} : iso,
+    next: (iso) => toBurn(iso.experimental && !iso.target && !gratingGroup(P) && ctx.colourGuide ? {...iso, colourGuide:ctx.colourGuide} : iso,
       () => preview.start(api, ctx)),   // the same context keeps the file it made
     chooseBatch: P.batchDeferred && api.chooseBatch ? () => chooseBatch() : null,
     calibrate: async (stillHere) => {
@@ -2675,7 +3437,7 @@ async function openPreview() {
       if ((!P.work?.id || P.dirty) && !await saveToWorks(P)) return;
       if (!stillHere()) return;
       document.dispatchEvent(new Event("dp-image-work-saved"));
-      const cal = await import("./calibrate.js");
+      const cal = await loadModule("./calibrate.js", import.meta.url);
       if (!stillHere()) return;
       api.useForPlan?.(P.media, P.item?.kind === "new" ? null : P.item ?? null);
       const batch = P.item && P.item.kind !== "unset" ? P.item : api.current().item;
@@ -2725,7 +3487,7 @@ async function toBurn(iso, back, plan = S, done = null) {
   // the drive is looked at first (a few seconds on a real one): meanwhile this is the burn page, not the
   // lobby, so Next must not read "new work"
   root.dataset.mode = "burn"; $("next").disabled = true; $("next-text").textContent = t.burnLooking; api.nextWhy?.("");
-  const burn = await import("./burn.js");
+  const burn = await loadModule("./burn.js", import.meta.url);
   const mock = new URLSearchParams(location.search).has("mockburn");
   // Which drive: the one this project's geometry was measured on (geo-H-…), else the first one listed.
   let drive = { id: "", name: "", speeds: mock ? (plan.media === "cd" ? [4, 8, 16] : [4, 8]) : [] }, problem = "", needSwap = false;
@@ -2753,7 +3515,7 @@ async function toBurn(iso, back, plan = S, done = null) {
   const mockSwap = mock && new URLSearchParams(location.search).has("mockswap");
   if (mockSwap) { problem = t.burnNotBlankSwap(plan.item?.mid || "RITEKF1"); needSwap = true; drive = { id: "H:", name: "H:", speeds: [] }; }
   const ctx = {
-    media: plan.media, item: plan.item, iso, drive, back, driveProblem: problem, needSwap, otherOnly, otherCommand,
+    media: plan.media, item: plan.item, iso, drive, back, backText: plan.backText, driveProblem: problem, needSwap, otherOnly, otherCommand,
     preflight: !mock && !otherOnly && !!drive.id,
     discIn: !mock && !otherOnly && !!drive.id,
     swapWords: { open: t.burnTrayOpen, checking: t.burnChecking, put: t.burnPutBlank(plan.item?.mid || plan.item?.name || "") },
@@ -2762,9 +3524,7 @@ async function toBurn(iso, back, plan = S, done = null) {
       for (const [ms, state] of [[2500, "open"], [3000, "empty"], [3000, "loading"], [1500, "ready"]]) {
         await new Promise((r) => setTimeout(r, ms)); onTray(state);
       }
-    } : mock ? null : (onTray) => api.backend.job({ action: "swap", drive: drive.id, media: plan.media, args: { minutes: 15 } },
-      (e) => { if (e.type === "tray") onTray(e.state); if (e.type === "started") ctx.swapJob = e.job; }),
-    stopSwap: () => { if (ctx.swapJob) api.backend.cancel(ctx.swapJob).catch(() => {}); },
+    } : null,
     recheck: mockSwap ? async () => { await new Promise((r) => setTimeout(r, 1200)); Object.assign(ctx, { driveProblem: "", needSwap: false }); drive.speeds = [4, 8]; return ctx; }
       : async () => {
         const seen = await checkBurn(api.backend, burnRequest(plan, iso, drive, {erase:drive.eraseRequired}));
@@ -2790,13 +3550,13 @@ async function toBurn(iso, back, plan = S, done = null) {
       // the burn page steps aside first: its panel and its Next ("done: back to the desk") must not stay
       // under the photo page
       burn.leave();
-      const cal = await import("./calibrate.js");
+      const cal = await loadModule("./calibrate.js", import.meta.url);
       cal.photograph(api, { item: plan.item, media: plan.media, geo: iso.geo ?? plan.geo, burnCheck: iso.burnResult ?? null,
         returnTo: async () => { await api.syncState?.(); back?.(); } });
     },
     photographSaved: mock || !iso.target ? null : async () => {
       burn.leave();
-      const cal = await import("./calibrate.js");
+      const cal = await loadModule("./calibrate.js", import.meta.url);
       const resume = () => burn.start(api, ctx);
       cal.photographSaved(api, {item:plan.item, geo:iso.geo ?? plan.geo, returnTo:resume, burnAgain:resume});
     },
@@ -2893,6 +3653,7 @@ function realBurn(plan, iso, drive, onProgress, { speed, erase=false, confirmed 
 }
 
 function leave() {
+  W?.gratingPanel?.pause();
   settleView();editor?.lamp?.pause();
   clearTimeout(editor?.lightTimer);
   composeRevision++;
@@ -2910,6 +3671,7 @@ function leave() {
 // the disc batch in the title: pick other discs for this plan in the library
 function chooseBatch() {
   if (!api.chooseBatch) return;
+  W?.gratingPanel?.pause();
   composeRevision++;
   stopPlay();
   root.dataset.mode = "";

@@ -1,3 +1,6 @@
+import {loadModule} from "./kit/load-module.mjs";
+import {explain, showError, showNotice} from './kit/errors.mjs';
+import { SCENE_IN, SCENE_OUT } from './scene-time.mjs';
 // The sheet delegates all parsing, geometry and filesystem work to the shared core.
 const STR = {
   zh: {
@@ -16,7 +19,7 @@ const STR = {
     summary: count => `${count} 个扇区`, pitch: '轨距',
     approximation: (angle, radius) => `近似：角度 ≤ ${angle}°，半径 ≤ ${radius} mm`,
     review: '核对参数并勾选要导入的预设。', emptyFile: '文件中没有预设',
-    edited: '参数已修改，请重新核对。', choose: '选择文件或预设。', saved: '已保存 DIS 预设',
+    edited: '参数已修改，请重新核对。', choose: '选择文件或预设。', noneToExport: '还没有可导出的预设：先在“导入”这边选一个文件。', saved: '已保存 DIS 预设',
     imported: (written, duplicates) => `已导入：${written}；重复项保留：${duplicates}`,
     installed: ({path, backup}) => `已写入，请重启 DIS。\n${path}\n备份：${backup || '—'}`,
     invalidIssue: '预设参数无效。', warning: '请核对该预设的参数。',
@@ -37,7 +40,7 @@ const STR = {
     summary: count => `${count} sectors`, pitch: 'pitch',
     approximation: (angle, radius) => `Approximation: angle ≤ ${angle}°, radius ≤ ${radius} mm`,
     review: 'Review the values and select presets to import.', emptyFile: 'No presets in this file',
-    edited: 'Values changed. Preview again.', choose: 'Choose a file or preset.', saved: 'Saved DIS preset',
+    edited: 'Values changed. Preview again.', choose: 'Choose a file or preset.', noneToExport: 'No presets to export yet: choose a file on the Import side first.', saved: 'Saved DIS preset',
     imported: (written, duplicates) => `Imported: ${written}. Duplicates kept: ${duplicates}`,
     installed: ({path, backup}) => `Written. Restart DIS.\n${path}\nBackup: ${backup || '—'}`,
   },
@@ -144,7 +147,7 @@ export async function init(entry, fetcher = fetch) {
   entry.hidden = true;
   try { catalogue = await request(fetcher); } catch { return null; } // old server: no dead entry
   if (catalogue.version !== 1) return null;
-  const { pushLobby } = await import('./lobby.js');
+  const { pushLobby } = await loadModule('./lobby.js', import.meta.url);
   entry.hidden = false;
   const sheet = document.createElement('section');
   sheet.className = 'presetio'; sheet.hidden = true;
@@ -306,11 +309,12 @@ export async function init(entry, fetcher = fetch) {
       playing.push(animation);
     };
     const fade = (el, a, b, delay, duration) => animate(el, [{opacity: a}, {opacity: b}], delay, duration, 'ease-out');
-    // The flights (the person's design, 800 ms one way): the thing in the tray lifts off (grows a little, its shadow
-    // drifts away as it rises), then flies out of the frame accelerating; only when it is fully out does the document
-    // fly in from the other side, decelerating, and land (shrinks back, shadow comes home). Transforms only:
-    // each layer is one composited picture (will-change in presetio.css), nothing repaints while it moves.
-    const OUT = 360, IN = 440, LIFT = 1.06, H = desk.height;
+    // The flights (the person's design, kept in its shape; one scene long since design review 18): the thing in the
+    // tray lifts off (grows a little, its shadow drifts away as it rises), then flies out of the frame accelerating;
+    // only when it is fully out does the document fly in from the other side, decelerating, and land (shrinks back,
+    // shadow comes home). OUT + IN = SCENE_IN. Transforms only: each layer is one composited picture (will-change in
+    // presetio.css), nothing repaints while it moves.
+    const OUT = 240, IN = SCENE_IN - 240, KNOB = 180, LIFT = 1.06, H = desk.height;
     const lifted = 'translate(-26px, 34px) scale(1.04)';
     const exit = (name, up) => up ? -(desk.items[name][3] + 80) : H - desk.items[name][1] + 80;
     const origin = name => { const [l, t, r, b] = desk.items[name]; parts[name].style.transformOrigin = `${(l + r) / 2}px ${(t + b) / 2}px`; };
@@ -334,24 +338,25 @@ export async function init(entry, fetcher = fetch) {
       animate(shadowOf(name), [{transform: lifted}, {transform: lifted, offset: .72, easing: 'cubic-bezier(.4,0,.2,1)'}, {transform: 'none'}], at, IN);
     }
     let time = 0, start = release;
+    const swap = from && next && from !== next;   // import <-> export: the put-back and the take-out share one timeline
     if (from && from !== next) {                  // put the open document back: it leaves, the tray's paper returns
       const name = stateName(from), doc = from < 0 ? 'doc_envelope' : 'doc_paper', source = from < 0 ? 'bag' : 'sheets';
-      animate(parts.knob, [{transform: start}, {transform: translate(0)}], 0, 220, 'cubic-bezier(.3,0,.2,1)'); start = translate(0);
+      if (!swap) { animate(parts.knob, [{transform: start}, {transform: translate(0)}], 0, KNOB, 'cubic-bezier(.3,0,.2,1)'); start = translate(0); }
       fade(leds[name], 1, 0, 0, 150);
       fade(contents[name], 1, 0, 0, 120);
-      flyOut(doc, from > 0, 60);                  // the sheet goes back up, the envelope back down
-      flyIn(source, from > 0, 60 + OUT);          // the sheets drop back in from above, the bag rises back from below
-      time = 60 + OUT + IN;
+      flyOut(doc, from > 0, 0);                   // the sheet goes back up, the envelope back down
+      flyIn(source, from > 0, OUT);               // the sheets drop back in from above, the bag rises back from below
+      time = swap ? 0 : OUT + IN;
     }
     if (next && from !== next) {
       const name = stateName(next), doc = next < 0 ? 'doc_envelope' : 'doc_paper', source = next < 0 ? 'bag' : 'sheets';
-      animate(parts.knob, [{transform: start}, {transform: translate(next * desk.travel)}], time, 220, 'cubic-bezier(.3,0,.2,1)');
+      animate(parts.knob, [{transform: start}, {transform: translate(next * desk.travel)}], time, KNOB, 'cubic-bezier(.3,0,.2,1)');
       fade(leds[name], 0, 1, time + 180, 150);
       flyOut(source, next > 0, time);             // import: the tray's sheets fly up; export: the bag drops out
       flyIn(doc, next > 0, time + OUT);           // import: the sheet comes down from above; export: the envelope up
-      fade(contents[name], 0, 1, time + OUT + IN - 80, 160);
+      fade(contents[name], 0, 1, time + OUT + IN - 160, 160);   // the words are in as the document lands
     } else if (from === next) {
-      animate(parts.knob, [{transform: start}, {transform: translate(next * desk.travel)}], 0, 220, 'cubic-bezier(.3,0,.2,1)');
+      animate(parts.knob, [{transform: start}, {transform: translate(next * desk.travel)}], 0, KNOB, 'cubic-bezier(.3,0,.2,1)');
     }
     Promise.all(playing.map(animation => animation.finished)).then(() => {
       if (token === generation) finish();
@@ -416,6 +421,10 @@ export async function init(entry, fetcher = fetch) {
   let preview = null, upload = null, busy = false, revision = 0, lastFile = null, callbacks = {};
   let notice = null;
   function paintMessage() {
+    if (notice?.key === 'failure') {
+      showError(status, explain(notice.args[0], language()), language());
+      return;
+    }
     const text = notice && T()[notice.key];
     status.textContent = typeof text === 'function' ? text(...notice.args) : text ?? '';
   }
@@ -430,12 +439,12 @@ export async function init(entry, fetcher = fetch) {
     for (const el of sheet.querySelectorAll('[data-label]')) el.setAttribute('aria-label', t[el.dataset.label]);
     knob.setAttribute('aria-valuetext', t[stateName(value)]);
     if (!lastFile) $('[data-filename]').textContent = t.drop;
-    for (const [el, format] of previewText) el.textContent = format(t);
+    for (const [el, format] of previewText) showNotice(el,format(t),language());
     paintMessage();
   }
   function textFor(el, format) {
     previewText.set(el, format);
-    el.textContent = format(T());
+    showNotice(el,format(T()),language());
   }
   function buttons() {
     $('[data-import]').disabled = busy || !preview || !selectedIndexes(preview.entries,
@@ -460,7 +469,7 @@ export async function init(entry, fetcher = fetch) {
   async function run(action) {
     if (busy) return;
     busy = true; buttons(); message('working');
-    try { await action(); } catch (error) { message('failure', error.message); }
+    try { await action(); } catch (error) { message('failure', error); }
     finally { busy = false; buttons(); }
   }
   async function load(file) {
@@ -516,7 +525,10 @@ export async function init(entry, fetcher = fetch) {
       const issues = document.createElement('ul');
       row.issues.forEach((_, i) => {
         const li = document.createElement('li');
-        textFor(li, () => localizedIssue(row, i)); issues.append(li);
+        textFor(li, () => row.valid ? localizedIssue(row,i) : explain({
+        message:row.issues[i], display:language() === 'zh' ? localizedIssue(row,i) : undefined,
+      },language(),{fallback:{next:language() === 'en' ? 'Correct the entry in the original tool and import again.' : '在原工具修正这条预设后，再导入。'}}));
+      issues.append(li);
         if (manual && !row.valid) fieldError(row, i);
       });
       if (row.comparison) {
@@ -595,6 +607,7 @@ export async function init(entry, fetcher = fetch) {
     finish(); drag = null; sheet.hidden = true;
     paintDesk();
     delete document.documentElement.dataset.presetio;
+    covered.forEach(n => n.inert = false); covered = [];
     document.documentElement.dataset.mode = modeBefore;
     if (back) back.hidden = backWasHidden;
     const onClose = callbacks.onClose; callbacks = {};
@@ -612,9 +625,9 @@ export async function init(entry, fetcher = fetch) {
       pageFlight.anims.forEach(a => a.reverse());
       watchPageFlight(pageFlight, closed); return;
     }
-    const push = entrance.lobby ? pushLobby(entrance.lobby, true) : null;
+    const push = entrance.lobby ? pushLobby(entrance.lobby, true, {duration: SCENE_OUT}) : null;
     sheet.style.willChange = 'transform, opacity';
-    const a = sheet.animate([...entrance.frames].reverse(), {duration: entrance.duration, easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'both'});
+    const a = sheet.animate([...entrance.frames].reverse(), {duration: entrance.lobby ? SCENE_OUT : entrance.duration, easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'both'});
     pageFlight = {push, anims: [a, ...(push?.anims ?? [])]};
     watchPageFlight(pageFlight, closed);
   }
@@ -629,7 +642,7 @@ export async function init(entry, fetcher = fetch) {
   }, {capture: true});
   $('[data-close]').addEventListener('click', close);
   sheet.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); close(); } });
-  let opener = entry;
+  let opener = entry, covered = [];
   function open(from = entry, options = {}) {
     if (!sheet.hidden) return;
     callbacks = options; closing = false;
@@ -638,7 +651,7 @@ export async function init(entry, fetcher = fetch) {
     const x = r?.width ? r.left + r.width / 2 : innerWidth / 2, y = r?.width ? r.top + r.height / 2 : innerHeight / 2;
     const lobby = r?.width ? {origin: `${x}px ${y}px`, to: `translate(${innerWidth / 2 - x}px, ${innerHeight / 2 - y}px) scale(3.5)`} : null;
     entrance = document.documentElement.dataset.motion === 'off' ? null : {
-      lobby, duration: lobby ? 760 : 220,
+      lobby, duration: lobby ? SCENE_IN : 220,
       frames: lobby ? [{transform: `translate(${x - innerWidth / 2}px, ${y - innerHeight / 2}px) scale(.18)`, opacity: 0}, {transform: 'none', opacity: 1}]
         : [{opacity: 0}, {opacity: 1}]
     };
@@ -652,6 +665,9 @@ export async function init(entry, fetcher = fetch) {
     // data-mode); the mode it came from comes back on close
     modeBefore = document.documentElement.dataset.mode || ''; document.documentElement.dataset.mode = 'presets';
     if (back) { backWasHidden = back.hidden; back.hidden = false; }
+    // what the page covers (the desk, the footer's drive and Next) is out of reach; the header stays usable
+    covered = [...document.body.children].filter(n => n !== sheet && !n.contains(sheet) && !n.matches('.top, script, style, link') && !n.inert);
+    covered.forEach(n => n.inert = true);
     layout(); $('#presetio-title').focus();
     if (entrance) {
       const push = entrance.lobby ? pushLobby(entrance.lobby) : null;
@@ -661,7 +677,7 @@ export async function init(entry, fetcher = fetch) {
       watchPageFlight(pageFlight, () => { if (!closing) endPageFlight(); });
     }
     if (options.manual) $('.presetio-manual').scrollIntoView({block: 'start'});
-    run(async () => { renderCatalogue(await request(fetcher)); message('choose'); });
+    run(async () => { renderCatalogue(await request(fetcher)); message(catalogue.presets.length ? 'choose' : 'noneToExport'); });   // nothing saved: the one step that can be taken
   }
   entry.addEventListener('click', () => open(entry));
   renderCatalogue(catalogue);

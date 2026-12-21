@@ -38,6 +38,10 @@ def package(archive, character, output):
         data = {key:table[key] for key in table.files}
         for key in ('spec','xyz_order','fitted_spec'):
             data[key] = data[key][keep]
+        # The archive's 0.93 turned poses solved at 3126 px (a 206.5 mm stand) into true delta; the right focal
+        # length is about 3355 px and 206.5*3355/3126 = 221.6 mm.  The table's own camera and flash already sit at
+        # that corrected 221.74 mm, so applying 0.93 on top of them shrank every delta by 7 % (the B video saw it).
+        data['scale'] = np.float64(1.)
         np.savez_compressed(output/G.DEFAULT_LOOKUP.name,**data)
     with (output/G.DEFAULT_INDEX.name).open('w',encoding='utf-8',newline='') as stream:
         writer = csv.DictWriter(stream,fields,lineterminator='\n')

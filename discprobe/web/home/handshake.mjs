@@ -1,6 +1,8 @@
 // This module has no startup side effects, so previews and tests can use the same checks.
-let available = null;
+let available = null, cores = null;
 export const hasCapability = name => available === null || available.has(name);
+// What the core says about cores for a job ({max, photo, image}); null from a core without job-cores.
+export const jobCores = () => cores;
 
 export function parseRange(range) {
   if (typeof range !== 'string' || !range.trim()) throw Error('Invalid API range');
@@ -79,6 +81,7 @@ export async function handshake(doc = document, fetcher = fetch, address = locat
       result = compatibility(manifest, core);
       if (!result.update) {
         available = new Set(core.capabilities);
+        cores = available.has('job-cores') ? core.job_cores ?? null : null;
         if (failed) doc.body.replaceChildren(...original);
         hideOptional(doc, result.optional);
         doc.documentElement.dataset.handshake = 'ready';

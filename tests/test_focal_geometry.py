@@ -1,6 +1,7 @@
 """Physical framing, immutable recorded cells and offline asset consistency."""
 import importlib.util
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -114,3 +115,34 @@ def test_frozen_photo_and_video_placement_geometry():
     assert rulers.GYV==pytest.approx(rulers.GXV*9/16)
     assert rulers.LENS_Y==old['chosen']['camera'][1]
     assert rulers.FLASH_Y==old['chosen']['flash'][1]
+
+
+def test_flash_vector_turn_and_custom_ruler():
+    from discprobe.phone_placement import IPHONE_OFFSET, flash_distance, phone_axes
+
+    rulers = module('make_rulers')
+    assert IPHONE_OFFSET == (-43.66, 19.79)
+    assert round(flash_distance(IPHONE_OFFSET), 2) == 47.94
+    right = phone_axes(IPHONE_OFFSET)['right']
+    old_turn = math.pi / 2 - math.atan2(19.79, -43.66)
+    assert math.atan2(right[1], right[0]) == pytest.approx(old_turn)
+    assert rulers._rot == pytest.approx(old_turn)
+
+    offset = (-14, 0)
+    axes = phone_axes(offset)
+    assert axes == {'right': (0, -1), 'top': (1, 0)}
+    assert math.atan2(*reversed(axes['right'])) == -math.pi / 2
+    assert rulers.grid_lines(axes=axes)[:2] == [
+        ((-rulers.GX, rulers.LENS_Y), (0, -1), '横线'),
+        ((0, rulers.LENS_Y + rulers.GY), (1, 0), '竖线'),
+    ]
+    flash_y = rulers.LENS_Y + flash_distance(offset)
+    fig = rulers.placement(axes=axes, flash_y=flash_y, custom=True)
+    try:
+        ax = fig.axes[0]
+        assert any(p.center == (rulers.W / 2, 120 + flash_y) for p in ax.patches
+                   if isinstance(p, rulers.Circle))
+        assert len([line for line in ax.lines if tuple(line.get_ydata()) == (120 + flash_y,) * 2]) == 2
+        assert any('Phone top' in label.get_text() for label in ax.texts)
+    finally:
+        rulers.plt.close(fig)

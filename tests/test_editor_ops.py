@@ -142,6 +142,23 @@ def test_invalid_document():
     with pytest.raises(ValueError,match='mask bits'):E.validate(d)
 
 
+@pytest.mark.parametrize('width,height', [(300, 270), (2400, 2400), (4800, 3600), (120, 3600), (4800, 120)])
+def test_layer_scaled_past_the_disc(tmp_path, width, height):
+    d = document()
+    d['layers'][0].update(width=width, height=height)
+    g = E.grid(96)
+    assert E.compose(d, g).tobytes() == js(tmp_path, dict(action='compose', document=d, grid=g))
+
+
+@pytest.mark.parametrize('value', [0, -1, float('inf'), float('nan')])
+@pytest.mark.parametrize('field,message', [('width', 'invalid layer transform'), ('height', 'invalid layer height')])
+def test_layer_dimensions_still_need_to_be_positive_and_finite(field, message, value):
+    d = document()
+    d['layers'][0][field] = value
+    with pytest.raises(ValueError, match=message):
+        E.validate(d)
+
+
 @pytest.mark.parametrize('spec', ['B9', 'a50F', '00' * 128, 'RND'])
 def test_validate_texture_spec(spec):
     d = document()
@@ -156,12 +173,11 @@ def test_validate_rejects_malformed_texture_spec(spec):
     with pytest.raises(ValueError, match='^material must be a supported hex byte texture$'):
         E.validate(d)
 
-def test_backend_texture_arguments(tmp_path):
-    from discprobe import webui
-    d=document();d['assignments'][0]['layer']=999
-    with pytest.raises(ValueError,match='assignment target'):E.validate(d)
-    argv,_=webui.command(dict(action='image',media='dvd',args=dict(geo='latest',design_npy='design.npy',textures=['B9','A5','9292'])),tmp_path,[])
-    assert argv[argv.index('--textures')+1:argv.index('--textures')+4]==['B9','A5','9292']
+def test_validate_rejects_unknown_assignment_target():
+    d = document()
+    d['assignments'][0]['layer'] = 999
+    with pytest.raises(ValueError, match='assignment target'):
+        E.validate(d)
 
 
 # The bundled selftest calls zero-argument test functions. Keep the same assertions

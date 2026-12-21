@@ -280,9 +280,17 @@ if want("interior"):
 if want("caltop"):
     C, A = REN / "F_caltop", REN / "F_caltop_anim"
     for src, sub in ((C, "out_pool"), (A, "out_anim")):
-        for dst in sorted((HOME / "caltop" / sub).glob("*_dark.png")):
+        target = HOME / "caltop" / sub
+        layers = set(target.glob("*_dark.png"))
+        if sub == "out_anim":
+            layers.add(target / "shadowbody_dark.png")  # checked-in copy can be shared with out_pool
+        for dst in sorted(layers):
             f = src / dst.name
             pap = HOME / "caltop" / sub / f.name.replace("_dark", "_paper")
+            if sub == "out_anim" and not pap.exists():
+                shared = {"shadowbody_paper.png": "shadow_paper.png", "overclamp_paper.png": "occluders_paper.png"}
+                if pap.name in shared:
+                    pap = HOME / "caltop" / "out_pool" / shared[pap.name]
             REPORT.append(dict(file=str(dst.relative_to(HOME)), encoding="png",
                                paper_check=diff(ld(src / f.name.replace("_dark", "_paper")), ld(pap)) if pap.exists() else "-",
                                old_dark=diff(ld(f), ld(dst)) if dst.exists() else "new"))

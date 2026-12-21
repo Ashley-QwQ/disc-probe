@@ -23,7 +23,8 @@ class PhaseOracle(Ladder):
     def __init__(self, readable=None, perturb=None, **kwargs):
         super().__init__(None, state_check=False, log=lambda *_: None, **kwargs)
         self.tp = SimpleNamespace(setup=lambda: None, cache_test=lambda: None, strategy='fua',
-                                  last_lba=2295103, summary={}, audio=False, events_as_rows=lambda: [])
+                                  last_lba=2295103, summary={}, audio=False, events_as_rows=lambda: [],
+                                  safe_ranges=lambda ranges, extra_guard=0: list(ranges))
         self.rng = np.random.default_rng(0)
         self.readable, self.perturb = readable, perturb
         self.truth_u, self.truth_v = 23.93 / .0001336, .000735 / .0001336
@@ -77,7 +78,7 @@ def test_variable_pitch_end_to_end():
                 if profile == 'constant':
                     assert ladder.bend is None and ladder.correction is None
                 else:
-                    assert ladder.correction and len(ladder.probes) >= 90
+                    assert ladder.correction and len(ladder.probes) >= 40
                     validation = result['correction_validation']
                     assert validation['independent_checks'] > 10
                     independent_rms.append(validation['independent_rms_deg'])
@@ -130,6 +131,50 @@ def test_seed4_noise_does_not_start_correction():
     assert any('Read noise is high (median scatter 3.29 deg' in line for line in messages)
 
 
+def test_loo_refinement_follows_corners_on_uneven_radii(monkeypatch):
+    from discprobe.varpitch import refinement_mask
+
+    radii = np.array([25., 25.2, 25.4, 25.7, 26., 26.2, 26.6, 26.9, 27.])
+
+    def points(angles):
+        return [dict(lba=i, radius_mm=r, first=dict(phi_deg=y, sigma_deg=.02),
+                     again=dict(phi_deg=y, sigma_deg=.02)) for i, (r, y) in enumerate(zip(radii, angles))]
+
+    slope = points(12 * (radii - 26))
+    monkeypatch.setenv('DISCPROBE_GEO_REFINE', 'slope')
+    assert Ladder(None)._dense_refinement_mask(slope).all()
+    monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    ladder = Ladder(None)
+    ladder.ranges = [(0, len(radii))]
+    assert not ladder._dense_refinement_mask(slope).any()
+    assert not refinement_mask(points(4 * (radii - 26) ** 3), loo=True).any()
+    bend = points(12 * abs(radii - 26))
+    corner = ladder._dense_refinement_mask(bend)
+    assert corner[3:5].all() and not corner[[0, -1]].any()
+    ladder.ranges = [(0, 4), (4, len(radii))]
+    assert not ladder._dense_refinement_mask(bend).any()
+
+
+@pytest.mark.parametrize('mode,auto_correct,completes', [('slope', True, False), ('loo', False, False),
+                                                         ('loo', True, True), (None, True, True)])
+def test_chi2_fallback_for_bent_disc(monkeypatch, mode, auto_correct, completes):
+    if mode is None:
+        monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    else:
+        monkeypatch.setenv('DISCPROBE_GEO_REFINE', mode)
+    dev = SimDrive(phi_profile='i218', rev_period_ms=26, jitter_us=60, outlier_rate=.01,
+                   reread_delay_ms=35, seed=0)
+    ladder = Ladder(dev, ranges=[(20000, 2294000)], speed_kbs=None, auto_correct=auto_correct, log=lambda *_: None)
+    if completes:
+        assert ladder.run()['completion_status'] == 'target_reached'
+        assert ladder.correction
+        assert any(check['reason'].startswith('first bend;') for check in ladder.prediction_checks)
+    else:
+        with pytest.raises(RuntimeError, match=r'chi2/dof 75\.3, worst residual 3\.1 deg; .*whole-turn'):
+            ladder.run()
+        assert ladder.completion_status == 'unwrap_ambiguous'
+
+
 @pytest.mark.parametrize('limit', ['points', 'time'])
 def test_dense_limits_keep_existing_reads(monkeypatch, limit):
     from discprobe import geo
@@ -153,18 +198,22 @@ def test_dense_limits_keep_existing_reads(monkeypatch, limit):
         monkeypatch.setattr(geo, 'MAX_DENSE_POINTS', 30)
     else:
         retry_after = 49 * 2 * ladder.reps
-        deadline = retry_after + 5
+        deadline = retry_after * 4
         measure = ladder.measure
 
         def retry_at_deadline(lba, reps=None):
+            nonlocal elapsed
             result = measure(lba, reps)
-            return None if elapsed == retry_after else result
+            if elapsed == retry_after:
+                elapsed = deadline - 5  # a sudden stall during a read, then a settle retry
+                return None
+            return result
 
         monkeypatch.setattr(ladder, 'measure', retry_at_deadline)
         monkeypatch.setattr(geo, 'MAX_DENSE_SECONDS', deadline)
     ladder.run()
     assert len(ladder.targets) == 64
-    assert len(ladder.probes) >= 24
+    assert len(ladder.probes) >= 22   # a DVD keeps a quarter of the addresses for checks: 23 of 30
     assert ladder.correction['validation']['probe_limit'] == limit
     assert any(f'reached its {"point" if limit == "points" else "time"} limit' in m for m in messages)
     if limit == 'points':
@@ -174,6 +223,38 @@ def test_dense_limits_keep_existing_reads(monkeypatch, limit):
         assert elapsed == deadline
         assert ladder.T is not None and ladder._dense_deadline is None
         assert not ladder.correction_checks
+
+
+@pytest.mark.parametrize('seconds', [49.5, 125., 20.])
+def test_dense_time_reserves_checks_and_outer_edge(monkeypatch, seconds):
+    from discprobe import geo
+
+    ladder = Ladder(None, media='cd', log=lambda *_: None)
+    ladder.audio = True
+    ladder.ranges = [(4498, 356244)]
+    ladder.ref, ladder.T = 180371, .0317
+    ladder.n_ref = ladder._n_end(ladder.ref)
+    ladder.completion_status = 'target_reached'
+    elapsed = 0.
+
+    def read(lba):
+        nonlocal elapsed
+        cost = seconds
+        if seconds == 20. and len(ladder.probes) >= 35:
+            cost = 68.  # sustained slowdown
+        elapsed += cost / 2
+        n = ladder._n_end(lba)
+        return dict(lba=lba, n=n, phase_deg=math.degrees(ladder._predict(n)) % 360, sigma_deg=.2)
+
+    monkeypatch.setattr(geo, 'time', SimpleNamespace(monotonic=lambda: elapsed))
+    monkeypatch.setattr(ladder, '_measure_retry', read)
+    ladder.dense_correction()
+    assert elapsed <= geo.MAX_DENSE_SECONDS
+    assert ladder.correction['radius_valid_mm'] == [ladder._fit_radius(ladder._n_end(l)) for l in (4498, 356243)]
+    stats = ladder.correction['validation']
+    assert stats['checks_planned'] == stats['independent_checks'] > 0
+    assert stats['checks_not_read'] == 0
+    assert ladder.completion_status == ('correction_unvalidated' if seconds == 125. else 'target_reached')
 
 
 def test_partial_run_has_task_scoped_trust():
@@ -245,7 +326,13 @@ def test_three_islands_and_unsampled_model_bias():
     assert local_step((a+z)/2) == 4
 
 
-def test_wrong_turn_is_not_smoothed_away():
+@pytest.mark.parametrize('mode', [None, 'slope', 'loo'])
+def test_wrong_turn_is_not_smoothed_away(monkeypatch, mode):
+    if mode is None:
+        monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    else:
+        monkeypatch.setenv('DISCPROBE_GEO_REFINE', mode)
+
     class WrongTurn(PhaseOracle):
         def _add(self, m, predicted_deg):
             super()._add(m, predicted_deg + (360 if len(self.targets) == 5 else 0))
@@ -309,3 +396,111 @@ def test_image_reports_actual_drawing_extrapolation():
                 else:
                     cli.cmd_image(args)
             assert ('EXTRAPOLATION' in output.getvalue()) == expect_warning
+
+
+class NoisyOracle(PhaseOracle):
+    """Read noise above what each rung reports, over a smoothly varying pitch."""
+
+    def __init__(self, phi, noise, reported, seed):
+        super().__init__()
+        self.tp.reserved_lba = []
+        self.rng = np.random.default_rng(seed)
+        self.phi, self.noise, self.reported, self.reads = phi, noise, reported, 0
+
+    def _measure_retry(self, lba, reps=None):
+        self.reads += 1
+        assert self.reads < 5000, f'geo keeps measuring (last LBA {lba})'
+        n = self._n_end(lba)
+        r = .0001336 * math.sqrt(self.truth_u ** 2 + self.truth_v * n / math.pi)
+        phase = math.degrees(theta(n, self.truth_u, self.truth_v) - theta(self.n_ref, self.truth_u, self.truth_v))
+        phase += -self.phi(r) + self.rng.normal(0, self.noise)
+        return dict(lba=lba, n=n, phase_deg=phase % 360, sigma_deg=self.reported,
+                    std_deg=self.reported * math.sqrt(24), used=24, period_ms=20.)
+
+
+def test_a_bridge_next_to_a_rung_stops_instead_of_measuring_for_ever():
+    # A whole-turn Monte Carlo (2026-11-30) found the bridge one block from its nearest rung halving back onto
+    # itself: the same LBA was measured again without end. It must stop as ambiguous.
+    ladder = NoisyOracle(lambda r: 30.0 * math.sin((r - 24.5) * 2 * math.pi / 33.4), 1.5, .3, 21)
+    with pytest.raises(RuntimeError, match='no closer bridge'):
+        ladder.run()
+    assert ladder.completion_status == 'unwrap_ambiguous' and ladder.reads < 5000
+
+
+def test_dense_plan_only_widens_a_dvd_with_leave_one_out(monkeypatch):
+    from discprobe import geo
+    from discprobe.varpitch import DVD_LOO_PROBE_GAP_MM, PROBE_GAP_MM
+
+    monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    assert Ladder(None)._dense_plan() == (DVD_LOO_PROBE_GAP_MM, geo.DVD_LOO_CHECK_EVERY, geo.MAX_DENSE_POINTS // 4)
+    assert Ladder(None, media='cd')._dense_plan() == (PROBE_GAP_MM, geo.CHECK_EVERY, geo.MAX_DENSE_POINTS // 6)
+    assert Ladder(None, media='bd')._dense_plan() == (PROBE_GAP_MM, geo.CHECK_EVERY, geo.MAX_DENSE_POINTS // 6)
+    monkeypatch.setenv('DISCPROBE_GEO_REFINE', 'slope')
+    assert Ladder(None)._dense_plan() == (PROBE_GAP_MM, geo.CHECK_EVERY, geo.MAX_DENSE_POINTS // 6)
+
+
+def test_edge_midpoints_use_the_block_aligned_span():
+    # _allowed aligns down: a span from 22519 starts its probes at 22512 (default DVD range, 2026-12-05 review).
+    ladder = Ladder(None)
+    ladder.ranges = [(22519, 900000), (940000, 942000), (960000, 2220000)]
+    point = lambda lba, r: {'lba': lba, 'radius_mm': r}
+    pts = [point(22512, 24.40), point(51072, 25.10), point(80000, 25.80), point(850000, 41.0), point(880000, 41.7),
+           point(940000, 42.30), point(941000, 42.33),
+           point(960000, 42.8), point(990000, 43.5), point(2200000, 57.2), point(2210000, 57.9)]
+    assert ladder._range_index(22512) == 0 and ladder._range_index(22511 - 16) is None
+    halves = sorted(ladder._dense_edge_midpoints(pts, lambda r: round(r, 3), 0.7))
+    # The first interval of the first span (24.40-25.10) is halved, not the second; the 2-point island adds nothing.
+    assert halves == [24.75, 41.35, 43.15, 57.55]
+
+
+def test_checks_left_out_by_the_address_limit_do_not_validate(monkeypatch):
+    from discprobe import geo
+
+    messages = []
+    dev = SimDrive(phi_profile='i218', rev_period_ms=26, jitter_us=20, outlier_rate=0, seed=7)
+    ladder = Ladder(dev, ranges=[(20000, 2294000)], speed_kbs=None, log=messages.append)
+    monkeypatch.setattr(geo, 'MAX_DENSE_POINTS', 48)   # 36 repeated points, 12 addresses for about 12 checks
+    monkeypatch.setattr(ladder, '_dense_plan', lambda: (0.7, 2, 12))   # every second pair: about 17 checks wanted
+    result = ladder.run()
+    validation = ladder.correction['validation']
+    assert validation['checks_not_read'] > 0 and validation['probe_limit'] == 'points'
+    assert result['completion_status'] == 'correction_unvalidated'
+
+
+def test_a_check_cut_short_by_the_deadline_is_not_read(monkeypatch):
+    # A deadline inside a check's reads left its address counted as done, so checks_not_read missed it and a
+    # span with another successful check still validated (docs review, 2026-12-06).
+    from discprobe import geo
+
+    def run(cut=None):
+        dev = SimDrive(phi_profile='i218', rev_period_ms=26, jitter_us=20, outlier_rate=0, seed=7)
+        ladder = Ladder(dev, ranges=[(20000, 2294000)], speed_kbs=None, log=lambda *_: None)
+        original = ladder._measure_retry
+
+        def cut_short(lba, *args, **kw):
+            if lba == cut and ladder._dense_deadline is not None:
+                raise geo._DenseDeadlineReached
+            return original(lba, *args, **kw)
+        monkeypatch.setattr(ladder, '_measure_retry', cut_short)
+        return ladder, ladder.run()
+
+    ladder, result = run()
+    assert ladder.correction['validation']['checks_not_read'] == 0
+    assert result['completion_status'] != 'correction_unvalidated'
+    last = ladder.correction_checks[-1]['lba']
+    ladder, result = run(cut=last)                 # the deadline arrives during the last independent check
+    validation = ladder.correction['validation']
+    assert validation['probe_limit'] == 'time' and validation['checks_not_read'] == 1
+    assert last not in {m['lba'] for m in ladder.correction_checks}
+    assert result['completion_status'] == 'correction_unvalidated'
+
+
+def test_every_readable_span_with_checks_gets_one():
+    dev = SimDrive(phi_profile='mild', rev_period_ms=26, jitter_us=20, outlier_rate=0, seed=0)
+    ladder = Ladder(dev, ranges=[(20000, 920000), (940000, 942000), (960000, 2220000)], speed_kbs=None,
+                    log=lambda *_: None)
+    result = ladder.run()
+    validation = ladder.correction['validation']
+    spans = {ladder._range_index(m['lba']) for m in ladder.correction_checks}
+    assert {0, 2} <= spans
+    assert validation['unchecked_spans_mm'] == [] or result['completion_status'] == 'correction_unvalidated'

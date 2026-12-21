@@ -1,4 +1,5 @@
 """Byte identity at the optimized texture, sampling and preview boundaries."""
+import hashlib
 import math
 import tempfile
 from pathlib import Path
@@ -8,6 +9,16 @@ import numpy as np
 
 from discprobe import imagedisc as I, cdimage as C, cd
 from discprobe.calib import theta, sector_bits, GROUP_BYTES
+
+
+def test_grid_matches_all_twelve_spokes():
+    # Frozen full-grid results, including an odd side with a centre cell
+    # and a partial last strip, and a different grid pitch and line width.
+    for args, expected in [
+        ((24.5, 56, 5, .3, 513), "b45b8c1fe577c61c5bb7b37bff20eacae3055ad4b9f15c22bfc8aff4410eb061"),
+        ((0, 60, 3.2, .75, 1000), "8de15a6f93f89131017c9fa7b4d3fd57078a7ba92d724d45da65a6d4cae7ba80"),
+    ]:
+        assert hashlib.sha256(I.grid_design(*args).tobytes()).hexdigest() == expected
 
 
 def reference_sample(design, u, v, bit_mm, lba0, count, correction=None, media="dvd"):
@@ -40,9 +51,38 @@ def _check_texture_and_sampling_identity(textures, correction, media):
 def test_texture_and_sampling_identity():
     for textures, correction, media in product(
         [["B9", "A5", "92"], ["8B00", "A5", "4F92"], ["RND", "MIX:92,4F", "A5"]],
-        [None, I.Correction([.5, -.03, .1], 25, 55)], ["dvd", "bd"]
+        # Blu-ray places every byte through the LDC interleave: tests/test_bd_ldc.py.
+        [None, I.Correction([.5, -.03, .1], 25, 55)], ["dvd"]
     ):
         _check_texture_and_sampling_identity(textures, correction, media)
+
+
+def test_dvd_sampling_across_coordinate_batches():
+    design = np.random.default_rng(5).integers(0, 5, (317, 317), dtype=np.uint8)
+    args = design, 180518.44, 5.59, .0001333, 123456, 513
+    correction = I.Correction([.5, -.03, .1], 25, 55)
+    expected = reference_sample(*args, correction)
+    np.testing.assert_array_equal(I._sample(*args, correction), expected)
+
+    def custom(r):
+        assert r.shape == expected.shape
+        return correction(r)
+
+    np.testing.assert_array_equal(I._sample(*args, custom), expected)
+
+
+def test_dvd_mixed_groups_at_large_byte_offsets():
+    # Frozen before grouping the texture lookup. Include a non-power-of-two
+    # pool, since DVD MIX uses the entire hash, unlike the CD's random byte.
+    for side, expected in [
+        (6000, "2a21fc20fdfe5f0a29b50364fba70d9e6d18a7315d1e067985a776aa086605a9"),
+        (12000, "2e673b0e1119b7d5a4e696075223a3f0cc7985cc22920479bc137d33ef6f6b30"),
+        (24000, "7acb4e0d0541195a3ce5322a8f048616f6589260f2490a11894049c9c1ee3050"),
+    ]:
+        design = np.broadcast_to((np.arange(side) % 5).astype(np.uint8)[:, None], (side, side))
+        q = I._sector_q(design, ["B9", "0001FF", "MIX:80,81,82", "RND", "AA"],
+                        180518.44, 5.59, .0001333, 2145149, 48, None)
+        assert hashlib.sha256(q.tobytes()).hexdigest() == expected
 
 
 def _check_cd_texture_identity(textures):
@@ -63,8 +103,14 @@ def _check_cd_texture_identity(textures):
 
 
 def test_cd_texture_identity():
-    for textures in [["AA", "0D", "92"], ["8B00", "AA", "4F92"], ["RND", "MIX:92,4F", "AA"]]:
-        _check_cd_texture_identity(textures)
+    before = cd.sector_layout()
+    try:
+        for mode in cd.SECTOR_LAYOUTS:
+            cd.set_sector_layout(mode)
+            for textures in [["AA", "0D", "92"], ["8B00", "AA", "4F92"], ["RND", "MIX:92,4F,31", "001122"]]:
+                _check_cd_texture_identity(textures)
+    finally:
+        cd.set_sector_layout(before)
 
 
 def test_preview_identity():

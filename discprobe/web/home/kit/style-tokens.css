@@ -1,0 +1,13 @@
+/* Shared by the app shell, its previews, and the learning pages. */
+:root {
+  --radius: 2px;
+  --font-body: "Archivo", system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --font-data: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-terminal: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --shadow-sheet: -14px 18px 40px rgb(40 30 15 / .16);
+  --shadow-terminal: 0 24px 60px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .06) inset;
+}
+
+:root[data-theme="dark"] {
+  --shadow-sheet: -14px 18px 40px rgb(0 0 0 / .4);
+}

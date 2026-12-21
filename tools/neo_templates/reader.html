@@ -44,7 +44,7 @@ body { margin: 0; color: var(--ink); font: 16px/1.5 var(--font); min-height: 100
 /* Darken the sheet image in night mode to keep the atlas text legible. */
 .paper::after { content: ""; position: absolute; inset: -40px; z-index: -1; pointer-events: none;
   border: 40px solid transparent; border-image: url(__NEO_PAPER_PAPER__) 120 fill / 40px / 20px stretch; }
-:root[data-theme="dark"] .paper::after { border-image-source: url(__NEO_PAPER_DARK__); filter: brightness(.40); }
+:root[data-theme="dark"] .paper::after { border-image-source: url(__NEO_PAPER_DARK__); }
 /* the baked drop shadow at full softness (its 60 px margin unscaled), moved lower left like newplan's paper (-.4 m, +.5 m) */
 .paper::before { content: ""; position: absolute; inset: -40px; z-index: -1; pointer-events: none; translate: -24px 30px;
   border: 40px solid transparent; border-image: url(__NEO_SHADOW_PAPER__) 120 fill / 120px / 60px stretch; }
@@ -282,7 +282,7 @@ const I18N = {
     atlasRoute: "我想自己挑纹理或做实验", atlasStep: "进图谱，先了解 δ、周期和纯度，再按机位找纹理。",
     codeRoute: "我是 agent 或者写程序", codeStep: "读字段说明和", examples: "查询示例", queryTitle: "查询示例",
     queryIntro: "在数据包目录运行这段 Python 代码，按纯度列出周期约 1 µm 的前五种单周期纹理。", readme: "看 README 中的其他查法",
-    evidence: "DVD 预览版。DP 色表用六张实拍色卡拟合。Neo 有 __NEO_CARD_SPECS__ 种候选有取色记录，__NEO_SHOW_SPECS__ 种用在实拍展示盘 SHOW-A 到 E 上（RITEKF1 DVD-R、GH70N，两组有重合）。另有 __NEO_MODEL_SPECS__ 种未匹配到这两组记录，显色用模型估计。CD 和蓝光暂无数据。",
+    evidence: "DVD 预览版。DP 色表用六张实拍色卡拟合。Neo 有 __NEO_CARD_SPECS__ 种候选有取色记录，__NEO_SHOW_SPECS__ 种用在实拍展示盘 SHOW-A 到 E 上（RITEKF1 DVD-R、GH70N，两组有重合）。另有 __NEO_MODEL_SPECS__ 种未匹配到这两组记录，显色用模型估计。实拍 83 种纹理，亮度只有预测的 62–68%，这里的颜色没有扣掉这个差距。CD 和蓝光暂无数据。",
     cardPhoto: "色卡实拍", showPhoto: "SHOW-D 实拍", characterPhoto: "眨眼角色卡实拍", evidenceList: "纹理清单",
     atlasTitle: "查纹理", tableHelp: "怎么读这张表",
     tableTerms: "δ 表示光源和相机的相对角度。周期是纹理沿轨道重复的间距，在同一个 δ 下决定主色。纯度是集中到目标周期的信号能量占比，越高主色通常越干净。选一个周期格或搜索纹理，就能查看候选。",
@@ -324,7 +324,7 @@ const I18N = {
     atlasRoute: "I want to pick textures or experiment", atlasStep: "Learn δ, period and purity, then look up textures for your setup.",
     codeRoute: "I'm an agent or writing code", codeStep: "Read the schema and", examples: "query examples", queryTitle: "Query examples",
     queryIntro: "Run this Python code from the data pack to list the five purest single-period textures near 1 µm.", readme: "Find more lookups in the README",
-    evidence: "DVD preview. DP fitted its colour table to six photographed test discs. Neo has __NEO_CARD_SPECS__ textures with colour samples and __NEO_SHOW_SPECS__ used on photographed SHOW-A–E discs (RITEKF1 DVD-R, GH70N, with overlap). For the __NEO_MODEL_SPECS__ unmatched textures, colour cues come from models. No CD or Blu-ray data yet.",
+    evidence: "DVD preview. DP fitted its colour table to six photographed test discs. Neo has __NEO_CARD_SPECS__ textures with colour samples and __NEO_SHOW_SPECS__ used on photographed SHOW-A–E discs (RITEKF1 DVD-R, GH70N, with overlap). For the __NEO_MODEL_SPECS__ unmatched textures, colour cues come from models. 83 textures filmed on a disc reached 62–68% of the predicted brightness; colours here do not include that gap. No CD or Blu-ray data yet.",
     cardPhoto: "Test disc photo", showPhoto: "SHOW-D photo", characterPhoto: "Character disc photos", evidenceList: "Texture evidence list",
     atlasTitle: "Look up textures", tableHelp: "How to read this table",
     tableTerms: "δ describes the angles of the light and camera. Period is the repeat spacing along the track and sets the main colour at a given δ. Purity is the share of signal power at the target period, so higher values usually give a cleaner colour. Pick a cell or search to see the candidates.",

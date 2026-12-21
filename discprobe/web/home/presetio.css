@@ -1,6 +1,7 @@
 .presetio-entry[hidden], .presetio[hidden] { display: none; }
 .presetio-entry { position: fixed; top: calc(var(--edge) + var(--row) + 8px); right: var(--edge); }
-:root:not([data-home="library"]) .presetio-entry { display: none; }
+/* the library's own tool: gone once a mode (calibrating a batch from the library, say) takes the page */
+:root:not([data-home="library"]) .presetio-entry, :root[data-mode]:not([data-mode=""]) .presetio-entry { display: none; }
 .presetio { position: fixed; inset: 0; z-index: 90; overflow: hidden; color: var(--ink); background: var(--paper);
   font: 30px / 1.5 var(--font); scrollbar-color: var(--rule-strong) transparent; }
 .presetio *, .presetio *::before, .presetio *::after { box-sizing: border-box; }
@@ -17,21 +18,21 @@
 .presetio [data-art="doc_envelope_shadow"] { transform-origin: 1440.95px 960.39px; }
 /* Both documents use the paper ink palette of the current theme. */
 :root[data-theme="dark"] .presetio .presetio-document {
-  --ink: #ece6d6; --ink-2: #ece6d6; --ink-3: #ece6d6; --rule: rgb(236 230 214 / .28); --rule-strong: rgb(236 230 214 / .5); }
-/* Night B: the sheet (and the compact page's paper) lies under the lamp and is light, so its words are ink; the
-   kraft envelope stays dark with light words. */
+  --ink: #ece6d6; --ink-2: #ece6d6; --ink-3: #ece6d6; --ink-3-text: #ece6d6; --rule: rgb(236 230 214 / .28); --rule-strong: rgb(236 230 214 / .5); }
+/* The sheet (and the compact page's paper) is the night's dark paper; the kraft envelope has its own dark and words. */
 :root[data-theme="dark"] .presetio [data-layer="doc_paper"],
-:root[data-theme="dark"] .presetio[data-compact="true"] .presetio-document { --paper: var(--lit-paper); --ink: var(--lit-ink); --ink-2: var(--lit-ink-2); --ink-3: var(--lit-ink-3); --rule: rgb(34 35 31 / .22); --copper: var(--lit-copper); --rule-strong: rgb(34 35 31 / .45); }
+:root[data-theme="dark"] .presetio[data-compact="true"] .presetio-document { --paper: var(--sheet); --ink: var(--sheet-ink); --ink-2: var(--sheet-ink-2);
+  --ink-3: var(--sheet-ink-3); --ink-3-text: var(--sheet-ink-3); --rule: var(--sheet-rule); --rule-strong: var(--sheet-rule-strong); }
 .presetio button { font: 600 30px / 1.35 var(--font); color: var(--ink); min-height: 76px; padding: 14px 24px; max-width: 100%;
-  border: 1.5px solid var(--rule-strong); border-radius: 4px; background: transparent; cursor: pointer; }
-.presetio button:hover { border-color: var(--copper); color: var(--copper); }
+  border: 1.5px solid var(--rule-strong); border-radius: var(--radius); background: transparent; cursor: pointer; }
+.presetio button:hover { border-color: var(--copper); color: var(--copper-text); }
 .presetio :focus-visible { outline: 3px solid var(--copper); outline-offset: 5px; }
 .presetio button:disabled { opacity: .45; cursor: default; color: var(--ink); border-color: var(--rule-strong); }
 .presetio .presetio-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .presetio .presetio-primary:disabled { color: var(--paper); }
 .presetio .presetio-primary:hover:not(:disabled) { background: var(--copper); border-color: var(--copper); color: var(--paper); }
 .presetio .presetio-close, .presetio-title { position: fixed; z-index: 2; top: var(--edge); margin: 0;
-  min-height: var(--row); padding: 12px 18px; border: 0; border-radius: 4px; background: var(--paper); color: var(--ink);
+  min-height: var(--row); padding: 12px 18px; border: 0; border-radius: var(--radius); background: var(--paper); color: var(--ink);
   font: 600 15px / 1.6 var(--font); box-shadow: var(--glass-edge), var(--glass-desk); }
 .presetio .presetio-close { right: var(--edge); }
 .presetio-title { left: var(--edge); display: flex; align-items: center; gap: .4em; }
@@ -52,11 +53,11 @@
 .presetio h3 { margin: 0; font-size: 46px; line-height: 1.2; font-weight: 800; font-stretch: 112%; overflow-wrap: anywhere; }
 .presetio p { margin: 24px 0; color: var(--ink-2); }
 .presetio label { color: var(--ink-2); font-size: 30px; }
-.presetio-drop { border: 1.5px dashed var(--rule-strong); border-radius: 4px; padding: 24px; margin: 20px 0 28px; }
+.presetio-drop { border: 1.5px dashed var(--rule-strong); border-radius: var(--radius); padding: 24px; margin: 20px 0 28px; }
 .presetio-drop[data-over="true"] { border-color: var(--copper); background: rgb(196 120 60 / .06); }
 .presetio-file { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 24px; cursor: pointer; }
 .presetio-file input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.presetio-pick { display: inline-flex; align-items: center; min-height: 76px; padding: 12px 24px; border-radius: 4px;
+.presetio-pick { display: inline-flex; align-items: center; min-height: 76px; padding: 12px 24px; border-radius: var(--radius);
   background: var(--ink); color: var(--paper); font: 600 30px / 1.35 var(--font); }
 .presetio-file:hover .presetio-pick { background: var(--copper); }
 .presetio-file:has(input:focus-visible) .presetio-pick { outline: 3px solid var(--copper); outline-offset: 5px; }
@@ -68,6 +69,7 @@
   background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 16px center / 8px 8px no-repeat,
               linear-gradient(-45deg, transparent 50%, currentColor 50%) right 8px center / 8px 8px no-repeat; }
 .presetio select option { color: #1d1b18; background: #ebe7e0; }
+:root[data-theme="dark"] .presetio select option { color: var(--sheet-ink); background: var(--sheet); }
 .presetio-row { padding: 28px 0; border-bottom: 1px solid var(--rule); }
 .presetio-row label { display: flex; gap: 20px; align-items: baseline; cursor: pointer; color: var(--ink); font-size: 32px; }
 .presetio-row input { accent-color: var(--copper); width: 30px; height: 30px; flex: none; translate: 0 4px; }
@@ -87,7 +89,7 @@
 .presetio-fields label:nth-child(5) { grid-column: 1 / -1; }
 .presetio-fields input { display: block; box-sizing: border-box; width: 100%; min-height: 64px; margin-top: 12px; padding: 12px;
   font: 26px / 1.35 var(--mono); font-variant-numeric: tabular-nums; background: transparent; color: var(--ink);
-  border: 1.5px solid var(--rule-strong); border-radius: 4px; }
+  border: 1.5px solid var(--rule-strong); border-radius: var(--radius); }
 .presetio-fields input[name="displayName"] { font-family: var(--font); }
 .presetio-fields select { font-size: 26px; min-height: 64px; }
 .presetio-fields input:disabled { opacity: .5; }
@@ -100,7 +102,7 @@
   padding: 24px; border: 0 solid transparent; border-image: url(newplan/paper_paper.webp) 120 fill / 46px / 12px stretch;
   box-shadow: var(--paper-desk); }
 :root[data-theme="dark"] .presetio[data-compact="true"] .presetio-paper { border-image-source: url(newplan/paper_dark.webp);
-  --ink: var(--lit-ink); --rule-strong: rgb(34 35 31 / .45); --copper: var(--lit-copper); }
+  --ink: var(--sheet-ink); --rule-strong: var(--sheet-rule-strong); }
 .presetio[data-compact="true"] .presetio-stage { position: static; width: auto; height: auto; transform: none !important; }
 .presetio[data-compact="true"] :is([data-art], .presetio-writing, [data-layer="bag"], [data-layer="sheets"], [data-layer="knob"], .presetio-led) { display: none; }
 .presetio[data-compact="true"] .presetio-document { position: static; width: auto; height: auto; transform: none !important; }

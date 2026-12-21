@@ -15,7 +15,7 @@ import os
 import re
 import sys
 
-from . import i18n, iso9660, mmc
+from . import burn_gate, i18n, iso9660, mmc
 
 RESULT_DIR = re.compile(r"^(?P<kind>[a-z]+)-(?:(?P<tag>.+)-)?(?P<stamp>\d{8}-\d{6})(?:_(?P<suffix>\d+))?$")
 PROG = "python -m discprobe"
@@ -45,7 +45,7 @@ MATCH_INFO_S = 24 * 3600    # how far from a measurement an `info` run can be an
 ALTERNATIVE_SPEEDS = {"dvd": ("3324", "5540", "11080"),
                       "cd": ("1411", "2822", "4234", "5645", "7056", "8467"),
                       "bd": ("8990", "17980", "35960")}
-RANDOM_SECTORS = {"dvd": 2295104, "cd": 359600}
+RANDOM_SECTORS = {"dvd": 2295104, "cd": burn_gate.cd_image_sectors()}
 # Spare room a random disc needs. CD: on a 359,847-sector disc 359,800 was refused and 359,600 went through.
 # DVD: the usual 2,295,104 has burned many times on 2,295,104-sector discs, so it only has to fit. A smaller
 # image for a smaller disc still leaves room: a 713,936-sector miniDVD refused its full count by 4 KB.
@@ -90,6 +90,11 @@ def _parsed(report: dict, key: str) -> dict:
     return (report.get(key) or {}).get("parsed") or {}
 
 
+def _correction_error(validation, default=None):
+    key = 'ladder_cv_rms_deg' if 'ladder_cv_rms_deg' in validation else 'repeat_cv_rms_deg'
+    return validation.get(key, default)
+
+
 class Result:
     def __init__(self, path: str, kind: str, tag: str | None, stamp: str):
         self.path, self.kind, self.tag = path, kind, tag or ""
@@ -126,6 +131,8 @@ class Result:
     def rungs(self) -> int:
         if checkpoint := self.summary.get('checkpoint'):
             return checkpoint['rungs']
+        if 'saved_rungs_min' in self.fit:
+            return self.fit['saved_rungs_min']
         try:
             with open(os.path.join(self.path, "targets.csv"), encoding="utf-8") as f:
                 return max(0, sum(1 for _ in f) - 1)
@@ -155,7 +162,7 @@ class Result:
             return ("r0_mm" in self.fit and not self.stopped and reached and self.zones() >= 5
                     and isinstance(r2, (int, float)) and not isinstance(r2, bool) and r2 >= 0.99)
         return ("u" in self.fit and not self.stopped and reached and self.rungs() >= MIN_RUNGS
-                and (self.fit.get('correction_validation', {}).get('repeat_cv_rms_deg', float('inf')) <= BAD_SIGMA_DEG
+                and (_correction_error(self.fit.get('correction_validation', {}), float('inf')) <= BAD_SIGMA_DEG
                      or self.fit.get("chi2_per_dof", 0) <= MAX_LATEST_CHI2))
 
     @property
@@ -173,7 +180,7 @@ class Result:
         local_use = radius_range is not None and self.fit.get('completion_status') in ('candidates_exhausted', 'partial_readable', 'coverage_incomplete')
         complete = self.geo_complete() or (local_use and 'u' in self.fit and not self.stopped and self.rungs() >= MIN_RUNGS)
         validation = self.fit.get('correction_validation')
-        sigma = validation.get('repeat_cv_rms_deg') if validation else self.sigma
+        sigma = _correction_error(validation) if validation else self.sigma
         return (complete and (sigma is None or sigma <= BAD_SIGMA_DEG)
                 and (radius_range is None or range_warning(self.fit, radius_range) is None)
                 and not self.drive_changed())
@@ -194,7 +201,7 @@ class Result:
             return "narrow span"
         validation = self.fit.get('correction_validation')
         if validation:
-            return 'good' if validation.get('repeat_cv_rms_deg', float('inf')) <= GOOD_SIGMA_DEG else 'usable'
+            return 'good' if _correction_error(validation, float('inf')) <= GOOD_SIGMA_DEG else 'usable'
         return "good" if self.sigma is not None and self.sigma <= GOOD_SIGMA_DEG and self.fit.get("chi2_per_dof", 0) <= 2 else "usable"
 
     def rotation(self) -> str | None:
@@ -214,9 +221,13 @@ class Result:
             if "u" not in f:
                 return "stopped before the first fit"
             state = "" if self.geo_complete() else "  (stopped early)"
+            if f.get('skipped_mm'):
+                state += f"  ({len(f['skipped_mm'])} skipped radius bands)"
             span = f.get("measured_span_mm") or ["?", "?"]
             if f.get('correction_validation'):
                 validation = f['correction_validation']
+                if 'ladder_cv_rms_deg' in validation:
+                    return geo_summary(f, self.rungs()) + state
                 return (f"{self.rungs()} rungs, corrected rms {validation['residual_rms_deg']:.2f} deg, "
                         f"repeat CV {validation['repeat_cv_rms_deg']:.2f} deg, {span[0]}-{span[1]} mm{state}")
             return (f"{self.rungs()} rungs, rms {f.get('residual_rms_deg', 0):.2f} deg, "
@@ -258,6 +269,21 @@ def latest_geo(media: str | None = None, out: str = "results", radius_range=None
     runs = [r for r in scan(out) if (r.geo_complete() or (radius_range is not None and r.reliable(radius_range)))
             and not r.simulated and (media is None or r.media == media)]
     return next((r for r in runs if r.reliable(radius_range)), runs[0] if runs else None)
+
+
+# The angles were measured but their correction cannot be used as it is: too few repeated points, or no pass from
+# the independent checks.
+UNUSABLE_CORRECTION = ('correction_unvalidated', 'correction_incomplete')
+
+
+def unusable_newer(chosen: Result | None, media: str | None = None, out: str = "results") -> Result | None:
+    """The newest real run after `chosen` whose angle correction is not usable, or None.
+
+    `latest` must not step back over it: the older run draws without that correction, the picture bends, and
+    nothing says why (a CD-R burned for nothing, Pioneer DVR-S21, 2026-12-15)."""
+    return next((r for r in scan(out) if r.kind == "geo" and not r.simulated and (media is None or r.media == media)
+                 and "u" in r.fit and r.fit.get("completion_status") in UNUSABLE_CORRECTION
+                 and (chosen is None or r.when > chosen.when)), None)
 
 
 def passed_over(chosen: Result, media: str | None = None, out: str = "results") -> int:
@@ -372,6 +398,16 @@ def install_blocker(geo_summary: str, allow_simulated: bool = False, radius_rang
     if "u" not in fit:
         return "this run has no geometry fit in its summary.json, so there is nothing to install."
     status = fit.get('completion_status', 'target_reached')
+    if status == 'correction_unvalidated':
+        validation = fit.get('correction_validation') or {}
+        if validation.get('probe_limit') == 'time' and not validation.get('independent_checks'):
+            return ("the radius range was measured, but the time for the angle correction ran out before any of its "
+                    "independent checks, so nothing shows that the correction is right. Measure again before installing a preset.")
+        return ("the radius range was measured, but the angle correction did not pass its independent checks. "
+                "Measure again before installing a preset.")
+    if status == 'correction_incomplete':
+        return ("the radius range was measured, but too few repeated points were read for the angle correction this "
+                "disc needs. Measure again before installing a preset.")
     if status != 'target_reached' and not (radius_range is not None and status in ('candidates_exhausted', 'partial_readable', 'coverage_incomplete')):
         return "this run exhausted its candidates before reaching the target; measure again before installing a preset."
     rungs = None
@@ -388,8 +424,11 @@ def install_blocker(geo_summary: str, allow_simulated: bool = False, radius_rang
     if chi2 is not None and chi2 > MAX_LATEST_CHI2:
         return (f"this run's fit leaves chi2/dof {chi2:.1f}; `results` already treats it as unusable, and a "
                 f"preset is not the place to try it.")
-    sigma = (_quality_number(validation, 'repeat_cv_rms_deg') if validation else
-             _quality_number(fit, "angle_sigma_measured_span_deg"))
+    if validation:
+        key = 'ladder_cv_rms_deg' if 'ladder_cv_rms_deg' in validation else 'repeat_cv_rms_deg'
+        sigma = _quality_number(validation, key)
+    else:
+        sigma = _quality_number(fit, "angle_sigma_measured_span_deg")
     if sigma is not None and sigma > BAD_SIGMA_DEG:
         return (f"this run is too noisy to rely on: angles are known to only {sigma:.2f} deg over the measured "
                 f"span ({_angle(sigma)}). Another speed usually helps; `results` lists what you have.")
@@ -453,6 +492,16 @@ def resolve_geo(value: str, media: str | None = None, out: str = "results", radi
     """--geo takes a summary.json, a geo result folder, or `latest`. Raises ValueError with what to do."""
     if value.lower() == "latest":
         r = latest_geo(media, out, radius_range=radius_range)
+        newer = unusable_newer(r, media, out)
+        if newer is not None:
+            message = (f"--geo latest: the newest measurement, {short(newer.path)}, has an angle correction that did not "
+                       f"pass its independent checks, so it is not used by itself.")
+            if r is not None:
+                message += (f" The one before it, {short(r.path)}, does not have that correction, and a picture drawn "
+                            f"from it can come out bent. Measure again, or name the run you want with --geo.")
+            else:
+                message += " Measure again, or name the run you want with --geo."
+            raise ValueError(message)
         if r is None:
             have = any(x.kind == "geo" for x in scan(out))
             partial = [x for x in scan(out) if x.kind == 'geo' and not x.simulated and
@@ -822,13 +871,20 @@ def after_geo(args, res: dict, out: str) -> list[str]:
     span = res.get("measured_span_mm") or [25.8, 54.4]
     correction = ""
     lines = []
+    if res.get('completion_status') == 'correction_unvalidated':
+        from .geo import resume_supported
+        if resume_supported(summary, media):
+            drive = f" --drive {args.drive}" if getattr(args, 'drive', None) else ""
+            return _state_lines(res, [
+                "The angle correction did not pass. Use the same disc and drive to finish the checks.",
+                f"  {PROG} geo{flag}{drive} --resume {short(out)}"], [])
     if res.get('completion_status') == 'coverage_incomplete':
-        from .coverage import assess_range, default_range
-        required = default_range(args.media, span)
-        missing = assess_range(res, required)['extrapolated_mm']
+        from .coverage import assess_range, default_range, readable_end, uncovered_gaps
+        required = default_range(args.media, span, readable_end(res))
+        missing = uncovered_gaps(res, assess_range(res, required))
         bands = ', '.join(f'{a:.3f}-{b:.3f}' for a, b in missing)
         lines = [f'Partial measurement: missing radii {bands} mm.']
-        if not res.get('varying_pitch'):
+        if not res.get('varying_pitch') and not res.get('skipped_mm'):
             drive = f" --drive {args.drive}" if args.drive else ""
             sim = f" --sim {args.sim}" if args.sim else ""
             lines += ["Keep the same disc in the same drive to measure the missing radii:",
@@ -837,8 +893,12 @@ def after_geo(args, res: dict, out: str) -> list[str]:
     if res.get('correction_file'):
         s = res['correction_validation']
         correction = ' --correction ' + short(os.path.join(out, res['correction_file']))
-        lines = ["Track pitch varies. Extra repeated points were measured and a smooth angle correction was saved.",
-                 f"Correction residual: rms {s['residual_rms_deg']:.3f} deg, max {s['residual_max_deg']:.3f} deg; repeat CV {s['repeat_cv_rms_deg']:.3f} deg.",
+        if 'ladder_cv_rms_deg' in s:
+            lines = ["The angle correction uses the original measurements and checks at new positions."]
+        else:
+            lines = ["Track pitch varies. Extra repeated points were measured and a smooth angle correction was saved.",
+                     f"Correction residual: rms {s['residual_rms_deg']:.3f} deg, max {s['residual_max_deg']:.3f} deg; repeat CV {s['repeat_cv_rms_deg']:.3f} deg."]
+        lines += [
                  f"Extra probing took {s['elapsed_s']:.1f} s. Thin radius intervals (mm): {s['thin_intervals_mm']}.",
                  f"Measured radius range: {span[0]}-{span[1]} mm. Outside measured intervals is extrapolation.",
                  "The correction is used automatically with this geometry. To disable extra probing on a new run, use geo --no-auto-correction.",
@@ -913,6 +973,14 @@ def after_geo(args, res: dict, out: str) -> list[str]:
                         "check it once with a burned straight line.",
                         "image and tiles do not take this result: they write a data track, which counts from another origin."]
     where = f"Put the picture in {os.getcwd()}, or give its full path (in quotes if it has spaces):"
+    if media == "bd":
+        # image and tiles write DVD and CD sectors; a Blu-ray picture is drawn in DiscImageStudio, and its
+        # preset is one pitch for the whole disc, so there is no fitted span to pass.
+        return lines + ["Next, export a DiscImageStudio Blu-ray preset and draw the picture in DiscImageStudio "
+                        "(image and tiles make DVD and CD images only):",
+                        f"  {PROG} disexport --media bd --geo {geo} --sectors {sectors} --output dis_preset.json",
+                        "  Enter the same --sectors in DiscImageStudio.",
+                        f"  {why}"]
     if media == "cd":
         return lines + ["Next, export a DiscImageStudio preset. CD has one more constant that timing cannot see, and fine",
                         "calibration there settles it on one more blank disc (the CD route in README.md):", *preset,
@@ -1063,7 +1131,7 @@ AFTER_BURN = ("How to look at it, not straight on, which only shows your own ref
               "  The burn failed or stopped: a DVD+R, DVD-R or CD-R can't be used again, so take a new blank. Failing again? Try another burn speed; slower is not always better.")
 
 
-# The web page's start-here guide (web/home/guidance.mjs) says the same four things in the same order.
+# The web page's start guide (web/home/guide.js) shows only the three discs; the disc goal here is the same.
 def tutorial_lines() -> list[str]:
     return ["Before you start, four things:",
             "  How the picture forms: the data side is a tight spiral of tracks, like a diffraction grating. Light on it spreads into a rainbow by angle,",
@@ -1164,6 +1232,11 @@ def after_cdprobe(project: str) -> list[str]:
     return [f"Next, open {short(project)} in DiscImageStudio and burn it, as it is, on a blank of the type to",
             "calibrate (lowest speed). Then measure the burned disc on the drive that reads it:",
             f"  {PROG} geo {drive_flag()} --media cd"]
+
+
+def bd_clv(run) -> bool:
+    """A Blu-ray run fitted from periods: radii only. One read at a constant rpm is an angle ladder."""
+    return run is not None and ((run.summary.get("fit") or {}).get("model") == "clv")
 
 
 def result_verdict(run, media="dvd"):
@@ -1395,7 +1468,9 @@ def workflow(media: str = "dvd", out: str = "results", notes: bool = True, *, dr
     if media == "bd" and geo is not None:
         sectors = _sectors_for(geo.summary, out)[0]
         commands = [("Export a DiscImageStudio Blu-ray preset (enter the same --sectors there; `info` on a blank disc gives the count):",
-                     f"{PROG} disexport --media bd --geo latest --sectors {sectors} --output dis_preset.json"),
+                     f"{PROG} disexport --media bd --geo latest --sectors {sectors} --output dis_preset.json")]
+        if bd_clv(geo):
+            commands += [
                     ("This preset carries the shape of the spiral, not its scale: the pitch is the 0.3200 um prior and "
                      "the inner radius rides on a timing offset the fit cannot see.", None),
                     ("Do not burn a picture with it yet. Calibrate against the disc first: one BD-R and one look at the "
@@ -1460,7 +1535,7 @@ def guide_lines(media: str = "dvd", out: str = "results", notes: bool = False) -
                   f"  {PROG} community --media {media}"]
     for note, command in plan.commands:
         lines += ([f"  {note}"] if notes and note else []) + ([f"  {command}"] if command else [])
-    if media == "bd" and plan.geo is not None:
+    if media == "bd" and bd_clv(plan.geo):
         lines += ["", "  This preset gives the shape of the spiral, not its scale (docs/MANUAL.md).",
                   "  Do not burn a picture with it: on one real BD the angle was off by 106 turns."]
     if sys.platform == "linux" and plan.timing is None:

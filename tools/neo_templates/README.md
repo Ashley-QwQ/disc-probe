@@ -51,6 +51,14 @@ These are distinct byte patterns within each group, including runner-ups. The tw
 The disc and drive for this evidence are RITEKF1 DVD-R and GH70N. Photos are tied to the recorded setups.
 [Download the matching pattern list](colour-evidence.csv).
 
+**Real discs come out darker than predicted.** In December 2026 we burned 156 patches of 83 atlas textures on a
+black-background showcase disc (SHOW-F) and filmed it. The model ranks the patches by brightness well (rank correlation
+0.91–0.93), but they reach only **62–68 %** of the predicted brightness, and 64 % on a second disc (SHOW-G). That
+prediction is scaled to the older textures on the test discs. The colours in the atlas and the A3 cards do not include
+this gap, so expect about a third less light when you pick a texture. Textures
+mixed half and half with the dark texture `A5` in 20 µm cells mostly keep about half their brightness, as expected, but
+5 of the 19 tried fell to 30–40 % of that. Burn a test before relying on a mix. All of this was seen on RITEKF1 DVD-R, a GH70N and the flash of an iPhone 17 Pro only.
+
 | | |
 |---|---|
 | Media | **DVD only.** There is no CD or Blu-ray data yet. |
@@ -64,10 +72,9 @@ The disc and drive for this evidence are RITEKF1 DVD-R and GH70N. Photos are tie
   empirical stopping rule, not a proof of optimality.
 - **Invisible textures are included.** Long periods and other settings that send their first order outside visible
   light in the design viewing poses (for example into the infrared) are recorded too, because someone may want them
-  later, say to use a disc as a reflective infrared mask. So far they are searched on a coarse grid only. A uniform
-  dense pass over the whole period range is planned after this run ends.
-- Later releases of this pack will carry newer snapshots. IDs stay the same; a better pattern for the same target
-  raises its `rev`.
+  later, say to use a disc as a reflective infrared mask. They were searched on a coarse grid only.
+- This DVD search run has ended. If a later search updates the pack, IDs stay the same; a better pattern for the same
+  target raises its `rev`.
 
 ## Why runner-ups are kept
 
@@ -91,10 +98,6 @@ blocks by the CPU refinement, plus measurements from earlier rounds and imported
 byte pattern. Whole-block measured patterns come first, in the same order the winner is
 chosen by, so rank 1 is always the published winner. Patterns with only a GPU estimate follow. Their purity is an
 approximation and the `basis` column says so.
-
-**Next version:** after this run ends, a uniform dense pass over the whole period range will replace this with a
-tolerance rule. A cell will keep every pattern whose purity is at least 80 % of the winner's, in the same period bin,
-with a risk no worse than the winner's. That means at least 8 and at most 16 patterns per cell.
 
 ## Colour is a job for the model, not for eyeballing a table
 

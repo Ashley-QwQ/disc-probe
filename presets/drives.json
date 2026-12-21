@@ -15,6 +15,14 @@
       "completion_sectors": 16,
       "evidence": "reporter scan: issue #33, 600/1200 DPI, corrected burn upright",
       "source": "https://github.com/Ashley-QwQ/disc-probe/issues/33"
+    },
+    {
+      "vendor": "HL-DT-ST",
+      "product": "DVDRAM GT32N",
+      "firmware": "1.00",
+      "completion_sectors": 16,
+      "evidence": "community check-disc photos, no scan: 6 phone photos (TDK DVD-R, CMC MAG. AM3) measured with completion 0 all peak at an along-track shift of 79-80 mm in a widened L scan, about one 16-sector block; not yet confirmed by a burn with 16",
+      "source": "community report on Discord, 2026-11-30"
     }
   ],
   "geo_read_speed": [

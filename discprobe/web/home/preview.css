@@ -11,8 +11,13 @@
 .ws.pv .col-r { display: grid; align-content: start; overflow-y: auto; overflow-x: hidden; }
 .ws.pv .col-r > * { min-width: 0; }
 .ws.pv .cv { left: calc(var(--edge) + 20px); }
-/* what the view shows, in one line, at the same place under the disc for every view */
-.ws.pv .cv-note { top: auto; bottom: 8px; left: 50%; transform: translateX(-50%); max-width: min(90%, 40em); white-space: normal; text-align: center; }
+/* Keep the view switch above the canvas and the caption clear of the zoom control. */
+.ws.pv .viewsw { top: 0; bottom: auto; }
+.ws.pv .zoomr { left: 0; }       /* no tool rail here to stand clear of */
+/* on the bottom line, between the zoom control and its mirror; preview.js arrange keeps the disc above it */
+.ws.pv .cv-note { top: auto; bottom: 6px; left: 50%; right: auto; transform: translateX(-50%); width: max-content;
+  max-width: min(calc(100% - 144px), 40em); max-height: none; white-space: normal; text-align: center; pointer-events: none;
+  background: color-mix(in srgb, var(--paper) 90%, transparent); }
 /* the checklist before burning: done is a tick in ink, what needs the person a copper dot, not known a ring */
 .pv-list ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .pv-list li { position: relative; padding-left: 18px; line-height: 1.35; }
@@ -25,8 +30,8 @@
 .pv-file .mono, .pv-more .mono, .pv-ctl output { font-family: var(--mono); font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pv-more summary { cursor: pointer; color: var(--ink-2); font-size: 15px; }
 .pv-more p { margin: 6px 0 0; overflow-wrap: anywhere; }
-.pv-err { color: var(--warn); }
-.col p.note.pv-warn { color: var(--warn); }
+.pv-err { color: var(--warn-text); }
+.col p.note.pv-warn { color: var(--warn-text); }
 .pv-ctl { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 15px; }
 .pv-ctl input { grid-column: 1 / -1; width: 100%; }
 .pv-ctl output { grid-column: 2; grid-row: 1; }
@@ -34,6 +39,7 @@
 /* progress: a thin bar, moving while the page is idle (.live) */
 .pv-bar { height: 6px; border-radius: 4px; background: var(--paper-2); overflow: hidden; }
 .pv-bar i { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--f)); transition: transform 250ms var(--ease); }
+:root[data-away] .pv-bar i { transition: none; }   /* index.html: back from the background, at the current value */
 .pv-bar i.indet { transform: scaleX(.3); animation: pv-indet 1.4s ease-in-out infinite; }
 @keyframes pv-indet { from { transform: translateX(-100%) scaleX(.3); } to { transform: translateX(100%) scaleX(.3); } }
 
@@ -45,7 +51,6 @@
 .pv-sun[hidden] { display: none; }
 
 /* Optical controls share the page's native controls; the prediction owns the dark stage. */
-.pv-looking .cv-note { max-width: 100%; white-space: normal; pointer-events: none; }
 .pv-looking .col-r { scrollbar-color: var(--rule-strong) var(--paper); }
 .pv-looking .pv-ctl { font-size: 16px; }
 .pv-looking .pv-ctl input { min-height: 28px; }
@@ -60,12 +65,12 @@
 .pv-sun:focus-visible, .pv-phone:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 @media (max-width: 760px) {
-  .ws.pv { --preview-top: calc(var(--top) + 42px); --preview-height: clamp(160px, 38dvh, 320px); }
+  .ws.pv { --preview-top: calc(var(--top) + 42px); --preview-height: clamp(200px, 46dvh, 380px); }
   .ws.pv .cv { top: var(--preview-top); left: var(--edge); right: var(--edge); bottom: auto; height: var(--preview-height); }
   .ws.pv .col-r { top: calc(var(--preview-top) + var(--preview-height) + 12px); left: var(--edge); right: var(--edge); width: auto; }
   .ws.pv .viewsw { max-width: 100%; flex-wrap: wrap; }
-  .ws.pv .viewsw button { padding-inline: 8px; font-size: 13px; }
-  .ws.pv .cv-note { margin-bottom: 0; padding: 4px 8px; font-size: 13px; }
+  .ws.pv .viewsw button { padding-inline: 8px; font-size: 13px; white-space: normal; }
+  .ws.pv .cv-note { left: auto; right: 0; transform: none; max-width: calc(100% - 68px); margin-bottom: 0; padding: 2px 6px; font-size: 12px; text-align: left; }
   :root[data-mode="preview"] .next { padding-inline: 12px; font-size: 16px; white-space: normal; text-align: left; }
   :root[data-mode="preview"] .next-why { position: absolute; bottom: 100%; right: 0; max-width: 100%; padding: 2px 8px; background: var(--paper); }
 }
@@ -93,7 +98,7 @@
 .pv-fold > summary::-webkit-details-marker { display: none; }
 .pv-fold > summary h3 { pointer-events: none; }
 .pv-fold:not([open]) > summary h3 { font-size: 15px; font-weight: 500; color: var(--ink-2); min-height: 28px; }
-.pv-fold:not([open]) > summary h3::after { content: "▸"; margin-left: 6px; color: var(--ink-3); }
+.pv-fold:not([open]) > summary h3::after { content: "▸"; margin-left: 6px; color: var(--ink-3-text); }
 .pv-now h3 { font-size: 19px; }
 .pv-now .pv-gen canvas { width: min(180px, 70%); }
 .pv-now .pv-bar { height: 8px; margin-top: 2px; }

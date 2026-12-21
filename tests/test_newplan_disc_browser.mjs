@@ -19,11 +19,14 @@ const edge = selectBrowser({legacy: ['KIT_TEST_BROWSER']});
 const profile = join(temp, 'edge');
 const cases = [
   {key: 'blank', lang: 'zh', theme: 'light', words: /空白盘.*RITEKF1/, disc: {kind: 'DVD-R Sequential', blank: true, mid: 'RITEKF1'}},
-  {key: 'rom', lang: 'en', theme: 'dark', words: /finalized \(DVD-ROM\).*Swap in a blank/, disc: {kind: 'DVD-ROM', blank: false, closed: true}},
-  {key: 'written', lang: 'zh', theme: 'dark', words: /已经刻过，尚未封盘.*换一张空白盘/, disc: {blank: false, closed: false}},
+  {key: 'rom', lang: 'en', theme: 'dark', words: /Finalized \(DVD-ROM\).*switch to a blank/, disc: {kind: 'DVD-ROM', blank: false, closed: true}},
+  {key: 'written', lang: 'zh', theme: 'dark', words: /已有内容，尚未封盘.*换空白盘/, disc: {blank: false, closed: false}},
   {key: 'rw', lang: 'en', theme: 'light', words: /rewritable disc has data.*Erase it/, disc: {blank: false, rewritable: true}},
   {key: 'empty', lang: 'en', theme: 'light', words: /No disc in the drive/, disc: {present: false, tray: 'empty'}},
   {key: 'tray-open', lang: 'zh', theme: 'dark', words: /光驱托盘开着/, disc: {present: false, tray: 'open'}},
+  // two drives, X: empty: the page reads X:, finds it empty and moves to Y:, which holds the blank
+  {key: 'second', lang: 'zh', theme: 'light', words: /空白盘.*RITEKF1/, drives: ['X:', 'Y:'], drive: 'Y:',
+   disc: {kind: 'DVD-R Sequential', blank: true, mid: 'RITEKF1'}},
 ];
 
 async function waitFor(probe, name) {
@@ -106,7 +109,7 @@ async function runScene(scenario, verify) {
     }, key + ': Lab server did not answer');
     assert.notEqual(new URL(url).port, '8765');
     const state = await fetch(new URL('/api/state', url)).then(r => r.json());
-    assert.deepEqual(state.drives.map(drive => drive.id), ['X:']);
+    assert.deepEqual(state.drives.map(drive => drive.id), scenario.drives ?? ['X:']);
     if (setupScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: setupScript});
     ({identifier: setupScript} = await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `
       localStorage.setItem('dp-theme', ${JSON.stringify(theme)});
@@ -130,8 +133,22 @@ async function runScene(scenario, verify) {
     await evaluate('document.getElementById("next").click()');
     await until(`document.documentElement.dataset.mode === "newplan" &&
       ${scenario.words}.test(document.querySelector(".np-disc-help")?.textContent)`, key + ': drive status missing');
+    // the title printed on the drive keeps within 86% of its face, in either language and at any size (review 20)
+    const face = `(() => { const t = document.querySelector('.np-title'), r = document.createRange(); r.selectNodeContents(t);
+      return r.getBoundingClientRect().width / (Math.max(innerWidth, innerHeight * 16 / 9) * 562 / 2560); })()`;
+    await evaluate('document.fonts.ready.then(() => 0)');
+    for (const step of ['', `document.getElementById('lang').click()`, `document.getElementById('lang').click()`]) {
+      if (step) await evaluate(step);
+      const share = await evaluate(face);
+      assert.ok(share > .5 && share <= .865, `${key}: the title takes ${share} of the drive's face`);
+    }
     const final = await fetch(new URL('/api/state', url)).then(r => r.json());
-    for (const [field, value] of Object.entries(scenario.disc)) assert.equal(final.drives[0].disc[field], value, key);
+    const holder = final.drives.find(drive => drive.id === (scenario.drive ?? 'X:'));
+    for (const [field, value] of Object.entries(scenario.disc)) assert.equal(holder.disc[field], value, key);
+    if (scenario.drive) {
+      assert.equal(final.drives.find(drive => drive.id === 'X:').disc.present, false, key + ': X: was read first');
+      assert.match(await evaluate('document.getElementById("drivebar-disc").textContent'), /^Y:/, key + ': drive bar follows Y:');
+    }
     const form = await evaluate(`({
       dial: document.querySelector('.np-face-text').textContent,
       batch: document.querySelector('.np-batch').placeholder,
@@ -140,8 +157,8 @@ async function runScene(scenario, verify) {
       lang: document.documentElement.lang.split('-')[0]
     })`);
     assert.deepEqual(form, {
-      dial: key === 'blank' ? 'DVD-R' : 'DVD+R',
-      batch: key === 'blank' ? 'RITEKF1 DVD-R' : 'History DVD+R',
+      dial: ['blank', 'second'].includes(key) ? 'DVD-R' : 'DVD+R',
+      batch: ['blank', 'second'].includes(key) ? 'RITEKF1 DVD-R' : 'History DVD+R',
       next: true, theme, lang,
     });
     await capture(`${key}-${theme}-${lang}-1440`);
@@ -247,6 +264,20 @@ async function verifyDeferred(url) {
 }
 
 async function verifyStarter({theme, lang}) {
+  await evaluate(`(() => {
+    const name = document.querySelector('.np-name');
+    name.value = '界'.repeat(257);
+    document.getElementById('next').click();
+  })()`);
+  assert.match(await evaluate('document.querySelector("#np-name-help").textContent'), /256/);
+  assert.equal(await evaluate('document.activeElement.matches(".np-name[aria-invalid=true]")'), true,
+    'B10 invalid work names stay on the new-work form');
+  await capture(`starter-b10-work-name-${lang}`);
+  await evaluate(`(() => {
+    const name = document.querySelector('.np-name');
+    name.value = '';
+    name.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
   await evaluate('document.querySelector(".np-cal-go").click()');
   await until(`document.documentElement.dataset.mode === 'cal' && !document.getElementById('next').disabled`, 'starter calibration entry');
   await evaluate('document.getElementById("next").click()');

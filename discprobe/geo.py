@@ -34,8 +34,10 @@ straight line. None of the Mode 2 data path's 108 + 206 frames apply here.
 from __future__ import annotations
 
 import csv
+from bisect import bisect_left, bisect_right
 import json
 import math
+import os
 from pathlib import Path
 import time
 
@@ -43,7 +45,7 @@ import numpy as np
 
 from . import analysis, geo_checkpoint, geo_speed, ui
 from .calib import SECTOR_BITS, CalLayout, theta
-from .coverage import RADIUS_TOL_MM, assess_range, default_range
+from .coverage import RADIUS_TOL_MM, assess_range, default_range, uncovered_gaps, wanted_range
 
 BD_SECTOR_PER_UNIT = 32           # a Blu-ray recording unit is 32 sectors, the way a DVD block is 16
 BD_SECTOR_BITS = 962136 / 32.0    # channel bits per Blu-ray sector
@@ -53,6 +55,11 @@ from .timing import READ_AHEAD_OFFSETS, READ_AHEAD_STOP, TimingProbe, read_ahead
 SAFE_DEG = 25.0
 TURN_ABORT_DEG = 90.0       # any rung this far from the refit means a likely whole-turn error
 CHI2_ABORT = 25.0           # healthy runs: 0.3-2 simulated, 0.27-0.64 on real discs
+CHI2_BEND_MAX_DEG = 20.0    # leave a wide margin before the whole-turn limit
+# Where to put the reference point when a whole-turn count went wrong from the default one, as fractions of
+# the readable span. On MyMedia DVD-R the default stopped at the third rung twice; ~0.435 of the disc
+# measured normally (Disc Studio, TS-L633B, 2026-11-28).
+TURN_RETRY_FRACTIONS = (0.435, 0.30, 0.60)
 MIN_SIGMA_DEG = 0.2         # floor on a target's phase uncertainty (systematics)
 # Reference period must match the settled one this closely. Each block's phases use
 # that block's own period fit, so this only rejects blocks where the speed jumped. The
@@ -81,6 +88,14 @@ MAX_COVERAGE_READS = 12     # rung attempts, including unsuccessful reads and re
 MAX_COVERAGE_SECONDS = 120
 MAX_DENSE_POINTS = 384      # distinct attempted LBAs, including independent checks
 MAX_DENSE_SECONDS = 4500    # stop starting drive reads after 75 minutes
+# An independent check between every CHECK_EVERY-th pair of neighbouring probes, and the share of the address
+# budget kept for them. At 0.7 mm every fifth pair would leave 10-13 checks, too few to judge a high-noise run, so
+# a DVD with leave-one-out refinement checks every third pair and keeps a quarter of the addresses (288 + 96).
+CHECK_EVERY = 5
+DVD_LOO_CHECK_EVERY = 3
+DENSE_POINTS_PER_FIRST = 2.4  # progress only: expected repeated points per first-round point, from simulation
+DENSE_LOO_POINTS_PER_FIRST = 1.04  # 2730 repeated points / 2619 first-round points in simulation (0.35 mm)
+DVD_LOO_POINTS_PER_FIRST = 1.15  # median over 18 simulated bent DVDs at 0.7 mm (1.04-1.39, 2026-12-05)
 READ_NOISE_WARN_DEG = 1.0
 CLV_RATIO_SLACK = 0.03      # one report's CLV was 0.3 % off the nominal radii, and a period read as twice the turn must not pass
 CAV_RATIO_SLACK = 0.05      # outer/inner periods must agree within 5 % for constant rotation
@@ -101,7 +116,7 @@ class Ladder:
                  max_targets=None, sigma_u=None, sigma_v=None, speed_kbs="default", ref_lba=None,
                  host_delay_ms=25.0, log=print, seed=1, media="dvd", chi2_abort=CHI2_ABORT, sectors=1,
                  read_offset_bytes: float = 0.0, state_check: bool = True, completion_sectors: int = 0,
-                 auto_correct: bool = True, resume=None):
+                 auto_correct: bool = True, resume=None, ref_fraction=None, skip_mm=()):
         self.media = media
         from .read_completion import sectors as check_completion
         self.completion_sectors = check_completion(completion_sectors)
@@ -110,7 +125,13 @@ class Ladder:
         self.state_check = state_check
         self.state = None
         self.auto_correct = auto_correct
+        # Leave-one-out refinement is the default; DISCPROBE_GEO_REFINE=slope restores the older slope rule.
+        self.refine_loo = os.environ.get('DISCPROBE_GEO_REFINE', 'loo') == 'loo'
+        self.free_mode = os.environ.get('DISCPROBE_GEO_FREE', 'off')
+        self.free_state = self.free_summary = None
         self.resume = resume
+        self._saved_fit = None
+        self._phase_shift = 0.
         self.checkpoint = None
         self.pending_identity_lbas = set()
         self.bend = None
@@ -121,6 +142,7 @@ class Ladder:
         self.prediction_checks = []
         self.progress_probe_done = 0
         self.progress_dense_budget = 0
+        self._dense_points_reserved = self._dense_points_planned = 0
         self._dense_deadline = None
         self.chi2_abort = chi2_abort
         self.read_offset_bytes = float(read_offset_bytes)
@@ -144,12 +166,16 @@ class Ladder:
         self.first_turns = (0.5, 1.5) if is_cd else FIRST_TURNS
         self.dev = dev
         self.ranges_arg = ranges
+        self.skip_mm = (resume[0]['fit'].get('skipped_mm', ()) if resume and
+                        (resume[0].get('_saved_probes') or {}).get('free_state') else skip_mm)
+        self.skipped_lbas = []
         self.prior = CalLayout(r0_mm=r0_mm, pitch_um=pitch_um, bit_nm=bit_nm)
         self.u0, self.v0 = self.prior.u0, self.prior.v0
         self.sig_u, self.sig_v = sigma_u * self.u0, sigma_v * self.v0
         self.reps = reps
         self.max_targets = max_targets
         self.ref_arg = ref_lba
+        self.ref_fraction = ref_fraction   # reference point as a fraction of the readable span
         self.log = log
         self.tp = TimingProbe(dev, log=lambda *_: None, reps=reps, speed_kbs=speed_kbs,
                               host_delay_ms=host_delay_ms, seed=seed, media=media, sectors=sectors, cd_audio=is_cd)
@@ -430,24 +456,57 @@ class Ladder:
                  residual_deg=target.get('residual_deg', target['unwrapped_deg'] - target['predicted_deg']),
                  sigma_deg=target['sigma_deg'])
 
-    def _coverage_assessment(self):
+    def _coverage_assessment(self, wanted=False):
         coverage = self.coverage()
         intervals = coverage['measured_intervals_mm']
         span = (intervals[0][0], intervals[-1][1]) if intervals else None
-        return assess_range({'coverage': coverage}, default_range(self.media, span))
+        fit = {'coverage': coverage}
+        assessment = assess_range(fit, (wanted_range if wanted else default_range)(
+            self.media, span, coverage['readable_end_mm']))
+        if self.skipped_lbas or coverage.get('identity_intervals_mm'):
+            missing = uncovered_gaps(fit, assessment)
+            assessment.update(extrapolated_mm=missing, covered=not missing)
+        return assessment
+
+    def _without_skips(self, ranges):
+        if not self.skipped_lbas:
+            return ranges
+        from .reserved import exclude_ranges
+        return exclude_ranges(ranges, self.skipped_lbas, self.block, margin=0)
 
     def _repair_ranges(self, gaps):
         """Extend the default random-data search only as far as the picture needs."""
         if self.ranges_arg or self.auto_ranges is not None:
             return
-        from .content import is_random
         tp = self.tp
         radius = lambda lba: float(self._fit_radius(self._n_end(lba)))
+        self._free_empty_slots(lambda a: any(lo <= radius(a) <= hi for lo, hi in gaps)
+                               and not any(lo <= a < hi for lo, hi in self.skipped_lbas))
+        lo, hi = self.base_range
+        for a, z in gaps:
+            # Limit any expansion to the edge of the requested annulus, with a
+            # small buffer for changes in the fit. Every new rung is content-checked.
+            if a < radius(lo):
+                lo = max(0, min(lo, self._lba_at_radius(a - .03)))
+            if z > radius(hi - self.block):
+                hi = min(tp.last_lba + 1, max(hi, self._lba_at_radius(z + .03) + self.block))
+        self.ranges = [(a, z) for a, z in self._without_skips(tp.safe_ranges([(lo, hi)], self.completion_sectors))
+                       if z - a > 64]
+
+    def _free_empty_slots(self, wanted):
+        """Lift the guard from identity slots that hold no record and read as plain random data.
+
+        A measurement disc made without an identity record leaves its slots as random data. On a CD
+        the guard around each slot is about 0.3 mm wide, so without this the slots at a third and two
+        thirds of the disc could never be covered (a user's DH16AFSH, 2026-11-24). Blu-ray is untried.
+        `wanted(lba)` says which slots to look at."""
+        from .content import is_random
+        tp = self.tp
         empty = {c['lba'] // self.block * self.block for c in
                  (tp.summary.get('disc_identity') or {}).get('copies', [])
-                 if self.media == 'dvd' and c['status'] == 'missing'}
+                 if self.media in ('dvd', 'cd') and c['status'] == 'missing'}
         for a, z in tp.reserved_lba[:]:
-            if a not in empty or not any(lo <= radius(a) <= hi for lo, hi in gaps):
+            if a not in empty or not wanted(a):
                 continue
             # A successful identity read without a header is only a candidate.
             # Check the whole block is random before removing its metadata guard.
@@ -457,15 +516,6 @@ class Ladder:
                 self.pending_identity_lbas.add(a)
         if 'reserved_lba' in tp.summary:
             tp.summary['reserved_lba'] = list(tp.reserved_lba)
-        lo, hi = self.base_range
-        for a, z in gaps:
-            # Limit any expansion to the edge of the requested annulus, with a
-            # small buffer for changes in the fit. Every new rung is content-checked.
-            if a < radius(lo):
-                lo = max(0, min(lo, self._lba_at_radius(a - .03)))
-            if z > radius(hi - self.block):
-                hi = min(tp.last_lba + 1, max(hi, self._lba_at_radius(z + .03) + self.block))
-        self.ranges = [(a, z) for a, z in tp.safe_ranges([(lo, hi)], self.completion_sectors) if z - a > 64]
 
     def _lba_at_radius(self, radius):
         bit = self.prior.bit_nm * 1e-6
@@ -498,7 +548,7 @@ class Ladder:
 
     def _fill_coverage(self, retry_lbas=()):
         """Repair only missing intervals. Keep an honest partial result at either limit."""
-        missing = self._coverage_assessment()['extrapolated_mm']
+        missing = self._coverage_assessment(wanted=True)['extrapolated_mm']
         if not missing and not retry_lbas:
             return
         self.progress_stage = 'reading missing radii'
@@ -518,6 +568,8 @@ class Ladder:
         if missing:
             self.completion_status = 'coverage_incomplete'
             self.log('Missing radii (mm): ' + ', '.join(f'{a:.3f}-{z:.3f}' for a, z in missing))
+        elif short := self._coverage_assessment(wanted=True)['extrapolated_mm']:
+            self.log('Not reached for the check disc (mm): ' + ', '.join(f'{a:.3f}-{z:.3f}' for a, z in short))
 
     def _repair_rungs(self, retry_lbas=()):
         from .content import is_random
@@ -525,7 +577,7 @@ class Ladder:
         pending = iter(lba for lba in retry_lbas if lba not in tried and self._allowed(lba) == lba
                        and self._sigma_pred_deg(self._n_end(lba)) < SAFE_DEG)
         for _ in range(MAX_COVERAGE_READS):
-            assessment = self._coverage_assessment()
+            assessment = self._coverage_assessment(wanted=True)
             lba = next(pending, None)
             if (lba is None and assessment['covered']) or time.monotonic() >= self.tp.coverage_deadline:
                 break
@@ -570,6 +622,7 @@ class Ladder:
     def _resume_ladder(self):
         source, targets = self.resume
         old = source['fit']
+        saved = source.get('_saved_probes')
         checkpoint = source.get('checkpoint')
         tp = self.tp
         observed = tp.summary.get('identity') or {}
@@ -584,28 +637,47 @@ class Ladder:
                 abs(self.T * 1000 / old['period_ms'] - 1) > PERIOD_TOL):
             raise RuntimeError('put the same measurement disc back in the original drive at the original speed')
         self.u, self.v, self.c = old['u'], old['v'], math.radians(old['c_deg'])
-        restore = [float(self._fit_radius(self._n_end(t['lba']))) for t in targets if self._allowed(t['lba']) != t['lba']]
+        locations = [t['lba'] for t in targets]
+        if saved:
+            free = saved.get('free_state')
+            if free:
+                self.refine_loo = free['refine_loo']
+                for m in free['screen'] + ([free['first']] if free['first'] else []):
+                    if self._n_end(m['lba']) != m['n']:
+                        raise RuntimeError('The saved angle measurements are incomplete or invalid.')
+                    locations.append(m['lba'])
+            if any(self._n_end(m['lba']) != m['n'] for m in saved['independent_checks'] +
+                   [p[k] for p in saved['points'] for k in ('first', 'again')]) or any(
+                    abs(self._fit_radius(self._n_end(p['lba'])) - p['radius_mm']) > .001 for p in saved['points']):
+                raise RuntimeError('The saved angle measurements are incomplete or invalid.')
+            locations.extend(p['lba'] for p in saved['points'] + saved['independent_checks'])
+            locations.extend(old['coverage']['measured_lbas'])
+        restore = [float(self._fit_radius(self._n_end(l))) for l in locations if self._allowed(l) != l]
         if restore:
             self._repair_ranges([(r - .001, r + .001) for r in restore])
-        if self.ref != old['reference_lba'] or any(self._allowed(t['lba']) != t['lba'] for t in targets):
+        if self.ref != old['reference_lba'] or any(self._allowed(l) != l for l in locations):
             raise RuntimeError('the readable area changed; recheck this disc before measuring')
         # For older discs with no identity record, compare several measured
         # phases across the disc in addition to capacity, MID and reader.
         targets = [{**t, 'n': self._n_end(t['lba'])} for t in targets]
         indexed = sorted(targets, key=lambda t: t['lba'])
+        if saved and not indexed:  # A shared run can lack the original targets.csv.
+            indexed = sorted((p['first'] for p in saved['points']), key=lambda t: t['lba'])
         anchors = [indexed[i] for i in dict.fromkeys((0, len(indexed) // 2, len(indexed) - 1))]
         if checkpoint and checkpoint.get('sentinels'):
             anchors = checkpoint['sentinels']
         self.progress_stage = 'checking the previous measurement'
         self.progress_total = (len(targets) + 2 * len(anchors)) * self.reps
         self.sentinels = anchors
-        self.check_state(reps=self.reps)
+        self.check_state(reps=self.reps, align=bool(saved))
         if self.state['verdict'] == 'changed' or any(
                 p['phase_again_deg'] is None or abs(p['change_deg']) > max(STATE_TOL_DEG, STATE_SIGMAS * p['sigma_deg'])
                 for p in self.state['points']):
             raise RuntimeError('the saved check points did not match; put the same measurement disc back in the original drive')
         self.pending_identity_lbas.difference_update(t['lba'] for t in targets)
         self.targets = targets
+        if saved:
+            return self._resume_correction(old, saved)
         if len(targets) >= len(self.first_turns):
             self.fit()
         self.completion_status = 'target_reached'
@@ -637,6 +709,44 @@ class Ladder:
         self.check_state(reps=self.reps)
         self.progress_finished = True
         return self.result()
+
+    def _resume_correction(self, old, saved):
+        # Keep the original base geometry exactly. Refitting rounded CSV rows
+        # would change the meaning of every saved phi, especially at the rim.
+        from .varpitch import Bend
+        self._saved_fit = dict(old)
+        self.free_state = saved.get('free_state')
+        self.probes = saved['points']
+        self.probe_failures = saved['failed']
+        self.correction_checks = saved['independent_checks']
+        self.failed_candidates = list(old.get('failed_candidates') or [])
+        self.prediction_checks = old['coverage'].get('prediction_checks', [])
+        for t in self.targets:
+            t['model_deg'] = math.degrees(self._predict(t['n']))
+            t['residual_deg'] = t['unwrapped_deg'] - t['model_deg']
+        if self.targets:
+            self.bend = Bend(self._fit_radius([t['n'] for t in self.targets]),
+                             [t['residual_deg'] for t in self.targets], [t['sigma_deg'] for t in self.targets])
+        else:
+            # Coverage is the union of rungs, reference and repeated probes.
+            # Coincident addresses can only reduce this lower bound.
+            self._saved_fit['saved_rungs_min'] = len(set(old['coverage']['measured_lbas'])
+                                                    - {self.ref} - {p['lba'] for p in self.probes})
+        self.completion_status = 'target_reached'
+        self.dense_correction()
+        if self.completion_status == 'target_reached':
+            if self.failed_candidates or self.probe_failures:
+                self.completion_status = 'partial_readable'
+            elif not self.ranges_arg and not self._coverage_assessment()['covered']:
+                self.completion_status = 'coverage_incomplete'
+        self.check_state(reps=self.reps)
+        self.progress_finished = True
+        return self.result()
+
+    def _aligned(self, m):
+        if m is not None and self._phase_shift:
+            return dict(m, phase_deg=(m['phase_deg'] - self._phase_shift) % 360)
+        return m
 
     def _random_parts(self, ranges):
         """Leave out what isn't random data (see content.py); a disc of random data keeps the default range."""
@@ -671,6 +781,8 @@ class Ladder:
         self.started = time.monotonic()
         tp = self.tp
         tp.setup()
+        if self.media == "dvd" and getattr(tp, "family", None) == "cd":   # or the CD's turns are counted with a DVD's bit length
+            raise RuntimeError("this disc is a CD, but the command has DVD settings. Add --media cd and run it again.")
         self.audio = self.media == "cd" and tp.audio
         if self.audio:
             self.log(f"CD-DA track: READ CD, origin at the end of each sector in the burned audio stream, "
@@ -691,6 +803,26 @@ class Ladder:
         else:
             self.ranges = [(int(last * 0.03), int(last * 0.85))]
         self.base_range = self.ranges[0]
+        if self.skip_mm:
+            merged = []
+            for a, b in sorted(self.skip_mm):
+                if merged and a <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], b)
+                else:
+                    merged.append([a, b])
+            if any(not self._radius(0) < a < b < self._radius(last) or b - a > 5.1 + 1e-9
+                   for a, b in merged):
+                raise RuntimeError('skipped bands must be inside the recorded area and at most 5.1 mm wide')
+            self.skip_mm = merged
+            blocks = range(0, last + self.block + 1, self.block)
+            self.skipped_lbas = [(bisect_left(blocks, a, key=self._radius) * self.block,
+                                  bisect_right(blocks, b, key=self._radius) * self.block)
+                                 for a, b in merged]
+            self.ranges = self._without_skips(self.ranges)
+        if self.ranges_arg and self.media in ('dvd', 'cd') and not self.audio:
+            # An explicit range skips the coverage repair, so a measurement disc burned without an identity
+            # record kept two holes in it and image refused the run (Disc Studio, 2026-11-28).
+            self._free_empty_slots(lambda a: any(lo <= a < hi for lo, hi in self.ranges))
         if getattr(tp, 'reserved_lba', []) or tp.summary.get('random_label'):
             self.ranges = tp.safe_ranges(self.ranges, self.completion_sectors)
         if not self.ranges_arg and not self.audio and self.media == "dvd":
@@ -701,7 +833,8 @@ class Ladder:
         if self.ref_arg is not None:
             self.ref = self._allowed(self.ref_arg)
         else:
-            mid = (min(a for a, _ in self.ranges) + max(b for _, b in self.ranges)) // 2
+            first, end = min(a for a, _ in self.ranges), max(b for _, b in self.ranges)
+            mid = (first + end) // 2 if self.ref_fraction is None else first + int((end - first) * self.ref_fraction)
             if not any(a <= mid < b for a, b in self.ranges):
                 # The middle falls in a gap (e.g. between texture rings): take the centre of the
                 # nearest range, not its edge, so the first rungs have room on both sides.
@@ -799,7 +932,9 @@ class Ladder:
                         self.completion_status = 'unwrap_ambiguous'
                         raise RuntimeError('no safe bridge for ambiguous whole-turn prediction')
                     lba = closer
-                if lba in tried or abs(lba - nearest) < self.block:
+                # A bridge one block from the nearest rung halves back onto itself: it was just refused,
+                # and measuring it again would loop for ever (found by a whole-turn Monte Carlo).
+                if lba in tried or lba == bridge_to or abs(lba - nearest) < self.block:
                     self.completion_status = 'unwrap_ambiguous'
                     raise RuntimeError('no closer bridge for ambiguous whole-turn prediction')
                 sig[lba] = self._sigma_pred_deg(self._n_end(lba))
@@ -827,7 +962,14 @@ class Ladder:
             previous = (self.u, self.v, self.c, self.bend)
             self._add(m, pred)
             self.fit()
-            if previous[3] is None and self.bend is not None:
+            worst = max(abs(x['residual_deg']) for x in self.targets)
+            innovation = abs(m['unwrapped_deg'] - pred)
+            # A poor flat fit with small residuals can ask for the same closer checks as a detected bend.
+            chi2_bend = (self.refine_loo and self.auto_correct and self.bend is None
+                         and self.chi2_dof > self.chi2_abort and worst < CHI2_BEND_MAX_DEG
+                         and innovation <= TURN_ABORT_DEG
+                         and len(np.unique(np.round(self._fit_radius([t['n'] for t in self.targets]), 1))) >= 4)
+            if previous[3] is None and (self.bend is not None or chi2_bend):
                 # A distant rung can absorb an entire wrong turn into u/v while
                 # leaving a small residual (especially on CD). Do not let that
                 # first suspicious rung teach the spline its own turn count.
@@ -857,13 +999,13 @@ class Ladder:
             # A wrong whole-turn count is partly absorbed by u and v, so the new rung itself can
             # look fine; it shows as an exploding chi2 and large residuals elsewhere. Stop rather
             # than fit through it (simulated: chi2/dof jumps from ~1 to ~360 at the bad rung).
-            worst = max(abs(x["residual_deg"]) for x in self.targets)
-            innovation = abs(m['unwrapped_deg'] - pred)
             if (self.bend is None and (self.chi2_dof > self.chi2_abort or worst > TURN_ABORT_DEG)) or innovation > TURN_ABORT_DEG:
                 self.completion_status = "unwrap_ambiguous"
                 raise RuntimeError(f"after the rung at LBA {lba}: chi2/dof {self.chi2_dof:.1f}, worst residual "
                                    f"{worst:.1f} deg; a whole-turn count is probably wrong, so the fit was stopped")
             self._emit_point(m)
+        if self.skipped_lbas and self.completion_status == 'candidates_exhausted':
+            self.completion_status = 'target_reached'  # prove coverage below, even if the smaller area ran out of rungs
         check_coverage = self.media in ('dvd', 'cd') and not self.ranges_arg and self.completion_status == 'target_reached'
         if check_coverage:
             self._fill_coverage()
@@ -884,10 +1026,66 @@ class Ladder:
         self.progress_finished = True
         return result
 
+    def _dense_plan(self):
+        """First-round spacing (mm), check cadence and the addresses kept for checks."""
+        from .varpitch import PROBE_GAP_MM, DVD_LOO_PROBE_GAP_MM
+        if self.media == 'dvd' and self.refine_loo:
+            return DVD_LOO_PROBE_GAP_MM, DVD_LOO_CHECK_EVERY, MAX_DENSE_POINTS // 4
+        return PROBE_GAP_MM, CHECK_EVERY, MAX_DENSE_POINTS // 6
+
+    def _range_index(self, lba):
+        """Which readable span a probe belongs to. _allowed aligns down to the block, so the first probe can sit
+        up to a block before the span's start (LBA 22512 for a span from 22519 on a simulated DVD)."""
+        for i, (a, z) in enumerate(self.ranges):
+            if a - a % self.block <= lba < z:
+                return i
+        return None
+
     def _reserve_dense_progress(self):
+        """Reserve the reads the dense probes are expected to take: every point is read twice, and about
+        one in CHECK_EVERY (DVD_LOO_CHECK_EVERY) gets an independent check. Rounds that plan more points add them (_extend_dense_progress).
+        Reserving the worst case (MAX_DENSE_POINTS) made the page say two hours left and then jump from
+        about half way to 99 % when the probes ended (three users, alpha.1129-1130)."""
         if not self.progress_dense_budget:
-            self.progress_dense_budget = 2 * MAX_DENSE_POINTS * self.reps
+            if self.free_state or (self.free_mode == 'on' and not self._saved_fit and self.media != 'bd'):
+                from .geo_free import CHECKS, reserve
+                reserve(self, CHECKS)
+                return
+            first = self._dense_first_points()
+            # Refinement rounds usually add more points than the first round has: simulated bent discs went
+            # from 97 to about 230, and users saw about an hour. Reserving the first round alone made the
+            # time left grow from 20 minutes to 50 while the probes ran.
+            gap, _, kept = self._dense_plan()
+            if not self.refine_loo:
+                points_per_first = DENSE_POINTS_PER_FIRST
+            else:
+                points_per_first = DVD_LOO_POINTS_PER_FIRST if kept == MAX_DENSE_POINTS // 4 else DENSE_LOO_POINTS_PER_FIRST
+            points = min(MAX_DENSE_POINTS - kept, round(first * points_per_first))
+            self._dense_points_reserved, self._dense_points_planned = points, first
+            self.progress_dense_budget = self._dense_reads(points)
             self.progress_total += self.progress_dense_budget
+
+    def _dense_reads(self, points):
+        # Two reads per point, and an independent check between every k-th pair of neighbours: ceil((p - 1) / k).
+        every = self._dense_plan()[1]
+        return (2 * points + max(0, points + every - 2) // every) * self.reps
+
+    def _extend_dense_progress(self, points):
+        """Add reads only once the planned points pass what was reserved."""
+        before = max(self._dense_points_reserved, self._dense_points_planned)
+        self._dense_points_planned += points
+        extra = self._dense_reads(max(before, self._dense_points_planned)) - self._dense_reads(before)
+        self.progress_dense_budget += extra
+        self.progress_total += extra
+
+    def _dense_first_points(self):
+        """How many radii the first round of dense probes plans, as dense_correction spaces them."""
+        gap, _, kept = self._dense_plan()
+        n = 0
+        for a, z in self.ranges:
+            lo, hi = (float(self._fit_radius(self._n_end(l))) for l in (a, z - self.block))
+            n += max(2, math.ceil((hi - lo) / gap) + 1)
+        return min(n, MAX_DENSE_POINTS - kept)
 
     def _dense_read(self, lba, label):
         # A command already in flight still returns normally. Check before
@@ -896,18 +1094,99 @@ class Ladder:
             raise _DenseDeadlineReached
         return self.tp._measure(lba, label)
 
+    def _dense_refinement_mask(self, points):
+        from .varpitch import refinement_mask
+
+        if not self.refine_loo:
+            return refinement_mask(points)
+        # Keep all four neighbours on the same readable span as the omitted point.
+        mask = np.zeros(len(points) - 1, dtype=bool)
+        spans = np.array([-1 if (i := self._range_index(p['lba'])) is None else i for p in points])
+        for i in range(len(self.ranges)):
+            local = np.flatnonzero(spans == i)
+            if len(local) >= 5:
+                first, last = local[0], local[-1]
+                mask[first:last] |= refinement_mask(points[first:last + 1], loo=True)
+        return mask
+
+    def _dense_edge_midpoints(self, pts, at_radius, probe_gap):
+        """Halve the first and last interval of each readable span once. Leave-one-out refinement needs two
+        neighbours on each side, so it never refines them, and repeat CV only scores the probed radii: on a
+        steep inner bend (simulated I218, 100 us jitter) the smoothing spline swung 68 deg between the first two
+        probes 0.7 mm apart while both probes fitted (2026-12-05)."""
+        extra = set()
+        for i in range(len(self.ranges)):
+            local = [p for p in pts if self._range_index(p['lba']) == i]
+            if len(local) < 2:
+                continue
+            for left, right in ((local[0], local[1]), (local[-2], local[-1])):
+                if right['radius_mm'] - left['radius_mm'] > probe_gap * .6:
+                    extra.add(at_radius((left['radius_mm'] + right['radius_mm']) / 2))
+        return extra
+
+    def _dense_queue(self, queue, slots, every, first_round, at_radius):
+        """Fit pairs and their single-read checks into the remaining measurement slots.
+
+        The queue is in reverse order. Preserve both ends of each readable span,
+        distributing cuts over the as yet unread part of the first pass.
+        """
+        counts = [0] * len(self.ranges)
+        for p in self.probes:
+            counts[self._range_index(p['lba'])] += 1
+        groups = [[] for _ in counts]
+        for lba in reversed(queue):
+            groups[self._range_index(lba)].append(lba)
+            if not first_round:  # decide one refinement at a time
+                break
+        sizes = list(map(len, groups))
+
+        def cost():
+            return 2 * sum(sizes) + sum(math.ceil((n + k - 1) / every) for n, k in zip(counts, sizes))
+
+        if cost() <= slots:
+            return queue
+        if not first_round:
+            return []
+        # Once the plan cannot fit, leave one pair in hand for fluctuations.
+        while cost() > slots - 2:
+            choices = [i for i, k in enumerate(sizes) if k > (1 if counts[i] else 2)]
+            if not choices:
+                break
+            sizes[max(choices, key=lambda i: sizes[i] / len(groups[i]))] -= 1
+        if cost() > slots:
+            return []
+        result = []
+        for group, k in zip(groups, sizes):
+            if k == len(group):
+                result.extend(group)
+                continue
+            lo, hi = (float(self._fit_radius(self._n_end(l))) for l in (group[0], group[-1]))
+            if k == 1:
+                result.append(group[-1])
+            else:
+                result.extend(at_radius(r) for r in np.linspace(lo, hi, k))
+        return sorted(set(result), reverse=True)
+
     def dense_correction(self):
-        """Independent repeated, radius-spaced probes; refine steep residual intervals."""
-        from .varpitch import PROBE_GAP_MM, MIN_PROBE_GAP_MM, repeated_spline, refinement_mask
+        """Independent repeated, radius-spaced probes followed by local refinement."""
+        from .varpitch import LOO_ERROR_DEG, MIN_CHOICE_CHECKS, MIN_PROBE_GAP_MM, repeated_spline, robust_choice
+        from statistics import median
         from scipy.interpolate import BSpline
         start = time.monotonic()
         deadline = start + MAX_DENSE_SECONDS
-        # Keep one sixth of the address budget for independent checks.
-        max_repeated = MAX_DENSE_POINTS - MAX_DENSE_POINTS // 6
+        gap_mm, check_every, kept = self._dense_plan()
+        # Keep part of the address budget for independent checks.
+        max_repeated = MAX_DENSE_POINTS - kept
         limit = None
+        durations = []
+        reduced = unfinished = False
         starting_work = self.progress_probe_done
         self._reserve_dense_progress()
-        self.log('Track pitch varies: measuring extra points and choosing a smooth correction from repeat reads.')
+        adaptive = bool(self.free_state) or self.free_mode == 'on'
+        if adaptive:
+            self.correction_deadline = deadline
+        if not adaptive:
+            self.log('Track pitch varies: measuring extra points and choosing a smooth correction from repeat reads.')
         self.progress_stage = 'measuring angle correction'
         b = self.prior.bit_nm * 1e-6
 
@@ -915,8 +1194,9 @@ class Ladder:
             nonlocal limit
             last_period = self.T
             self._dense_deadline = deadline
+            before = time.monotonic()
             try:
-                result = self._measure_retry(lba)
+                result = self._aligned(self._measure_retry(lba))
             except _DenseDeadlineReached:
                 self.progress_current = 0
                 self.T = last_period  # a settle retry may have cleared it
@@ -924,6 +1204,7 @@ class Ladder:
                 return None
             finally:
                 self._dense_deadline = None
+            durations.append(time.monotonic() - before)
             self.progress_probe_done += self.reps
             return result
 
@@ -931,21 +1212,56 @@ class Ladder:
             n = math.pi * ((r / b) ** 2 - self.u ** 2) / self.v
             step = self._n_end(self.ref + self.block) - self.n_ref
             return self._allowed(self.ref + round((n - self.n_ref) / step) * self.block)
+        if adaptive:
+            from . import geo_free
+            if geo_free.attempt(self, measure, start, deadline, durations):
+                return
+            if not self.free_state and self.media != 'bd' and len(self.targets) >= 6:
+                self.free_state = dict(full=True, screen=[], first=None, refine_loo=self.refine_loo)
+            self.free_summary = dict(decision='full', reason='bd' if self.media == 'bd' else 'insufficient_evidence')
+            self.log('More measurements are needed to check this disc. Measuring the full range.')
+            geo_free.reserve(self, self._dense_reads(self._dense_first_points()) // self.reps)
         pending = set()
         for a, z in self.ranges:
             lo, hi = (float(self._fit_radius(self._n_end(l))) for l in (a, z - self.block))
-            pending.update(at_radius(r) for r in np.linspace(lo, hi, max(2, math.ceil((hi - lo) / PROBE_GAP_MM) + 1)))
-        done = set()
+            pending.update(at_radius(r) for r in np.linspace(lo, hi, max(2, math.ceil((hi - lo) / gap_mm) + 1)))
+        done = {p['lba'] for p in self.probes}
+        if self._saved_fit:
+            # Old checks must never become training data, even on a new grid.
+            existing = sorted(done)
+            done.update(m['lba'] for m in self.correction_checks)
+            if self.free_state:
+                done.update(m['lba'] for m in self.free_state['screen'])
+            max_repeated = min(MAX_DENSE_POINTS, max_repeated + len(self.correction_checks))
+            for left, right in zip(existing, existing[1:]):
+                if self._fit_radius(self._n_end(right)) - self._fit_radius(self._n_end(left)) <= gap_mm * 1.1:
+                    pending = {l for l in pending if not left < l < right}
+            total = len(self.probes) + len(pending - done)
+            spent = (2 * len(self.probes) + len(self.correction_checks)) * self.reps
+            remaining = max(0, self._dense_reads(total) - spent)
+            self.progress_total += remaining - self.progress_dense_budget
+            self.progress_dense_budget = remaining
         pts = []
-        for _ in range(5):
-            pending -= done
-            for lba in sorted(pending):
-                if time.monotonic() >= deadline:
+        for cycle in range(5):
+            queue = sorted(pending - done, reverse=True)
+            while queue:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     limit = 'time'
                     break
                 if len(done) >= max_repeated:
                     limit = 'points'
                     break
+                if not self._saved_fit and len(durations) >= 4 and self.media in ('cd', 'dvd'):
+                    seconds = median(durations[-5:])
+                    if seconds > 0:
+                        shorter = self._dense_queue(queue, int(remaining / seconds), check_every, cycle == 0, at_radius)
+                        if not shorter:
+                            reduced = True
+                            break
+                        reduced |= len(shorter) < len(queue)
+                        queue = shorter
+                lba = queue.pop()
                 done.add(lba)
                 pair = []
                 for repeat in range(2):
@@ -968,20 +1284,32 @@ class Ladder:
                 if len(pair) == 2:
                     self.probes.append({'lba': lba, 'radius_mm': float(self._fit_radius(pair[0]['n'])),
                                         'first': pair[0], 'again': pair[1]})
+                    if adaptive and self.checkpoint:
+                        self.checkpoint.save(self)
             pts = sorted(self.probes, key=lambda p: p['radius_mm'])
-            pending = set()
-            if limit or len(pts) < 2:
+            if self._saved_fit:
                 break
-            for i in np.flatnonzero(refinement_mask(pts)):
+            if cycle == 0:
+                unfinished = bool(queue) and reduced
+            pending = set()
+            if queue or limit or len(pts) < 2:
+                break
+            for i in np.flatnonzero(self._dense_refinement_mask(pts)):
                 left, right = pts[i:i + 2]
                 gap = right['radius_mm'] - left['radius_mm']
-                same_range = any(a <= left['lba'] <= right['lba'] < z for a, z in self.ranges)
+                span = self._range_index(left['lba'])
+                same_range = span is not None and span == self._range_index(right['lba'])
                 if same_range and gap > MIN_PROBE_GAP_MM * 2:
                     pending.add(at_radius((left['radius_mm'] + right['radius_mm']) / 2))
+            if self.media == 'dvd' and self.refine_loo:   # the other paths keep their earlier sampling
+                pending |= self._dense_edge_midpoints(pts, at_radius, gap_mm)
             if not pending:
                 break
+            self._extend_dense_progress(min(len(pending - done), max(0, max_repeated - len(done))))
         if len(pts) < 8:
             self.completion_status = 'correction_incomplete'
+            if self.free_mode == 'shadow':
+                self.free_summary = dict(decision='full', estimated_reads_saved=0)
             self._finish_dense_progress(starting_work, limit, len(done), start)
             self.log('Too few repeated points for an angle correction; keep this as a partial measurement.')
             return
@@ -990,16 +1318,23 @@ class Ladder:
                                         [p['again']['phi_deg'] for p in pts],
                                         [max(p['first']['sigma_deg'], p['again']['sigma_deg']) for p in pts])
         radii = np.array([p['radius_mm'] for p in pts])
-        gaps = [[float(a), float(z)] for a, z in zip(radii, radii[1:]) if z - a > PROBE_GAP_MM * 1.1]
+        gaps = [[float(a), float(z)] for a, z in zip(radii, radii[1:]) if z - a > gap_mm * 1.1]
         curve = BSpline(spline['t'], spline['c'], spline['k'])
         stats.update(points=len(pts), elapsed_s=time.monotonic() - start, thin_intervals_mm=gaps,
                      largest_gap_mm=float(np.max(np.diff(radii))),
                      peak_to_peak_deg=float(np.ptp(curve(np.linspace(radii[0], radii[-1], 1000)))))
         # New radii are independent of spline fitting and of repeat CV. They test
         # interpolation, whereas a repeat at an existing radius only tests noise.
-        check_lbas = {at_radius((a + z) / 2) for a, z in zip(radii[:-1:5], radii[1::5])}
-        check_lbas -= done
-        for lba in sorted(check_lbas):
+        # Each readable span gets its own checks, so a small island is not left to its neighbours' count.
+        planned = {}
+        for i in range(len(self.ranges)):
+            local = [p['radius_mm'] for p in pts if self._range_index(p['lba']) == i]
+            wanted = {at_radius((a + z) / 2) for a, z in zip(local[:-1:check_every], local[1::check_every])} - done
+            if wanted:
+                planned[i] = wanted
+        previous = {m['lba'] for m in self.correction_checks}
+        check_lbas = set().union(*planned.values(), previous)
+        for lba in sorted(check_lbas - previous):
             if time.monotonic() >= deadline:
                 limit = 'time'
                 break
@@ -1009,15 +1344,48 @@ class Ladder:
             done.add(lba)
             m = measure(lba)
             if limit == 'time':
+                done.discard(lba)   # the deadline stopped this check before its reads finished: not read
                 break
             if m is None:
                 self.probe_failures.append({'lba': lba, 'reason': 'independent check failed'})
                 continue
+            self.correction_checks.append(m)
+            if adaptive and self.checkpoint:
+                self.checkpoint.save(self)
+        for m in self.correction_checks:
             r = float(self._fit_radius(m['n']))
             base = math.degrees(theta(m['n'], self.u, self.v) - theta(self.n_ref, self.u, self.v) + self.c)
             expected = base - float(curve(r))
             error = (m['phase_deg'] - expected + 180) % 360 - 180
-            self.correction_checks.append(dict(m, radius_mm=r, error_deg=error))
+            m.update(radius_mm=r, error_deg=error)
+        # Probes that scatter more than their stated noise: let the checks choose a smoother curve (varpitch).
+        # Otherwise nothing changes, byte for byte. A failure here must not lose the measurement: keep the current curve.
+        try:
+            choice = robust_choice(radii, [p['first']['phi_deg'] for p in pts], [p['again']['phi_deg'] for p in pts],
+                                   [max(p['first']['sigma_deg'], p['again']['sigma_deg']) for p in pts], spline,
+                                   [(m['radius_mm'], m['error_deg'], m['sigma_deg']) for m in self.correction_checks])
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError) as exc:
+            self.log(f'Robust correction check failed ({exc}); kept the current curve.')
+            choice = None
+        if choice is not None:
+            record = choice['record']
+            if choice['spline'] is not spline:
+                chosen = BSpline(choice['spline']['t'], choice['spline']['c'], choice['spline']['k'])
+                for m in self.correction_checks:   # errors stay relative to the saved curve
+                    at = m['radius_mm']
+                    m['error_deg'] = (m['error_deg'] - float(curve(at)) + float(chosen(at)) + 180) % 360 - 180
+                mean = np.array([(p['first']['phi_deg'] + p['again']['phi_deg']) / 2 for p in pts])
+                record.update(current_residual_rms_deg=stats['residual_rms_deg'],
+                              current_peak_to_peak_deg=stats['peak_to_peak_deg'])
+                spline, curve = choice['spline'], chosen
+                stats.update(residual_rms_deg=float(np.sqrt(np.mean((mean - curve(radii)) ** 2))),
+                             residual_max_deg=float(np.max(abs(mean - curve(radii)))),
+                             peak_to_peak_deg=float(np.ptp(curve(np.linspace(radii[0], radii[-1], 1000)))))
+            stats['robust_choice'] = record
+            self.log(f"Probe noise is above its stated {record['stated_sem_deg']:.3f} deg (neighbours "
+                     f"{record['neighbour_sem_deg']:.3f}, repeats {record['repeat_sem_deg']:.3f}); "
+                     + (f"kept the current curve: {record['reason']}." if 'reason' in record else
+                        f"independent checks chose the {record['chosen']} curve."))
         errors = [m['error_deg'] for m in self.correction_checks]
         stats['independent_checks'] = len(errors)
         stats['independent_rms_deg'] = float(np.sqrt(np.mean(np.square(errors)))) if errors else None
@@ -1025,7 +1393,40 @@ class Ladder:
         stats['elapsed_s'] = time.monotonic() - start
         if limit:
             stats['probe_limit'] = limit
-        if not errors or stats['independent_rms_deg'] > max(.5, 2 * np.median([m['sigma_deg'] for m in self.correction_checks])):
+        checked = {self._range_index(m['lba']) for m in self.correction_checks}
+        unread = len(check_lbas - done)   # planned checks that the time or address limit left out
+        unchecked = [[float(self._fit_radius(self._n_end(a))), float(self._fit_radius(self._n_end(z - self.block)))]
+                     for i, (a, z) in enumerate(self.ranges) if i in planned and i not in checked]
+        stats.update(checks_planned=len(check_lbas), checks_not_read=unread, unchecked_spans_mm=unchecked)
+        if self._saved_fit and previous:
+            # New checks must not dilute a failed group. It can pass on a
+            # better curve, but must meet the same RMS limit on its own.
+            prior = self._saved_fit.get('correction_validation') or {}
+            n = prior.get('failed_check_count', len(previous))
+            old_rms = np.sqrt(np.mean(np.square(errors[:n])))
+            if old_rms > max(.5, 2 * np.median([m['sigma_deg'] for m in self.correction_checks[:n]])):
+                stats['failed_check_count'] = n
+        # A shortened pass needs enough checks to compare curves. Reject gaps
+        # wider than two nominal steps and bends that still need refinement:
+        # omitting one point would move the local chord by over the LOO floor.
+        sparse = False
+        if reduced:
+            sparse = len(errors) < MIN_CHOICE_CHECKS
+            for i in range(len(self.ranges)):
+                x = np.array([p['radius_mm'] for p in pts if self._range_index(p['lba']) == i])
+                if len(x) < 2 or np.any(np.diff(x) > 2 * gap_mm + .002):
+                    sparse = True
+                    break
+                y = curve(x)
+                chord = y[:-2] + (y[2:] - y[:-2]) * np.diff(x)[:-1] / (x[2:] - x[:-2])
+                if np.any(abs(y[1:-1] - chord) > LOO_ERROR_DEG):
+                    sparse = True
+                    break
+        if (not errors or unread or unchecked or sparse or unfinished or 'failed_check_count' in stats
+                or (self._saved_fit and limit and pending - done)
+                or stats['independent_rms_deg'] > max(.5, 2 * np.median([m['sigma_deg'] for m in self.correction_checks]))):
+            # A check the limits left out, or a span with no successful check, is not validation: the outer
+            # radii could stay unchecked while the inner checks pass (stress test, 2026-12-05).
             self.completion_status = 'correction_unvalidated'
         self.correction = {'kind': 'angle-correction', 'spline': spline,
                            'radius_valid_mm': [float(radii[0]), float(radii[-1])],
@@ -1033,13 +1434,20 @@ class Ladder:
                            'meaning': 'picture phi(r), degrees counter-clockwise; track angle is base minus phi',
                            'validation': stats}
         self._finish_dense_progress(starting_work, limit, len(done), start)
+        if self.free_mode == 'shadow':
+            from .geo_free import shadow
+            self.free_summary = shadow(self)
+        elif adaptive:
+            geo_free.check_sharp(self, curve)
         self.log(f"Angle correction: {len(pts)} repeated points, rms {stats['residual_rms_deg']:.3f} deg, "
                  f"max {stats['residual_max_deg']:.3f} deg; repeat CV {stats['repeat_cv_rms_deg']:.3f} deg, "
                  f"{stats['elapsed_s']:.1f} s. Thin intervals: {gaps}")
 
     def _finish_dense_progress(self, starting_work, limit, points, start):
+        self.correction_deadline = None
         self.progress_total -= self.progress_dense_budget - (self.progress_probe_done - starting_work)
         self.progress_dense_budget = 0
+        self._dense_points_reserved = self._dense_points_planned = 0
         if limit:
             elapsed = time.monotonic() - start
             if limit == 'time':
@@ -1084,17 +1492,26 @@ class Ladder:
             self.log("Check points read: " + ", ".join(f"{self._radius(s['lba']):.1f} mm" for s in self.sentinels)
                      + " (read again at the end)")
 
-    def check_state(self, reps=None) -> None:
+    def check_state(self, reps=None, *, align=False) -> None:
         b = self.prior.bit_nm * 1e-6
         sem = lambda x: x.get("sem_deg") if x.get("sem_deg") is not None else x["sigma_deg"]
         self.log("Reading the check points again, to see that the drive stayed in one state...")
         self.progress_stage = "reading check points again"
+        if align:
+            # A reload can rotate all phases together. Estimate one rotation,
+            # unwrapping about the first anchor even at the +/-180 boundary.
+            reads = [self._measure_retry(s['lba'], reps) for s in self.sentinels]
+            if all(reads):
+                delta = [m['phase_deg'] - s['phase_deg'] for s, m in zip(self.sentinels, reads)]
+                weights = [1 / max(1e-6, sem(s)**2 + sem(m)**2) for s, m in zip(self.sentinels, reads)]
+                self._phase_shift = delta[0] + float(np.average((np.array(delta) - delta[0] + 180) % 360 - 180,
+                                                               weights=weights))
         out = []
         for s in self.sentinels:
             e = {"lba": s["lba"], "radius_mm": round(b * math.sqrt(self.u ** 2 + self.v * s["n"] / math.pi), 2),
                  "phase_first_deg": s["phase_deg"], "phase_again_deg": None, "period_first_ms": s["period_ms"]}
             count = reps or SENTINEL_REPS * self.reps
-            m = self._measure_retry(s["lba"], count)
+            m = self._aligned(reads[len(out)] if align else self._measure_retry(s["lba"], count))
             self.progress_checks_done += count
             if m is not None:
                 e.update(phase_again_deg=m["phase_deg"],
@@ -1123,6 +1540,16 @@ class Ladder:
                       "mean_sigma_deg": None if mean_sigma is None else round(mean_sigma, 3)}
 
     def result(self) -> dict:
+        if self._saved_fit:
+            rep = dict(self._saved_fit, coverage=self.coverage(), completion_status=self.completion_status,
+                       state_check=self.state, period_ms=self.T * 1e3 if self.T else None,
+                       elapsed_s=time.monotonic() - self.started)
+            if self.correction:
+                rep.update(correction_validation=self.correction['validation'], correction_file='correction.json')
+            else:
+                rep.pop('correction_file', None)
+                rep.pop('correction_validation', None)
+            return rep
         rep = _report(self.u, self.v, self.cov, (self.u, self.v), self.prior, None)
         if self.media == 'dvd' and self.completion_sectors:
             rep['completion_sectors'] = self.completion_sectors
@@ -1193,6 +1620,8 @@ class Ladder:
         b_mm = self.prior.bit_nm * 1e-6
         r_of = lambda n: b_mm * math.sqrt(self.u ** 2 + self.v * n / math.pi)
         rep["measured_span_mm"] = [round(r_of(lo), 3), round(r_of(hi), 3)]
+        if self.skip_mm:
+            rep['skipped_mm'] = self.skip_mm
         radii = sorted(r_of(n) for n in n_meas)
         gap = max(zip(radii, radii[1:]), key=lambda p: p[1] - p[0]) if len(radii) > 1 else (radii[0], radii[0])
         rep["largest_gap_mm"] = [round(gap[0], 2), round(gap[1], 2)]
@@ -1229,6 +1658,8 @@ class Ladder:
     def coverage(self):
         """Measured islands and holes, not a claim that all intervening radii were checked."""
         good = sorted({self.ref} | {t['lba'] for t in self.targets} | {p['lba'] for p in self.probes})
+        if self._saved_fit:
+            good = sorted(set(good).union(self._saved_fit['coverage']['measured_lbas']))
         failed = sorted(set(getattr(self, 'failed_candidates', [])) |
                         {p['lba'] for p in self.probe_failures} | self.pending_identity_lbas)
         # Failed candidates partition readable islands, even when both outer edges succeeded.
@@ -1247,6 +1678,10 @@ class Ladder:
         intervals = [[radius(g[0]), radius(g[-1])] for g in islands]
         gaps = [[radius(a), radius(z)] for a, z in zip(good, good[1:])]
         return dict(measured_intervals_mm=intervals, measured_lbas=good,
+                    **({'skipped_intervals_mm': [[radius(a - self.block), radius(z)] for a, z in self.skipped_lbas]}
+                       if self.skipped_lbas else {}),
+                    **({'identity_intervals_mm': [[radius(a - self.block), radius(z)] for a, z in identity]}
+                       if (identity := self._identity_gaps()) else {}),
                     failed=[{'lba': x, 'reason': 'no stable measurement'} for x in failed],
                     requested_intervals_mm=[[radius(a), radius(z - self.block)] for a, z in self.ranges],
                     edge_margins_mm=[radius(good[0]) - radius(min(a for a, z in self.ranges)),
@@ -1255,10 +1690,53 @@ class Ladder:
                     gaps_mm=gaps, model_bias='not bounded between samples; smoothness assumed',
                     covariance='conditional on constant pitch; excludes model bias',
                     prediction_checks=self.prediction_checks,
-                    independent_check_lbas=[p['lba'] for p in self.correction_checks])
+                    independent_check_lbas=[p['lba'] for p in self.correction_checks],
+                    readable_end_mm=self._readable_end_mm())
+
+    def _identity_gaps(self):
+        """Gaps between ranges left only by the guard around a disc identity slot that holds a record.
+
+        Every guard is at least 3000 sectors a side: a tenth of a millimetre on a DVD, but about 0.3 mm on
+        a CD, where the slots at a third and two thirds left holes of 0.6 mm and 0.5 mm. No reading can
+        go into them, so every CD or DVD measurement disc burned with an identity record stopped as
+        coverage_incomplete (a user's CD-RW, 2026-12-08). Like a skipped band, such a gap counts as
+        covered only when readings were taken at both of its edges (coverage.drawable_intervals)."""
+        tp = getattr(self, 'tp', None)
+        copies = ((getattr(tp, 'summary', None) or {}).get('disc_identity') or {}).get('copies') or []
+        # A slot with no record is read through instead (_free_empty_slots), as before.
+        slots = [s for s in getattr(tp, 'reserved_lba', None) or []
+                 if any(s[0] <= c.get('lba', -1) < s[1] and c.get('status') != 'missing' for c in copies)]
+        if not slots:
+            return []
+        from .reserved import exclude_ranges
+        guard = max(3000, tp.sectors + self.block + self.completion_sectors)   # as timing.safe_ranges
+        ranges = sorted(self.ranges)
+        gaps = []
+        for (_, start), (end, _) in zip(ranges, ranges[1:]):
+            inside = [s for s in slots if start <= s[0] and s[1] <= end]
+            # Nothing but the slots' own guards may lie in the gap: not a skipped band, a label or
+            # non-random data. Ranges are block-aligned and drop pieces of 64 sectors or less.
+            left = exclude_ranges([(start, end)], inside, self.block, guard)
+            if (inside and sum(z - a for a, z in left) <= 64 + self.block
+                    and not any(a < end and start < z for a, z in self.skipped_lbas)):
+                gaps.append((start, end))
+        return gaps
+
+    def _readable_end_mm(self):
+        """Radius of the outermost sector this disc lets the ladder read: the recorded end, less guards."""
+        whole = [(0, self.tp.last_lba + 1)]
+        safe = getattr(self.tp, 'safe_ranges', None)       # stand-in probes without reserved areas lack it
+        ends = [z for a, z in (safe(whole, self.completion_sectors) if safe else whole) if z - a > 64]
+        return float(self._fit_radius(self._n_end(max(ends) - self.block))) if ends else None
 
     def output_summary(self, fit, stopped):
         source = self.tp.summary
+        extra = {}
+        if self.free_summary:
+            extra['geo_free'] = self.free_summary
+        if self.free_state and (stopped or self.completion_status == 'correction_unvalidated'):
+            extra['free_resume'] = dict(free_state=self.free_state, targets=self.targets, points=self.probes,
+                                        failed=self.probe_failures, independent_checks=self.correction_checks)
         return {"fit": fit, "cache": source.get("cache"),
                 "setup": source.get("setup"), "identity": source.get("identity"),
                 "set_cd_speed": source.get("set_cd_speed"),
@@ -1267,7 +1745,7 @@ class Ladder:
                 "args": source.get("args"),
                 **{k: source[k] for k in ('random_label', 'disc_identity', 'reserved_lba') if k in source},
                 **({"simulated": True} if source.get("simulated") else {}),
-                **({"stopped": stopped} if stopped else {})}
+                **({"stopped": stopped} if stopped else {}), **extra}
 
 
 def retryable_read_stop(reason):
@@ -1281,14 +1759,20 @@ def resume_supported(summary, media):
     checkpoint = summary.get('checkpoint')
     stopped = summary.get('stopped')
     status = fit.get('completion_status', 'target_reached')
-    if checkpoint:
+    dense = (status == 'correction_unvalidated' and fit.get('varying_pitch') and fit.get('correction_file')
+             and (fit.get('coverage') or {}).get('measured_lbas'))
+    if summary.get('free_resume'):
+        resumable = status in ('interrupted', 'correction_unvalidated')
+    elif checkpoint:
         resumable = bool(checkpoint.get('targets'))
     elif stopped:
         resumable = status == 'interrupted' and retryable_read_stop(stopped)
     else:
-        resumable = status in ('target_reached', 'coverage_incomplete', 'partial_readable')
-    return (resumable and media in ('dvd', 'cd') and fit.get('media', 'dvd') == media
-            and (checkpoint or not (fit.get('varying_pitch') or fit.get('correction_file')))
+        resumable = bool(dense) or status in ('target_reached', 'coverage_incomplete', 'partial_readable')
+    return (resumable and (summary.get('free_resume') or
+                           (not fit.get('skipped_mm') and not (summary.get('args') or {}).get('skip_mm')))
+            and media in ('dvd', 'cd') and fit.get('media', 'dvd') == media
+            and (checkpoint or dense or summary.get('free_resume') or not (fit.get('varying_pitch') or fit.get('correction_file')))
             and (fit.get('state_check') or {}).get('verdict') != 'changed'
             and all(isinstance(fit.get(k), (int, float)) and math.isfinite(fit[k])
                     for k in ('u', 'v', 'c_deg', 'period_ms', 'reference_lba'))
@@ -1301,8 +1785,39 @@ def resume_source(path, media):
     summary = json.loads(source.read_text(encoding='utf-8'))
     if not resume_supported(summary, media):
         raise ValueError('this geometry cannot be continued; check rotation and measure the disc again')
+    summary.pop('_saved_probes', None)
+    if summary.get('free_resume'):
+        from .geo_free import restore
+        return restore(summary)
     if summary.get('checkpoint'):
         return summary, [{**t, 'lba': int(t['lba'])} for t in summary['checkpoint']['targets']]
+    if summary['fit'].get('completion_status') == 'correction_unvalidated':
+        saved = json.loads(source.with_name('probes.json').read_text(encoding='utf-8'))
+        stats = summary['fit'].get('correction_validation') or {}
+        try:
+            points, checks = saved['points'], saved['independent_checks']
+            saved.setdefault('failed', [])
+            addresses = {p['lba'] for p in points + checks}
+            if (len(points) < 8 or len(addresses) != len(points) + len(checks)
+                    or len(points) != stats.get('points', len(points))
+                    or ('failed_check_count' in stats and not 0 < stats['failed_check_count'] <= len(checks))
+                    or len(checks) != stats.get('independent_checks', len(checks))):
+                raise ValueError
+            for p in points:
+                if not math.isfinite(p['radius_mm']):
+                    raise ValueError
+                for m in (p['first'], p['again']):
+                    if m['lba'] != p['lba'] or not math.isfinite(m['phi_deg']):
+                        raise ValueError
+            for m in checks + [p[k] for p in points for k in ('first', 'again')]:
+                if (not isinstance(m['lba'], int) or m['sigma_deg'] <= 0 or
+                        not all(math.isfinite(m[k]) for k in ('n', 'phase_deg', 'sigma_deg', 'period_ms'))):
+                    raise ValueError
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise ValueError('The saved angle measurements are incomplete or invalid.') from None
+        summary['_saved_probes'] = saved
+        if not source.with_name('targets.csv').exists():
+            return summary, []
     targets = []
     with (source.parent / 'targets.csv').open(encoding='utf-8') as stream:
         for row in csv.DictReader(stream):
@@ -1314,6 +1829,8 @@ def resume_source(path, media):
             target.update(lba=int(row['lba']), used=int(row['used']),
                           unwrapped_deg=phase + 360 * round((target['unwrapped_deg'] - phase) / 360))
             targets.append(target)
+    if not targets and summary.get('_saved_probes'):
+        return summary, []
     if len(targets) < 6:
         raise ValueError('too few saved targets to continue geometry')
     if summary.get('stopped'):
@@ -1344,7 +1861,8 @@ def write_outputs(ladder: Ladder, out_dir: str, stopped: str | None = None) -> N
         geo_checkpoint.write_json(folder / 'correction.json', ladder.correction)
         geo_checkpoint.write_json(folder / 'probes.json', {
             'points': ladder.probes, 'failed': ladder.probe_failures,
-            'independent_checks': ladder.correction_checks})
+            'independent_checks': ladder.correction_checks,
+            **({'selection_checks': ladder.free_state['screen']} if ladder.free_state and ladder.free_state['screen'] else {})})
     if stopped:
         res['completion_status'] = ('unwrap_ambiguous' if 'whole-turn' in stopped else 'interrupted')
     writer.write_events(ladder.tp)

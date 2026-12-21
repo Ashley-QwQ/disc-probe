@@ -24,6 +24,8 @@ def test_handshake_smoke():
     assert not api.check_manifest(manifest)
     assert not api.api_matches('2.0', manifest['required_api'])
     assert api.version_payload()['core_version'] == __version__
+    cores = api.version_payload()['job_cores']
+    assert 1 <= cores['photo'] <= 4 and 1 <= cores['image'] <= 6 and cores['max'] >= max(cores['photo'], cores['image'])
 
 
 class HandshakeTests(unittest.TestCase):
@@ -62,9 +64,18 @@ class HandshakeTests(unittest.TestCase):
     def test_payload_http_and_cli_are_identical(self):
         payload = api.version_payload()
         self.assertEqual(payload['core_version'], __version__)
-        self.assertEqual(payload['api_version'], '1.7')
+        self.assertEqual(payload['api_version'], '1.17')
+        self.assertIn('iso-recipes', payload['capabilities'])
+        self.assertIn('import-photo-warnings', payload['capabilities'])
         self.assertIn('image-job-recovery', payload['capabilities'])
-        for capability in ('geo-coverage', 'photo-manual-alignment', 'checkburn', 'burn-preflight'):
+        self.assertIn('job-io-errors', payload['capabilities'])
+        self.assertIn('grating-compose', payload['capabilities'])
+        self.assertIn('holo-text', payload['capabilities'])
+        self.assertIn('dvd-photo-completion', payload['capabilities'])
+        self.assertIn('grating-preview', payload['capabilities'])
+        self.assertIn('mixed-grating', payload['capabilities'])
+        self.assertIn('photo-stop-after', payload['capabilities'])
+        for capability in ('geo-coverage', 'photo-manual-alignment', 'checkburn', 'burn-preflight', 'colour-flash-offset'):
             with self.subTest(capability=capability):
                 self.assertIn(capability, payload['capabilities'])
                 self.assertIn(capability, self.manifest['optional_capabilities'])
@@ -87,7 +98,10 @@ class HandshakeTests(unittest.TestCase):
         for capability, old_version in (('library-management', '1.3'),
                                         ('library-batch-details', '1.4'),
                                         ('grid-templates', '1.4'),
-                                        ('colour-input-icc', '1.5')):
+                                        ('colour-input-icc', '1.5'),
+                                        ('photo-reject-stage', '1.9'),
+                                        ('cd-photo-target', '1.10'),
+                                        ('dvd-photo-completion', '1.12')):
             with self.subTest(capability=capability):
                 self.assertIn(capability, payload['capabilities'])
                 self.assertIn(capability, self.manifest['optional_capabilities'])

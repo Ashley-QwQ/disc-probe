@@ -6,6 +6,7 @@ in, screens and actions come out. Only the escape-sequence wrapper needs a fake 
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -252,7 +253,11 @@ def _form(c, folder):
     action = c_fake.handle("enter")
     c.check(action is not None and action[0] == "run" and action[1][0] == "image",
             "form: a real picture becomes an image command")
-    c.check(picture in action[1] and "--geo" in action[1] and "--output" in action[1],
+    # user values travel as one --option=value item, so a path starting with "-" is never read as an option
+    def carries(option):
+        return option in action[1] or any(str(a).startswith(option + "=") for a in action[1])
+    c.check((picture in action[1] or any(str(a).endswith("=" + picture) for a in action[1]))
+            and carries("--geo") and carries("--output"),
             "form: the command carries the picture, geometry and output")
     c.check(c_fake.form is None and c_fake.screen == "step", "form: running closes the form")
 
@@ -324,7 +329,15 @@ def _language(c):
 
 
 def _info(c, folder):
-    """The blank-disc step runs `info`, and its sector count is what the checklist shows."""
+    """The blank-disc step runs `info`, and its sector count is what the checklist shows.
+
+    The guide looks for the random-data image in the working folder, so these checks run in the
+    results folder: someone who already made one in their own folder must not see them fail."""
+    with contextlib.chdir(folder):
+        _info_steps(c, folder)
+
+
+def _info_steps(c, folder):
     plan = guide.workflow("dvd", folder, notes=True)
     task = plan.tasks[2]
     c.check(task.key == "info" and task.action == "run" and "info" in (task.argv or []),

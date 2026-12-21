@@ -34,6 +34,11 @@ def test_reader_ok_with_burn_provenance_can_be_saved(tmp_path):
     assert result["verdict"] == "ok"
     decision = photo.photo_shift(summary, target, device_id="H:")
     assert decision["written"] is True
+    record = json.loads(target.read_bytes())
+    for row in record["photos"] + record["per_photo"]:
+        assert {"geometry_locked", "reject_stage"} <= row.keys()
+    # Diagnostics stay out of the decision's per-photo evidence.
+    assert all({"geometry_locked", "reject_stage"}.isdisjoint(row) for row in decision["provenance"]["photos"])
     output = tmp_path / "saved phone preset.json"
     export(summary, target, output)
     saved = json.loads(output.read_text(encoding="utf-8"))
@@ -46,7 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def tmp_path():
-    with tempfile.TemporaryDirectory(prefix="along-track-", dir=ROOT) as folder:
+    with tempfile.TemporaryDirectory(prefix="along-track-", dir=os.environ.get("DISCPROBE_TEST_TMP") or ROOT) as folder:
         yield Path(folder)
 
 
@@ -227,7 +232,8 @@ def test_web_save_uses_same_drive_free_CLI_and_returns_saved_decision(tmp_path):
     assert drive is None
     assert argv[argv.index("discprobe") + 1] == "calibrate"
     assert "--preset" in argv and "--photo" in argv
-    assert argv[argv.index("--drive") + 1] == "I:"
+    # user values go as one --option=value item, so a value starting with "-" is never read as an option
+    assert "--drive=I:" in argv
     proc = subprocess.run(argv, cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -242,3 +248,11 @@ def test_parser_help_documents_explicit_path_and_refusal():
     help_text = sub.choices["calibrate"].format_help()
     for word in ("--geo", "--photo", "specific drive", "refusals", "never assumed zero"):
         assert word in help_text
+
+
+def test_export_refuses_an_along_track_shift_past_the_spiral_origin(tmp_path):
+    summary, _, _ = run_files(tmp_path)
+    geo = json.loads(summary.read_text())["fit"]
+    frames = 2 * geo["u"] ** 2 * math.pi / (geo["v"] * cd.FRAME_BITS)
+    with pytest.raises(ValueError, match="outside the measured spiral"):
+        export(summary, along_track_frames=frames)

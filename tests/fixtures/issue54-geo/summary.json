@@ -1,0 +1,330 @@
+{
+  "fit": {
+    "u": 179116.71947018144,
+    "v": 5.5014985562810175,
+    "coarse_u": 179116.71947018144,
+    "coarse_v": 5.5014985562810175,
+    "r0_mm_at_bit": 23.876258705375186,
+    "pitch_um_at_bit": 0.7333497575522597,
+    "bit_nm_assumed": 133.3,
+    "note": "angles depend only on u and v; any bit length with r0 = u*b and pitch = v*b gives the same image",
+    "dis_equivalent": {
+      "bit_nm": 133.3,
+      "inner_radius_mm": 23.87625870537519,
+      "outer_radius_mm_for_total_sectors": {
+        "2295104": 57.73220054559147,
+        "2298496": 57.76755486552484
+      },
+      "note": "DiscImageStudio builds its spiral from inner radius, outer radius and track length (total sectors x 38688 x bit); use the outer radius for your disc's sector count"
+    },
+    "angle_span_mm": [
+      24.0,
+      58.0
+    ],
+    "nominal_error_deg": 79627.71532091309,
+    "angle_sigma_deg": 0.8010581186746117,
+    "u_sigma": 0.06068254072000529,
+    "v_sigma": 2.4103257538542172e-06,
+    "measured_span_mm": [
+      24.448,
+      57.252
+    ],
+    "largest_gap_mm": [
+      30.68,
+      36.79
+    ],
+    "state_check": {
+      "verdict": "inconclusive",
+      "tolerance_deg": 0.25,
+      "sigmas": 3.5,
+      "points": [
+        {
+          "lba": 89728,
+          "radius_mm": 26.04,
+          "phase_first_deg": 232.387,
+          "phase_again_deg": 230.593,
+          "period_first_ms": 6.59986,
+          "change_deg": -1.794,
+          "sigma_deg": 0.639,
+          "period_again_ms": 6.59881
+        },
+        {
+          "lba": 579504,
+          "radius_mm": 35.61,
+          "phase_first_deg": 308.449,
+          "phase_again_deg": 307.187,
+          "period_first_ms": 6.59971,
+          "change_deg": -1.262,
+          "sigma_deg": 0.646,
+          "period_again_ms": 6.59871
+        },
+        {
+          "lba": 2182400,
+          "radius_mm": 56.55,
+          "phase_first_deg": 275.224,
+          "phase_again_deg": 275.099,
+          "period_first_ms": 6.59963,
+          "change_deg": -0.125,
+          "sigma_deg": 0.727,
+          "period_again_ms": 6.59862
+        }
+      ],
+      "mean_change_deg": -1.136,
+      "mean_sigma_deg": 0.385
+    },
+    "angle_sigma_measured_span_deg": 0.7685201584273804,
+    "completion_status": "target_reached",
+    "failed_candidates": [],
+    "angle_sigma_full_disc_deg": 0.8069379116488227,
+    "c_deg": 0.2854177683318064,
+    "chi2_per_dof": 2.050287367767203,
+    "residual_rms_deg": 0.9247731693881006,
+    "period_ms": 6.598621992497387,
+    "reference_lba": 1136064,
+    "elapsed_s": 2.0116361998952925,
+    "coverage": {
+      "measured_intervals_mm": [
+        [
+          24.448227515440855,
+          57.25160297727768
+        ]
+      ],
+      "measured_lbas": [
+        22944,
+        80016,
+        137104,
+        194192,
+        251264,
+        308352,
+        650848,
+        879184,
+        1136064,
+        1136160,
+        1136288,
+        1139488,
+        1149824,
+        1164592,
+        1191456,
+        1247792,
+        1392928,
+        1621264,
+        1906672,
+        2077920,
+        2135008,
+        2192096,
+        2249184
+      ],
+      "failed": [],
+      "requested_intervals_mm": [
+        [
+          24.448227515440855,
+          57.25160297727768
+        ]
+      ],
+      "edge_margins_mm": [
+        0.0,
+        0.0
+      ],
+      "largest_unsampled_gap_mm": 6.110816485043205,
+      "gaps_mm": [
+        [
+          24.448227515440855,
+          25.815135430464185
+        ],
+        [
+          25.815135430464185,
+          27.113573488800835
+        ],
+        [
+          27.113573488800835,
+          28.352610415480257
+        ],
+        [
+          28.352610415480257,
+          29.539395830288193
+        ],
+        [
+          29.539395830288193,
+          30.68062183297209
+        ],
+        [
+          30.68062183297209,
+          36.791438318015295
+        ],
+        [
+          36.791438318015295,
+          40.35454462973111
+        ],
+        [
+          40.35454462973111,
+          44.019665333317725
+        ],
+        [
+          44.019665333317725,
+          44.02097800384476
+        ],
+        [
+          44.02097800384476,
+          44.022728170327774
+        ],
+        [
+          44.022728170327774,
+          44.06645974148846
+        ],
+        [
+          44.06645974148846,
+          44.20741718301126
+        ],
+        [
+          44.20741718301126,
+          44.408039809071106
+        ],
+        [
+          44.408039809071106,
+          44.77068101385297
+        ],
+        [
+          44.77068101385297,
+          45.52178866229888
+        ],
+        [
+          45.52178866229888,
+          47.40203939124013
+        ],
+        [
+          47.40203939124013,
+          50.21785217642544
+        ],
+        [
+          50.21785217642544,
+          53.52959372743643
+        ],
+        [
+          53.52959372743643,
+          55.42176551996194
+        ],
+        [
+          55.42176551996194,
+          56.03835064836436
+        ],
+        [
+          56.03835064836436,
+          56.64822498038605
+        ],
+        [
+          56.64822498038605,
+          57.25160297727768
+        ]
+      ],
+      "model_bias": "not bounded between samples; smoothness assumed",
+      "covariance": "conditional on constant pitch; excludes model bias",
+      "prediction_checks": [],
+      "independent_check_lbas": [],
+      "readable_end_mm": 57.73220054559147
+    },
+    "covariance_uv": [
+      [
+        0.0036823707482351005,
+        -1.3723784805246152e-07
+      ],
+      [
+        -1.3723784805246155e-07,
+        5.8096702396929006e-12
+      ]
+    ]
+  },
+  "cache": {
+    "lba": 1147536,
+    "sectors": 1,
+    "plain": {
+      "n": 40,
+      "p50_us": 87.9,
+      "p95_us": 104.8,
+      "p99_us": 57433.8,
+      "min_us": 82.2,
+      "max_us": 57433.8,
+      "failed": 0
+    },
+    "fua": {
+      "n": 40,
+      "p50_us": 6568.0,
+      "p95_us": 6765.3,
+      "p99_us": 8941.7,
+      "min_us": 6351.2,
+      "max_us": 8941.7,
+      "failed": 0
+    },
+    "plain_served_from_cache": true,
+    "fua_reads_media": true,
+    "flush_then_read_media": false,
+    "strategy": "fua"
+  },
+  "setup": {
+    "profile": "0x0011",
+    "profile_name": "DVD-R Sequential",
+    "family": "dvd",
+    "block_sectors": 16,
+    "sectors_per_read": 1,
+    "last_lba": 2295103,
+    "capacity_source": "read capacity",
+    "capacity_meaning": "readable recorded length; not geometric total or blank writable capacity",
+    "first_track_audio": false,
+    "read_method": "read12"
+  },
+  "identity": null,
+  "set_cd_speed": null,
+  "read_speed": {
+    "media": "dvd",
+    "requested_kBps": 5540,
+    "requested_multiple": 4.0,
+    "period_ms": 6.598621992497387,
+    "drive": "SIM-cav",
+    "firmware": null
+  },
+  "speed_check": {
+    "status": "unvalidated",
+    "note": "This read speed has not been grid-validated. At a single read speed, the fit can absorb read delays that vary with radius, leaving no trace in the residuals. Before using this geometry to burn a picture, burn and check a grid disc."
+  },
+  "rotation_check": {
+    "inner_lba": 22944,
+    "outer_lba": 2249184,
+    "period_ms": [
+      6.60005823433155,
+      6.599857514988493
+    ],
+    "ratio": 0.9999695882466592,
+    "expected_clv": 2.3405519559740773,
+    "mode": "CAV"
+  },
+  "args": {
+    "drive": null,
+    "sim": "cav",
+    "transport": "auto",
+    "seed": 1,
+    "out": "D:/dp-dev-tmp/issue54/sim-default",
+    "completion_sectors": null,
+    "refit": null,
+    "speed": 5540,
+    "ranges": null,
+    "rings_layout": null,
+    "texture": "RND",
+    "margin_sectors": 3000,
+    "ref_lba": null,
+    "reps": 24,
+    "sectors": 1,
+    "max_targets": 22,
+    "host_delay_ms": 25.0,
+    "r0_mm": 24.0,
+    "pitch_um": 0.74,
+    "bit_nm": 133.3,
+    "no_auto_correction": false,
+    "chi2_abort": 25.0,
+    "read_offset_bytes": 0.0,
+    "cd_clv": false,
+    "linear_mm_s": null,
+    "bd_zones": null,
+    "fit_offset": false,
+    "media": "dvd"
+  },
+  "simulated": true
+}

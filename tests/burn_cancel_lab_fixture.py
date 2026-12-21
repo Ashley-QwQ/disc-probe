@@ -26,7 +26,12 @@ if '--short' in sys.argv:
 
 from disclab.practice import prepare
 media=os.environ.get('RW_DISC_TEST_MEDIA','dvd-r')
-prepare(root,media)
+lab=prepare(root,media)
+if os.environ.get('READ_FAULT_LBA'):
+    # sectors that do not read back (Disc Lab's read_error fault); the test removes it to read the disc again
+    first,end=(int(v) for v in os.environ['READ_FAULT_LBA'].split('-'))
+    answers=lab.answers();answers['faults']=[dict(kind='read_error',id='read-back',params=dict(lba=[first,end]))]
+    (root/'answers.json').write_text(json.dumps(answers),encoding='utf-8')
 iso=root/'iso/stop.iso';iso.parent.mkdir(exist_ok=True)
 iso.touch()
 if sys.platform=='win32':

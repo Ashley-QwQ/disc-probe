@@ -75,6 +75,13 @@ PNG, JPEG, WebP or BMP body up to 24 MiB and 36 million pixels. It returns
 for a native-grid template preview. Requests without that option keep the
 previous response. These operations are read-only.
 
+For a check disc burned from a starter preset, `GET /api/photo-burns?run=starter-ID`
+lists the verified receipts saved beside `starter.json` and adds `starter`
+(`path`, `mid`, `capacity_sectors`, `checked_mm`). Its photos are listed, sent and read
+without `burn_record`: the receipt named by `disc_id` fixes the burn. A burned check disc
+whose photos are missing or do not agree stays in the DVD catalogue with `s: "incomplete"` and
+the reason in `starter_photo` (`no_photo` before any was read); it cannot be used for pictures.
+
 API 1.6 also adds optional `photo-burn-recovery`. `GET /api/photo-burns?run=ID`
 lists eligible completed DVD check-disc burns for a geo run, newest first.
 Each row contains `id`, `time` (Unix seconds), `burner`, `path`, `mode`,
@@ -105,6 +112,168 @@ the next `cursor`, and `more` if events are already available past that cursor.
 The snapshot without a cursor still returns the full history. Request
 `/api/events?summary=1` for service activity, state changes and job completion
 without the individual job events.
+
+API 1.8 adds optional `colour-flash-offset`. For a custom phone, a colour
+design document can carry `scene.rig.flash_offset_mm` as `[right, up]` in
+millimetres from the 1× lens to the flash, facing the back of the upright phone.
+The colour tables use its rounded length. Documents with only
+`scene.rig.flash_mm` still use that distance.
+
+API 1.9 adds optional `geo-skip-bands`. A read-only `calibrate` job can set
+`args.skip_unreadable` with `args.avoid_mm` to start a new measurement of the
+same recorded disc. It cannot combine this option with `iso`, `erase` or
+`resume`. Catalogue `calibration_issue` may include `span_mm` to distinguish
+interior gaps from unmeasured ends. Geometry measurements and catalogue rows
+may report `skipped_mm` as radius pairs in the fitted geometry. Geometry still records the actual measured
+intervals. Only gaps bracketed by measured points near both edges of an
+explicit exclusion can count as usable interpolation. Catalogue rows with
+skips can include `drawable_intervals_mm` for the editor, with those gaps joined.
+
+API 1.10 adds optional `photo-reject-stage`. Photo job results and
+`GET /api/photos` may include per-photo `geometry_locked` (boolean) and
+`reject_stage` (`geometry`, `visibility`, `votes`, `consistency`, or null
+for a successful read). Saved reads from earlier versions can omit both.
+
+API 1.11 adds optional `data-import` for portable workspaces. Local
+`GET /api/import-data` reports whether the workspace is empty and lists nearby
+candidates with path, version, modification time (Unix seconds) and bytes.
+`POST /api/import-data` accepts `{operation:"preview", source}` for a
+file-by-file plan, or `{operation:"import", source, revision}` to apply the
+same plan and return verified file and byte counts. A changed plan returns
+409. `{operation:"dismiss"}` suppresses the first-run prompt for the workspace.
+The web route excludes the ISO folder.
+
+API 1.11 also adds optional `job-io-errors`. File and process errors on POST
+can include a stable `code` and system `detail` beside the bilingual `error`.
+Space preflight refusals use HTTP 507. Failed jobs can include the same
+fields in their result and an `error` event with a displayable `message`.
+Image progress can include named milestones before the first sector write
+and during final verification.
+
+API 1.11 also adds optional `cd-photo-target`. `POST /api/run` accepts
+`action:"checkdisc", media:"cd"` with the existing `geo`, `output` and `sectors`
+options. It makes a Mode 2 Form 1 target for the existing CD photo job.
+Requests without a media type still generate the DVD check disc.
+
+API 1.13 adds optional `dvd-photo-completion`. A DVD photo result or listing can
+include signed `completion_blocks` relative to the measured run's read-completion
+setting (positive means later). A picture-eligible photo L can also include
+`suggested_completion_sectors`, the absolute setting for future measurements.
+Pictures continue to use the measured `L_mm` with the geometry of the original run.
+
+API 1.14 adds optional `holo-text` for experimental DVD 3D text.
+`GET /api/holo-text/coverage` returns the fixed rig angles, default fades, and a
+row-major grid of available-view counts in data-side millimetres. Zero also marks
+the reserved alignment and number areas. `POST /api/holo-text/solve` takes 16
+base64-encoded RGBA PNGs in `frames`, plus `centre_mm` (right and up), `size_mm`,
+`rotation_cw_deg`, `mode` (`white` or `free`), and `fade_views`. It returns the
+usual job ID. The job result contains a brightness and error report, and the
+16 PNGs are available at `/api/holo-text/JOB/prediction/0` through `/15`.
+A view is flagged below target when its median predicted-to-target luminance
+ratio in the model falls below 0.65 on pixels with requested luminance ≥ 0.05.
+`/api/run` action `holo-text-export` takes completed solve job IDs in `args.layers`
+in painting order, `args.geo`, `args.output` under `iso/`, an optional `work` ID,
+and `args.background: "flat"` to opt into a dark mixed background. The image is
+published after sector readback and an independent sample that finds grating
+frames with baseline frame-end absolute DSV at most 100. The result also reports
+the cross-encoder waveform comparisons and the period 7–15 amplitude check.
+The normal job cancel and image recovery routes apply.
+
+API 1.15 adds optional `grating-preview`. POST JSON to `/api/grating-preview`
+with a client-generated 32-character lowercase hexadecimal `session` and
+a strictly increasing integer `request` for that session.
+
+- `operation:"prepare"` takes a `document` in grating-compose format. It
+  returns `model_estimate:true`, target PNG data URLs, the viewing pose, and
+  metrics and thresholds. The metrics describe each target angle, including
+  intended luminance contrast and leakage from each other frame. The contrast
+  and leakage fractions are in 0–1. Frame numbers start at 1 in layer-list order.
+- `operation:"frame"` takes an `angle` in degrees (−15 to +15) and a
+  `quality` of `quick` or `fine`. It reuses the prepared weights and returns
+  `angle_deg`, `quality`, and a `png` data URL. The longest image edge is
+  at most 80 px or 320 px, respectively.
+- A newer request supersedes an older one in the same session. Send
+  `operation:"cancel"` to release the solution. HTTP 409 with
+  `grating_preview_replaced` means a newer request superseded the work.
+  HTTP 409 with `grating_preview_expired` means the client must prepare again.
+
+Verified grating image results from `GET /api/iso` and image-job recovery
+may include `grating_view`, with `axis`, `camera_mm`, `flash_mm`, and the
+ordered `views` entries (`angle_deg` and `picture`). The vectors use the data
+side of the flat disc, with +X right, +Y towards 12 o’clock, and +Z above.
+
+API 1.16 adds optional `mixed-grating`. `POST /api/mixed-compose` takes a
+portable `document` and `synth` (boolean). It uses the normal artwork
+composer and can overlay a two- or three-frame optical grating group. It
+returns `design_npy`, `textures`, and an optional `grating_view`. For
+`synth:true`, pass `design_npy` as `args.base_design` to `holo-text-export`.
+Slot zero leaves the synthesized background uncovered. Other slots pass the
+synthesis texture drift limit of 80. For `synth:false`, pass `design_npy` to
+`image`. The core supplies the saved texture table and preserves the viewing
+guide. Both mixed paths preserve the 12 o’clock arrow and disallow disc files.
+
+The optional `motion` object on `/api/holo-text/solve` makes `frames` carry
+the main image followed by keyframes. `motion.spans` supplies one
+`[first, last, transition]` entry per state, with inclusive zero-based view
+indices and `blend` or `cut` for the transition to the next state. Ranges
+must be ordered and disjoint. Each spans at least the `min_state_views`
+reported by coverage. A gap blends between states or holds the preceding
+state until the next range. `motion.rect` can restrict changes to normalized
+left, top, right and bottom coordinates. The main image fills the rest.
+The worker solves all 16 expanded targets and publishes predictions at the
+same job URLs as 3D text. Motion requires usable coverage at all rig angles.
+
+Grating preview preparation also returns `visibility` with a `box_mm`
+(`left`, `top`, `width`, `height` in editor coordinates) and frame-sized PNG
+masks in layer order. The masks mark low modeled response and overlapping
+frames with poor predicted separation. `thresholds.tilt_separation_deg`
+gives the spacing at which the target-angle optimization windows meet.
+
+Optional `job-cores`: `POST /api/run` takes `cores`, a whole number from 1 to the
+computer's logical cores, for jobs that do not write a disc. Photos are then read that
+many at once, as far as free memory allows, and images are made by that many processes.
+`/api/version` returns `job_cores` with `max` and what each kind of job uses when `cores`
+is left out (`photo`, `image`).
+
+API 1.17 adds optional `iso-recipes`. A successful web image job can include
+`result.iso_recipe` with its `job` and original `sha256`, and
+`result.iso_cleanup` with the number of removed files (`count`) and freed
+`bytes`. The core keeps the small files beside an ISO. An image-job recovery
+response with `phase:"unverified"` can include `cleaned` with `path`,
+`bytes`, `sha256`, `time` (UTC ISO 8601), and `job`. A cleaned image must be rebuilt
+before it can be burned or used to check a recording again.
+
+On the computer running the core, POST `{work, record}` or `{job}` to
+`/api/iso-regenerate`. `record` is a zero-based index into the work's
+`discs` list. Read the returned job through the existing jobs API.
+A completed comparison has `result.status:"match"` or `"mismatch"`,
+`sha256`, `expected_sha256`, `path`, `core_version`, and
+`original_core_version`. The core publishes an ISO at the original path
+only on a match and requires a separate burn confirmation as usual.
+A mismatch exits with code 2 and leaves the original path as it was.
+The corresponding CLI is `disc-probe iso-regenerate --work ID --record N`
+or `disc-probe iso-regenerate --job ID`, with optional `--json`.
+The retention pass runs on Windows, where the core can exclude other
+programs while deleting. Disc Lab keeps its ISO files as data for virtual
+discs. Set `DISCPROBE_KEEP_ISOS=1` before starting the service to keep every
+ISO in other workspaces. The setting still allows saving recipes.
+
+API 1.17 adds optional `photo-stop-after`. `POST /api/run` action `photo` accepts
+`args.stop_after`, an integer from 0 to 100. The default, 0, reads the entire
+batch. A positive value stops starting new photos after that many new readings
+fail and no photo has passed. Duplicate and undecodable images do not count.
+Previously saved readings do not count toward the limit, and any saved `ok`
+reading for this batch allows the job to finish. Work in progress is saved.
+Skipped photos have `status:"not_read"`, `reason` (English), `reason_zh`
+(Chinese), `geometry_locked:false`, and `reject_stage:null` in the result and
+`GET /api/photos`. They are omitted from the listing's `read_photos`. A stopped
+job returns `stopped_early` with `read` (new failed readings), `left` (photos
+skipped), and `statuses` (counts by failure status). Run again with the same
+photo IDs and `stop_after` omitted or 0 to read the remaining photos.
+
+A catalogue entry's `calibration_issue` also carries `completion_status` and
+`correction_validation` when the newest measurement's angle correction did not
+pass, so a GUI can name that reason beside the measurement still in use.
 
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement

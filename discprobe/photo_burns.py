@@ -81,7 +81,13 @@ def _web_records(root, wanted):
 
 
 def listing(root, run, *, burn_log=None):
+    from . import starter
     root, summary = Path(root).resolve(), Path(run).resolve() / "summary.json"
+    preset = starter.run_file(summary.parent)
+    if starter.is_record(preset):
+        if burn_log is not None:
+            raise ValueError(i18n.tr(CHOOSE_BURN))
+        return starter.burns(root, preset)
     if not summary.is_file():
         raise ValueError(i18n.tr("Use the geo run folder with its summary.json."))
     # The default follows checkdisc's ISO directory. The CLI can point to an explicit log

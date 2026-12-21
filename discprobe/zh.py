@@ -7,6 +7,51 @@ Developer output (selftest) stays English on purpose.
 """
 
 TEXT = {
+    "rebuild a saved disc image and compare its SHA-256": "重做已保存的光盘镜像并对照 SHA-256",
+    "saved work ID": "已保存的作品编号",
+    "web job ID from the saved image": "生成这份镜像的网页任务编号",
+    "disc record number, starting at zero": "作品里的光盘记录序号，从 0 开始",
+    "A saved image recipe or one of its files is missing or has changed.": "镜像配方或它需要的文件缺失或已改变。",
+    "The ISO file is missing. Rebuild it before reading the disc again.": "ISO 文件已不在。请先重做镜像，再回读光盘。",
+    "The ISO was cleared. Rebuild it to use it again.": "ISO 文件已清理。再次使用前请先重做镜像。",
+    "Choose an image path inside the workspace ISO folder.": "请选择工作区 iso 文件夹里的镜像路径。",
+    "An image already exists at that path.": "这个位置已经有一份镜像。",
+    "Choose a saved image record.": "请选择一条已保存的镜像记录。",
+    "Rebuild saved images on the computer running disc-probe.": "请在运行 disc-probe 的电脑上重做镜像。",
+    "The image matches the saved SHA-256.": "重做的镜像与原来的 SHA-256 一致。",
+    "The image differs from the saved SHA-256. Review the design before creating another image.": "重做的镜像与原来的 SHA-256 不一致。请检查设计，再决定是否另做一份镜像。",
+    "This drive reports read completion about {n} {unit} ({delta} sectors) {direction} than assumed. "
+    "The photos include this offset. You can generate the picture now. "
+    "For future measurements use --completion-sectors {sectors} or record it under dvd_read_completion in presets/drives.json.":
+        "这台光驱报告读完成的时间比本次测量假设的{direction}约 {n} 个 ECC 块（{delta} 扇区）。"
+        "照片已经计入这段偏移，可以直接出图。以后用这台光驱测量时，加 --completion-sectors {sectors}，"
+        "也可以把这个值登记到 presets/drives.json 的 dvd_read_completion 里。",
+    "later": "晚",
+    "earlier": "早",
+    'stamp --disc-number on the DVD when writing': '刻录时把 --disc-number 指定的盘号印在 DVD 盘面上',
+    'clock position on the data side, clockwise from 12 (default: 6)': '数据面上的钟点位置，从 12 点顺时针数（默认 6 点）',
+    'disc-number centre radius in mm (default: 52.25)': '盘号中心半径，单位毫米（默认 52.25）',
+    'disc-number letter height in mm (default: 2.8)': '盘号字高，单位毫米（默认 2.8）',
+    'check and preview a DVD disc number without opening a drive': '检查并预览 DVD 盘号，不打开光驱',
+    'disc number to stamp': '要印在盘面上的盘号',
+    'destination PNG (default: beside the ISO)': '预览 PNG 的保存位置（默认在 ISO 旁）',
+    'Disc-number stamping is available for DVD only.': '目前只有 DVD 支持在盘面上印盘号。',
+    '--stamp-number requires --disc-number.': '使用 --stamp-number 时须同时用 --disc-number 指定盘号。',
+    'Disc-number stamping needs the DVD geometry in the ISO .image.json file.': '印盘号需要 ISO 旁 .image.json 里的 DVD 几何参数。',
+    'The DVD angle correction for this ISO could not be loaded.': '无法读取此 ISO 的 DVD 角度修正。',
+    'The ISO layout record is invalid for disc-number stamping.': '镜像布局记录无效，无法印盘号。',
+    'The disc-number area extends past the end of the ISO.': '盘号区超出了 ISO 的末尾。',
+    'The disc-number area overlaps protected ISO sectors.': '盘号区与 ISO 的受保护扇区重叠。',
+    'The disc-number area overlaps disc identity sectors.': '盘号区与盘身份记录扇区重叠。',
+    'The disc number can use only 0–9, A–Z, a hyphen and spaces.': '盘号只支持 0–9、A–Z、连字符和空格。',
+    'Give a clock position from 0 to 12, a positive letter height and a radius outside the centre.': '钟点位置须在 0 到 12 之间，字高须为正，底板须在盘心之外。',
+    'No recorded bytes fall inside the disc-number area.': '盘号区内没有可写入的记录字节。',
+    'Choose a separate PNG path for the disc-number preview.': '请为盘号预览另选一个 PNG 路径。',
+    'Disc number {number} at {clock} o’clock, r {lo}–{hi} mm, {sectors} sectors.': '盘号 {number} 位于 {clock} 点，半径 {lo}–{hi} mm，覆盖 {sectors} 个扇区。',
+    'Disc-number patch: {segments} segments, {bytes} bytes, SHA-256 {sha256}.': '盘号补丁共 {segments} 段，{bytes} 字节，SHA-256 为 {sha256}。',
+    'Disc-number preview: {path}': '盘号预览 {path}',
+    'Reading back the ISO sample and extra blocks in the disc-number area; drive retries may take time...': '正在抽样回读 ISO 和盘号区的额外数据块，光驱重试可能需要一些时间……',
+    'The disc-number patch differs from the one saved at burn time.': '盘号补丁与刻录时保存的记录不一致。',
     'This batch is being measured. Wait for the measurement to finish before renaming or deleting it.':
         '这批盘正在测量。测量结束后才能改名或删除。',
     'browse community hints; import only when explicitly requested': '浏览社区提示；只有明确选择才导入',
@@ -14,6 +59,25 @@ TEXT = {
     'find community hints with this exact MID': '查找 MID 完全相同的社区提示（优先显示）',
     'find community hints with this sector count': '查找扇区数相同的社区提示',
     'search community disc brands and models': '搜索社区记录中的盘品牌和型号',
+    'find settings by the code near the centre of the disc': '用盘心附近的圈码查找参数',
+    'list known ring-code prefixes and counts for this disc type and MID': '列出这种盘和这个 MID 已知的圈码前段及记录数',
+    '--list-ring-codes needs both --media and --mid.': '使用 --list-ring-codes 时，请同时指定 --media 和 --mid。',
+    'This ring code cannot be matched reliably. Check it or search by MID.': '这个圈码无法可靠匹配。请核对盘上的字，或按 MID 查找。',
+    'Same MID and ring-code prefix': 'MID 和圈码前段都相同',
+    'Same ring-code prefix': '圈码前段相同',
+    'The ring codes only partly match. These may be the same kind of disc. Check the markings, then confirm with a short measurement.':
+        '圈码只对上一部分，可能是同一种，也可能不是。先核对盘上的字，再短测确认。',
+    'Same MID, no reported ring code. The spiral may be completely different.': 'MID 相同，对方没写圈码，几何可能完全不同。',
+    'Different ring code. The spiral may be completely different. Do not use these settings.': '圈码不同，几何可能完全不同，不要用这份参数。',
+    'Before using these settings, run a short geo measurement on an ordinary data disc already recorded from your batch and compare the spiral.':
+        '先用这批盘里已经刻有普通数据的一张做一次 geo 短测，核对螺旋后再用这份参数。',
+    'If the code is missing or hard to read, leave out --ring-code. Discs with the same MID can have completely different spirals.':
+        '圈码看不清或没有，可以省略 --ring-code。MID 相同的盘，几何可能完全不同。',
+    'Known ring-code prefixes': '已知的圈码前段',
+    '{prefix} · {count} records': '{prefix} · {count} 条记录',
+    'No ring codes are known for this MID.': '库里还没有这个 MID 的圈码。',
+    'Could the code be {prefix}? Check it on the disc.': '是不是 {prefix}？请对照盘上的字确认。',
+    'No matching community records.': '没有找到匹配的社区记录。',
     'include reports where these parameters failed': '也列出有人用这组失败了的记录',
     'print community hints as JSON': '以 JSON 输出社区提示和数据来源',
     'explicitly import one community hint into the preset library': '明确选择一条社区提示，导入预设库；不是 DP 测的',
@@ -44,6 +108,9 @@ TEXT = {
     "cell size of the drawing in um (default 20). At 10 / 5 um, DVD and BD are finer both along the track and radially; CD stays about 80 um along the track and is finer only radially. Coloured textures need broad areas: a single 5 um cell cannot show colour. With --design-npy it must match the array, which sets it anyway":
         "图案单元大小，单位 µm（默认 20）。10 / 5 µm 时 DVD、BD 的沿轨和径向都更细；CD 沿轨仍约 80 µm，只细化径向。彩色纹理需要足够宽的区域，单个 5 µm 单元不能显示颜色。配 --design-npy 时须与数组一致，由数组决定大小。",
     "physical target disc identifier shared by these photos": "这一组照片所属的实体标靶盘号",
+    "also read the angle error ring band by ring band and write it as an angle-correction file for image --correction; for a target bent like < or > that one L cannot fit": "另外逐个环带读出角度偏差，写成供 image --correction 使用的角度修正文件；用于图案弯成 < 或 > 形、一个 L 拟合不了的标靶",
+    "how many cores to use; several photos are read at once, one on each, as far as free memory allows (default: DISCPROBE_PHOTO_THREADS, else half the logical cores, at most 4)": "用几个核心；内存够时每个核心各读一张照片（默认取 DISCPROBE_PHOTO_THREADS，没有就用逻辑核心数的一半，最多 4 个）",
+    "with --phi-correction: the angle-correction the target was burned with (default: this geo run's automatic correction, if it has one)": "与 --phi-correction 一起使用：刻标靶盘时用的角度修正（默认用这次 geo 测量的自动修正，没有就不加）",
     "list completed DVD check-disc burns for this geo run, newest first": "列出这次 geo 测量的已完成 DVD 检查盘刻录，按时间倒序",
     "with --photos, select the --list-burns ID matching the disc in your hand": "与 --photos 一起使用，选出 --list-burns 中与你手上这张盘对应的记录 ID",
     "check-disc .burn.jsonl when the ISO is outside the workspace's iso folder": "如果检查盘 ISO 在工作区的 iso 目录外，指定它的 .burn.jsonl",
@@ -77,6 +144,8 @@ TEXT = {
     'Geometric total: {a} sectors (whole medium; unknown is not zero)': '几何总量：{a} 扇区（整张介质；未知不等于零）',
     'Writable capacity of this blank: {a} sectors (burn limit; unknown is not zero)': '这张空盘的可写容量：{a} 扇区（刻录上限；未知不等于零）',
     'Random-mirror length: not measured by info; random --sectors chooses the file length (DVD default 2295104).': '随机镜像长度：info 不测这个数；由 random --sectors 选择文件长度（DVD 默认 2295104）。',
+    'Random-mirror length: not measured by info; random --sectors chooses the file length.': '随机镜像长度：info 不测这个数；由 random --sectors 选择文件长度。',
+    'Writable capacity: {a} sectors (this BD-RE is formatted; a burn overwrites this whole space)': '可写容量：{a} 扇区（这张 BD-RE 已格式化，刻录会覆盖整个空间）',
     'disexport --sectors chooses the mapping total to match DiscImageStudio; timing / geo use the readable recorded area.': 'disexport --sectors 选择与 DiscImageStudio 一致的映射总量；timing / geo 使用已写入的可读区域。',
     'Random-mirror length: {a} sectors; random --sectors controls this file, not the geometric total or blank writable capacity.': '随机镜像长度：{a} 扇区；random --sectors 控制此文件长度，与几何总量、空盘可写容量分别记录。',
     'Diagnostics: {a}': '诊断包：{a}',
@@ -178,8 +247,7 @@ TEXT = {
     "invalid disc code": "光盘代号无效",
     "work record could not be saved: {a}": "无法保存作品记录：{a}",
     # calibrate, photo and presets help
-    "read only missing radii on the same measurement disc": "只补测同一张测量盘上缺失的半径",
-    "read missing radii on the same disc using a saved geometry run": "用已保存的几何测量，在同一张盘上补测缺失的半径",
+    "use the same disc and drive to finish missing radii or angle correction checks": "用原来的测量盘和光驱，补测缺失的半径或完成角度修正检查",
     "write live geometry and progress events as JSON lines to stdout": "把即时几何测量和进度事件以 JSON 行输出到标准输出",
     "save a manual along-track residual in mm": "保存手动对齐的沿轨残差（毫米）",
     "check a recorded disc without writing": "只读排查已刻录的盘",
@@ -200,6 +268,13 @@ TEXT = {
     "whole blank capacity for the preset (default: read-only media capacity, then MID catalogue)": "预设用的整张空盘容量（默认：先读盘上的容量，读不到再查 MID 目录）",
     "calibration result directory": "标定结果文件夹",
     "image files": "照片文件",
+    "stop after N newly read photos fail if none have passed; 0 reads the whole batch": "还没有读出一张时，新读 N 张都读不出就停；0 表示读完整批",
+    "Reading stopped after several photos could not be read. Run again to read the remaining photos.":
+        "有多张照片读不出，已停止。再次运行可继续读剩余照片。",
+    "Reading the remaining photos one at a time": "接下来逐张读照片",
+    "--stop-after needs a whole number of 0 or more": "--stop-after 须为大于或等于 0 的整数",
+    "--stop-after goes with --photos": "--stop-after 须和 --photos 一起用",
+    "stop_after must be a whole number from 0 to 100": "stop_after 须为 0 到 100 的整数",
     "target ring radii; default: the burned PN target": "标靶圆环的半径；默认：刻进去的 PN 标靶",
     "specific burner identity used for this target (unknown if omitted)": "刻这张标靶用的那台刻录机（不填就记为未知）",
     "target burn program/path, e.g. DIS or IMAPI (never inferred)": "刻标靶用的软件/路径，例如 DIS 或 IMAPI（不会自动猜）",
@@ -238,6 +313,33 @@ TEXT = {
     "consent to disc identity and set its disc code, e.g. KOI-A 3-05": "同意写入光盘身份记录并指定盘号，例如 KOI-A 3-05",
     "read disc identity from an ISO without drive access": "从 ISO 读取光盘身份记录，不访问光驱",
     "match identity against a local register JSON (read-only)": "与本地登记表 JSON 匹配（只读）",
+    "read-only remeasurement with --avoid-mm; allow interpolation across bracketed skips":
+        "配合 --avoid-mm 只读重测；跳过段两侧都测到时允许插值",
+    "skip an interior unreadable radius band (repeatable); interpolate only when bracketed":
+        "跳过盘中间一段读不出的半径带（可给多次）；只在两侧都测到时插值",
+    "one name per angle; repeat in picture order": "每个角度一个名字；按图片顺序重复给出",
+    "copy data from an older portable folder": "从旧版本的程序文件夹拷入数据",
+    "old program folder (omit to list nearby folders)": "旧的程序文件夹（不给就列出附近的文件夹）",
+    "also copy the iso folder": "连 iso 文件夹也一起拷",
+    "preview the files, space and conflicts": "只预览要拷的文件、所需空间和冲突",
+    "write a machine-readable report": "输出机器可读的报告",
+    "disc type (default: dvd)": "盘种（默认 dvd）",
+    "geo run folder or summary.json": "geo 测量文件夹或其中的 summary.json",
+    "ISO output (default: iso/check-<stamp>.iso or iso/cd-target-<stamp>.iso)":
+        "ISO 输出路径（默认 iso/check-<时间>.iso 或 iso/cd-target-<时间>.iso）",
+    "image sectors (default: recorded sector count; on CD at most 359600, 359549 on Linux)":
+        "镜像扇区数（默认取已刻长度；CD 最多 359600，Linux 上 359549）",
+    "CD angle correction file (default: the correction saved by geo, if present)":
+        "CD 角度修正文件（默认用 geo 保存的修正，有的话）",
+    "Blu-ray L is {units:+.3f} recording units. It is saved with the photos; nothing applies it yet.":
+        "蓝光 L 是 {units:+.3f} 个记录单元。已和照片一起保存，目前还没有地方用它。",
+    "write a DVD check disc, or a data CD or Blu-ray photo target, using measured geometry":
+        "用实测几何生成 DVD 检查盘，或数据 CD、蓝光的拍照标靶",
+    "Blu-ray formatted with spare areas (the usual BD-RE format): its sectors start after the inner spare area, "
+    "and the scrambling follows them": "格式化时带备用区的蓝光（BD-RE 通常这样格式化）：扇区从内圈备用区之后开始，扰码跟着变",
+    "BD-RE formatted without spare areas": "格式化时不带备用区的 BD-RE",
+    "read textures in label order from a JSON manifest, such as compose's .textures.json":
+        "从 JSON 清单按标签顺序读取纹理，例如 compose 生成的 .textures.json",
     "read and check a public disc identity record": "读取公开的光盘身份记录并校验哈希",
     "DVD: read completion offset in sectors after the ECC block end (geo default: drive registry or 0; export default: stored value)": "DVD：读取完成点超出 ECC 块末尾的扇区数（默认查光驱登记表，未登记用 0；导出时默认沿用测量值）",
     "reapply the completion offset to an existing geo folder or summary without drive access; --out is a new folder": "不访问光驱，给已有 geo 文件夹或 summary 重新应用完成偏移；--out 指定新文件夹",
@@ -309,6 +411,13 @@ TEXT = {
     "picture box width in mm (default: 24)": "画框宽度，单位为毫米（默认 24）",
     "outer image radius in mm (default: 54)": "镜像的外半径设置，单位为毫米（默认 54）",
     "output ISO path": "ISO 输出路径",
+    "model preview angles in degrees (with --design and --preview-out)": "模型预览角度（度，与 --design 和 --preview-out 一起用）",
+    "save preview PNGs and JSON metrics here without writing an ISO": "将预览 PNG 和 JSON 指标写到此目录，不写 ISO",
+    "Preview needs --design, --preview-angles and --preview-out without --work.": "预览需要 --design、--preview-angles 和 --preview-out，不能带 --work。",
+    "Preview angles must be between −15° and +15°.": "预览角度必须在 −15° 到 +15° 之间。",
+    "Invalid grating preview request.": "光栅预览请求无效。",
+    "Grating preview request was replaced.": "光栅预览请求已被更新的请求取代。",
+    "Open the grating preview again.": "请重新打开光栅预览。",
     "rebuild an archived weights NPZ or editor work JSON": "重建存档的权重 NPZ 或编辑器作品 JSON",
     "print the result as JSON": "以 JSON 输出结果",
     "The channel report must index results by texture.": "通道报告必须以纹理为键。",
@@ -346,7 +455,16 @@ TEXT = {
     "Viewing guide:": "观看说明：",
     "map a colour picture to DVD textures for a phone and shooting height": "按手机机型和拍摄高度，把彩色图映射成 DVD 纹理",
     "vivid favours brighter textures with a fitted table (default: perceptual)": "鲜艳模式使用拟合色表并优先选择更亮的纹理（默认感知映射）",
+    "also burn the two wedges the design position cannot colour, near 12 and 6 o'clock; their colours will be wrong there (left blank by default)":
+        "把设计机位上不了色的两块（12 点和 6 点附近）也刻上，那里颜色不准（默认留空）",
+    "colour fill_unseen must be true or false": "colour 的 fill_unseen 只能是 true 或 false",
     "omit the direction arrow at 12 o'clock (added by default)": "不加默认的 12 点方向箭头",
+    "flash from the 1× lens, in mm. Look at the back of the upright phone. Right and up are positive.": "手机竖直，面向机背。填写闪光灯相对 1× 镜头的横向和纵向偏移（毫米）。向右、向上为正。",
+    "flash-to-lens distance in mm. Direction is unknown, so the sheet assumes the iPhone 17 Pro turn.": "闪光灯到镜头的距离（毫米）。方向未知，对准纸按 iPhone 17 Pro 的角度画。",
+    "Enter two numbers in mm as X,Y. Looking at the back of the upright phone, right and up are positive.": "按 X,Y 填写两个毫米数。手机竖直，面向机背，向右、向上为正。",
+    "The flash must be 10–60 mm from the 1× lens after rounding.": "闪光灯到 1× 镜头的距离取整后须为 10–60 mm。",
+    "The flash direction is unknown. The placement sheet assumes the iPhone 17 Pro turn.": "闪光灯方向未知。对准纸按 iPhone 17 Pro 的角度画。",
+    "Use --flash-offset with --phone custom.": "请把 --flash-offset 和 --phone custom 一起用。",
     "Direction arrow": "方向箭头",
     "Converted from {profile} to sRGB.": "已按 {profile} 转换为 sRGB。",
     "Could not use the embedded ICC profile. The picture was read as sRGB.": "无法使用图片内嵌的 ICC 配置文件，已按 sRGB 读取。",
@@ -373,6 +491,10 @@ TEXT = {
     "Angle correction reached its time limit after {points} points and {seconds} s. Kept the available measurements.": "角度修正加密测量已达时间上限（{points} 个测点，{seconds} 秒），已保留已有测量结果。",
     "Angle correction reached its point limit after {points} points and {seconds} s. Kept the available measurements.": "角度修正加密测量已达点数上限（{points} 个测点，{seconds} 秒），已保留已有测量结果。",
     "measuring angle correction": "正在测量角度修正",
+    "Checking the angle correction between measured points.": "正在已测点之间检查角度修正效果。",
+    "Measuring extra points where the angle changes quickly.": "正在角度变化快的地方补测。",
+    "More measurements are needed to check this disc. Measuring the full range.": "这张盘需要更多测点来核对角度，正在全范围加测。",
+    "The angle correction uses the original measurements and checks at new positions.": "角度修正使用了原来的测点，并在新位置做了检查。",
     "Track pitch varies. Extra repeated points were measured and a smooth angle correction was saved.": "盘的轨距会变化，已加密重复测量，并保存平滑角度修正。",
     "Correction residual: rms {rms} deg, max {max} deg; repeat CV {cv} deg.": "修正残差：均方根 {rms}°，最大 {max}°；重复测点交叉验证 {cv}°。",
     "Extra probing took {seconds} s. Thin radius intervals (mm): {intervals}.": "加密测量耗时 {seconds} 秒。测点稀疏的半径区间（毫米）：{intervals}。",
@@ -384,6 +506,9 @@ TEXT = {
     "Variable pitch is followed automatically, with closer rungs and repeated correction probes. Keep the whole-turn safety limit.": "程序会自动跟随轨距变化，缩短测点间距并重复探测修正；请保留整圈计数的安全门槛。",
     "Verdict: good. The model is compatible with the measured points, and {angle}.": "结论：好。模型与已测点相容，{angle}；测点之间的模型偏差尚未得到上界。",
     "Using the automatic angle correction: {path}": "使用自动生成的角度修正：{path}",
+    "The angle correction of this geo run failed independent validation, so a check disc laid out with it would not test the geometry. Measure this batch again.": "这次 geo 的角度修正没通过独立验证，按它排出的检查盘检验不了几何。请重新测量这批盘。",
+    "The automatic angle correction is missing; restore correction.json for this geo run.": "找不到自动生成的角度修正；请把这次 geo 的 correction.json 放回原处。",
+    "invalid automatic correction filename": "自动角度修正的文件名无效",
     "{rungs} rungs, corrected rms {rms} deg, repeat CV {cv} deg, {lo}-{hi} mm{state}": "{rungs} 个测量点，修正残差均方根 {rms}°，重复验证 {cv}°，{lo}–{hi} 毫米{state}",
     "Measured {rungs} points across {lo}-{hi} mm with a variable-pitch correction; independent check rms {rms} deg. Model bias between samples is not bounded.": "在 {lo}–{hi} 毫米测了 {rungs} 个点，并生成变轨距修正；独立检查均方根 {rms}°。测点之间的模型偏差尚无上界。",
     "Measured intervals (mm): {intervals}. Largest unsampled gap: {gap} mm. Model bias between samples is not bounded.": "实测区间（毫米）：{intervals}。最大未采样间隔：{gap} 毫米；测点之间的模型偏差尚无上界。",
@@ -392,11 +517,14 @@ TEXT = {
     "candidates_exhausted": "候选耗尽，仅部分完成",
     "partial_readable": "仅部分区域可读",
     "correction_unvalidated": "修正未通过独立检查",
+    "The saved angle measurements are incomplete or invalid.": "保存的角度测量数据不完整或有误。",
+    "The angle correction did not pass. Use the same disc and drive to finish the checks.": "角度修正未通过检查。请用原来的盘和光驱续测，完成检查。",
     "correction_incomplete": "修正数据不足",
     "unwrap_ambiguous": "整圈计数存在歧义",
     "EXTRAPOLATION: requested radii {requested} mm extend outside measured intervals {measured} mm; extrapolated radii {extra} mm. Local angle sigma does not validate this range.": "外推警告：使用半径 {requested} 毫米超出实测区间 {measured} 毫米；外推半径为 {extra} 毫米。局部角度误差小，不能证明此范围可用。",
     "Measured radius coverage is unknown; extrapolation cannot be checked.": "实测半径覆盖范围未知，无法检查外推。",
     "Requested-range angle sigma is {sigma} deg (conditional on the model); measure this range again.": "使用范围内的模型条件角度误差为 {sigma}°；请重新测量这个范围。",
+    "The Blu-ray fit has no covariance, so its angle uncertainty cannot be checked.": "这次蓝光拟合没有协方差，无法检查角度误差。",
     "Too few repeated points for an angle correction; keep this as a partial measurement.": "重复测点太少，无法拟合角度修正；数据作为部分测量保留。",
     "Angle correction: {points} repeated points, rms {rms} deg, max {max} deg; repeat CV {cv} deg, {seconds} s. Thin intervals: {intervals}": "角度修正：{points} 个重复测点，均方根 {rms}°、最大 {max}°；重复测点交叉验证 {cv}°，耗时 {seconds} 秒。稀疏区间：{intervals}",
     "Preset {index}: {media}": "预设 {index}：{media}",
@@ -454,6 +582,7 @@ TEXT = {
     "cdprobe requires cd media": "cdprobe 需要 CD 盘片类型",
     "choose picture or design": "请选择图片或设计文件之一",
     "job directory must stay inside the workspace": "任务目录必须位于工作目录内",
+    "open the desktop window": "打开桌面窗口",
     "serve the web GUI backend": "启动网页界面后端",
     "open the lobby in the default browser": "用默认浏览器打开大厅",
     "start a separate service without replacing the existing instance": "单独启动一个服务，保留已有实例的登记",
@@ -528,6 +657,21 @@ TEXT = {
     "The read-ahead cache holds at least {n} following sectors. Read strategy is {s}.": "检测到光驱预读，至少缓存 {n} 个后续扇区。读取方式为 {s}。",
     "The drive keeps answering LBA {lba} from its read-ahead cache. These reads cannot measure a disc angle. Try the same disc in another drive.": "光驱反复从预读缓存返回扇区 {lba}，这样的读数测不出盘面角度。请用另一台光驱测量同一张盘。",
     "Spindle steady: T = {t} ms ({r} rpm)": "转速已稳定：转一圈 {t} ms（{r} 转/分）",
+    "The drive holds a constant linear speed here, which is normal for Blu-ray. Timing all {n} zones next.":
+        "光驱在这里保持恒定线速度，蓝光上这很正常。接下来测全部 {n} 个位置。",
+    "Do not burn a picture from a constant-linear-speed result alone: it gives the radii, but the angle can be 100 or more turns off.":
+        "别只凭恒定线速度的结果刻图：它能给出半径，但角度可能差 100 圈以上。",
+    "A higher read speed may give a constant rpm, which can place a picture. To try it, press Ctrl+C and run the same command with --speed {a}":
+        "提高读取速度，光驱也许会改用恒定转速，那样的结果才摆得准图。想试就按 Ctrl+C，同一条命令加 --speed {a} 再跑",
+    "A higher read speed may give a constant rpm, which can place a picture. Next, try the same command with --speed {a}":
+        "提高读取速度，光驱也许会改用恒定转速，那样的结果才摆得准图。下一步，同一条命令加 --speed {a} 再试",
+    "If the drive stays at a constant linear speed, use DiscImageStudio's coarse, boundary and fine calibration for this disc.":
+        "如果光驱始终是恒定线速度，这种盘就用 DiscImageStudio 的粗标、边界、精标来校准。",
+    "Note: --speed is in kB/s, not rpm. {a} is below Blu-ray 2x (8990); many drives read no slower than that. For a multiple, write 4x.":
+        "注意：--speed 的单位是 kB/s，不是转速。{a} 低于蓝光 2 倍速（8990），很多光驱读不了更慢。想按倍速写就写 4x。",
+    "Constant linear speed is what this measurement uses: timing all {n} zones next.":
+        "恒定线速度正是这项测量要用的：接下来测全部 {n} 个位置。",
+    "stopped with Ctrl+C": "已按 Ctrl+C 停止",
     "Spindle did not reach a steady speed; expect noisy results": "转速一直没稳定，结果可能噪声较大",
     "Zone {f} (LBA {l}): T = {t} ms ({r} rpm), jitter {u} us = {d} deg, coherence {c}":
         "位置 {f}（扇区号 {l}）：转一圈 {t} ms（{r} 转/分），抖动 {u} µs = {d}°，周期清晰度 {c}",
@@ -540,6 +684,11 @@ TEXT = {
     "no rung is within the safe 25-degree prediction limit; the whole-turn count is ambiguous; retry with lower noise": "没有一个测量点的预测误差在安全的 25° 以内，整圈数无法确定；降低噪声后再试",
     "Full-capacity mapping difference: max {a} deg; outside fit range: max {b} deg.": "整张盘范围内的映射差：最大 {a}°；拟合范围以外：最大 {b}°。",
     "Warning: the preset differs from the input mapping outside the fitted region; check the full-capacity difference before use.": "警告：在拟合范围以外，预设和输入的映射不一致；使用前先看上面整张盘范围的差值。",
+    "--geo latest: the newest measurement, {a}, has an angle correction that did not pass its independent checks, so it is not used by itself. The one before it, {b}, does not have that correction, and a picture drawn from it can come out bent. Measure again, or name the run you want with --geo.": "--geo latest：最新的测量 {a} 的角度修正没有通过独立检查，所以不会自动使用。它之前的 {b} 没有这份修正，用它画的图可能是弯的。请重新测量，或者用 --geo 指明要用哪一次。",
+    "--geo latest: the newest measurement, {a}, has an angle correction that did not pass its independent checks, so it is not used by itself. Measure again, or name the run you want with --geo.": "--geo latest：最新的测量 {a} 的角度修正没有通过独立检查，所以不会自动使用。请重新测量，或者用 --geo 指明要用哪一次。",
+    "the radius range was measured, but the time for the angle correction ran out before any of its independent checks, so nothing shows that the correction is right. Measure again before installing a preset.": "半径范围已经测完，但角度修正的时间用完了，一个独立检查点都没来得及测，没法确认修正是对的。请重新测量，再安装预设。",
+    "the radius range was measured, but the angle correction did not pass its independent checks. Measure again before installing a preset.": "半径范围已经测完，但角度修正没有通过独立检查。请重新测量，再安装预设。",
+    "the radius range was measured, but too few repeated points were read for the angle correction this disc needs. Measure again before installing a preset.": "半径范围已经测完，但这张盘需要的角度修正读到的重复测点太少。请重新测量，再安装预设。",
     "this run exhausted its candidates before reaching the target; measure again before installing a preset.": "这次测量在测完目标范围之前就没有可测的位置了；请重新测量，再安装预设。",
     "outside {lo}-{hi} mm the preset would be {a} deg away from the measured mapping, and a DiscImageStudio preset can't follow it there; {way}. No preset written.": "在 {lo}–{hi} mm 以外，预设会和测得的映射相差 {a}°，DiscImageStudio 的预设在那里跟不上它；{way}。没有写入预设。",
     "export without --correction, or measure a wider range": "去掉 --correction 再导出，或者测更大的范围",
@@ -724,6 +873,7 @@ TEXT = {
         "偏差比噪声略大，但改用可变轨距也没有更好（拟合误差比 {a} -> {b}），多半是读取噪声，可以继续。想测得更干净，可以{s}再测一次：",
     "Next, make a picture ISO (replace my_picture.png with your image):": "下一步，把图片做成可刻录的镜像（把 my_picture.png 换成你的图片）：",
     "Enter the same --sectors in DiscImageStudio.": "DiscImageStudio 里也填同一个 --sectors。",
+    "Next, export a DiscImageStudio Blu-ray preset and draw the picture in DiscImageStudio (image and tiles make DVD and CD images only):": "下一步，导出 DiscImageStudio 蓝光预设，在 DiscImageStudio 里画图（image 和 tiles 只做 DVD 和 CD 镜像）：",
     "Or export a DiscImageStudio preset:": "或者导出 DiscImageStudio 预设：",
     "--sectors is from your last `info`: {a}": "--sectors 来自你上次的 `info`：{a}",
     "--sectors is how much was burned on the measured disc. A blank can hold more: `info` on a blank gives its count.": "--sectors 是所测这张盘刻了多少。空白盘可能放得更多，对空白盘运行 `info` 可以看到它的扇区数。",
@@ -731,9 +881,13 @@ TEXT = {
     "The drive would not hold one speed. Check it with timing, then try geo at {s}:": "光驱保持不住一个速度。先用 timing 检查，再{s}跑 geo：",
     "USB slim drives are often too noisy here; an internal drive may simply work.": "USB 超薄光驱在这里常常噪声太大，换内置光驱可能直接就行。",
     "A whole-turn count went wrong, or the pitch varies more than the model allows. Try {s}:": "整圈数算错了，或者轨距的变化超出了模型范围。先{s}试试：",
+    "A whole-turn count went wrong from this reference point. Measuring again from another one, {p} of the way across the readable area ({n} of {t}).":
+        "从这个参考点出发，整圈数算错了。换一个参考点重新测：可读范围的 {p} 处（第 {n} 次，共 {t} 次）。",
     "Checking which parts of the disc hold random data...": "正在检查盘上哪些部分是随机数据……",
     "Only part of this disc is random data; measuring just those {n} stretches":
         "这张盘只有一部分是随机数据（另有图案、纹理或追加的一段），只测其中的 {n} 段",
+    "this disc is a CD, but the command has DVD settings. Add --media cd and run it again.":
+        "光驱里是 CD，这条命令却用了 DVD 的设置。加上 --media cd 再运行一次。",
     "no random data found in the recorded area": "已刻录的部分里没有随机数据",
     "Reads at LBA {l} failed with a medium error, which plain random data rarely gives.":
         "扇区号 {l} 读不出来（介质错误），整张随机数据的盘很少这样。",
@@ -1034,6 +1188,8 @@ TEXT = {
     "the following arguments are required: {a}": "缺少必需的参数：{a}",
     "unrecognized arguments: {a}": "不认识的参数：{a}",
     "argument {a}: {m}": "参数 {a}：{m}",
+    "argument --split: not allowed with argument --contrast": "--contrast 和 --split 只能选一个。",
+    "argument --contrast: not allowed with argument --split": "--contrast 和 --split 只能选一个。",
     "invalid choice: {v} (choose from {c})": "无效的选择：{v}（可选：{c}）",
     "invalid {t} value: {v}": "无效的 {t} 值：{v}",
     "expected one argument": "需要一个值",
@@ -1321,7 +1477,43 @@ TEXT = {
     "radii of the rings that make the radius scale readable, in mm": "几条同心环的半径，单位 mm，用来看半径刻度",
     "also save the picture as a PNG, for burning it with a picture disc tool instead":
         "同时导出一张 PNG，方便改用现成的画盘工具来刻",
+    "for a BD-RE (or BD-R) formatted with spare areas: its LBA 0 is physical sector 0x120000, after the "
+    "inner spare area, and the scrambling follows it. Leave it off for a BD-R or an unformatted BD-RE":
+        "给格式化过、带备用区的 BD-RE（或 BD-R）：它的 LBA 0 在内圈备用区之后的物理扇区 0x120000，扰码跟着变。"
+        "BD-R 和没格式化的 BD-RE 不要加",
     "the blank's capacity less the lead-out a burner needs to close the disc": "空白盘的容量减去刻录机收尾需要的 lead-out",
+    "set the image length in sectors (with --contrast, omit this to cover just the test area)":
+        "设定镜像扇区数。用 --contrast 时可省略，只写测试区",
+    "radii of the calibration rings in mm. --contrast uses fixed spacing":
+        "校准环的半径，单位 mm。--contrast 使用固定间距",
+    "also save a PNG of the design": "同时保存一张图案预览 PNG",
+    "test the inner 8.5 mm with three shades of rings and three straight spokes "
+    "(about 4.3 GB with the default geometry)":
+        "在内圈 8.5 mm 写入三档深浅的圆环和三条直辐条（默认几何下约 4.3 GB）",
+    "Set a positive track pitch and an inner radius that leaves room for the contrast pattern.":
+        "请使用大于零的轨距，并留出足够半径放对比测试图案。",
+    "Choose either --contrast or --split.": "--contrast 和 --split 只能选一个。",
+    "The contrast image needs at least 21 sectors for its file system.": "对比测试镜像至少要有 21 个扇区，才能放下文件系统。",
+    "Use two different textures for the contrast image.": "对比测试镜像要用两种不同的纹理。",
+    "The contrast image has {a} sectors ({b:.2f} GB) and reaches {c:.2f} mm from the centre. "
+    "Data alone takes about {d} at 2x or {e} at 4x.":
+        "对比测试写入 {a} 个扇区（{b:.2f} GB），写到离盘心 {c:.2f} mm。只算写数据，2x 约 {d}，4x 约 {e}。",
+    "{s:.0f} s": "{s:.0f} 秒",
+    "{m:.0f} min": "{m:.0f} 分钟",
+    "This image stops short of the full test area. Use the default size to read the results.":
+        "这个镜像没有覆盖完整测试区。请用默认大小来判断结果。",
+    "Look at the data side. The three rings go from darkest on the inside to lightest on the outside.":
+        "请看盘的数据面。三条圆环由内向外依次变浅。",
+    "If no rings are visible, this disc or burn shows no contrast. Try another speed or disc before adjusting the geometry.":
+        "如果圆环都看不见，这种盘或这次刻录不显深浅。先换速度或换盘，再考虑调整几何。",
+    "If only the darkest ring is visible, the disc shows weak contrast. Use the darkest texture for pictures.":
+        "如果只看见最深的环，这张盘能显图，但对比弱。画图时用最深的纹理。",
+    "Clear rings with bent or missing spokes mean the disc shows contrast and the geometry needs adjusting.":
+        "圆环清楚、辐条弯或看不见，说明盘能显图，需要调整几何。",
+    "Clear rings and straight spokes verify this inner area. The outer area still needs checking.":
+        "圆环清楚、辐条直，说明这段内圈正常，外圈还没验证。",
+    "Burner setup and closing take extra time. Whether you can append to a BD-R depends on the burning tool.":
+        "刻录准备和封盘另计。BD-R 能否续写取决于刻录工具。",
     "half the disc dark and half light instead of rings and a line: the edge survives a wrong preset "
     "as a handful of arms, where a thin line does not": "半黑半白，而不是圆环加细线：预设错了的时候这条边还在，变成几道能数清的臂，细线则直接消失",
     "{a} sectors ({b:.2f} GB) written with r0 {c} mm and pitch {d} um: half the disc dark, half light": "写入 {a} 个扇区（{b:.2f} GB），内径 {c} mm、轨距 {d} µm：半张盘深、半张盘浅",
@@ -1387,7 +1579,7 @@ TEXT = {
     "the drive is not turning at a constant speed here ({a} ms a turn at {b} mm, {c} ms at {d} mm), and geo needs it to": "光驱现在不是恒定转速（{b} mm 处一圈 {a} ms，{d} mm 处一圈 {c} ms），而 geo 需要恒定转速",
     "read speed to fix, in kB/s or as a multiple like 4x (default 4x = 5540; CD 8x = 1411), or keep to send no speed command and leave the drive as it is": "固定的读取速度，单位 kB/s，也可以写倍速如 4x（默认 4x = 5540；CD 8x = 1411）；写 keep 则不发设速命令，保持光驱现状",
     "read speed to fix, in kB/s or as a multiple like 4x (default 4x = 5540; CD 8x = 1411)": "固定的读取速度，写 kB/s 或倍速如 4x（默认 4x = 5540；CD 8x = 1411）",
-    "readable LBA ranges a-b,c-d (default 3-85 %% of the recorded area); see below": "可读的扇区范围 a-b,c-d（默认已刻录区域的 3-85 %%）；见下文",
+    "readable LBA ranges a-b,c-d (default 1-98 %% of the recorded area); see below": "可读的扇区范围 a-b,c-d（默认已刻录区域的 1-98 %%）；见下文",
     "texture-ring layout file: use only the rings of --texture": "纹理环布局文件：只用 --texture 指定的环",
     "kept away from ring edges": "离环边缘留多少扇区",
     "reference/target read pairs per rung": "每个测量点读多少对（基准 / 目标）",
@@ -1396,6 +1588,8 @@ TEXT = {
     "CD audio track only: where this drive's READ CD completes, in bytes before the end of the sector in the burned audio stream (HP BU20N 0, PLDS DU-8A5LH -603)": "仅用于 CD 音轨：这台光驱的 READ CD 在扇区末尾之前多少字节完成，以刻进去的音轨字节流计（HP BU20N 为 0，PLDS DU-8A5LH 为 -603）",
     "summary.json of a geo run, its folder, latest, or pick to choose": "geo 结果的 summary.json、它所在的文件夹、latest（最新一次可靠的结果），或 pick（手动选）",
     "greyscale picture to threshold instead of the grid test": "用这张灰度图代替网格测试图",
+    "centre a flat greyscale picture on the disc without wrapping it into a ring. Set its long side with --diameter-mm": "灰度图平铺在盘面中央，不会卷成环带。用 --diameter-mm 设置图片长边",
+    "--r-max limits the disc area written. To resize the picture, use --diameter-mm.": "--r-max 限制写入范围。要调整图片大小，请用 --diameter-mm。",
     "prepared boolean design (True = dark), 6000 x 6000 cells of 0.02 mm, data-side view": "准备好的布尔图案（True 为深色），6000 x 6000 格，每格 0.02 mm，从数据面看",
     "prepared boolean design (True = dark), data-side view, spanning the 120 mm disc: 6000 x 6000 (20 um cells), 12000 x 12000 (10 um) or 24000 x 24000 (5 um)":
         "准备好的布尔图案（True 为深色），从数据面看，铺满 120 mm 的盘：6000 x 6000（每格 20 µm）、12000 x 12000（10 µm）或 24000 x 24000（5 µm）",
@@ -1584,6 +1778,36 @@ TEXT = {
     "about a minute": "约一分钟",
     "Burn the ISO on a blank from the batch you measured, then look at the data side in the dark.": "把 ISO 刻到同批空盘上，然后在暗处看数据面。",
     "as long as your burner takes": "取决于你的刻录软件",
+    "Invalid grating design document.": "光栅作品文件无效。",
+    "The grating card requires a DVD design.": "光栅效果只能用在 DVD 上。",
+    "Invalid grating design layer.": "光栅作品的图层无效。",
+    "Invalid grating raster dimensions.": "光栅图层的栅格尺寸无效。",
+    "Invalid picture in grating design.": "读不了光栅作品里的图片。",
+    "Invalid grating design groups.": "光栅作品里的编组无效。",
+    "The work must contain one grating group.": "作品必须有一个光栅组。",
+    "Invalid grating tilt axis.": "光栅组的倾轴无效。",
+    "Choose two or three picture layers for the grating group.": "光栅组里要放两张或三张图片。",
+    "Hide the layers and remove the fills outside the grating group.": "请隐藏光栅组外的图层，并移除组外的填充。",
+    "Remove the files added to the grating disc.": "请移除添加到光栅盘的文件。",
+    "Invalid grating layer height.": "光栅图层的高度无效。",
+    "Grating pictures must stay inside the workspace.": "光栅图片须保存在工作区内。",
+    "The design supplies the pictures, titles, axis and placement.": "作品已经指定图片、图名、倾轴和摆放位置。",
+    "saved editor work containing one DVD grating group": "保存的作品文件，内含一个 DVD 光栅组",
+    "measured DVD geometry JSON or run folder (with --design, defaults to the saved workspace geometry)": "DVD 几何 JSON 或量测目录（用 --design 时默认从工作区取作品所存的几何）",
+    "Put a chosen layer on the disc surface (default 0). Use positive depth behind the layer "
+    "that stays put across the renders and negative depth in front. Try the depth of a face "
+    "to sharpen it, or a depth near the middle to share blur across the picture.":
+        "把指定深度的那层移到盘面（默认 0）。以原图切换视角时位置不变的那层为起点，后方填正数，前方填负数。"
+        "想看清脸就填脸的深度，想兼顾前后就试试中间的深度。",
+    "Enter a finite depth in millimetres.": "请输入有限的深度数值，单位为毫米。",
+    "To move a layer onto the disc, use camera angles between −90° and +90°.":
+        "要把一层移到盘面，相机角度必须在 −90° 到 +90° 之间。",
+    "The depth is too large. Enter a smaller depth in millimetres.": "深度过大，请输入绝对值更小的毫米数。",
+    "View {view} would lose {percent} of its picture (limit {limit}). Add transparent space on both sides of every "
+    "render and use a wider canvas.":
+        "第 {view} 个视角会裁掉 {percent} 的画面（上限 {limit}）。请在每张渲染图两侧留出透明空白，并加宽画布。",
+    "Shifting the views cropped up to {percent} of the picture (view {view}).":
+        "平移后，第 {view} 个视角裁掉的画面最多，占 {percent}。",
 }
 
 BLOCKS = {
@@ -1651,7 +1875,7 @@ DiscImageStudio 刻的 CD 图（一条音轨）：同一条命令直接测这张
 用一张实刻的直线核对一次）：
   python -m discprobe geo --drive E: --media cd --read-offset-bytes -603
 
---ranges 怎么选：默认（已刻录区域的 3-85 %；CD 音轨为 1.25-99 %）适合大多数盘。总出错或在换速点之后的区域可以排除：
+--ranges 怎么选：默认（已刻录区域的 1-98 %；CD 音轨为 1.25-99 %）适合大多数盘。总出错或在换速点之后的区域可以排除：
 运行时会打印停下的扇区号（LBA），`info` 显示最后扇区号。范围加宽能覆盖更大半径，前提是光驱读得干净。
   python -m discprobe geo --drive E: --ranges 70000-1900000""",
     "info": """\
@@ -1704,12 +1928,14 @@ DiscImageStudio 刻的 CD 图（一条音轨）：同一条命令直接测这张
 读取结果文件夹，显示哪些步骤已完成，并打印下一条命令。不会操作光驱。""",
 
     "calibdisc": """\
-实验性：这是那条需要拍照的路线留下的工具，只作离线验证用。
+用 --contrast 在内圈区分对比不足和几何偏差。
+普通模式和 --split 是实验性标定盘，刻好后可用 `geo --media bd` 测量。
 例子：
   python -m discprobe calibdisc                                      整层 25 GB，三条半径环 + 12 点钟线 + 3 点钟短刻度
   python -m discprobe calibdisc --split                              半黑半白：预设错了也看得见分界线被拧成的臂
+  python -m discprobe calibdisc --contrast --output x.iso            只刻内圈，用圆环和辐条检查对比和几何
   python -m discprobe calibdisc --sectors 12200000 --preview p.png  更小的镜像，并顺手存一张预览图
 
-刻好后先用 `geo --media bd` 测这张盘自己的几何。盘上的角度由盘的真实内径和轨距决定，
+普通标定盘上的角度由盘的真实内径和轨距决定，
 而这两个数计时只能弱测，所以先刻细线、再读转角的做法并不成立——这是目前这条路的局限。""",
 }

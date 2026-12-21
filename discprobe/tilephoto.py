@@ -107,6 +107,8 @@ def rim_points(grey, hub):
 
 
 def ransac_ellipse(pts, iters=400, tol=4.0, seed=0):
+    if len(pts) < 6:
+        raise RuntimeError("too few rim points for ellipse fit")
     rng = np.random.default_rng(seed)
     best, best_in = None, 0
     for _ in range(iters):
@@ -164,8 +166,12 @@ def ellipse_conic(e):
 def conic_ellipse(C):
     M, g = C[:2, :2], C[:2, 2]
     t = -np.linalg.solve(M, g)
-    k = t @ M @ t - C[2, 2]
+    k = float(t @ M @ t - C[2, 2])
+    if not (math.isfinite(k) and k != 0):
+        raise ValueError("conic is not an ellipse")
     w, v = np.linalg.eigh(M / k)
+    if w[0] <= 0 or w[1] <= 0:
+        raise ValueError("conic is not an ellipse")
     a, b = 1 / math.sqrt(w[0]), 1 / math.sqrt(w[1])
     return float(t[0]), float(t[1]), a, b, math.atan2(v[1, 0], v[0, 0])
 
@@ -176,11 +182,15 @@ def perspective_h(rim, hub, psi, mirror):
     ellipse of an affine view, which fixes everything but rotation and mirroring."""
     C = ellipse_conic(rim)
     l = C @ np.array([hub[0], hub[1], 1.0])
+    if abs(l[2]) < 1e-12:
+        raise ValueError("degenerate perspective projection")
     Hp = np.eye(3)
     Hp[2] = l / l[2]                                   # image -> affinely rectified
     Hpi = np.linalg.inv(Hp)
     e2 = conic_ellipse(Hpi.T @ C @ Hpi)
     c2 = Hp @ np.array([hub[0], hub[1], 1.0])
+    if abs(c2[2]) < 1e-12:
+        raise ValueError("degenerate perspective projection")
     e2 = (c2[0] / c2[2], c2[1] / c2[2]) + e2[2:]       # rectified rim is centred on the hub
     return Hpi @ affine_h(e2, psi, mirror)
 
@@ -232,14 +242,18 @@ class Scorer:
         self.uv = np.stack([xx.ravel() + 0.5, yy.ravel() + 0.5]).astype(np.float64)
 
     def predicted(self, H):
-        Hi = np.linalg.inv(H)
+        try:
+            Hi = np.linalg.inv(H)
+        except np.linalg.LinAlgError:
+            return np.zeros((self.h, self.w), np.float32)
         u, v = self.uv
         w = Hi[2, 0] * u + Hi[2, 1] * v + Hi[2, 2]
-        x = (Hi[0, 0] * u + Hi[0, 1] * v + Hi[0, 2]) / w
-        y = (Hi[1, 0] * u + Hi[1, 1] * v + Hi[1, 2]) / w
+        safe_w = np.where(np.abs(w) > 1e-12, w, 1.0)
+        x = (Hi[0, 0] * u + Hi[0, 1] * v + Hi[0, 2]) / safe_w
+        y = (Hi[1, 0] * u + Hi[1, 1] * v + Hi[1, 2]) / safe_w
         ix = np.floor((x + HALF_MM) / CELL_MM).astype(np.int64)
         iy = np.floor((HALF_MM - y) / CELL_MM).astype(np.int64)
-        ok = (ix >= 0) & (ix < SIZE) & (iy >= 0) & (iy < SIZE) & (w > 0)
+        ok = (ix >= 0) & (ix < SIZE) & (iy >= 0) & (iy < SIZE) & (w > 1e-12)
         p = np.zeros(ix.shape, np.float32)
         p[ok] = self.value[self.labels[iy[ok], ix[ok]]]
         return p.reshape(self.h, self.w)

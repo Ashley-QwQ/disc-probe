@@ -13,9 +13,11 @@
     color-scheme: light;
     --paper: #ebe7e0; --paper-2: #e4dfd7; --ink: #1d1b18; --ink-2: #5d5850; --ink-3: #8a847a;
     --rule: #cfc9bf; --rule-strong: #a9a297; --copper: #a8693c;
+    /* words only: ink-3 and copper are for lines, rings and big marks; small type on paper needs 4.5:1 (DESIGN.md Colors) */
+    --ink-3-text: #66615a; --copper-text: #8a552e;
     /* Only the disc has colour (DESIGN.md): done is ink with a tick, what needs the person is copper, an
        error is copper in bold with its picture. No green, no red. */
-    --good: var(--ink); --warn: var(--copper); --unknown: #6f6a62;
+    --good: var(--ink); --warn: var(--copper); --unknown: #66615a; --warn-text: var(--copper-text);
     /* The page is a sheet of glass held just above the scene: the bars, buttons and paper are all on the glass,
        one plane, and throw shadows down away from the lamp (up right): lower left, as the scene's own shadows.
        How far depends on what lies under each: on the drive (just under the glass) a short shadow; on the bare
@@ -50,7 +52,10 @@
     color-scheme: dark;
     --paper: #0a1114; --paper-2: #121a1e; --ink: #eef0ee; --ink-2: #a6b0b3; --ink-3: #7b868a;
     --rule: #202d33; --rule-strong: #3a4a51; --copper: #e0ab5c;
-    --good: var(--ink); --warn: var(--copper); --unknown: #a6b0b3;
+    --ink-3-text: var(--ink-3); --copper-text: var(--copper);   /* both already pass on the night ground */
+    --good: var(--ink); --warn: var(--copper); --unknown: #a6b0b3; --warn-text: var(--copper-text);
+    --sheet: #1b2529; --sheet-ink: #e6e3da; --sheet-ink-2: #a6b0b3; --sheet-ink-3: #8f9a9e; --sheet-rule: #34424a; --sheet-rule-strong: #5f7077;
+    --sheet-edge: inset 0 0 0 1px #4a5457;
     --glass-ink: rgb(10 17 20 / .85);
     --glass-edge: inset -1px 1px 0 rgb(255 255 255 / .1); --glass-edge-drop: drop-shadow(1px -1px 0 rgb(255 255 255 / .12));
     --dvd: linear-gradient(90deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a);
@@ -69,6 +74,7 @@
     .preview-result:empty { display: none; }
     body:has(.pc-is-focus) :is(.preview-tools,.preview-result) { display: none; }
   </style>
+  <link rel="stylesheet" href="./kit/style-tokens.css">
   <link rel="stylesheet" href="photocal.css">
 <link rel="stylesheet" href="../fonts/titles.css">
 </head>

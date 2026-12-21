@@ -8,7 +8,7 @@ import os
 from datetime import datetime, timezone
 from . import guide, mmc
 from .capacity import catalogue_capacity, positive_sectors
-from .coverage import assess_range, calibration_gaps
+from .coverage import assess_range, calibration_gaps, drawable_intervals
 
 
 def burn_state(result):
@@ -140,12 +140,21 @@ def calibration_record(run):
     return record if isinstance(record, dict) else {}
 
 
+def _can_resume(run, rungs):
+    from .geo import resume_supported
+    if not resume_supported(run.summary, run.media):
+        return False
+    if run.fit.get('completion_status') == 'correction_unvalidated':
+        return (Path(run.path) / 'probes.json').is_file()
+    return bool(run.summary.get('checkpoint') or rungs >= 6)
+
+
 def calibration_issue(run, record, *, full=False):
     """Assess legacy runs as well as runs with a recorded calibration outcome."""
     fit = run.fit
     gaps = []
     if run.kind == 'geo' and 'u' in fit:
-        if full or record:
+        if full or record or fit.get('skipped_mm'):
             gaps = calibration_gaps(fit, run.media)
         else:
             # Legacy standalone measurements may intentionally cover a local ring.
@@ -156,11 +165,13 @@ def calibration_issue(run, record, *, full=False):
     verdict = guide.result_verdict(run, run.media)
     if not (gaps or record.get('ok') is False or verdict not in ('good', 'usable')):
         return None
-    from .geo import resume_supported
     return dict(missing_mm=gaps, reason=record.get('reason') or run.stopped, verdict=verdict,
+                **({'span_mm': fit.get('measured_span_mm')} if gaps else {}),
+                **({'skipped_mm': fit['skipped_mm']} if fit.get('skipped_mm') else {}),
+                **({'completion_status': fit['completion_status'], 'correction_validation': fit.get('correction_validation')}
+                   if fit.get('completion_status') in guide.UNUSABLE_CORRECTION else {}),
                 stopped=bool(run.stopped or verdict == 'stopped_early'),
-                can_resume=run.kind == 'geo' and (run.summary.get('checkpoint') or run.rungs() >= 6)
-                and resume_supported(run.summary, run.media))
+                can_resume=run.kind == 'geo' and _can_resume(run, run.rungs()))
 
 
 def _relative(root, value):
@@ -207,7 +218,7 @@ def _capacity(root, mid, media, record, infos):
     return disc.get('capacity_sectors'), disc.get('capacity_source')
 
 
-def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
+def catalogue(root, out, *, inventory=None, occupied=None, progress=None, runs_out=None):
     root, out = Path(root).resolve(), Path(out).resolve()
     occupied = occupied or {}
     groups = {media: [] for media in ('dvd', 'cd', 'bd')}
@@ -217,6 +228,8 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
     metadata = guide._load(str(root / 'catalogue.json')) or {}
     metadata = {key: row for key, row in metadata.items() if isinstance(row, dict)} if isinstance(metadata, dict) else {}
     linked_presets = {_preset_path(root, value.get('preset')) for value in metadata.values() if isinstance(value, dict)}
+    linked_presets.update(_preset_path(root, old) for value in metadata.values() if isinstance(value, dict)
+                          for old in (value.get('earlier_presets') or []) if isinstance(old, str))
     batches, records, issues, identities = {}, {}, {}, {}
     for run in runs:
         if run.kind not in ('geo', 'timing') or not Path(run.path).resolve().is_relative_to(root) or run.simulated:
@@ -264,6 +277,10 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
             calibration_issue=({**issue, 'geo': source if run.kind == 'geo' else None} if issue else
                 {**issues[recent.path], 'geo': _relative(root, recent.path), 'previous_usable': True} if recent else None))
         disc = record.get('disc') or {}
+        if run.fit.get('skipped_mm'):
+            entry['skipped_mm'] = run.fit['coverage']['skipped_intervals_mm']
+        if run.fit.get('skipped_mm') or (run.fit.get('coverage') or {}).get('identity_intervals_mm'):
+            entry['drawable_intervals_mm'] = drawable_intervals(run.fit, rings)
         if isinstance(disc, dict) and disc.get('kind'):
             entry['media_kind'] = disc['kind']
         if active:
@@ -276,7 +293,14 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
             evidence = [folder / name for name in ('photo.json', MANUAL_L_FILE)]
             known = all(path.resolve() == path for path in evidence) and any(path.is_file() for path in evidence)
             entry['along_track'] = dict(known=known and photo_l(folder, media='cd')['written'])
+        if source and run.kind == 'geo' and run.media in ('cd', 'dvd') and entry['s'] in ('good', 'usable'):
+            from .photo import usable_photo_phi
+            # the photos' angle correction (photo --phi-correction): offered at the burn file, never used by default
+            phi = usable_photo_phi(Path(run.path))
+            if phi is not None:
+                entry['photo_phi'] = {k: phi[k] for k in ('bend_rms_deg', 'n_photos', 'bins', 'rms_between_photos_deg')}
         presets = {_preset_path(root, saved.get('preset'))}
+        presets.update(_preset_path(root, old) for old in (saved.get('earlier_presets') or []) if isinstance(old, str))
         presets.update(_preset_path(root, records[r.path].get('preset')) for r in related)
         presets.discard(None)
         linked_presets.update(presets)
@@ -288,6 +312,12 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
                 if path and (root / path).parent == out and Path(path).name.startswith('timing-'):
                     paths.add(path)
             inventory.setdefault(ident, set()).update(paths | presets)
+        # the batch's current preset (issue #54: the library showed only the measurement it was made from)
+        current = _preset_path(root, saved.get('preset'))
+        if current and (root / current).is_file():
+            entry['preset'] = current
+        if runs_out is not None:
+            runs_out[ident] = {_relative(root, r.path): issues[r.path] is None for r in related if r.kind == 'geo'}
         rows.append((not issue, run.when, entry))
     for _, _, entry in sorted(rows, key=lambda row: row[:2], reverse=True):
         groups[entry['row']].append(entry)
@@ -340,15 +370,19 @@ def catalogue(root, out, *, inventory=None, occupied=None, progress=None):
                     import_status=source.get('status') if isinstance(source, dict) else None,
                     geo=str(path.relative_to(root)) if compatible else None))
     from .starter import catalogue as starter_batches
-    groups['dvd'].extend(starter_batches(root, out))
+    for row in starter_batches(root, out):
+        groups['dvd'].append(row)
+        if inventory is not None:
+            inventory.setdefault(row['id'], set()).add(Path(row['geo']).parent.as_posix())
     return groups
 
 
 def save_entry(root, out, payload, *, occupied=None):
     photo_shift = None
-    if not isinstance(payload, dict) or set(payload) - {'id', 'name', 'left', 'preset'}:
+    if not isinstance(payload, dict) or set(payload) - {'id', 'name', 'left', 'preset', 'geo'}:
         raise ValueError('invalid catalogue entry')
-    entries = [item for row in catalogue(root, out, occupied=occupied).values() for item in row]
+    runs = {}
+    entries = [item for row in catalogue(root, out, occupied=occupied, runs_out=runs).values() for item in row]
     entry = next((item for item in entries if item['id'] == payload.get('id')), None)
     if not entry:
         raise ValueError('unknown catalogue entry')
@@ -359,9 +393,19 @@ def save_entry(root, out, payload, *, occupied=None):
         raise ValueError('invalid name')
     if 'left' in payload and (type(payload['left']) is not int or not 0 <= payload['left'] <= 100000):
         raise ValueError('invalid count')
-    if 'preset' in payload:
-        if entry['s'] == 'incomplete':
+    if 'geo' in payload:
+        # the measurement the preset was made from: one of this batch's, and one that passed (a batch's shown
+        # measurement may be another of its runs, e.g. after resuming an interrupted one)
+        geo = _relative(Path(root).resolve(), payload['geo']) if isinstance(payload['geo'], str) else None
+        known = runs.get(entry['id'], {})
+        if geo is None or geo not in known:
+            raise ValueError('the measurement does not belong to this batch')
+        if 'preset' in payload and not known[geo]:
             raise ValueError('calibration did not pass; complete the measurement before saving a preset')
+        payload = {k: v for k, v in payload.items() if k != 'geo'}
+    elif 'preset' in payload and entry['s'] == 'incomplete':
+        raise ValueError('calibration did not pass; complete the measurement before saving a preset')
+    if 'preset' in payload:
         value = payload['preset']
         path = (Path(root) / value).resolve() if isinstance(value, str) else None
         if path is None or not path.is_relative_to((Path(root) / 'presets').resolve()) or path.suffix != '.json' or not path.is_file():
@@ -380,8 +424,13 @@ def save_entry(root, out, payload, *, occupied=None):
         raise ValueError('catalogue must stay inside the workspace')
     data = read_metadata(path)
     previous = data.get(payload['id'])
-    data[payload['id']] = {**(previous if isinstance(previous, dict) else {}),
-                           **{k: v for k, v in payload.items() if k != 'id'}}
+    previous = previous if isinstance(previous, dict) else {}
+    update = {k: v for k, v in payload.items() if k != 'id'}
+    old = previous.get('preset')
+    if 'preset' in update and isinstance(old, str) and old != update['preset']:
+        earlier = [p for p in (previous.get('earlier_presets') or []) if isinstance(p, str) and p != update['preset']]
+        update['earlier_presets'] = [*[p for p in earlier if p != old], old]
+    data[payload['id']] = {**previous, **update}
     from .works import atomic, encoded
     atomic(path, encoded(data))
     return dict(saved=True, **({'photo_shift': photo_shift} if photo_shift is not None else {}))
@@ -405,6 +454,8 @@ def measurement_retry(run, args, points, coverage, timing_advice):
     rotation = run.rotation()
     jitter = guide._jitter(run.summary)
     fit = run.fit
+    if fit.get('completion_status') == 'correction_unvalidated' and coverage.get('can_resume'):
+        return dict(retry_kind='rung')
     if run.kind == 'geo' and (fit.get('failed_candidates') or points and
                              (run.summary.get('checkpoint') or retryable_read_stop(reason))):
         kind = 'rung'
@@ -458,18 +509,18 @@ def measurement(run):
     advice = guide.speed_advice(args, run.media, run.summary) if run.kind == 'timing' else None
     coverage_result = {}
     if run.kind == 'geo' and 'u' in run.fit:
-        from .coverage import assess_range, default_range
-        from .geo import resume_supported
-        required = default_range(run.media, run.fit.get('measured_span_mm'))
+        from .coverage import assess_range, default_range, readable_end, uncovered_gaps
+        required = default_range(run.media, run.fit.get('measured_span_mm'), readable_end(run.fit))
         if required:
-            coverage_result = dict(missing_mm=assess_range(run.fit, required)['extrapolated_mm'],
-                                   can_resume=(checkpoint is not None or len(points) >= 6)
-                                   and resume_supported(run.summary, run.media))
+            coverage_result = dict(missing_mm=uncovered_gaps(run.fit, assess_range(run.fit, required)),
+                                   can_resume=_can_resume(run, len(points)))
     detail = dict(points=points, stopped=run.stopped, span_mm=run.fit.get('measured_span_mm'),
                 sigma_deg=run.fit.get('angle_sigma_measured_span_deg'),
                 completion_status=run.fit.get('completion_status'), coverage=run.fit.get('coverage'),
                 correction=run.fit.get('correction_file'), correction_validation=run.fit.get('correction_validation'),
                 rotation=run.rotation(), jitter_deg=guide._jitter(run.summary), speed_advice=advice,
                 **coverage_result)
+    if run.fit.get('skipped_mm'):
+        detail['skipped_mm'] = run.fit['coverage']['skipped_intervals_mm']
     detail.update(measurement_retry(run, args, points, coverage_result, advice))
     return detail

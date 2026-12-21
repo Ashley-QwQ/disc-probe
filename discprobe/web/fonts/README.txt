@@ -1,11 +1,18 @@
 Fonts bundled with the web interface. All font families are under the SIL Open Font License 1.1.
 
-Archivo-VF.ttf, Archivo-VF-latin.woff2   Archivo (Omnibus-Type)       OFL-Archivo.txt
-MonaSans-VF.ttf                          Mona Sans (GitHub)           OFL-MonaSans.txt
+Archivo-VF.ttf, Archivo-VF*.woff2         Archivo (Omnibus-Type)       OFL-Archivo.txt
+MonaSans-VF.ttf, MonaSans-VF.woff2        Mona Sans (GitHub)           OFL-MonaSans.txt
 SmileySans-Oblique.woff2                 Smiley Sans (atelierAnchor)  OFL-SmileySans.txt
+
+SmileySans-Oblique-greeting.woff2 is a subset for the rug's weekday text in lobby-weekday.js.
+Rebuild with fontTools[woff] from SmileySans-Oblique.woff2 using the Unicode range in lobby.css
+and keeping the name records (--name-IDs='*'). The full font covers any later additions.
 
 Archivo-VF-latin.woff2 is a Latin subset of Archivo-VF.ttf (modified version under OFL 1.1, same name kept
 as allowed for subsets without a Reserved Font Name).
+The full variable WOFF2 files used by the style trial are compressed from the matching TTFs
+with fontTools[woff] (python -m fontTools.ttLib.woff2 compress FILE.ttf). The TTFs also ship
+for existing package consumers, including the Archivo label and mark generators.
 
 SourceHanSansSC-Heavy-subset.woff2  Adobe Source Han Sans CN Heavy derivative  OFL-SourceHanSans.txt
 Internal family: Disc Title SC Heavy (renamed because OFL reserves "Source").

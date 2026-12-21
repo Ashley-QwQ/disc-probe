@@ -208,3 +208,61 @@ def test_measurements_without_preset_do_not_require_blank_capacity(monkeypatch, 
     calibrate.run(args)
     assert [c[0] for c in calls] == ['timing', 'geo']
     assert any(e['type'] == 'calibrated' and e['ok'] is True for e in events)
+
+
+def format_capacities(current_blocks, current_type, formats):
+    """A READ FORMAT CAPACITIES answer: the current/maximum descriptor, then (format type, blocks, parameter)."""
+    body = current_blocks.to_bytes(4, 'big') + bytes([current_type]) + (2048).to_bytes(3, 'big')
+    for kind, blocks, parameter in formats:
+        body += blocks.to_bytes(4, 'big') + bytes([kind << 2]) + parameter.to_bytes(3, 'big')
+    return bytes([0, 0, 0, len(body)]) + body
+
+
+def unformatted_bd_re(read_capacity=bytes(8), format_answer=None):
+    """A BD-RE never formatted: READ CAPACITY says zero and the one track is not reported blank."""
+    track = bytearray(48)
+    track[0:2], track[2], track[3] = (46).to_bytes(2, 'big'), 1, 1
+    return {mmc.test_unit_ready(): b'', mmc.inquiry(): bytes(96),
+            mmc.get_configuration(): bytes([0, 0, 0, 4, 0, 0, 0, 0x43]),
+            mmc.read_track_information(1): bytes(track),
+            **({mmc.read_capacity(): read_capacity} if read_capacity is not None else {}),
+            **({mmc.read_format_capacities(): format_answer} if format_answer is not None else {})}
+
+
+BD_RE_25GB = format_capacities(12219392, 1, [(0x00, 11826176, 0x3000), (0x30, 11826176, 0x3000),
+                                             (0x30, 11564032, 0x5000), (0x31, 12219392, 0x0800)])
+
+
+@pytest.mark.parametrize('read_capacity', [bytes(8), None])  # answers zero, or refuses
+def test_unformatted_bd_re_reports_the_size_its_default_format_gives(read_capacity):
+    for collect in (info.quick, info.collect):
+        dev = Responses(unformatted_bd_re(read_capacity, BD_RE_25GB))
+        disc = webui_catalog.disc_report(collect(dev))
+        assert disc['capacity_sectors'] == 11826176
+        assert 'default format' in disc['capacity_source']
+        assert mmc.read_format_capacities() in dev.calls
+
+
+def test_unformatted_bd_re_without_a_default_format_falls_back_to_the_unformatted_maximum():
+    dev = Responses(unformatted_bd_re(format_answer=format_capacities(12219392, 1, [])))
+    disc = webui_catalog.disc_report(info.quick(dev))
+    assert disc['capacity_sectors'] == 12219392
+    assert 'spare areas leaves less' in disc['capacity_source']
+
+
+def test_formatted_bd_re_and_other_discs_never_ask_for_format_capacities():
+    formatted = unformatted_bd_re((11826175).to_bytes(4, 'big') + (2048).to_bytes(4, 'big'))
+    dev = Responses(formatted)
+    assert webui_catalog.disc_report(info.quick(dev))['capacity_sectors'] == 11826176
+    assert mmc.read_format_capacities() not in dev.calls
+    dev = Responses({mmc.test_unit_ready(): b'', mmc.inquiry(): bytes(96),
+                     mmc.get_configuration(): bytes([0, 0, 0, 4, 0, 0, 0, 0x11]),
+                     mmc.read_capacity(): bytes(8), mmc.read_disc_structure(0, 0x0E): dvd_response()})
+    for collect in (info.quick, info.collect):
+        collect(dev)
+    assert mmc.read_format_capacities() not in dev.calls
+
+
+def test_a_zero_read_capacity_is_not_a_one_sector_rewritable_disc():
+    for profile in (0x13, 0x1A, 0x2A, 0x43):
+        assert recordable_capacity(report(configuration={'current_profile': profile}, capacity={'last_lba': 0})) is None

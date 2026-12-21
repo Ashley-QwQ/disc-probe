@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 
 try:
-    from . import guide, i18n, info, mmc, qos, timing, ui
+    from . import guide, i18n, info, job_io, mmc, qos, timing, ui
     from .drive_lock import DriveBusy, drive_operation
 except ImportError as e:    # half a copy of this folder: i18n may be what is missing, so it says so in both languages
     if (e.name or "").split(".")[0] != __package__:
@@ -286,13 +286,13 @@ def _identity(args, dev) -> dict | None:
 def _geo_clv(args):
     """`geo --media bd`: the drive holds the linear speed, so fit spindle periods against LBA.
 
-    The angle ladder needs the *angular* rate held constant, which no BD drive offers: MMC has no
-    command that sets a read speed for Blu-ray, and the drive picks CLV for BD-R/BD-RE and CAV for
-    a pressed BD-ROM. Under CLV a turn takes T = 2*pi*r/v, and r^2 grows linearly with the sector,
+    The angle ladder needs the *angular* rate held constant. The drive decides that, not the command:
+    it mostly picks CLV for BD-R/BD-RE at a low read speed and CAV for a pressed BD-ROM, and some
+    (BH10LS30 at 4x) turn a BD-R at CAV too; that disc is handed to the angle ladder. Under CLV a turn takes T = 2*pi*r/v, and r^2 grows linearly with the sector,
     so T^2 is a straight line in LBA and carries (r0, pitch) up to one anchor.
     """
     from . import geo_speed
-    from .clv import DEFAULT_ZONES, ClvLadder, ConstantAngularVelocity, write_outputs
+    from .clv import BD_CLV_LIMIT, DEFAULT_ZONES, ClvLadder, ConstantAngularVelocity, write_outputs
     if args.media == "cd":
         if args.linear_mm_s is None and not getattr(args, "cd_clv_pitch_explicit", False):
             sys.exit("CD CLV needs an independently known --linear-mm-s or an explicit --pitch-um anchor; --speed is only a request.")
@@ -359,20 +359,21 @@ def _geo_clv(args):
         log(f"stopped: {e}")
         stopped = str(e)
     finally:
+        user_stop = sys.exc_info()[0] is KeyboardInterrupt
         if progress:
             progress.close()
         dev.close() if hasattr(dev, "close") else None
         if (ladder.summary or {}).get("period") and hand_off is None:
             write_outputs(ladder, out, None if res else stopped or "interrupted")
         if hand_off is None and (not res or args.media == 'cd'):
-            from .diagnostics import save_failure
+            from .diagnostics import save_failure, USER_STOP
             if not os.path.isfile(os.path.join(out, 'summary.json')):
                 _write_json(os.path.join(out, 'summary.json'), dict(ladder.summary or {},
                             stopped=stopped or 'interrupted',
                             args={k: v for k, v in vars(args).items() if k != 'func'},
                             **geo_speed.annotations(ladder.tp, args.media, zones=[])))
-            save_failure(out, (stopped or 'interrupted') if not res else guide.CD_CLV_LIMIT, args)
-        if hand_off is None:
+            save_failure(out, (USER_STOP if user_stop else stopped or 'interrupted') if not res else guide.CD_CLV_LIMIT, args)
+        if hand_off is None and not user_stop:   # Ctrl+C: the notice was already printed at the start
             geo_speed.print_notice(speed_check)
     if hand_off is not None:
         print(i18n.tr("This disc turns at a constant angular velocity, so its period carries no radius. "
@@ -431,6 +432,13 @@ def _geo_clv(args):
                   .format(a=len(dropped), b=shown, c=more))
         print(i18n.tr("zones.csv, summary.json: {a}").format(a=os.path.abspath(out)))
         last = derived.get("last_lba")
+        if args.media == "bd":
+            print(i18n.tr(BD_CLV_LIMIT))
+            for speed in ladder.faster[:1]:
+                print(i18n.tr("A higher read speed may give a constant rpm, which can place a picture. "
+                              "Next, try the same command with --speed {a}").format(a=speed))
+            print(i18n.tr("If the drive stays at a constant linear speed, use DiscImageStudio's coarse, boundary "
+                          "and fine calibration for this disc."))
         if last is not None and args.media == "bd" and not getattr(args, "sim", None):
             print(i18n.tr("For a DiscImageStudio preset: {a} disexport --geo {b} --sectors {c} --install")
                   .format(a=guide.PROG, b=out, c=f"{int(last) + 1}"))
@@ -445,7 +453,7 @@ def _geo_clv(args):
         sys.exit(1)
 
 
-def _geo_fit(args, media=None) -> dict:
+def _geo_fit(args, media=None, *, report_io=False) -> dict:
     """Load --geo, which may be a summary.json, a geo result folder or `latest`."""
     try:
         if args.geo.lower() == "pick":
@@ -484,6 +492,8 @@ def _geo_fit(args, media=None) -> dict:
                 args.correction = linked
         return fit
     except FileNotFoundError:
+        if report_io and ui.events_enabled():
+            raise
         latest = guide.latest_geo(media)
         _fail(f"no such geo result: {path}",
               [f"Your last measurement is {guide.describe_chosen(os.path.join(latest.path, 'summary.json'))}.",
@@ -611,6 +621,14 @@ def cmd_whois(args):
 
 
 @_locked_read("disc")
+def _reread(args):
+    from . import burner
+    if args.media == "cd":
+        from . import cd
+        cd.set_sector_layout(args.cd_sector)
+    burner.run_reread(args)
+
+
 def cmd_disc(args):
     """Which disc is in the drive, for the web page: a handful of read-only commands, nothing written to
     disk, one JSON line on stdout ({"tray", "drive", "disc"}). `info` is the full dump."""
@@ -701,6 +719,7 @@ def cmd_timing(args):
     except (timing.NoReadableDisc, OSError) as e:
         stopped = str(e)
     finally:
+        user_stop = sys.exc_info()[0] is KeyboardInterrupt
         if progress:
             progress.close()
         dev.close() if hasattr(dev, "close") else None
@@ -721,8 +740,8 @@ def cmd_timing(args):
         print(f"\nRaw events and summary: {os.path.abspath(out)}")
         rotation = ((summary.get('period') or {}).get('rotation') or {}).get('mode')
         if not finished or rotation not in (None, 'CAV'):
-            from .diagnostics import save_failure
-            save_failure(out, summary.get('stopped') or f'rotation is {rotation}, not CAV', args)
+            from .diagnostics import save_failure, USER_STOP
+            save_failure(out, USER_STOP if user_stop else summary.get('stopped') or f'rotation is {rotation}, not CAV', args)
     if stopped:
         _next(guide.after_timing_stop(args, stopped))
         _fail(stopped)
@@ -884,6 +903,10 @@ def cmd_geo(args, *, speed_check=None):
     from . import geo_checkpoint, geo_speed, read_completion
     resume = None
     previous_events = b''
+    skip_mm = getattr(args, 'skip_mm', ())
+    if skip_mm and (media not in ('dvd', 'cd') or getattr(args, 'ref_lba', None) is not None or
+                    any(getattr(args, key, None) for key in ('resume', 'refit', 'cd_clv', 'ranges', 'rings_layout'))):
+        sys.exit('--skip-mm starts a new CD or DVD angular measurement with automatic ranges')
     if getattr(args, 'resume', None):
         from .geo import resume_source
         if getattr(args, 'refit', None) or getattr(args, 'cd_clv', False):
@@ -976,7 +999,7 @@ def cmd_geo(args, *, speed_check=None):
                     speed_kbs=None if args.sim else args.speed, host_delay_ms=args.host_delay_ms, media=args.media,
                     chi2_abort=args.chi2_abort, sectors=args.sectors,
                     read_offset_bytes=args.read_offset_bytes, auto_correct=not getattr(args, 'no_auto_correction', False),
-                    resume=resume)
+                    resume=resume, ref_fraction=getattr(args, 'ref_fraction', None), skip_mm=skip_mm)
     ladder.tp.summary["identity"] = _identity(args, dev)
     try:
         value, origin = read_completion.resolve(ladder.tp.summary['identity'],
@@ -1008,10 +1031,11 @@ def cmd_geo(args, *, speed_check=None):
         log(f"stopped: {e}")
         stopped = str(e)
     finally:
+        user_stop = sys.exc_info()[0] is KeyboardInterrupt
         if progress:
             progress.close()
         dev.close() if hasattr(dev, "close") else None
-        if ladder.targets and ladder.cov is not None:
+        if (ladder.targets and ladder.cov is not None) or ladder._saved_fit:
             write_outputs(ladder, out, None if res else stopped or "interrupted")   # also for Ctrl+C or a drive that vanished
         elif not ladder.targets:
             summary = dict(ladder.tp.summary, stopped=stopped or 'interrupted')
@@ -1021,9 +1045,21 @@ def cmd_geo(args, *, speed_check=None):
             geo_checkpoint.write_json(Path(out) / 'summary.json', summary)
             ladder.checkpoint.finish()
         if not res or res.get('completion_status') != 'target_reached':
-            from .diagnostics import save_failure
-            save_failure(out, stopped or (res or {}).get('completion_status', 'interrupted'), args)
-        geo_speed.print_notice(speed_check)
+            from .diagnostics import save_failure, USER_STOP
+            save_failure(out, USER_STOP if user_stop else stopped or (res or {}).get('completion_status', 'interrupted'), args)
+        if not user_stop:   # Ctrl+C: the notice was already printed at the start
+            geo_speed.print_notice(speed_check)
+    # A whole-turn count that goes wrong from one reference point can come out right from another (Disc
+    # Studio, MyMedia DVD-R): measure again from there, unless the reference point was asked for.
+    from .geo import TURN_RETRY_FRACTIONS
+    attempt = getattr(args, 'turn_retry', 0)
+    if (res is None and stopped and getattr(ladder, 'completion_status', None) == 'unwrap_ambiguous' and args.ref_lba is None
+            and resume is None and attempt < len(TURN_RETRY_FRACTIONS)):
+        args.turn_retry, args.ref_fraction = attempt + 1, TURN_RETRY_FRACTIONS[attempt]
+        print(f"A whole-turn count went wrong from this reference point. Measuring again from another one, "
+              f"{args.ref_fraction:.0%} of the way across the readable area ({attempt + 1} of {len(TURN_RETRY_FRACTIONS)}).")
+        ui.event("step", name="geo", retry=attempt + 1)
+        return cmd_geo(args, speed_check=speed_check)
     at_terminal = ui.term().interactive
     detail = (lambda text: ui.say(text, "dim")) if at_terminal else print    # at a terminal the plain summary comes first
     if res:
@@ -1040,11 +1076,17 @@ def cmd_geo(args, *, speed_check=None):
         coverage = res['coverage']
         detail(f"Measured intervals (mm): {coverage['measured_intervals_mm']}. Largest unsampled gap: "
                f"{coverage['largest_unsampled_gap_mm']:.3f} mm. Model bias between samples is not bounded.")
+        if res.get('skipped_mm'):
+            bands = ', '.join(f'{a:.2f}-{b:.2f}' for a, b in coverage['skipped_intervals_mm'])
+            detail(f'Skipped radii (mm): {bands}. Picture positions there are interpolated.')
+        if coverage.get('identity_intervals_mm'):
+            bands = ', '.join(f'{a:.2f}-{b:.2f}' for a, b in coverage['identity_intervals_mm'])
+            detail(f'Disc identity slots (mm): {bands}. Picture positions there are interpolated.')
         detail(f"Geometry measurement took {res['elapsed_s']:.1f} s; status: {res['completion_status']}.")
     if res and res["chi2_per_dof"] > 2 and not at_terminal and not res.get('correction_file'):
         print(f"The constant-pitch fit leaves more than noise. See whether a varying pitch fits better: "
               f"python tools/geo_polyfit.py {out}")
-    if ladder.targets and ladder.cov is not None:
+    if (ladder.targets and ladder.cov is not None) or ladder._saved_fit:
         print(f"targets.csv, summary.json, events.csv: {os.path.abspath(out)}")
         if not res:
             print("It stopped early, so `--geo latest` won't use these. Don't burn from them.")
@@ -1193,7 +1235,7 @@ def cmd_compose(args):
     from .editor_ops import compose_file
     try:
         doc = compose_file(args.work, args.out, table_path=args.table)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         sys.exit(str(exc))
     print(f"{args.out}: uint8 material labels; {len(doc['materials'])} textures")
     print(f"Texture order: {os.path.splitext(args.out)[0]}.textures.json")
@@ -1204,14 +1246,21 @@ def cmd_colour_design(args):
     from . import editor_colour, editor_preview, texlib
     from .colour_input import CONVERTED, FALLBACK
     from .i18n import tr
+    from .phone_placement import parse_offset, UNKNOWN_DIRECTION
 
     def report_icc(notice):
         message = FALLBACK if notice.get('fallback') else CONVERTED.format(**notice)
         print(tr(message), file=sys.stderr)
 
     try:
+        if args.flash_offset is not None and args.phone != 'custom':
+            raise ValueError(tr('Use --flash-offset with --phone custom.'))
+        offset = parse_offset(args.flash_offset) if args.flash_offset is not None else None
         doc = editor_colour.design(args.image, args.phone, args.height, args.materials, args.dither, args.fit,
-                                   args.flash_mm, args.table, mapping=args.mapping, report_icc=report_icc)
+                                   args.flash_mm, args.table, flash_offset=offset, mapping=args.mapping,
+                                   fill_unseen=args.fill_unseen, report_icc=report_icc)
+        if args.phone == 'custom' and args.flash_mm is not None:
+            print(tr(UNKNOWN_DIRECTION), file=sys.stderr)
         if not args.no_arrow:
             skipped = editor_colour.add_direction_arrow(doc)
             if skipped:
@@ -1225,7 +1274,7 @@ def cmd_colour_design(args):
         output.parent.mkdir(parents=True, exist_ok=True)
         _write_json(str(output), doc)
     except (OSError, ValueError) as exc:
-        sys.exit(str(exc))
+        sys.exit(tr(str(exc)))
     print(f'{Path(args.out)}: DVD colour work; {len(doc["assignments"][0]["colour"]["materials"])} candidate textures')
 
 
@@ -1234,7 +1283,56 @@ def cmd_checkdisc(args):
     command(args)
 
 
+def _image_geometry(args, fit, trial_document, writer):
+    """Resolve the actual picture origin and length, also used by the web preflight."""
+    u, v, bit = fit['u'], fit['v'], fit['bit_nm_assumed']
+    from .photo import image_photo_l, shifted_u
+    photo_decision = image_photo_l(args.geo, args.output, media=args.media,
+                                  disabled=getattr(args, "no_photo_l", False),
+                                  device_id=getattr(args, "reading_drive", None))
+    if args.along_track_frames:
+        from .cd import FRAME_BITS
+        if args.media != 'cd':
+            raise ValueError('--along-track-frames is for CD')
+        squared = u * u - v * args.along_track_frames * FRAME_BITS / math.pi
+        if not math.isfinite(squared) or squared <= 0:
+            raise ValueError(f'--along-track-frames {args.along_track_frames:g} moves the geometry origin outside the '
+                             'measured spiral. Check the number: measured CD shifts so far are a few hundred frames.')
+        u = math.sqrt(squared)
+        photo_decision = dict(written=False, reason="manual_along_track_frames")
+    else:
+        u = shifted_u(fit, photo_decision)
+    total = writer.sectors_to_radius(u, v, bit, args.r_max + 0.6)
+    if fit.get('model') == 'dis_import' and fit.get('capacity_sectors'):
+        total = min(total, fit['capacity_sectors'])
+    if args.media == "dvd":
+        total = min(total, 2295104)
+        if trial_document:
+            total = min(total, trial_document['capacity_sectors'])
+    return u, v, bit, total, photo_decision
+
+
+def cmd_synth_image(args):
+    from .synth.layout import write_iso
+
+    try:
+        if args.stream:
+            from .synth.stream import write_plan
+            plan = write_plan(args.output, args.target, args.dictionary, args.geo, args.correction,
+                              progress=lambda f: print(f"  {100 * f:5.1f} %", flush=True))
+            print("已核对抽样扇区；没有写 ISO / Sampled sectors verified; no ISO written.")
+            print(f"串流计划 / Stream plan: {plan}")
+            print(f"刻录时照常给 ISO 路径 / To burn, give the ISO path as usual: --iso {Path(args.output).resolve()}")
+            return
+        spec = write_iso(args.output, args.target, args.dictionary, args.geo, args.correction)
+    except (OSError, RuntimeError) as exc:
+        sys.exit(str(exc))
+    print(f"已核对抽样扇区 / Sampled sectors verified.\nSpec: {spec}")
+
+
 def cmd_image(args, *, show_next=True):
+    job_io.set_output(getattr(args, "output", None))
+    ui.stage("Preparing the image design", .01)
     # Resolve the library link before doing image work; completion is recorded only after verification.
     from .works_link import check_work, image_completed
     check_work(args)
@@ -1245,7 +1343,7 @@ def cmd_image(args, *, show_next=True):
     if trial:
         try:
             trial_document, trial_sha = starter.read(args.geo)
-        except (ValueError, OSError, AttributeError) as error:
+        except (ValueError, AttributeError) as error:
             sys.exit(f'{starter.REFUSAL} ({error})')
         if (args.media != 'dvd' or args.correction or args.start_lba or args.random_below_mm
                 or getattr(args, 'no_photo_l', False)):
@@ -1260,12 +1358,13 @@ def cmd_image(args, *, show_next=True):
     # can still be selected for a small picture inside its measured interval.
     fit = None
     if args.geo.lower() != 'latest':
-        fit = trial_document['fit'] if trial else _geo_fit(args, args.media)
+        fit = trial_document['fit'] if trial else _geo_fit(args, args.media, report_io=True)
         _require_fit_media(args, fit)
         _refuse_audio_fit(fit)
         _require_validated_correction(args, fit)
     if args.design and (args.design_npy or args.picture):
         sys.exit("--design replaces --picture and --design-npy: give one of them")
+    ui.stage("Loading the artwork and labels", .03)
     if args.design_npy:
         import numpy as np
         design = np.load(args.design_npy)
@@ -1303,38 +1402,23 @@ def cmd_image(args, *, show_next=True):
                                       size=imagedisc.CELL_SIDES[args.cell_um or 20])
         kind = f"grid, {args.line_mm} mm lines"
     args._radius_range = imagedisc.drawing_span(design)
-    fit = fit or _geo_fit(args, args.media)
+    ui.stage("Resolving the measurement geometry", .05)
+    fit = fit or _geo_fit(args, args.media, report_io=True)
     _require_fit_media(args, fit)
     _refuse_audio_fit(fit)
     _warn_other_run(args, fit)
-    u, v, bit = fit['u'], fit['v'], fit['bit_nm_assumed']
-    from .photo import image_photo_l, shifted_u
-    photo_decision = image_photo_l(args.geo, args.output, media=args.media,
-                                  disabled=getattr(args, "no_photo_l", False),
-                                  device_id=getattr(args, "reading_drive", None))
+    try:
+        u, v, bit, total, photo_decision = _image_geometry(args, fit, trial_document, writer)
+    except ValueError as exc:
+        sys.exit(str(exc))
     if trial and (not photo_decision['written'] or photo_decision['provenance']['starter_sha256'] != trial_sha):
         sys.exit(f"{starter.REFUSAL} ({photo_decision.get('reason', 'starter_changed')})")
-    if args.along_track_frames:
-        from .cd import FRAME_BITS
-        if args.media != 'cd':
-            sys.exit('--along-track-frames is for CD')
-        u = math.sqrt(u * u - v * args.along_track_frames * FRAME_BITS / math.pi)
-        photo_decision = dict(written=False, reason="manual_along_track_frames")
-    else:
-        u = shifted_u(fit, photo_decision)
     _say_photo_l(photo_decision)
-    total = writer.sectors_to_radius(u, v, bit, args.r_max + 0.6)
-    if fit.get('model') == 'dis_import' and fit.get('capacity_sectors'):
-        total = min(total, fit['capacity_sectors'])
-    if args.media == "dvd":
-        total = min(total, 2295104)
-        if trial:
-            total = min(total, trial_document['capacity_sectors'])
-    else:
-        from .cd import check_capacity, CAPACITY
-        # As on DVD, a drawing out to the rim stops where the disc does. IMAPI refused 359849 and 359800 sectors
-        # on an 80-minute CD-R and burned 359600 (KNOWLEDGE, 2026-11-04): closing the disc needs room.
-        room = CAPACITY - 249
+    if args.media == "cd":
+        from .cd import check_capacity
+        from .burn_gate import cd_image_sectors
+        # As on DVD, a drawing out to the rim stops where the disc does. Closing the disc needs room.
+        room = cd_image_sectors()
         if total > room:
             print(f"The disc ends before {args.r_max:g} mm: the image stops at {room} sectors, and the picture's "
                   "outermost ring is left out.")
@@ -1358,6 +1442,7 @@ def cmd_image(args, *, show_next=True):
     extra = {**({"first_lba": first} if first else {}), **({"lead_lba": lead} if lead else {})}
     from . import discid
     file_layout = None
+    ui.stage("Checking the output space and image layout", .07)
     if getattr(args, 'files', None):
         from . import discfiles
         writable = args.writable_sectors or fit.get('capacity_sectors') or total
@@ -1366,12 +1451,14 @@ def cmd_image(args, *, show_next=True):
                                          geometry={**fit, 'u': u}, identity=discid.requested(**discid.options(args)))
             if args.files_plan_sha256 and file_layout.fingerprint() != args.files_plan_sha256:
                 raise ValueError('文件或几何已改变，请重新检查随盘文件布局 / files layout changed; check the layout again')
-        except (ValueError, OSError) as e:
+        except ValueError as e:
             sys.exit(str(e))
         total = file_layout.total_sectors
         extra['file_layout'] = file_layout
         design = discfiles.clip_design(design, file_layout)
         args._radius_range = imagedisc.drawing_span(design)
+    scratch = imagedisc.shared_design_size(total - first, design.nbytes) if args.media == "dvd" else 0
+    job_io.check_space(args.output, job_io.iso_size(total - first) + scratch)
     identity_meta = {}
     if discid.requested(**discid.options(args)):
         origin = fit.get("completion_source") or {"origin": "legacy_default"}
@@ -1404,7 +1491,8 @@ def cmd_image(args, *, show_next=True):
     corr = starter.correction(trial_document) if trial else imagedisc.load_correction(args.correction) if args.correction else None
     calibration_mid = trial_document['mid'] if trial else burn_gate.measurement_mid(args.geo)
     try:
-        with ui.writing(args.output, total - first) as log:
+        ui.stage("Preparing the sector writer", .10)
+        with ui.writing(args.output, total - first, progress_span=(.10, .96)) as log:
             spec = writer.write_iso(args.output, design, u, v, bit, total, args.dark, args.light,
                                     meta={"geometry_from": os.path.abspath(args.geo), "design": kind,
                                           # Keep the legacy manual option unchanged when no photo qualifies,
@@ -1416,12 +1504,18 @@ def cmd_image(args, *, show_next=True):
                                           **identity_meta,
                                           **({"calibration_mid": calibration_mid} if calibration_mid else {})},
                                     correction=corr, textures=args.textures, log=log, **extra, **discid.options(args))
+            ui.stage("Checking what was written...", .97)
             with ui.busy("Checking what was written..."):
                 problems = image_output.verify_generated(args.output, writer.verify_iso, design, u, v, bit, total,
                     args.dark, args.light, correction=corr, textures=args.textures, **extra)
+            if not problems:
+                from .iso_recipes import capture_picture
+                capture_picture(args.output, spec, design, corr,
+                                sources=(args.design_npy, args.picture, args.design))
     except ValueError as e:
         sys.exit(str(e))
     print("Verified: sampled sectors match the design" if not problems else "VERIFY FAILED: " + "; ".join(problems[:5]))
+    ui.stage("Saving the preview", .99)
     prev = os.path.splitext(args.output)[0] + ".preview.png"
     if design.dtype == bool:
         imagedisc.preview(design, prev)
@@ -1433,6 +1527,7 @@ def cmd_image(args, *, show_next=True):
         print(files)
         sys.exit(1)
     image_completed(args)
+    ui.stage("Image ready", 1.)
     if show_next:
         _image_ready(args, prev, design, files)
     else:
@@ -1484,6 +1579,12 @@ def _preset_label(preset: dict) -> str:
     return f"'{preset['id']}' (\"{preset['displayName']}\")"
 
 
+def _warn_rewrite(path, dropped):
+    """Say what plain JSON cannot keep just before the catalog is rewritten."""
+    if dropped:
+        print(f"Rewrote the file as plain JSON, so its {' and '.join(dropped)} are not kept.")
+
+
 def _disexport_bd(args):
     """Write the DiscImageStudio Blu-ray preset for a constant-linear-speed run.
 
@@ -1507,7 +1608,8 @@ def _disexport_bd(args):
                 disinstall.refuse_same_file(args.output, target)
         except disinstall.InstallError as e:
             sys.exit(str(e))
-        blocker = guide.install_blocker(args.geo)
+        # The same 24-58 mm angle-sigma check as a plain Blu-ray export (cmd_disexport sets the range).
+        blocker = guide.install_blocker(args.geo, radius_range=args._radius_range)
         if blocker:
             _fail(f"Not installing this geo result: {blocker}")
         warning = guide.install_warning(args.geo)
@@ -1552,6 +1654,9 @@ def _disexport_bd(args):
                       "rather than from the periods, and DiscImageStudio solves it from the three numbers above")
               .format(a=f"{derived['pitch_um']:.4f}", b=fit.get("zones_used", "?"),
                       c="?" if chi2 is None else f"{chi2:.2f}"))
+    if fit.get("model") == "clv":
+        from .clv import BD_CLV_LIMIT
+        print(i18n.tr(BD_CLV_LIMIT))
     if derived.get("twist_deg"):
         print(i18n.tr("twisted {a:g} degrees: {b:.3f} turns of the picture over {c:,} turns of spiral, so the "
                       "pitch is {d:+.2f} ppm ({e:.4f} um), the inner radius moves {f:+.3f} um and the outer "
@@ -1560,7 +1665,7 @@ def _disexport_bd(args):
                       "can take out), and if it is the same angle the other way the sign was wrong")
               .format(a=derived["twist_deg"], b=derived["twist_deg"] / 360.0,
                       c=int(round(derived["twist_turns"])), d=derived["twist_pitch_ppm"],
-                      e=derived["pitch_um"] * (1.0 + derived["twist_pitch_ppm"] * 1e-6),
+                      e=derived["pitch_um"],
                       f=derived["twist_r0_shift_um"], g=derived["twist_outer_shift_um"]))
     measured = derived.get("measured_sectors")
     if derived.get("pullback_sectors"):
@@ -1609,7 +1714,7 @@ def _disexport_bd(args):
                           "to change it"))
     if args.install:
         try:
-            result = bdexport.install(preset, target, args.replace)
+            result = bdexport.install(preset, target, args.replace, before_write=_warn_rewrite)
         except (OSError, ValueError) as e:
             sys.exit(str(e))
         if result["created"]:
@@ -1618,6 +1723,10 @@ def _disexport_bd(args):
                "replaced": f"Replaced preset {_preset_label(preset)} in {result['path']}",
                "unchanged": f"Preset {_preset_label(preset)} is already in {result['path']} with the same values"}
               .get(result["action"], f"{result['action']} in {result['path']}"))
+        if result["kept"]:
+            print(f"Kept its {', '.join(result['kept'])}, which this tool does not write.")
+        if result["dropped_fields"]:
+            print(f"Dropped its {', '.join(result['dropped_fields'])}, which DiscImageStudio would refuse.")
         if result["backup"]:
             print(f"Previous file saved as {result['backup']}")
         if result["action"] != "unchanged":
@@ -1650,7 +1759,7 @@ def _export_gate(args) -> None:
 
 def cmd_disexport(args):
     from . import disinstall
-    from .coverage import DVD_PRESET_MM
+    from .coverage import BD_PRESET_MM, DVD_PRESET_MM
     from .disexport import export
     if (args.dis_presets or args.replace) and not args.install:
         sys.exit("--dis-presets and --replace only work together with --install")
@@ -1665,7 +1774,8 @@ def cmd_disexport(args):
         if not (fit.get("model") == "clv" or fit.get("media") == "bd"):
             sys.exit("--twist-deg is for Blu-ray: a DVD or CD preset carries a pitch profile that is "
                      "fitted, so its twist is corrected by the angle map rather than by one number")
-    args._radius_range = ((args.r_min or DVD_PRESET_MM[0], args.r_max or DVD_PRESET_MM[1]) if args.media != 'cd' else
+    args._radius_range = (BD_PRESET_MM if args.media == 'bd' else
+                          (args.r_min or DVD_PRESET_MM[0], args.r_max or DVD_PRESET_MM[1]) if args.media != 'cd' else
                           ((args.r_min, args.r_max) if args.r_min and args.r_max else None))
     fit = _geo_fit(args, args.media)
     is_cd = fit.get("media") == "cd"
@@ -1684,6 +1794,9 @@ def cmd_disexport(args):
             # default name should not claim it was a BD-RE read at a constant linear speed.
             args.id = args.id or "discprobe-bd"
             args.name = args.name or "Blu-ray (drive-timing calibration)"
+        # The preset covers the whole spiral, so judge the fit over the whole Blu-ray radius range,
+        # also when --media was left out and the DVD range above found the run.
+        args._radius_range = BD_PRESET_MM
         _export_gate(args)
         _disexport_bd(args)
         return
@@ -1744,7 +1857,8 @@ def cmd_disexport(args):
     if args.install:
         from . import disinstall
         try:
-            result = disinstall.install(out["preset"], target, args.replace)
+            result = disinstall.install(out["preset"], target, args.replace,
+                                        before_write=_warn_rewrite)
         except (OSError, ValueError) as e:
             sys.exit(str(e))
         preset_label = _preset_label(out["preset"])
@@ -1767,8 +1881,6 @@ def cmd_disexport(args):
             print(f"Kept its {', '.join(result['kept'])}, which this tool does not write.")
         if result["dropped_fields"]:
             print(f"Dropped its {', '.join(result['dropped_fields'])}, which DiscImageStudio would refuse.")
-        if result["dropped"]:
-            print(f"Rewrote the file as plain JSON, so its {' and '.join(result['dropped'])} are not kept.")
         if result["backup"]:
             print(f"Previous file saved as {result['backup']}")
         if result["created"] or result["upgraded"] or result["action"] != "unchanged":
@@ -1851,7 +1963,9 @@ def cmd_tiles(args):
 
 def cmd_beacons(args):
     from . import beacondisc, image_output, imagedisc
-    fit = _geo_fit(args)
+    fit = _geo_fit(args, "dvd")
+    _require_fit_media(args, fit, tiles=True)
+    _refuse_audio_fit(fit)
     _warn_other_run(args, fit)
     u, v, bit = fit["u"], fit["v"], fit["bit_nm_assumed"]
     labels, textures, layout = beacondisc.design()
@@ -1903,6 +2017,7 @@ def cmd_random(args):
     if getattr(args, 'label', None) and not getattr(args, 'geo', None):
         from .randomlabel import STOP_SECTORS
         written_sectors = STOP_SECTORS
+    job_io.check_space(args.output, job_io.iso_size(written_sectors))
     print(f"Writing {os.path.abspath(args.output)}: {written_sectors} sectors of seeded random data")
     print(f'Random-mirror length: {written_sectors} sectors; random --sectors controls this file, not the geometric total or blank writable capacity.')
     try:
@@ -1930,12 +2045,38 @@ def cmd_calibdisc(args):
     from . import calibdisc
     from . import discid
     try:
-        with ui.writing(args.output, args.sectors) as log:
-            out = calibdisc.write(args.output, sectors=args.sectors, r0_mm=args.r0_mm, pitch_um=args.pitch_um,
+        sectors = args.sectors
+        if sectors is None:
+            sectors = (calibdisc.contrast_sectors(args.r0_mm, args.pitch_um) if args.contrast
+                       else calibdisc.BURNABLE_SECTORS)
+        with ui.writing(args.output, sectors) as log:
+            out = calibdisc.write(args.output, sectors=sectors, r0_mm=args.r0_mm, pitch_um=args.pitch_um,
                                   rings=args.rings_list, line_deg=90.0, split=args.split, log=log,
-                                  preview=args.preview, **discid.options(args))
+                                  preview=args.preview, start_psn=args.start_psn, contrast=args.contrast,
+                                  **discid.options(args))
     except ValueError as e:
         sys.exit(str(e))
+    if args.contrast:
+        size = sectors * 2048
+        time_2x, time_4x = [
+            i18n.tr("{m:.0f} min").format(m=seconds / 60) if seconds > 120
+            else i18n.tr("{s:.0f} s").format(s=seconds)
+            for seconds in (size / 8_990_000, size / 17_980_000)
+        ]
+        print(i18n.tr("The contrast image has {a} sectors ({b:.2f} GB) and reaches {c:.2f} mm from the centre. "
+                      "Data alone takes about {d} at 2x or {e} at 4x.")
+              .format(a=f"{sectors:,}", b=size / 1e9, c=out["end_radius_mm"],
+                      d=time_2x, e=time_4x))
+        if sectors < out["pattern_sectors"]:
+            print(i18n.tr("This image stops short of the full test area. Use the default size to read the results."))
+        print(i18n.tr("Look at the data side. The three rings go from darkest on the inside to lightest on the outside."))
+        print(i18n.tr("If no rings are visible, this disc or burn shows no contrast. Try another speed or disc before adjusting the geometry."))
+        print(i18n.tr("If only the darkest ring is visible, the disc shows weak contrast. Use the darkest texture for pictures."))
+        print(i18n.tr("Clear rings with bent or missing spokes mean the disc shows contrast and the geometry needs adjusting."))
+        print(i18n.tr("Clear rings and straight spokes verify this inner area. The outer area still needs checking."))
+        print(i18n.tr("Burner setup and closing take extra time. Whether you can append to a BD-R depends on the burning tool."))
+        print(f"  {out['path']}")
+        return
     if args.split:
         print(i18n.tr("{a} sectors ({b:.2f} GB) written with r0 {c} mm and pitch {d} um: half the disc dark, "
                       "half light")
@@ -2165,10 +2306,10 @@ def cmd_template(args):
 
 
 COMMAND_GROUPS = (
-    ("Start here", ("menu", "guide", "troubleshoot", "webui", "version", "tutorial", "selftest", "list")),
+    ("Start here", ("menu", "guide", "troubleshoot", "app", "webui", "version", "tutorial", "selftest", "list")),
     ("Measure a disc", ("info", "checkburn", "whois", "timing", "geo", "results", "diagnose")),
     ("Make a disc image", ("random", "label", "compose", "colour-design", "gratingcard", "textures", "files-layout", "edit", "image", "simulate", "tiles", "beacons", "rings", "calib", "spokes",
-                           "calibdisc", "checkdisc")),
+                           "calibdisc", "checkdisc", "stamp-preview", "iso-regenerate")),
     ("Read scans of burned discs", ("photo", "gridscan", "correction", "tilescan", "ringscan", "calscan", "scan")),
     ("Use elsewhere", ("template", "disexport", "cdprobe", "works")),
 )
@@ -2200,11 +2341,12 @@ At a terminal, --drive can be left out when there is one drive, and each command
 `python -m discprobe <command> -h` shows a command's options."""
 EXAMPLES = {
     "calibdisc": """\
-experimental: this is what the camera-based route left behind. Burn it to check the writer and to see
-the geometry of one disc; `geo --media bd` on that same disc is what a preset comes from.
+Use --contrast to tell weak contrast from a geometry error on the inner area.
+The full-size experimental patterns can also be timed with `geo --media bd` for calibration.
 examples:
   python -m discprobe calibdisc                                      the whole layer: three rings, a 12 o'clock line, a 3 o'clock tick
   python -m discprobe calibdisc --split                              half dark, half light: the edge stays countable
+  python -m discprobe calibdisc --contrast --output x.iso             test contrast and geometry on the inner area
   python -m discprobe calibdisc --sectors 12200000 --preview p.png    a smaller image, plus a PNG of the picture""",
     "simulate": """examples:
   python -m discprobe simulate --picture my_picture.png --output sim.png
@@ -2233,7 +2375,7 @@ READ CD and DiscImageStudio's own origin, so the result is the ri/ro to use for 
 reading drive's offset if it is not 0 (HP BU20N 0, PLDS DU-8A5LH -603; check it once with a straight line):
   python -m discprobe geo --drive E: --media cd --read-offset-bytes -603
 
-choosing --ranges: the default (3-85 % of the recorded area; 1.25-99 % on a CD audio track) suits most discs. Leave out an area that
+choosing --ranges: the default (1-98 % of the recorded area; 1.25-99 % on a CD audio track) suits most discs. Leave out an area that
 keeps failing or sits past a speed change: the run prints the LBA it stopped at, and `info` shows
 the last LBA. Widening it covers more radius, if the drive reads that far cleanly.
   python -m discprobe geo --drive E: --ranges 70000-1900000""",
@@ -2288,66 +2430,21 @@ Reads the results folder, shows which steps are done and prints the next command
 }
 
 
-def _build_parser():
-    p = _Parser(prog=guide.PROG, usage=f"{guide.PROG} <command> [options]", epilog=WORKFLOW,
-                description="Measure a burned disc's spiral from read timing, then put pictures on discs. "
-                            "Drive commands only read.", formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = p.add_subparsers(required=True, metavar="<command>", help=argparse.SUPPRESS, prog=guide.PROG)
+def _texture_manifest(path):
+    """Read the ordered texture list emitted by compose or a web image job."""
+    try:
+        with open(path, encoding="utf-8-sig") as stream:
+            manifest = json.load(stream)
+    except (OSError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(f"could not read texture manifest {path!r}: {exc}") from exc
+    textures = manifest.get("textures") if isinstance(manifest, dict) else None
+    if (not isinstance(textures, list) or not 1 <= len(textures) <= 256
+            or not all(isinstance(spec, str) and spec for spec in textures)):
+        raise argparse.ArgumentTypeError("texture manifest needs a 'textures' array with 1–256 nonempty strings")
+    return textures
 
-    from . import news
-    news.add_parser(sub)
-    from . import community
-    community.add_parser(sub)
 
-    from . import burner
-    from . import eraser
-    sp = sub.add_parser('erase', help='erase a rewritable disc (quick by default)')
-    sp.add_argument('--drive', required=True)
-    sp.add_argument('--full', action='store_true', help='full erase (default: quick)')
-    sp.set_defaults(func=eraser.run)
-    burn_zh = i18n.active() == "zh"
-    sp = sub.add_parser("burn", help="刻录 ISO（独立写入路径，必须明确确认）" if burn_zh else
-                        "write an ISO (separate, explicitly confirmed write path)")
-    sp.add_argument("--drive", required=True)
-    sp.add_argument("--iso", required=True)
-    sp.add_argument("--media", choices=("dvd", "cd"), default="dvd")
-    sp.add_argument("--disc-number", help="写在盘上的盘号（省略时自动编号）" if burn_zh else
-                    "number written on the disc (generated when omitted)")
-    sp.add_argument("--speed", type=float, help="刻录倍速；DVD 默认选最接近 8x 的支持速度，CD 默认最低速度" if burn_zh else
-                    "multiple of 1x; default: DVD nearest supported to 8x, CD lowest supported")
-    sp.add_argument("--no-verify", action="store_true", help="跳过刻录后的抽样回读" if burn_zh else
-                    "skip automatic sampled read-back after writing")
-    sp.add_argument("--yes-write", action="store_true", help="确认不可逆的刻录操作" if burn_zh else
-                    "confirm irreversible writing")
-    sp.add_argument("--expected-mid", help="作品批次的 MID（旧镜像可手动指定）" if burn_zh else
-                    "calibrated batch MID (can be supplied for an older ISO)")
-    sp.add_argument("--allow-other-batch", action="store_true", help="明确允许在不同批次的盘上刻录" if burn_zh else
-                    "explicitly allow writing to a different disc batch")
-    sp.add_argument('--keep-open', action='store_true', help='DVD：本次刻录后保持光盘开放' if burn_zh else 'DVD: leave disc open after this session')
-    sp.add_argument('--erase', action='store_true', help='erase recorded rewritable media before burning')
-    sp.add_argument('--append', action='store_true', help='DVD：追加会话并封盘，需要 --expect-start' if burn_zh else 'DVD: append and close; requires --expect-start')
-    sp.add_argument('--expect-start', type=int, help='必须与当前 NWA 相等的起始 LBA' if burn_zh else 'required NWA for appended image')
-    sp.add_argument("--cd-sector", choices=("mode2form1", "mode1"), default="mode2form1",
-                    help="CD 扇区布局，必须与 ISO 生成时相同" if burn_zh else
-                    "CD sector layout; must match the ISO generator (default: mode2form1)")
-    sp.set_defaults(func=burner.run)
-
-    from . import calibrate
-    calibrate.add_parser(sub)
-    from . import presets
-    presets.add_parser(sub)
-
-    # Works library adapters are separate to keep this shared parser easy to merge.
-    from . import works_cli
-    works_cli.add_parser(sub)
-    from . import library
-    library.add_parser(sub)
-
-    from . import photo
-    photo.add_parser(sub)
-    from . import starter
-    starter.add_parser(sub)
-
+def _add_navigation(sub):
     sp = sub.add_parser("version", help="show core and GUI API versions and capabilities")
     sp.add_argument("--json", action="store_true", help="print version information as JSON")
     sp.set_defaults(func=cmd_version)
@@ -2379,6 +2476,113 @@ def _build_parser():
     sp.add_argument("-n", dest="count", type=int, default=15, help="how many to list (default 15)")
     sp.add_argument("--out", default="results", help="results directory (default: results)")
     sp.set_defaults(func=cmd_results)
+
+
+def _describe_commands(sub):
+    tr = i18n.tr
+    helps = {a.dest: tr(a.help) for a in sub._choices_actions}
+    for name, parser in sub.choices.items():
+        parser.description = helps[name]
+        parser.epilog = i18n.block(name, EXAMPLES.get(name, parser.epilog))
+        if sys.platform == "linux" and parser.epilog:
+            parser.epilog = parser.epilog.replace("--drive E:", "--drive /dev/sr0").replace("geo-E-", "geo-sr0-")
+            if name == "random":
+                parser.epilog = "\n".join(parser.epilog.splitlines()[:-1] + [*map(i18n.tr, guide.burn_steps("iso/random.iso")), i18n.tr("Then run timing on it.")])
+        parser.formatter_class = argparse.RawDescriptionHelpFormatter
+        i18n.localize_parser(parser)
+    return helps
+
+
+def _build_parser(*, navigation_only=False):
+    p = _Parser(prog=guide.PROG, usage=f"{guide.PROG} <command> [options]", epilog=WORKFLOW,
+                description="Measure a burned disc's spiral from read timing, then put pictures on discs. "
+                            "Drive commands only read.", formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(required=True, metavar="<command>", help=argparse.SUPPRESS, prog=guide.PROG)
+
+    if navigation_only:
+        _add_navigation(sub)
+        _describe_commands(sub)
+        return p, sub, {"cd": {}, "bd": {}}
+
+    from . import news
+    news.add_parser(sub)
+    from . import community
+    community.add_parser(sub)
+
+    from . import burner
+    from . import eraser
+    sp = sub.add_parser('erase', help='erase a rewritable disc (quick by default)')
+    sp.add_argument('--drive', required=True)
+    sp.add_argument('--full', action='store_true', help='full erase (default: quick)')
+    sp.set_defaults(func=eraser.run)
+    burn_zh = i18n.active() == "zh"
+    sp = sub.add_parser("burn", help="刻录 ISO（独立写入路径，必须明确确认）" if burn_zh else
+                        "write an ISO (separate, explicitly confirmed write path)")
+    sp.add_argument("--drive", required=True)
+    sp.add_argument("--iso", required=True)
+    sp.add_argument("--media", choices=("dvd", "cd"), default="dvd")
+    sp.add_argument("--disc-number", help="写在盘上的盘号（省略时自动编号）" if burn_zh else
+                    "number written on the disc (generated when omitted)")
+    from . import discstamp
+    sp.add_argument('--stamp-number', action='store_true', help='stamp --disc-number on the DVD when writing')
+    discstamp.add_options(sp)
+    sp.add_argument("--speed", type=float, help="刻录倍速；DVD 默认选最接近 8x 的支持速度，CD 默认最低速度" if burn_zh else
+                    "multiple of 1x; default: DVD nearest supported to 8x, CD lowest supported")
+    sp.add_argument("--no-verify", action="store_true", help="跳过刻录后的抽样回读" if burn_zh else
+                    "skip automatic sampled read-back after writing")
+    sp.add_argument("--yes-write", action="store_true", help="确认不可逆的刻录操作" if burn_zh else
+                    "confirm irreversible writing")
+    sp.add_argument("--expected-mid", help="作品批次的 MID（旧镜像可手动指定）" if burn_zh else
+                    "calibrated batch MID (can be supplied for an older ISO)")
+    sp.add_argument("--allow-other-batch", action="store_true", help="明确允许在不同批次的盘上刻录" if burn_zh else
+                    "explicitly allow writing to a different disc batch")
+    sp.add_argument('--keep-open', action='store_true', help='DVD：本次刻录后保持光盘开放' if burn_zh else 'DVD: leave disc open after this session')
+    sp.add_argument('--erase', action='store_true', help='erase recorded rewritable media before burning')
+    sp.add_argument('--append', action='store_true', help='DVD：追加会话并封盘，需要 --expect-start' if burn_zh else 'DVD: append and close; requires --expect-start')
+    sp.add_argument('--expect-start', type=int, help='必须与当前 NWA 相等的起始 LBA' if burn_zh else 'required NWA for appended image')
+    sp.add_argument("--cd-sector", choices=("mode2form1", "mode1"), default="mode2form1",
+                    help="CD 扇区布局，必须与 ISO 生成时相同" if burn_zh else
+                    "CD sector layout; must match the ISO generator (default: mode2form1)")
+    sp.set_defaults(func=burner.run)
+
+    sp = sub.add_parser('stamp-preview', help='check and preview a DVD disc number without opening a drive')
+    sp.add_argument('--iso', required=True)
+    sp.add_argument('--number', required=True, help='disc number to stamp')
+    sp.add_argument('--output', help='destination PNG (default: beside the ISO)')
+    discstamp.add_options(sp)
+    sp.set_defaults(func=discstamp.run)
+
+    sp = sub.add_parser("reread", help="再读一次刚刻的盘：刻录后的抽查没通过时，确认这张盘能不能用（只读）" if burn_zh else
+                        "read a just-burned disc again when its check after burning failed (read-only)")
+    sp.add_argument("--drive", required=True)
+    sp.add_argument("--iso", required=True, help="刻这张盘用的 ISO" if burn_zh else "the ISO this disc was burned from")
+    sp.add_argument("--media", choices=("dvd", "cd"), default="dvd")
+    sp.add_argument("--cd-sector", choices=("mode2form1", "mode1"), default="mode2form1",
+                    help="CD 扇区布局，必须与 ISO 生成时相同" if burn_zh else
+                    "CD sector layout; must match the ISO generator (default: mode2form1)")
+    sp.set_defaults(func=_reread)
+
+    from . import calibrate
+    calibrate.add_parser(sub)
+    from . import presets
+    presets.add_parser(sub)
+
+    # Works library adapters are separate to keep this shared parser easy to merge.
+    from . import works_cli
+    works_cli.add_parser(sub)
+    from . import iso_recipes
+    iso_recipes.add_parser(sub)
+    from . import import_data
+    import_data.add_parser(sub)
+    from . import library
+    library.add_parser(sub)
+
+    from . import photo
+    photo.add_parser(sub)
+    from . import starter
+    starter.add_parser(sub)
+
+    _add_navigation(sub)
 
     def common(sp):
         sp.add_argument("--drive", help="drive: E: on Windows, /dev/sr0 on Linux; `list` shows them. At a terminal it can be left out "
@@ -2525,13 +2729,16 @@ def _build_parser():
     from .read_completion import HELP as completion_help, REFIT_HELP, argument as completion_argument
     sp.add_argument('--completion-sectors', type=completion_argument, help=completion_help)
     sp.add_argument('--reapply', dest='refit', metavar='GEO', help=REFIT_HELP)
-    sp.add_argument('--resume', metavar='GEO', help='read missing radii on the same disc using a saved geometry run')
+    sp.add_argument('--resume', metavar='GEO', help='use the same disc and drive to finish missing radii or angle correction checks')
     sp.add_argument('--json', dest='json_events', action='store_true',
                     help='write live geometry and progress events as JSON lines to stdout')
     sp.add_argument("--speed", type=_speed, default=5540,
                     help="read speed to fix, in kB/s or as a multiple like 4x (default 4x = 5540; CD 8x = 1411), "
                          "or keep to send no speed command and leave the drive as it is")
-    sp.add_argument("--ranges", help="readable LBA ranges a-b,c-d (default 3-85 %% of the recorded area); see below")
+    sp.add_argument("--ranges", help="readable LBA ranges a-b,c-d (default 1-98 %% of the recorded area); see below")
+    from .calibrate import _avoid_band
+    sp.add_argument('--skip-mm', action='append', type=_avoid_band, default=argparse.SUPPRESS, metavar='A-B',
+                    help='skip an interior unreadable radius band (repeatable); interpolate only when bracketed')
     sp.add_argument("--rings-layout", help="texture-ring layout file: use only the rings of --texture")
     sp.add_argument("--texture", default="RND")
     sp.add_argument("--margin-sectors", type=int, default=3000, help="kept away from ring edges")
@@ -2617,12 +2824,19 @@ def _build_parser():
     sp.add_argument('image')
     sp.add_argument('--phone', required=True, help='phone ID, e.g. iphone17pro or custom')
     sp.add_argument('--height', required=True, type=float, help='lens height above the table, cm')
-    sp.add_argument('--flash-mm', type=float, help='flash-to-lens distance for a custom phone')
+    flash = sp.add_mutually_exclusive_group()
+    flash.add_argument('--flash-offset', metavar='X,Y',
+                       help='flash from the 1× lens, in mm. Look at the back of the upright phone. Right and up are positive.')
+    flash.add_argument('--flash-mm', type=float,
+                       help='flash-to-lens distance in mm. Direction is unknown, so the sheet assumes the iPhone 17 Pro turn.')
     sp.add_argument('--materials', help='override the bundled material set with a JSON file containing texture specs')
     sp.add_argument('--dither', choices=('ordered', 'nearest'), default='ordered')
     sp.add_argument('--mapping', choices=('perceptual', 'vivid'), default='perceptual',
                     help='vivid favours brighter textures with a fitted table (default: perceptual)')
     sp.add_argument('--fit', choices=('disc', 'ring'), default='disc', help='fill the disc or fit the picture above the hub')
+    sp.add_argument('--fill-unseen', action='store_true',
+                    help="also burn the two wedges the design position cannot colour, near 12 and 6 o'clock; "
+                         "their colours will be wrong there (left blank by default)")
     sp.add_argument('--no-arrow', action='store_true', help="omit the direction arrow at 12 o'clock (added by default)")
     sp.add_argument('-o', '--out', required=True, help='work JSON')
     sp.add_argument('--preview', help='write the model prediction as PNG')
@@ -2643,7 +2857,7 @@ def _build_parser():
     sp.add_argument("--reading-drive", help="check the photo against this specific drive identity (no drive access)")
     sp.add_argument("--geo", required=True, help="summary.json of a geo run, its folder, latest, or pick to choose")
     sp.add_argument("--output", default="iso/grid.iso")
-    sp.add_argument("--picture", help="greyscale picture to threshold instead of the grid test")
+    sp.add_argument("--picture", help="centre a flat greyscale picture on the disc without wrapping it into a ring. Set its long side with --diameter-mm")
     sp.add_argument("--design", help="a design file saved by edit, instead of --picture")
     sp.add_argument("--design-npy", help="prepared boolean design (True = dark), data-side view, spanning the 120 mm disc: "
                     "6000 x 6000 (20 um cells), 12000 x 12000 (10 um) or 24000 x 24000 (5 um)")
@@ -2667,9 +2881,26 @@ def _build_parser():
                     help="CD: frames the read completion lies beyond the timing model, measured on a burned grid")
     sp.add_argument("--dark", default="A5")
     sp.add_argument("--light", default="B9", help="light texture (B9 scanned brightest on Ritek F1)")
-    sp.add_argument("--textures", nargs="+", help="for a label design (uint8): one texture per label, "
-                    "e.g. A5 92 8B00 RND MIX:92,4F")
+    textures = sp.add_mutually_exclusive_group()
+    textures.add_argument("--textures", nargs="+", help="for a label design (uint8): one texture per label, "
+                                                        "e.g. A5 92 8B00 RND MIX:92,4F")
+    textures.add_argument("--textures-file", dest="textures", type=_texture_manifest, metavar="PATH",
+                          help="read textures in label order from a JSON manifest, such as compose's .textures.json")
     sp.set_defaults(func=cmd_image)
+
+    from .synth.multiview_cli import add_parsers as add_multiview_parsers
+    add_multiview_parsers(sub)
+
+    sp = sub.add_parser("synth-image", help="从光栅目标和段字典生成 DVD ISO / synthesize a DVD ISO")
+    sp.add_argument("--target", required=True, help="光栅目标 / target NPZ")
+    sp.add_argument("--dict", required=True, dest="dictionary", help="段字典 / segment dictionary NPZ")
+    sp.add_argument("--geo", required=True, help="测量结果目录或 summary.json / geometry run or summary.json")
+    sp.add_argument("--correction", help="角度修正；省略则不修正 / angle-correction JSON (omit for none)")
+    sp.add_argument("--output", required=True, help="输出 / output ISO")
+    sp.add_argument("--stream", action="store_true",
+                    help="不写 ISO，只做串流计划，刻录时边生成边写 / write a stream plan instead of the ISO; "
+                         "burn generates the sectors while writing")
+    sp.set_defaults(func=cmd_synth_image)
 
     sp = sub.add_parser("tiles", help="write a self-locating texture palette target (IDs + swatches in every tile)")
     sp.add_argument("--geo", required=True, help="summary.json of a geo run, its folder, latest, or pick to choose")
@@ -2802,44 +3033,63 @@ def _build_parser():
     sp.add_argument('--sectors', type=int, default=2295104, help="DVD mapping end in sectors; default is the random image length, not the blank's writable capacity")
     sp.set_defaults(func=cmd_label)
 
-    sp = sub.add_parser("checkdisc", help="write the experimental DVD photo check disc using measured geometry")
-    sp.add_argument("--geo", required=True, help="DVD geo run folder or summary.json")
-    sp.add_argument("--output", help="ISO output (default: iso/check-<stamp>.iso)")
-    sp.add_argument("--sectors", type=int, help="sector count (default: geo setup.last_lba + 1)")
+    sp = sub.add_parser("checkdisc", help="write a DVD check disc, or a data CD or Blu-ray photo target, using measured geometry")
+    sp.add_argument("--media", choices=("dvd", "cd", "bd"), default="dvd", help="disc type (default: dvd)")
+    sp.add_argument("--geo", required=True, help="geo run folder or summary.json")
+    sp.add_argument("--output", help="ISO output (default: iso/check-<stamp>.iso or iso/cd-target-<stamp>.iso)")
+    spare = sp.add_mutually_exclusive_group()
+    spare.add_argument("--bd-re-spare", dest="bd_spare", action="store_const", const=True, default=None,
+                       help="Blu-ray formatted with spare areas (the usual BD-RE format): its sectors start "
+                            "after the inner spare area, and the scrambling follows them")
+    spare.add_argument("--bd-no-spare", dest="bd_spare", action="store_const", const=False,
+                       help="BD-RE formatted without spare areas")
+    sp.add_argument("--sectors", type=int, help="image sectors (default: recorded sector count; on CD at most 359600, 359549 on Linux)")
+    sp.add_argument("--correction", help="CD angle correction file (default: the correction saved by geo, if present)")
     sp.add_argument("--disc-code", dest="disc_id_code", help="disc code for the work ISO record")
     sp.set_defaults(func=cmd_checkdisc)
 
     sp = sub.add_parser("calibdisc", help="write one Blu-ray that both times itself and shows its own twist")
     sp.add_argument("--output", default="iso/bd-calib.iso")
-    sp.add_argument("--sectors", type=int, default=12_200_000,
-                    help="the blank's capacity less the lead-out a burner needs to close the disc")
+    sp.add_argument("--sectors", type=int,
+                    help="set the image length in sectors (with --contrast, omit this to cover just the test area)")
     sp.add_argument("--r0-mm", type=float, default=24.04,
                     help="the inner radius the picture is laid out for (the standard's 24.0 mm)")
     sp.add_argument("--pitch-um", type=float, default=0.32,
                     help="the track pitch the picture is laid out with (the format's 0.3200 um)")
     sp.add_argument("--rings", default="26,40,55",
-                    help="radii of the rings that make the radius scale readable, in mm")
+                    help="radii of the calibration rings in mm. --contrast uses fixed spacing")
     sp.add_argument("--preview", default="",
-                    help="also save the picture as a PNG, for burning it with a picture disc tool instead")
-    sp.add_argument("--split", action="store_true",
-                    help="half the disc dark and half light instead of rings and a line: the edge "
-                         "survives a wrong preset as a handful of arms, where a thin line does not")
+                    help="also save a PNG of the design")
+    pattern = sp.add_mutually_exclusive_group()
+    pattern.add_argument("--split", action="store_true",
+                         help="half the disc dark and half light instead of rings and a line: the edge "
+                              "survives a wrong preset as a handful of arms, where a thin line does not")
+    pattern.add_argument("--contrast", action="store_true",
+                         help="test the inner 8.5 mm with three shades of rings and three straight spokes "
+                              "(about 4.3 GB with the default geometry)")
+    sp.add_argument("--bd-re-spare", dest="start_psn", action="store_const", const=0x120000, default=None,
+                    help="for a BD-RE (or BD-R) formatted with spare areas: its LBA 0 is physical sector "
+                         "0x120000, after the inner spare area, and the scrambling follows it. Leave it off "
+                         "for a BD-R or an unformatted BD-RE")
     sp.set_defaults(func=cmd_calibdisc)
 
-    sp = sub.add_parser("webui", help="serve the web GUI backend")
     from . import web_instance
-    sp.add_argument("--open", dest="open_browser", action="store_true", help="open the lobby in the default browser")
-    sp.add_argument("--gui", metavar="PATH", help="GUI folder containing gui.json (default: bundled GUI)")
-    sp.add_argument("--port", type=int, default=web_instance.DEFAULT_PORT,
-                    help="preferred HTTP port (default: 8765; uses a free port if occupied)")
-    sp.add_argument("--lan", action="store_true", help="accepted for compatibility; no-op (LAN is on by default)")
-    sp.add_argument("--local-only", action="store_true", help="listen only on 127.0.0.1; disable LAN phone access")
-    sp.add_argument("--no-drives", action="store_true", help="offline design session; do not enumerate drives (or DISC_PROBE_NO_DRIVES=1)")
-    sp.add_argument("--new-instance", action="store_true", help="start a separate service without replacing the existing instance")
-    sp.add_argument("--media", choices=("dvd", "cd", "bd"), default="dvd", help="disc type")
-    sp.add_argument("--out", default="results", help="results directory (default: results)")
     from .webui import run as run_webui
-    sp.set_defaults(func=run_webui)
+    sp = sub.add_parser("webui", help="serve the web GUI backend")
+    sp.add_argument("--open", dest="open_browser", action="store_true", help="open the lobby in the default browser")
+    sp.add_argument("--new-instance", action="store_true", help="start a separate service without replacing the existing instance")
+    app = sub.add_parser("app", help="open the desktop window")
+    app.set_defaults(native_window=True)
+    for entry in (sp, app):
+        entry.add_argument("--gui", metavar="PATH", help="GUI folder containing gui.json (default: bundled GUI)")
+        entry.add_argument("--port", type=int, default=web_instance.DEFAULT_PORT,
+                        help="preferred HTTP port (default: 8765; uses a free port if occupied)")
+        entry.add_argument("--lan", action="store_true", help="accepted for compatibility; no-op (LAN is on by default)")
+        entry.add_argument("--local-only", action="store_true", help="listen only on 127.0.0.1; disable LAN phone access")
+        entry.add_argument("--no-drives", action="store_true", help="offline design session; do not enumerate drives (or DISC_PROBE_NO_DRIVES=1)")
+        entry.add_argument("--media", choices=("dvd", "cd", "bd"), default="dvd", help="disc type")
+        entry.add_argument("--out", default="results", help="results directory (default: results)")
+        entry.set_defaults(func=run_webui)
     lifecycle = sp.add_subparsers(dest="webui_action", metavar="[status|stop]")
     status_help = i18n.tr("show the running web service and optical-drive lock holders")
     control = lifecycle.add_parser("status", help=status_help, description=status_help)
@@ -2857,18 +3107,20 @@ def _build_parser():
 
     from . import texlib
     texlib.add_parser(sub)
-    for name in ('simulate','image','tiles','compose','colour-design','rings','webui'):
+    for name in ('simulate','image','tiles','compose','colour-design','rings','webui','app'):
         sub.choices[name].add_argument('--texlib', help='read-only texture library directory (otherwise DISCPROBE_TEXLIB)')
-    for name in ('simulate','compose','colour-design','webui'):
+    for name in ('simulate','compose','colour-design','webui','app'):
         sub.choices[name].add_argument('--table', help='override the bundled colour-picture table with an NPZ file')
-    sub.choices['webui'].add_argument('--materials', help='override the bundled colour-picture material set with JSON')
+    for name in ('webui','app'):
+        sub.choices[name].add_argument('--materials', help='override the bundled colour-picture material set with JSON')
 
     # Add media only to commands with an implemented CD path. Existing DVD
     # defaults are retained verbatim; explicit CD options override CD defaults.
+    from .burn_gate import cd_image_sectors
     cd_defaults = {
         "rings": dict(output="iso/cd-rings.iso", textures="0D,AA,10,63,RND", filler="AA",
                       r0_mm=25.0, pitch_um=1.6, start_mm=26.0, ring_width_mm=2.0),
-        "random": dict(output="iso/cd-random.iso", sectors=359600),  # IMAPI needs room to close the disc
+        "random": dict(output="iso/cd-random.iso", sectors=cd_image_sectors()),  # the burner needs room to close the disc
         "geo": dict(r0_mm=25.0, pitch_um=1.6, speed=1411, reps=32, max_targets=36, host_delay_ms=35.0),
         "timing": dict(speed=1411, host_delay_ms=35.0),  # a turn takes about 29 ms at this speed
         "image": dict(output="iso/cd-grid.iso", dark="0D", light="AA", line_mm=0.6),
@@ -2910,16 +3162,7 @@ def _build_parser():
             help="write a public disc identity record (default: off)")
         sub.choices[name].add_argument("--disc-id-code", "--disc-code", dest="disc_id_code",
             help="consent to disc identity and set its disc code, e.g. KOI-A 3-05")
-    helps = {a.dest: tr(a.help) for a in sub._choices_actions}
-    for name, parser in sub.choices.items():
-        parser.description = helps[name]
-        parser.epilog = i18n.block(name, EXAMPLES.get(name, parser.epilog))
-        if sys.platform == "linux" and parser.epilog:
-            parser.epilog = parser.epilog.replace("--drive E:", "--drive /dev/sr0").replace("geo-E-", "geo-sr0-")
-            if name == "random":
-                parser.epilog = "\n".join(parser.epilog.splitlines()[:-1] + [*map(i18n.tr, guide.burn_steps("iso/random.iso")), i18n.tr("Then run timing on it.")])
-        parser.formatter_class = argparse.RawDescriptionHelpFormatter
-        i18n.localize_parser(parser)
+    helps = _describe_commands(sub)
     p.description = tr(p.description) + "\n\n" + "\n\n".join(
         f"{tr(title)}:\n" + "\n".join(f"  {name:11s} {helps[name]}" for name in names) for title, names in COMMAND_GROUPS)
     p.epilog = i18n.block("workflow", p.epilog)
@@ -2932,19 +3175,33 @@ def _build_parser():
 
 
 def _main(argv=None):
-    p, sub, media_defaults = _build_parser()
-    cd_defaults, bd_defaults = media_defaults["cd"], media_defaults["bd"]
     raw_args = list(sys.argv[1:] if argv is None else argv)
+    # Short commands need no recording, image or web parsers. Keep the
+    # complete command list for interactive suggestions on argument errors.
+    simple = raw_args and raw_args[0] in {"version", "guide", "menu", "tutorial", "list", "results"}
+    if simple and (len(raw_args) == 1 or not ui.term().interactive):
+        p, sub, media_defaults = _build_parser(navigation_only=True)
+    else:
+        p, sub, media_defaults = _build_parser()
+    cd_defaults, bd_defaults = media_defaults["cd"], media_defaults["bd"]
     _Parser.argv, _Parser.commands = raw_args, sub.choices
     if not raw_args and ui.term().interactive:
         args = argparse.Namespace(func=cmd_menu, menu_media=None, out="results")
         return args.func(args)
-    args = p.parse_args(argv)
+    parse_args = raw_args
+    if raw_args[:1] == ['colour-design']:
+        from .phone_placement import offset_argv
+        parse_args = offset_argv(raw_args)
+    args = p.parse_args(parse_args)
+    if (getattr(args, 'func', None) is cmd_image and getattr(args, 'picture', None) and not args.design_npy
+            and any(a.split('=')[0] == '--r-max' for a in raw_args)):
+        print(i18n.tr("--r-max limits the disc area written. To resize the picture, use --diameter-mm."), file=sys.stderr)
     if getattr(args, "cd_clv", False):
         args.cd_clv_pitch_explicit = any("--pitch-um".startswith(a.split("=")[0])
                                         for a in raw_args if a.startswith("--"))
     if raw_args[:1] == ["burn"]:
-        return args.func(args)  # Write speeds have their own units and safety checks.
+        # Write speeds have their own units and safety checks.
+        return _workspace_command(args, "burn", args.func)
     if getattr(args, "rings", None) and isinstance(args.rings, str):
         try:
             args.rings_list = [float(x) for x in args.rings.replace(",", " ").split()]
@@ -2976,12 +3233,16 @@ def _main(argv=None):
         args.speed = _SpeedKbs(round(multiple * one_x))
         args.speed.multiple = multiple
         ui.say(f"--speed is {args.speed} kB/s", "dim")
+    elif (media == "bd" and raw_args[0] in ("geo", "timing") and getattr(args, "speed", None)
+          and 100 <= args.speed < 8900):       # LTVA passed rpm figures (3295, 4860) and stayed at 2x CLV
+        print(i18n.tr("Note: --speed is in kB/s, not rpm. {a} is below Blu-ray 2x (8990); many drives read no "
+                       "slower than that. For a multiple, write 4x.").format(a=args.speed))
     elif getattr(args, "speed", None) and args.speed < 100:
         ui.say(f"Note: --speed is in kB/s, so {args.speed} is very slow. For a multiple, write {args.speed}x.", "yellow")
     if raw_args[0] in {"image", "random", "rings", "calib", "tiles", "beacons", "calibdisc", "disexport", "cdprobe", "spokes"}:
         print(i18n.tr("Preparing the design and image data; this may take a few seconds..."), flush=True)
     try:
-        if raw_args[0] != 'webui' and getattr(args,'texlib',None):
+        if raw_args[0] not in ('webui', 'app') and getattr(args,'texlib',None):
             from .texlib import configure
             configure(args.texlib)
         if raw_args[0] in ('simulate','image','tiles','rings'):
@@ -2994,10 +3255,12 @@ def _main(argv=None):
                     setattr(args,key,','.join(resolve(v) for v in value.split(',')) if isinstance(value,str) else [resolve(v) for v in value])
         if raw_args[0] in ('calibrate', 'timing', 'geo') and not args.sim and not getattr(args, 'geo', None):
             from .measurement_jobs import track
-            with track(args.out, media):
-                args.func(args)
+            def measure(args):
+                with track(args.out, media):
+                    args.func(args)
+            _workspace_command(args, raw_args[0], measure)
         else:
-            args.func(args)
+            _workspace_command(args, raw_args[0], args.func)
     except ValueError as exc:
         p.error(str(exc))
     except SystemExit as exc:
@@ -3005,6 +3268,35 @@ def _main(argv=None):
             from .diagnostics import save_failure
             save_failure(os.path.dirname(os.path.abspath(args.geo)), str(exc.code), args)
         raise
+
+
+_DATA_WRITERS = {
+    "beacons", "burn", "calib", "calibdisc", "calibrate", "cdprobe", "checkburn", "checkdisc",
+    "community", "curve-edit", "disexport", "geo", "image", "info", "iso-regenerate", "label", "library",
+    "photo", "presets", "random", "reread", "rings", "starter", "tiles", "timing", "works",
+}
+
+
+def _workspace_command(args, name, operation):
+    if name not in _DATA_WRITERS:
+        return operation(args)
+    from contextlib import ExitStack
+    from pathlib import Path
+    from .import_data import DataImportError, workspace_use
+    from .works import data_root
+
+    results = getattr(args, "out", None)
+    roots = {Path.cwd().resolve(), data_root()}
+    if results:
+        roots.add(Path(results).resolve().parent)
+        roots.add(data_root(results))
+    try:
+        with ExitStack() as stack:
+            for root in sorted(roots):
+                stack.enter_context(workspace_use(root))
+            return operation(args)
+    except DataImportError as exc:
+        sys.exit(str(exc))
 
 
 def cmd_version(args):
@@ -3018,6 +3310,7 @@ def cmd_version(args):
         print("Supported older API majors: " + (", ".join(map(str, payload["supported_older_api_majors"])) or "none"))
 
 
+@job_io.output_scope()
 def main(argv=None):
     qos.keep_full_speed()       # jobs started from the web page have no window; Windows must not park them
     try:
@@ -3057,6 +3350,18 @@ def main(argv=None):
         sys.exit(f"this command needs {'Pillow' if package == 'PIL' else package}. "
                  f"Install what disc-probe uses with: {guide.INSTALL}")
     except OSError as e:
+        if rest[:1] and (ui.events_enabled() or rest[0] in {"image", "random", "checkdisc", "gratingcard", "compose"}):
+            failure = job_io.describe(e)
+            i18n._prepare(sys.stderr)
+            if ui.events_enabled():
+                job_io.log_traceback(e)
+                try:
+                    ui.event("error", **failure, message=f"{failure['error']}\n{failure['detail']}")
+                except OSError:
+                    print(job_io.ERROR_LOG_PREFIX + json.dumps(failure), file=sys.stderr)
+            print(failure["error"], file=sys.stderr)
+            print(failure["detail"], file=sys.stderr)
+            sys.exit(1)
         sys.exit(_os_error(e))
     finally:
         if before:

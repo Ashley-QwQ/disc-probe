@@ -36,7 +36,7 @@
 <h2 id="混合纹理让更多地方看得清">混合纹理让更多地方看得清</h2>
 <p>混合几种有不同角度响应的纹理，能让一张照片里亮起更多可用的小块。一个代价是最好的角度未必还能像单一纹理那样反差很强。</p>
 <p><strong>实测。</strong> 对三段 PCAL-C 与 DIS 同框视频，在共同倾角组内对左右摆放等权。以亮的一方至少是暗方的 1.15 倍为门槛，混合纹理的 PCAL-C 一帧平均约 <strong>87 块</strong>可辨，DIS 纹理约 <strong>61 块</strong>。下图是一帧恰好得到 87 和 61 的同框实拍。来源是 PCAL 对比的 <code>REPORT_R2.md</code>，图为 IMG_8369 第 978 帧。</p>
-<p><img src="media/mixed-textures-8369.png" alt="同一帧中左边 PCAL-C 有 87 个可辨块，右边 DIS 有 61 个" loading="lazy"></p>
+<p><template data-near-src="media/mixed-textures-8369.png"><img width="1750" height="1400" alt="同一帧中左边 PCAL-C 有 87 个可辨块，右边 DIS 有 61 个"></template><noscript><img src="media/mixed-textures-8369.png" width="1750" height="1400" alt="同一帧中左边 PCAL-C 有 87 个可辨块，右边 DIS 有 61 个" loading="lazy"></noscript></p>
 <details><summary>局部的 δ 范围和整盘倾角怎么比</summary>
 <p><strong>实测。</strong> 在 1.15 倍门槛下，PCAL-C 的局部 δ 范围比 DIS 宽。用 0.03 宽度分箱，中位反差曲线的达标宽度为 0.373 和 0.040。改变分箱宽度或纳入的视频，具体倍数会大幅变化。DIS 在较窄范围内仍能出现强条带。来源为 <code>D:/dp-dev/tmp/video/pcalcmp/REPORT_R2.md</code>。</p>
 <p><strong>实测。</strong> 同一批视频按盘心倾角给整盘评分，则共同拍到的 1.15 倍对比达标宽度约为 2.5° 和 3.4°。来源为 <code>D:/dp-dev/tmp/video/pcalcmp/REPORT.md</code>。</p>

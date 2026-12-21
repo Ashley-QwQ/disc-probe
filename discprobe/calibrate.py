@@ -106,11 +106,15 @@ def _run(args) -> None:
     check_work(args)
     if args.media != 'dvd' and getattr(args, 'completion_sectors', None) is not None:
         raise SystemExit('--completion-sectors is for DVD')
-    if getattr(args, "geo", None):
+    geo = getattr(args, 'geo', None)
+    resume = getattr(args, 'resume', None)
+    skip_unreadable = getattr(args, 'skip_unreadable', False)
+    if skip_unreadable and (geo or args.iso or resume or getattr(args, 'erase', False) or not args.avoid_mm):
+        raise SystemExit('--skip-unreadable needs --avoid-mm and a read-only measurement from the start')
+    if geo:
         return save_preset(args)
     if not args.drive:
         raise SystemExit("--drive is required unless exporting an existing --geo run")
-    resume = getattr(args, 'resume', None)
     if resume and (args.iso or args.avoid_mm):
         raise SystemExit('--resume is a read-only continuation; use the same disc and its saved read settings')
     cancel = threading.Event()
@@ -226,12 +230,12 @@ def _run(args) -> None:
             if capacity is None:
                 capacity = blank.get('capacity_sectors') if blank.get('blank') is True or erase and blank.get('rewritable') else None
                 capacity_source = 'blank disc before burning' if capacity else None
-            code = child("burn", "--drive", args.drive, "--iso", args.iso, "--media", args.media, "--yes-write",
+            code = child("burn", "--drive", args.drive, f"--iso={args.iso}", "--media", args.media, "--yes-write",
                          *(['--erase'] if erase else []),
                          *(["--allow-other-batch"] if allow_other_batch else []),
                          *(["--speed", args.burn_speed] if args.burn_speed else []),
                          *(["--work", args.work] if getattr(args, "work", None) else []),
-                         *(["--disc-code", args.disc_id_code] if getattr(args, "disc_id_code", None) else []),
+                         *([f"--disc-code={args.disc_id_code}"] if getattr(args, "disc_id_code", None) else []),
                          env=burn_env)
             if code:
                 raise Stopped(child_reason or "the burn did not finish")
@@ -275,7 +279,9 @@ def _run(args) -> None:
             speed = "keep" if args.speed is None else f"{args.speed:g}x" if type(args.speed).__name__ == "_SpeedX" else str(args.speed)
             print(f"Read speed for {kind}: {speed} (kB/s unless given as a multiple)", flush=True)
             ranges = []
-            if kind == "geo" and args.avoid_mm:
+            if kind == 'geo' and skip_unreadable:
+                ranges = [flag for a, b in args.avoid_mm for flag in ('--skip-mm', f'{a}-{b}')]
+            elif kind == "geo" and args.avoid_mm:
                 timing = found["timing"]["path"]
                 with open(Path(timing) / "summary.json", encoding="utf-8") as stream:
                     setup = json.load(stream).get("setup") or {}
@@ -289,7 +295,7 @@ def _run(args) -> None:
                 ranges += ['--resume', resume]
             before = {r.path for r in guide.scan(args.out) if r.kind == kind} if resume else set()
             try:
-                code = child(kind, *common(), "--media", args.media, "--out", args.out,
+                code = child(kind, *common(), "--media", args.media, f"--out={args.out}",
                              "--speed", speed, *ranges)
             except Stopped:
                 result = measured(kind, since, before)
@@ -303,7 +309,7 @@ def _run(args) -> None:
             if code or verdict not in GOOD:
                 reason = getattr(result, "stopped", None) if result else None
                 raise Stopped(reason or child_reason or f"the {kind} measurement was not usable ({verdict or 'no result'})")
-            if kind == 'geo' and (args.preset or resume):
+            if kind == 'geo' and (args.preset or resume or skip_unreadable):
                 from .coverage import calibration_gaps
                 if calibration_gaps(result.fit, args.media):
                     raise Stopped('the geometry does not cover the default picture and preset radii')
@@ -319,7 +325,7 @@ def _run(args) -> None:
                                                           "sectors": sectors, "iso": None}))
                 code = 0 if saved else 1
             else:
-                code = child("disexport", "--geo", found["geo"]["path"], "--sectors", sectors, "--output", args.preset)
+                code = child("disexport", "--geo", found["geo"]["path"], "--sectors", sectors, f"--output={args.preset}")
             if code or not Path(args.preset).is_file():
                 raise Stopped("the preset was not written")
             found["preset"] = args.preset
@@ -411,12 +417,14 @@ def add_parser(sub) -> None:
                     help="read speed for timing and geo, in kB/s or a multiple like 4x (default: 4x of the disc's kind)")
     sp.add_argument("--avoid-mm", action="append", type=_avoid_band, default=[], metavar="A-B",
                     help="exclude radius band A-B in mm from geo rungs (repeatable; uses geo's nominal radius/LBA model)")
+    sp.add_argument('--skip-unreadable', action='store_true',
+                    help='read-only remeasurement with --avoid-mm; allow interpolation across bracketed skips')
     sp.add_argument("--mid", help="the maker code the disc must have (the batch's)")
     sp.add_argument("--allow-other-batch", action="store_true",
                     help="explicitly allow writing to a different disc batch")
     sp.add_argument("--preset", help="also write a DiscImageStudio preset here")
     sp.add_argument("--geo", help="export this existing geo run without accessing a drive; needs --preset and --sectors")
-    sp.add_argument("--resume", metavar="GEO", help="read only missing radii on the same measurement disc")
+    sp.add_argument("--resume", metavar="GEO", help="use the same disc and drive to finish missing radii or angle correction checks")
     sp.add_argument("--photo", help="photo.json to apply only for verdict ok, the same geo run and specific drive; "
                     "refusals save without L. With --geo this is drive-free. Without --photo, calibrate/disexport "
                     "discover photo.json beside the geo summary; unknown L is never assumed zero")

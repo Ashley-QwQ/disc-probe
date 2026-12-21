@@ -35,7 +35,7 @@
 - `material:稳定ID`。
 - `pattern:{version:1,pattern:diamond|dots|stripes,coordinates:cartesian|polar,pitch_mm,size_mm,angle_deg,origin_mm,phase_mm,reference_radius_mm,segments?,materials:[ID,ID]}`。复用原型整数量化规则；图案固定在盘坐标，物体变换只改变覆盖区域。
 - `effect:{kind:flow|ox|merge|sync,y1,y2,wavelength_um?}`。沿用旧页面已有的目标机位场，核心根据一阶光栅式在本项目材料中选最近周期；光学预测仍待实盘验证。选区效果以整盘为区域，图层效果以图层框为区域。
-- `colour:{materials:[ID,…],dither:ordered|nearest,table?,mapping?}`。只支持 DVD 图片层，需要作品保存 `scene.rig` 中的手机和拍摄高度。`table` 可记录色表签名和是否校正。候选材质的字节纹理保存在作品中，预测使用当前配置的色表。
+- `colour:{materials:[ID,…],dither:ordered|nearest,table?,mapping?,fill_unseen?}`。只支持 DVD 图片层，需要作品保存 `scene.rig` 中的手机和拍摄高度。`table` 可记录色表签名和是否校正。候选材质的字节纹理保存在作品中，预测使用当前配置的色表。
 
 先按图层顺序合成，层内填充按记录顺序覆盖；然后按记录顺序应用选区填充。隐藏层不输出其层内填充，锁定层仍输出。选区填充独立于图层。最后裁切 `annulus_mm`；默认 DVD/BD 24–58 mm，CD 26–58 mm（保留文件系统）。示意范围不是几何测量。
 
@@ -43,7 +43,7 @@
 
 核心按 `scene.rig` 逐行计算切向 δ，再乘拟合表的 `0.93` 标定量查表。拟合材质先插值 LED XYZ，再用 A5/B9 峰值 Y 与 D65 色度作为白点转换到 CIELAB。原图的 `L*` 线性压入该 δ 的候选范围，`a*`、`b*` 同比缩放以保留目标色相。可用明暗范围越窄，匹配越侧重色相和色度。图块边缘用两个尺度的局部亮度差增加明暗反差，透明度沿用图层覆盖规则。
 
-拟合图的原图颜色先整理成至多 256 个代表色，再按颜色和边缘亮度等级预先计算随 δ 变化的材质。沿 δ 平滑误差并惩罚短距离内的材质换序。`nearest` 使用平滑后的单材质路径，`ordered` 连续过渡候选占比，每个位置取至多四种材质，仍按整盘对齐的 8×8 Bayer 阈值落到刻录格。拟合色表无数据的角度不写入彩色填充。旧未拟合数据沿用原来的逐格匹配。
+拟合图的原图颜色先整理成至多 256 个代表色，再按颜色和边缘亮度等级预先计算随 δ 变化的材质。沿 δ 平滑误差并惩罚短距离内的材质换序。`nearest` 使用平滑后的单材质路径，`ordered` 连续过渡候选占比，每个位置取至多四种材质，仍按整盘对齐的 8×8 Bayer 阈值落到刻录格。拟合色表无数据的角度默认不写入彩色填充。旧未拟合数据沿用原来的逐格匹配。
 
 ```powershell
 python -m discprobe colour-design input.png --phone iphone17pro --height 22.3 -o work.json --preview lamp.png
@@ -57,6 +57,10 @@ python -m discprobe compose work.json --out design.npy
 `colour-design --mapping vivid` 启用鲜艳模式，仅在目标彩度超出当前角度的候选范围时压缩彩度，并优先选择较亮的纹理。它需要拟合色表，写入 `colour.mapping`，默认使用感知映射。
 
 `colour-design --mapping vivid` requires a fitted table, limits chroma to the available range, and favours brighter textures. It saves `colour.mapping` in the work. The default is perceptual mapping.
+
+`colour-design --fill-unseen`（网页「填满 12 点和 6 点的空白」）写入 `colour.fill_unseen:true`。色表范围外的格子按最近的端点 δ 选材质，范围内的格子逐位不变。填上的部分在设计机位下没有颜色预测，灯下视图仍画斜线；效果还没实刻。
+
+`colour-design --fill-unseen` saves `colour.fill_unseen:true`. Cells outside the table use the textures chosen at its nearest δ edge; cells inside it do not change. The model has no colour prediction for the filled cells, so the lamp view keeps its hatching. It has not been burned yet.
 
 ## 影调与抖动（2026-11-12）
 

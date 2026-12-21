@@ -1,0 +1,399 @@
+{
+  "browser": {
+    "product": "HeadlessChrome/154.0.8037.57",
+    "revision": "@73c14f6228d7cd537c855007e8f88678969cc0eb"
+  },
+  "numpy": "2.5.1",
+  "pillow": "12.3.0",
+  "groups": [
+    {
+      "work": "aligned",
+      "size": [
+        48,
+        36
+      ],
+      "width_mm": 2.88,
+      "centre_mm": [
+        39.0,
+        0.0
+      ],
+      "writable_union_coverage_changed": 0,
+      "frames": [
+        {
+          "title": "View 2",
+          "angle": 6,
+          "pixels": 1728,
+          "different": 0,
+          "max_rgba": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_rgba": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_premultiplied_rgb": 0,
+          "mean_premultiplied_rgb": 0.0,
+          "alpha_coverage_changed": 0,
+          "writable_alpha_coverage_changed": 0,
+          "writable_pixels": 1728
+        },
+        {
+          "title": "View 1",
+          "angle": 0,
+          "pixels": 1728,
+          "different": 0,
+          "max_rgba": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_rgba": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_premultiplied_rgb": 0,
+          "mean_premultiplied_rgb": 0.0,
+          "alpha_coverage_changed": 0,
+          "writable_alpha_coverage_changed": 0,
+          "writable_pixels": 1728
+        }
+      ]
+    },
+    {
+      "work": "rotation",
+      "size": [
+        166,
+        182
+      ],
+      "width_mm": 9.959999999999999,
+      "centre_mm": [
+        39.0,
+        1.2000000000000028
+      ],
+      "writable_union_coverage_changed": 17,
+      "frames": [
+        {
+          "title": "View 2",
+          "angle": 6,
+          "pixels": 30212,
+          "different": 643,
+          "max_rgba": [
+            192,
+            255,
+            255,
+            28
+          ],
+          "mean_rgba": [
+            0.08742,
+            0.0607,
+            0.05309,
+            0.13799
+          ],
+          "max_premultiplied_rgb": 28,
+          "mean_premultiplied_rgb": 0.06603,
+          "alpha_coverage_changed": 13,
+          "writable_alpha_coverage_changed": 13,
+          "writable_pixels": 30212
+        },
+        {
+          "title": "View 1",
+          "angle": 0,
+          "pixels": 30212,
+          "different": 702,
+          "max_rgba": [
+            255,
+            255,
+            255,
+            28
+          ],
+          "mean_rgba": [
+            0.14292,
+            0.08692,
+            0.10218,
+            0.14918
+          ],
+          "max_premultiplied_rgb": 28,
+          "mean_premultiplied_rgb": 0.07455,
+          "alpha_coverage_changed": 19,
+          "writable_alpha_coverage_changed": 19,
+          "writable_pixels": 30212
+        }
+      ]
+    },
+    {
+      "work": "scaling",
+      "size": [
+        162,
+        122
+      ],
+      "width_mm": 9.719999999999999,
+      "centre_mm": [
+        39.0,
+        0.0
+      ],
+      "writable_union_coverage_changed": 0,
+      "frames": [
+        {
+          "title": "View 2",
+          "angle": 6,
+          "pixels": 19764,
+          "different": 1960,
+          "max_rgba": [
+            1,
+            1,
+            15,
+            0
+          ],
+          "mean_rgba": [
+            0.0595,
+            0.0548,
+            0.38353,
+            0.0
+          ],
+          "max_premultiplied_rgb": 15,
+          "mean_premultiplied_rgb": 0.16594,
+          "alpha_coverage_changed": 0,
+          "writable_alpha_coverage_changed": 0,
+          "writable_pixels": 19764
+        },
+        {
+          "title": "View 1",
+          "angle": 0,
+          "pixels": 19764,
+          "different": 19102,
+          "max_rgba": [
+            2,
+            2,
+            15,
+            0
+          ],
+          "mean_rgba": [
+            0.83333,
+            0.92623,
+            1.80176,
+            0.0
+          ],
+          "max_premultiplied_rgb": 15,
+          "mean_premultiplied_rgb": 1.18711,
+          "alpha_coverage_changed": 0,
+          "writable_alpha_coverage_changed": 0,
+          "writable_pixels": 19764
+        }
+      ]
+    },
+    {
+      "work": "clipping",
+      "size": [
+        150,
+        300
+      ],
+      "width_mm": 9.0,
+      "centre_mm": [
+        55.5,
+        6.0
+      ],
+      "writable_union_coverage_changed": 0,
+      "frames": [
+        {
+          "title": "View 2",
+          "angle": 6,
+          "pixels": 45000,
+          "different": 830,
+          "max_rgba": [
+            255,
+            255,
+            255,
+            35
+          ],
+          "mean_rgba": [
+            0.06076,
+            0.11802,
+            0.10722,
+            0.0928
+          ],
+          "max_premultiplied_rgb": 35,
+          "mean_premultiplied_rgb": 0.03284,
+          "alpha_coverage_changed": 17,
+          "writable_alpha_coverage_changed": 3,
+          "writable_pixels": 12007
+        },
+        {
+          "title": "View 1",
+          "angle": 0,
+          "pixels": 45000,
+          "different": 21227,
+          "max_rgba": [
+            1,
+            1,
+            25,
+            0
+          ],
+          "mean_rgba": [
+            0.28404,
+            0.33189,
+            1.38396,
+            0.0
+          ],
+          "max_premultiplied_rgb": 25,
+          "mean_premultiplied_rgb": 0.66663,
+          "alpha_coverage_changed": 0,
+          "writable_alpha_coverage_changed": 0,
+          "writable_pixels": 12007
+        }
+      ]
+    },
+    {
+      "work": "opacity",
+      "size": [
+        172,
+        104
+      ],
+      "width_mm": 10.32,
+      "centre_mm": [
+        40.14,
+        0.0
+      ],
+      "writable_union_coverage_changed": 27,
+      "frames": [
+        {
+          "title": "View 2",
+          "angle": 6,
+          "pixels": 17888,
+          "different": 11207,
+          "max_rgba": [
+            255,
+            128,
+            255,
+            14
+          ],
+          "mean_rgba": [
+            2.49033,
+            2.4143,
+            2.48675,
+            0.53114
+          ],
+          "max_premultiplied_rgb": 13,
+          "mean_premultiplied_rgb": 0.46297,
+          "alpha_coverage_changed": 1,
+          "writable_alpha_coverage_changed": 1,
+          "writable_pixels": 17888
+        },
+        {
+          "title": "View 1",
+          "angle": 0,
+          "pixels": 17888,
+          "different": 13655,
+          "max_rgba": [
+            255,
+            255,
+            255,
+            16
+          ],
+          "mean_rgba": [
+            2.71808,
+            2.72529,
+            3.10392,
+            1.15647
+          ],
+          "max_premultiplied_rgb": 16,
+          "mean_premultiplied_rgb": 0.74296,
+          "alpha_coverage_changed": 26,
+          "writable_alpha_coverage_changed": 26,
+          "writable_pixels": 17888
+        }
+      ]
+    },
+    {
+      "work": "overlap",
+      "size": [
+        192,
+        143
+      ],
+      "width_mm": 11.52,
+      "centre_mm": [
+        39.84,
+        0.990000000000002
+      ],
+      "writable_union_coverage_changed": 46,
+      "frames": [
+        {
+          "title": "View 3",
+          "angle": -2.5,
+          "pixels": 27456,
+          "different": 618,
+          "max_rgba": [
+            255,
+            255,
+            255,
+            33
+          ],
+          "mean_rgba": [
+            0.20156,
+            0.14296,
+            0.18062,
+            0.23059
+          ],
+          "max_premultiplied_rgb": 33,
+          "mean_premultiplied_rgb": 0.11619,
+          "alpha_coverage_changed": 24,
+          "writable_alpha_coverage_changed": 24,
+          "writable_pixels": 27456
+        },
+        {
+          "title": "View 2",
+          "angle": 6,
+          "pixels": 27456,
+          "different": 6586,
+          "max_rgba": [
+            255,
+            255,
+            255,
+            18
+          ],
+          "mean_rgba": [
+            0.78049,
+            0.80729,
+            0.93131,
+            0.30962
+          ],
+          "max_premultiplied_rgb": 16,
+          "mean_premultiplied_rgb": 0.20187,
+          "alpha_coverage_changed": 127,
+          "writable_alpha_coverage_changed": 127,
+          "writable_pixels": 27456
+        },
+        {
+          "title": "View 1",
+          "angle": 0,
+          "pixels": 27456,
+          "different": 551,
+          "max_rgba": [
+            255,
+            255,
+            255,
+            27
+          ],
+          "mean_rgba": [
+            0.20662,
+            0.19835,
+            0.1816,
+            0.19329
+          ],
+          "max_premultiplied_rgb": 27,
+          "mean_premultiplied_rgb": 0.09906,
+          "alpha_coverage_changed": 20,
+          "writable_alpha_coverage_changed": 20,
+          "writable_pixels": 27456
+        }
+      ]
+    }
+  ]
+}

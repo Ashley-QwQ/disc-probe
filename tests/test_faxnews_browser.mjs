@@ -20,7 +20,7 @@ const faxAssets = Object.fromEntries(['fax.json', 'skins/kraft-office.json', 'sk
 const screenshotDir = resolve(process.env.FAX_SHOTS_DIR || join(tmpdir(), 'faxnews-shots')); mkdirSync(screenshotDir, {recursive: true});
 const fixture = join(dir, 'fax.html');
 const html = `<!doctype html><html data-theme="paper"><meta charset="utf-8"><base href="${home.href}">
-<style>${style}</style>
+<style>${style}</style><link rel="stylesheet" href="./kit/style-tokens.css">
 <body><header class="top"><button id="back" class="back" hidden>back</button><span id="wm-ver">v0.1.2.1</span></header>
 <section id="lobby" class="lobby"><div id="lobby-art"><button id="fax-in-lobby" style="position:absolute;left:300px;top:500px;width:120px;height:90px">fax</button></div></section>
 <pre id="result" hidden>PENDING</pre>
@@ -66,11 +66,13 @@ try{
   check(!$('back').hidden,'back shown');
   const notice=q('.fx-notice');
   check(!notice.hidden,'first visit shows the note');
-  check(qa('.fx-notice h3').length===3,'three parts');
-  check(/永远不做/.test(notice.textContent)&&/不上传/.test(notice.textContent),'says it never uploads');
+  check(/拨号下载 DP 日报.*上期或样张.*另行下载皮肤/.test(notice.textContent),'download, fallback and separate skin download');
+  check(/只下载，不上传任何信息，不计数、不追踪，不自动拨号/.test(notice.textContent),'says it never uploads');
   check(calls.length===0,'nothing fetched before the note is answered');
   check(q('.fx-src input').value===''&&q('.fx-src input').placeholder==='默认（GitHub 仓库）','Chinese default source');
   language='en'; dispatchEvent(new Event('dp-lang'));
+  check(/Dial to download the DP Daily.*last issue or a sample.*Skins download separately/.test(notice.textContent),'English download notice');
+  check(/Downloads only.*No personal information is sent.*No tracking, counting or automatic calls/.test(notice.textContent),'English privacy notice');
   check(q('.fx-src input').value===''&&q('.fx-src input').placeholder==='Default (GitHub repository)','English default source');
   language='zh'; dispatchEvent(new Event('dp-lang'));
   const input=q('.fx-src input');
@@ -84,7 +86,7 @@ try{
   check(calls.length===2,'paper and community data each fetched once: '+calls.length);
   const c0=calls.find(c=>new URL(c.url).pathname.endsWith('/api/news')); check(!new URL(c0.url).search,'no query');
   const cc=calls.find(c=>new URL(c.url).pathname.endsWith('/api/community'));
-  check(new URL(cc.url).searchParams.get('refresh')==='1'&&cc.opts.method==='GET'&&cc.opts.credentials==='omit','community refresh is a plain local GET');
+  check(new URL(cc.url).searchParams.get('refresh')==='1'&&cc.opts.method==='GET'&&cc.opts.credentials==='same-origin','community refresh carries this session, which phone access requires');
   check(c0.opts.method==='GET'&&c0.opts.credentials==='omit'&&c0.opts.referrerPolicy==='no-referrer'&&!c0.opts.body&&!c0.opts.headers,'GET only, no cookies, no referrer, no body');
   // 2. the paper: the newer release leads; ads, the disc of the day, a background, a joke, what comes
   const P=q('.fx-paper');
@@ -197,11 +199,17 @@ try {
     const wrapper = join(dir, 'view-' + i + '.html');
     writeFileSync(wrapper, '<!doctype html><html><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden}iframe{display:block;border:0}</style><body><iframe style="width:' + c.width + 'px;height:' + c.height + 'px" src="' + url.href + '"></iframe><pre id="result" hidden>PENDING</pre><script>setInterval(()=>{const r=document.querySelector("iframe").contentDocument?.getElementById("result");if(r)document.getElementById("result").textContent=r.textContent},20)<\/script></body></html>');
     const screenshot = join(screenshotDir, `faxnews-${c.theme}-${c.width}${c.slip ? '-slip' : ''}.png`);
-    const result = runBrowser(browser, join(dir, 'profile-' + i), ['--mute-audio', '--no-sandbox', '--allow-file-access-from-files', '--window-size=' + Math.max(500, c.width) + ',' + c.height,
+    // Virtual time can run out before the page's own loads finish, which leaves PENDING: look again.
+    // A page that reached a verdict, PASS or FAIL, is never run twice.
+    let result, report;
+    for (let attempt = 0; attempt < 8; attempt++) {
+    result = runBrowser(browser, join(dir, 'profile-' + i + '-' + attempt), ['--mute-audio', '--no-sandbox', '--allow-file-access-from-files', '--window-size=' + Math.max(500, c.width) + ',' + c.height,
       '--force-device-scale-factor=1', '--hide-scrollbars', '--virtual-time-budget=60000', '--dump-dom', '--screenshot=' + screenshot, pathToFileURL(wrapper).href],
     {disableGpu: true, encoding: 'utf8', timeout: 90000, maxBuffer: 8 * 1024 * 1024, windowsHide: true});
     assert.ifError(result.error);
-    const report = result.stdout.match(/<pre id="result"[^>]*>([\s\S]*?)<\/pre>/)?.[1];
+    report = result.stdout.match(/<pre id="result"[^>]*>([\s\S]*?)<\/pre>/)?.[1];
+    if (report !== 'PENDING') break;
+    }
     if (!/^PASS/.test(report || '')) console.error(report || result.stderr.slice(-2000));
     assert.match(report || result.stderr, /^PASS: faxnews browser/);
     console.log(report + ' (mocked paper, file URL)');

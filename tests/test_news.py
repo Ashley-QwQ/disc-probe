@@ -244,7 +244,7 @@ def test_http_adapters_and_responsiveness(monkeypatch, tmp_path):
             assert release.wait(5)
         return {"paper": {}, "from": "bundled", "source": news.BUNDLED_SOURCE, "fetched_at": None, "errors": []}
     monkeypatch.setattr(news, "get_news", get)
-    server = webui.Server(SimpleNamespace(close=lambda: None), 0)
+    server = webui.Server(SimpleNamespace(close=lambda: None, root=tmp_path), 0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     def request(path):

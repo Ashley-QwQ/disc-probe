@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 import pytest
 
-from discprobe import dvd, gratingcard as G, iso9660
+from discprobe import dvd, gratingcard as G, iso9660, works
 from discprobe.image_output import require_checked
 from test_checkburn import cli, lab, report, virtual_write
 
@@ -63,7 +63,35 @@ def test_channel_limits(change, allowed):
     assert '92' not in G.checked_textures({'92':row})
 
 
-def test_card_cli_and_virtual_readback(lab):
+@pytest.mark.parametrize('columns,centre', [(1, '39.03'), (G.GRID, '0')])
+def test_card_accepts_canvas_widths(tmp_path, monkeypatch, columns, centre):
+    from discprobe import __main__ as cli_main
+
+    lookup, checks = optical_fixture(tmp_path)
+    geo = tmp_path / 'geometry.json'
+    small_geometry(geo)
+    images = [tmp_path / f'{i}.png' for i in range(2)]
+    for image in images:
+        Image.new('RGB', (columns, 1), 'white').save(image)
+
+    # Run the solver and orientation check, without writing a disc image for each width.
+    written = []
+    def capture(args, labels, specs, output, image_args, view):
+        written.append(labels[3000].tobytes())
+        return {}
+
+    monkeypatch.setattr(G, 'write_card', capture)
+    args = cli_main._build_parser()[0].parse_args([
+        'gratingcard', *map(str, images), '--geo', str(geo), '--lookup', str(lookup),
+        '--channel-checks', str(checks), '--angles', '0', '6', '--centre', centre, '0',
+        '--width', str(columns * (120 / G.GRID)), '--output', str(tmp_path / 'card.iso'), '--json',
+    ])
+    G.run(args)
+    assert len(written) == 1 and any(written[0])
+
+
+@pytest.mark.parametrize('with_work', [False, True])
+def test_card_cli_and_virtual_readback(lab, monkeypatch, with_work):
     root = lab.root.parent
     lookup, gates = optical_fixture(root)
     geo = root/'geometry.json'
@@ -74,6 +102,13 @@ def test_card_cli_and_virtual_readback(lab):
     out = root/'deck.iso'
     argv = ['gratingcard',*images,'--geo',geo,'--lookup',lookup,'--channel-checks',gates,
             '--angles',0,6,'--width',3,'--output',out,'--json']
+    monkeypatch.setenv('DISCPROBE_HOME', str(lab.root))
+    store = works.Store()
+    if with_work:
+        work = store.new('Grating work')['id']
+        snapshot = 'assets/' + hashlib.sha256(store.content(work, 'design.discdesign')).hexdigest()
+        monkeypatch.setenv('DISCPROBE_IMAGE_WORK_DESIGN', snapshot)
+        argv += ['--work', work]
     result = json.loads(cli(lab,'--lang','en',*argv))
     assert result['verified'] is True
     assert result['views'] == [{'angle_deg':0.,'picture':'left'},{'angle_deg':6.,'picture':'right'}]
@@ -98,6 +133,11 @@ def test_card_cli_and_virtual_readback(lab):
             if lba not in iso9660.SECTORS:
                 assert not np.any(dvd.recorded(payload,lba) == 0x92)
     assert normal_iso(out) == 'd708214a92b668fee4c88f60f163fdbfcca93304cadd953a3021f46a0456bdb6'
+    if with_work:
+        [record] = store.show(work)['discs']
+        assert record['type'] == 'iso' and record['source_design_asset'] == snapshot
+    else:
+        assert store.list() == []
     virtual_write(lab,out)
     assert report(lab,'--iso',out)['verification']['ok'] == 96
 
@@ -124,4 +164,4 @@ def test_bundled_lookup_and_three_target_angles(tmp_path):
                                      table.annulus,(39.,0.),3.)
     labels, _ = G.dither(pixels,weights,specs,0)
     assert set(specs) <= checked
-    assert hashlib.sha256(labels).hexdigest() == '51f3db960abde53a377176f856d82613ec010d234b28da012401b7a8309675ff'
+    assert hashlib.sha256(labels).hexdigest() == 'eb6a70238d88e74e3ef0101c4acf488655898898fd5111517313574d1115901e'

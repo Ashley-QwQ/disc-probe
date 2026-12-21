@@ -1,9 +1,14 @@
+import {loadModule} from "./kit/load-module.mjs";
+import {explain, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
 // The archive and the fall share one background, one camera coordinate, and one clock.
 // Pure helpers stay importable by plain Node; no DOM or design module is loaded here.
 // The archive lists the core's works library (/api/works, pastworks/works.mjs); a core without one
 // leaves the page its old in-memory list of this session's plans, and says so.
 import { hasCapability } from "./handshake.mjs";
+import { clearedImage, followRemake, remake, remakeWords } from "./iso-recipes.mjs";
+import { SCENE_IN } from "./scene-time.mjs";
+import { copyWorkName } from "./pastworks/work-name.mjs";
 import { mediaLabel, discCount, discCode, burnedDiscs, discTime, discISO, workTime, sortWorks, filterWorks, statusWord, timeline, dateText as libDate,
   words as libWords, STATUSES, MEDIA } from "./pastworks/works.mjs";
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -44,10 +49,11 @@ export const DEPTHS = Object.freeze([
 ]);
 export const parallax = (camera, depth) => -camera * DEPTHS[depth].speed;
 export const layerOffset = (camera, depth, period) => -((camera * DEPTHS[depth].speed % period + period) % period);
+// Every visit, the first included, is one scene (scene-time.mjs SCENE_IN): a short push, the fall, the brake.
+// The first visit had its own slow 1900 ms; scenes stay within 650 ms (design review 18, 2026-12-14).
 export const transitionTiming = (visits = 0, motionOff = false) => motionOff
   ? { push: 0, fall: 0, brake: 0, total: 0 }
-  : visits > 0 ? { push: 120, fall: 320, brake: 160, total: 600 }
-    : { push: 400, fall: 1000, brake: 500, total: 1900 };
+  : { push: 120, fall: 320, brake: 160, total: SCENE_IN };
 // Integral of a triangular speed curve: accelerate for 2/3, brake for 1/3.
 // Position and velocity are continuous at the join; both endpoints have zero speed.
 export function fallPosition(progress) {
@@ -84,50 +90,51 @@ export function gridStep(index, key, count, columns) {
   return to < 0 || to >= count ? index : to;
 }
 
-// The page's words. The title keeps both languages (the archive's printed heading); the rest follows the page's language.
 const SAY = {
   zh: {
+    title: "往期作品",
     search: "搜名字", searchLabel: "按名字搜作品", all: "全部", status: "状态", media: "盘种", sortLabel: "排序", newest: "最近", byName: "名称",
     import: "导入作品", importHint: "导入 .zip 或 .discdesign", drop: "松手导入作品", count: (n, shown) => shown === n ? `共 ${n} 件` : `共 ${n} 件 · 显示 ${shown} 件`,
     loading: "正在读作品库…", newWork: "新作品", open: "打开作品", opening: "正在打开…",
     rename: "改名", renameHint: "改名（F2）", copy: "复制", exportZip: "导出 zip", markDone: "标成成品", markFailed: "标成失败…", bin: "删除",
-    binTitle: n => `删除“${n}”？`, binBody: "设计文件、素材、缩略图和作品记录会移到回收站，可以恢复。外部源文件和刻录镜像会保留。",
+    binTitle: n => `删除“${n}”？`, binBody: "设计、素材、缩略图和记录移到回收站，可恢复。外部源文件和镜像会保留。",
     binConfirm: "移到回收站",
     reasonLabel: "失败原因（会写进记录）", reasonHint: "例如：内圈有一圈没刻上", confirmFailed: "标成失败", cancel: "取消", reason: "失败原因",
     created: "创建", updated: "最后修改", opened: "上次打开", geo: "几何", batch: "盘批次", photoL: "照片 L", source: "导入自", cell: (u) => `${u} µm 格子`,
     discsTitle: (n) => `刻过的盘（${n}）`, noDiscs: "还没刻过盘。", log: "记录", noLog: "还没有记录。", logLoading: "正在读记录…",
-    unsaved: "未存进库", unsavedNote: "这件作品还没存进作品库。打开它，在设计页按 Ctrl+S 保存。",
-    noCore: "这台核心不保存作品：这里只有这次打开页面以来的作品，关掉浏览器就没了。要留下来，在设计页用“另存为”（Ctrl+Shift+S）存成文件。",
-    mock: "演示数据：作品库只在这个页面里，刷新就清空。",
-    loadFailed: (m) => `读不到作品库（${m}）。下面只有这次打开页面以来的作品。`, retry: "重试",
-    emptyLibrary: "作品库还是空的。第一步：点上面的“新作品”，放一张图进去；做好后按 Ctrl+S 存进库。已有 .discdesign 或导出的 zip，拖到这一页就能导入。",
-    emptyMemory: "还没有作品。第一步：点上面的“新作品”，放一张图进去。",
+    unsaved: "未存进库", unsavedNote: "打开作品，在设计页按 Ctrl+S 存进作品库。",
+    noCore: "这里不保存作品，关闭浏览器会丢失。请在设计页按 Ctrl+Shift+S 另存为文件。",
+    mock: "演示作品刷新后会清空。",
+    loadFailed: (m) => `作品库读取失败（${m}）。只显示本次打开的作品。`, retry: "重试",
+    emptyLibrary: "按 Ctrl+S 保存作品。也可拖入 .discdesign 或导出的 zip。",
+    emptyMemory: "选“新作品”，放入图片。",
     noMatch: "没有符合的作品。", clear: "清除筛选",
     renamed: (n) => `已改名为“${n}”`, copied: (n) => `已复制为“${n}”`, binned: (n) => `已把“${n}”移到回收站`, undo: "撤销", restored: (n) => `已恢复“${n}”`,
     marked: (s) => `已标成${s}`, exported: (n) => `已导出 ${n}`, imported: (n) => `已导入“${n}”`, importFailed: (f, m) => `没能导入 ${f}：${m}`,
-    importExists: (f) => `${f} 里的作品已经在库里或回收站里，没有重复导入。要另一份，在库里复制它。`,
+    importExists: (f) => `${f} 已在库里或回收站中。需要副本请在库里复制。`,
     failed: (m) => `没做成：${m}`, emptyName: "名字不能是空的。", openFailed: "没能打开作品，请重试。",
   },
   en: {
+    title: "Past works",
     search: "Search names", searchLabel: "Search works by name", all: "All", status: "Status", media: "Disc", sortLabel: "Sort", newest: "Newest", byName: "Name",
-    import: "Import works", importHint: "Import a .zip or .discdesign", drop: "Drop to import", count: (n, shown) => shown === n ? `${n} works` : `${shown} of ${n} works`,
+    import: "Import works", importHint: "Import a .zip or .discdesign", drop: "Drop to import", count: (n, shown) => shown === n ? (n === 1 ? "1 work" : `${n} works`) : `${shown} of ${n} works`,
     loading: "Reading the library…", newWork: "New work", open: "Open work", opening: "Opening…",
     rename: "Rename", renameHint: "Rename (F2)", copy: "Duplicate", exportZip: "Export zip", markDone: "Mark finished", markFailed: "Mark failed…", bin: "Delete",
-    binTitle: n => `Delete “${n}”?`, binBody: "The design, assets, thumbnail and work records move to the bin and can be restored. External source files and disc images stay in place.",
+    binTitle: n => `Delete “${n}”?`, binBody: "You can restore the design, assets, thumbnail and records from the bin. External files and disc images stay in place.",
     binConfirm: "Move to bin",
     reasonLabel: "Why it failed (goes into the record)", reasonHint: "e.g. the inner ring did not burn", confirmFailed: "Mark failed", cancel: "Cancel", reason: "Why it failed",
     created: "Created", updated: "Last changed", opened: "Last opened", geo: "Geometry", batch: "Disc batch", photoL: "Photo L", source: "Imported from", cell: (u) => `${u} µm cells`,
     discsTitle: (n) => `Discs burned (${n})`, noDiscs: "No discs burned yet.", log: "Record", noLog: "Nothing recorded yet.", logLoading: "Reading the record…",
-    unsaved: "Not in the library", unsavedNote: "This work is not in the library yet. Open it and press Ctrl+S on the design page.",
-    noCore: "This core does not keep works: only the works opened since this page loaded are here, and closing the browser loses them. To keep one, use Save as (Ctrl+Shift+S) on the design page.",
-    mock: "Sample data: this library lives in this page only and empties on reload.",
-    loadFailed: (m) => `Could not read the library (${m}). Only this session's works are below.`, retry: "Retry",
-    emptyLibrary: "The library is empty. First step: choose New work above and put a picture in it; press Ctrl+S when it looks right. Have a .discdesign or an exported zip? Drop it on this page to import it.",
-    emptyMemory: "No works yet. First step: choose New work above and put a picture in it.",
+    unsaved: "Not in the library", unsavedNote: "Open the work and press Ctrl+S in Design to save it to the library.",
+    noCore: "Works aren’t saved here. Before closing the browser, use Save as (Ctrl+Shift+S) in Design to keep a copy.",
+    mock: "Reloading clears demo works.",
+    loadFailed: (m) => `Library unavailable (${m}). Only this session’s works are shown.`, retry: "Retry",
+    emptyLibrary: "Save with Ctrl+S or drop a .discdesign file or exported zip here.",
+    emptyMemory: "Choose New work and add a picture.",
     noMatch: "No works match.", clear: "Clear filters",
     renamed: (n) => `Renamed to “${n}”`, copied: (n) => `Duplicated as “${n}”`, binned: (n) => `Moved “${n}” to the bin`, undo: "Undo", restored: (n) => `Restored “${n}”`,
     marked: (s) => `Marked ${s.toLowerCase()}`, exported: (n) => `Exported ${n}`, imported: (n) => `Imported “${n}”`, importFailed: (f, m) => `Could not import ${f}: ${m}`,
-    importExists: (f) => `The work in ${f} is already in the library or the bin, so it was not imported again. To have another copy, duplicate it.`,
+    importExists: (f) => `${f} is already in the library or bin. Duplicate it in the library for another copy.`,
     failed: (m) => `That did not work: ${m}`, emptyName: "A name cannot be empty.", openFailed: "Could not open the work. Please try again.",
   },
 };
@@ -155,11 +162,11 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   const root = document.documentElement, $ = api.$ || ((id) => document.getElementById(id));
   const lang = () => api.lang?.() === "en" ? "en" : "zh", say = () => SAY[lang()];
   const page = document.createElement("section");
-  page.className = "pw"; page.hidden = true; page.setAttribute("aria-label", "往期作品 / Past works");
+  page.className = "pw"; page.hidden = true; page.setAttribute("aria-label", say().title);
   // .pw-hole: the dark of the box carried into the fall (light below, where the paper waits); under the envelopes
   page.innerHTML = `<div class="pw-background" aria-hidden="true"><div class="pw-hole"></div></div>
     <article class="pw-paper"><div class="pw-scroll" tabindex="-1"><div class="pw-content">
-      <header class="pw-heading"><h1>往期作品 <small lang="en">Past works</small></h1><p class="pw-count"></p>
+      <header class="pw-heading"><h1><span></span><small lang="en" hidden>${SAY.en.title}</small></h1><p class="pw-count"></p>
         <div class="pw-sort" role="radiogroup">
           <button type="button" role="radio" aria-checked="true" data-sort="time"></button>
           <button type="button" role="radio" aria-checked="false" data-sort="name"></button></div></header>
@@ -295,7 +302,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   function notice(message, { action = null, run = null, time = 6000 } = {}) {
     clearTimeout(statusTimer);
     const [text, button] = status.children;
-    text.textContent = message; button.hidden = !action; button.textContent = action ?? "";
+    showNotice(text,message,lang()); button.hidden = !action; button.textContent = action ?? "";
     undoing = run ? () => { undoing = null; status.hidden = true; run(); } : null;
     button.onclick = undoing;
     if (action && run) button.title = `${action} (Ctrl+Z)`;
@@ -333,7 +340,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     page.setAttribute("aria-busy", "true"); q(".pw-open").disabled = true; q(".pw-open").textContent = say().opening;
     status.hidden = true;
     try { await action(); release(); }
-    catch { error(say().openFailed); }
+    catch (cause) { error(explain(cause,lang(),{fallback:{text:say().openFailed}})); }
     finally { page.removeAttribute("aria-busy"); q(".pw-open").disabled = false; q(".pw-open").textContent = say().open; }
   }
 
@@ -354,6 +361,9 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   }
   function words() {
     const s = say();
+    page.setAttribute("aria-label", s.title);
+    q(".pw-heading h1 span").textContent = s.title;
+    q(".pw-heading h1 small").hidden = lang() === "en";
     q(".pw-sort").setAttribute("aria-label", s.sortLabel);
     q('.pw-sort [data-sort="time"]').textContent = s.newest; q('.pw-sort [data-sort="name"]').textContent = s.byName;
     search.placeholder = s.search; search.setAttribute("aria-label", s.searchLabel);
@@ -374,10 +384,10 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     const [noteText, noteButton] = q(".pw-note").children;
     noteButton.hidden = true;
     let note = "";
-    if (works && loadError) { note = s.loadFailed(loadError); noteButton.hidden = false; noteButton.textContent = s.retry; noteButton.onclick = () => load(); }
+    if (works && loadError) { note = explain(loadError,lang()); noteButton.hidden = false; noteButton.textContent = s.retry; noteButton.onclick = () => load(); }
     else if (!works) note = s.noCore;
     else if (mock) note = s.mock;
-    noteText.textContent = note; q(".pw-note").hidden = !note;
+    showNotice(noteText,note,lang()); q(".pw-note").hidden = !note;
     q(".pw-note").classList.toggle("pw-warn", !!(works && loadError) || !works);
   }
   function cellFor(e, n) {
@@ -447,7 +457,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
       library = list; loadError = null;
     } catch (e) {
       if (serial !== loadSerial) return;
-      library = null; loadError = e?.status ? `HTTP ${e.status}` : String(e?.message ?? e);
+      library = null; loadError = e;
     }
     if (selected) unfocus();
     render();
@@ -468,7 +478,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   }
   async function act(run) {
     try { return await run(); }
-    catch (e) { error(say().failed(e?.message ?? String(e))); return undefined; }
+    catch (e) { error(explain(e,lang())); return undefined; }
   }
 
   // ------------------------------------------------------------ one work, up close
@@ -492,7 +502,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
         selected = { work: { ...e.work, ...full } }; replaceWork(full);
         // a name or a reason being typed is not swept away; the record shows on the next paint
         if (!details.querySelector(".pw-rename-input, .pw-fail:not([hidden])")) paintDetails({ keepFocus: true });
-      }, (err) => { if (selected?.work?.id === id) paintDetails({ keepFocus: true, logError: err?.message ?? String(err) }); });
+      }, (err) => { if (selected?.work?.id === id) paintDetails({ keepFocus: true, logError: err }); });
     }
   }
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -521,9 +531,13 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     details.append(meta);
     if ((w.discs ?? []).some(d => d.type === 'burn')) {
       details.append(action(lang() === 'en' ? 'Review burn and preview' : '查看刻后结果和预览', () =>
-        leaveFor(async () => (await import('./afterburn.js')).open(api, w.id))));
+        leaveFor(async () => (await loadModule('./afterburn.js', import.meta.url)).open(api, w.id))));
     }
-    if (w.status === "failed" && w.note) details.append(el("p", "pw-d-reason", `${s.reason}：${w.note}`));
+    if (w.status === "failed" && w.note) {
+      const reason = el("div", "pw-d-reason");
+      showNotice(reason,explain(w.note,lang()),lang());
+      details.append(reason);
+    }
     const acts = el("div", "pw-d-actions");
     acts.append(
       action(s.copy, () => duplicate(w)), action(s.exportZip, () => exportWork(w)),
@@ -563,13 +577,19 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
         const rest = [Number.isFinite(at) ? libDate(at, lang()) : "", d.drive, speed, d.result && d.result !== "completed" ? d.result : ""].filter(Boolean).join(" · ");
         if (rest) li.append(" ", el("span", null, rest));
         if (discISO(d)) li.append(el("span", "pw-mono pw-d-iso", String(discISO(d)).split(/[\\/]/).pop()));
-        list.append(li);
+        const again = el("div", "pw-d-remake"); again.dataset.iso = discISO(d) ?? ""; again.dataset.record = w.discs.indexOf(d);
+        li.append(again); list.append(li);
       }
       details.append(list);
+      paintRemakes(w); checkRemakes(w);
     }
     details.append(el("h3", null, s.log));
     const events = timeline(w, lang());
-    if (!Array.isArray(w.history)) details.append(el("p", "pw-d-quiet", logError ? s.failed(logError) : s.logLoading));
+    if (!Array.isArray(w.history)) {
+      const log = el("div", "pw-d-quiet");
+      showNotice(log,logError ? explain(logError,lang()) : s.logLoading,lang());
+      details.append(log);
+    }
     else if (!events.length) details.append(el("p", "pw-d-quiet", s.noLog));
     else {
       const log = el("ol", "pw-d-log");
@@ -584,6 +604,58 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     }
     if (keep) details.querySelector(`[data-keep="${keep}"]`)?.focus({ preventScroll: true });
   }
+  // A burned image the core has cleared since: make it again from its record, then the usual burn page. Kept by path, so
+  // leaving the work and coming back shows the same state, and two burns of one image share it.
+  const remakes = new Map();
+  const canRemake = () => hasCapability("iso-recipes") && !!api.backend?.request && !api.backend.mock;
+  function paintRemakes(w) {
+    if (selected?.work?.id !== w.id) return;
+    const t = remakeWords(lang());
+    for (const box of details.querySelectorAll(".pw-d-remake")) {
+      const s = remakes.get(box.dataset.iso), record = w.discs[box.dataset.record], had = box.contains(document.activeElement);
+      box.replaceChildren(); box.hidden = !s;
+      if (!s) continue;
+      const line = el("p", "pw-d-remake-note"); line.setAttribute("role", "status"); box.append(line);
+      const button = (label, run, cls) => { const b = action(label, run, cls); box.append(b); if (had) b.focus({ preventScroll: true }); };
+      if (s.phase === "making") line.textContent = `${t.making}${s.fraction > 0 ? ` ${Math.floor(s.fraction * 100)}%` : "…"}`;
+      else if (s.phase === "match") { line.textContent = t.match; button(t.burn, () => burnAgain(w, record), "pw-act-strong"); }
+      else if (s.phase === "mismatch") line.textContent = t.mismatch(s.result.original_core_version, s.result.core_version);
+      else {
+        if (s.error) showNotice(line, explain(s.error, lang()), lang()); else line.textContent = t.cleared;
+        button(t.remake, () => runRemake(w, box.dataset.iso, { work: w.id, record: Number(box.dataset.record) }));
+      }
+    }
+  }
+  async function checkRemakes(w) {
+    if (!canRemake()) return;
+    const paths = new Set([...details.querySelectorAll(".pw-d-remake")].map(b => b.dataset.iso).filter(Boolean));
+    const jobs = [...paths].some(p => !remakes.has(p)) ? (await api.backend.state().catch(() => null))?.jobs ?? [] : [];
+    await Promise.all([...paths].map(async (path) => {
+      if (["making", "mismatch"].includes(remakes.get(path)?.phase)) return;
+      // one started before this page was loaded
+      const running = jobs.find(j => j.action === "iso-regenerate" && j.exit == null && j.args?.work === w.id
+        && String(discISO(w.discs[j.args.record]) ?? "") === path);
+      if (running) { void runRemake(w, path, null, running.id); return; }
+      const cleared = await clearedImage(api.backend, path), before = remakes.get(path)?.phase;
+      if (before === "making") return;
+      if (!cleared && before !== "match") remakes.delete(path);
+      else if (cleared && before !== "failed") remakes.set(path, { phase: "cleared" });
+    }));
+    paintRemakes(w);
+  }
+  async function runRemake(w, path, selection, job = null) {
+    if (remakes.get(path)?.phase === "making") return;
+    const state = { phase: "making", fraction: null };
+    remakes.set(path, state); paintRemakes(w);
+    const said = ({ fraction }) => { if (Number.isFinite(fraction)) { state.fraction = fraction; paintRemakes(w); } };
+    try {
+      const result = await (job ? followRemake(api.backend, job, said) : remake(api.backend, selection, said));
+      remakes.set(path, { phase: result?.status === "match" ? "match" : "mismatch", result: result ?? {} });
+    } catch (cause) { remakes.set(path, { phase: "failed", error: cause }); }
+    paintRemakes(w);
+  }
+  const burnAgain = (w, record) => leaveFor(async () => (await loadModule("./design.js", import.meta.url))
+    .burnSavedImage(api, w, record, discISO(record), () => api.toLobby?.()));
   function askReason(w) {
     const form = details.querySelector(".pw-fail"); if (!form) return;
     form.hidden = false; form.querySelector("textarea").focus();
@@ -635,7 +707,8 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   }
   async function duplicate(w) {
     // the core keeps the name on a copy; two works with one name cannot be told apart
-    const copy = await act(() => works.duplicate(w.id, lang() === "en" ? `${w.name} (copy)` : `${w.name} 副本`));
+    const locale = lang();
+    const copy = await act(() => works.duplicate(w.id, copyWorkName(w.name, locale === "en" ? " (copy)" : " 副本", locale)));
     if (!copy) return;
     notice(say().copied(copy.name));
     if (selected) unfocus();
@@ -661,7 +734,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
   }
   async function binWork(w) {
     if (document.querySelector(".dp-removal[open]")) return;
-    const { confirmRemoval } = await import("./kit/removal.mjs");
+    const {confirmRemoval} = await loadModule("./kit/removal.mjs", import.meta.url);
     const s = say();
     if (!await confirmRemoval({title:s.binTitle(w.name), body:s.binBody,
       actions:[[s.cancel, ""], [s.binConfirm, "delete"]]})) return;
@@ -684,18 +757,18 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
     let last = null;
     for (const f of files) {
       try { last = await works.importFile(f); notice(say().imported(last?.name ?? f.name)); }
-      catch (e) { error(e?.status === 409 ? say().importExists(f.name) : say().importFailed(f.name, e?.message ?? String(e))); }
+      catch (e) { error(explain(e,lang(),{fallback:{text:e?.status === 409 ? say().importExists(f.name) : undefined}})); }
     }
     if (last) await load({ focusId: last.id });
   }
   async function openSelected() {
     const e = selected;
     if (!e) return;
-    if (e.plan) return leaveFor(() => openPlan ? openPlan(e.plan) : import("./design.js").then((d) => d.start(api, { plan: e.plan, fly: false })));
+    if (e.plan) return leaveFor(() => openPlan ? openPlan(e.plan) : loadModule("./design.js", import.meta.url).then((d) => d.start(api, { plan: e.plan, fly: false })));
     leaveFor(async () => {
       const text = await works.design(e.work.id).catch((err) => { if (err?.status === 404) return null; throw err; });
       if (openWork) await openWork(e.work, text);
-      else (await import("./design.js")).start(api, { fly: false, work: { ...e.work, text } });
+      else (await loadModule("./design.js", import.meta.url)).start(api, { fly: false, work: { ...e.work, text } });
     });
   }
 
@@ -891,7 +964,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
       // the list is read while the textures decode; the fall does not wait for it
       library = null; loadError = null; filter = { ...filter, q: "" }; search.value = "";
       const listed = works ? works.list({ sort: sortBy }).then((l) => { library = l; loadError = null; },
-        (e) => { library = null; loadError = e?.status ? `HTTP ${e.status}` : String(e?.message ?? e); }) : Promise.resolve();
+        (e) => { library = null; loadError = e; }) : Promise.resolve();
       await stylesheet();
       previous = { mode: root.dataset.mode || "", backHidden: $("back")?.hidden ?? true };
       plans = [...nextPlans]; selected = null; focus.hidden = true; page.classList.remove("pw-focused");
@@ -924,7 +997,7 @@ export function createPastWorks(api, { host = document.body, thumbnail, openPlan
 
 let singleton, prepared;
 export function prepare(api) {
-  if (!prepared) prepared = Promise.all([stylesheet(), import("./design.js"), import("./pastworks/works.mjs")]).then(async ([, design, lib]) => {
+  if (!prepared) prepared = Promise.all([stylesheet(), loadModule("./design.js", import.meta.url), loadModule("./pastworks/works.mjs", import.meta.url)]).then(async ([, design, lib]) => {
     const works = await lib.worksFor(api, { capable: hasCapability("works") });
     singleton = createPastWorks(api, { thumbnail: design.planThumbnail, works, mock: !!works?.mock, recent: design.recentPlans });
     return design;

@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import { isActionEnter } from "./kit/shared.js";
 // The news fax (prototype): a fax on the lobby desk that, when clicked, phones the person's own news source,
 // downloads today's paper and prints it. The call hides the download: the handset lifts, the keys dial with
@@ -17,7 +18,8 @@ import { isActionEnter } from "./kit/shared.js";
 // keys and the output slot. The page draws the display's words, the key presses, the printout and the paper.
 
 import { pageFlight, TOP_START } from "./flight.mjs";
-import { prepareLobby, pushLobby } from "./lobby.js";
+import { SCENE_LEAD } from "./scene-time.mjs";
+const {prepareLobby, pushLobby} = await loadModule("./lobby.js", import.meta.url, {quiet: true});
 import * as sfx from "./faxsfx.mjs";
 import { DEFAULT_SOURCE, withToken, PaperError, readPaper, readSkin, layOut, pick, resolveRef, compareVersions } from "./faxnews-data.mjs";
 import { receive as receiveCommunity, mountList as mountCommunity } from "./community.mjs";
@@ -36,16 +38,15 @@ const STR = {
     foot: (s) => `本报只下载，不上传，不统计。来源：${s}`, redial: "重拨", about: "关于这台传真机",
     lcd: { idle: "DP 日报  按开始", dial: (n) => `拨号 ${n}`, ring: "响铃……", ok: "接通  接收中", print: "打印 1/1", done: (d) => `已收到 ${d}`,
            dead: "线路不通", bad: "收到的不是报纸", missing: (s) => `号码不存在 ${s}`, wait: "接收中……" },
-    noticeTitle: "这台传真机", noticeWhat: "它是什么",
-    noticeWhatText: "一台只收不发的传真机。点一下，它去你设定的地址取今天的“报纸”：DP 的新版本和更新日志、盘面背景预设、盘面作品、笑话和以后要做的功能。",
-    noticeDo: "它会做什么", noticeDoText: "由 disc-probe 程序下载报纸，每个地址只发一个普通请求。没接通就试下一个，最后看上次的报纸或自带样张。点“订购”时，再下载那件皮肤包裹。",
-    noticeNever: "它永远不做什么", noticeNeverText: "不上传任何东西，不带你的任何信息，不计数，不追踪，不在后台自己拨号。",
-    source: "数据源地址", sourceDefault: "默认（GitHub 仓库）", sourceHelp: "默认取 GitHub 仓库里的报纸，也可以填自己的 HTTPS 地址。由 disc-probe 程序下载，只发一个普通请求，不上传任何东西。",
+    noticeTitle: "这台传真机",
+    noticeDo: "接收报纸和皮肤", noticeDoText: "拨号下载 DP 日报，连不上就显示上期或样张。“订购”会另行下载皮肤。",
+    noticeNever: "隐私", noticeNeverText: "只下载，不上传任何信息，不计数、不追踪，不自动拨号。",
+    source: "数据源地址", sourceDefault: "默认（GitHub 仓库）", sourceHelp: "默认从 GitHub 下载，也可填自己的 HTTPS 地址。",
     reset: "用默认", dial: "拨号", sourceBad: "地址要是 HTTPS，不能带查询参数或片段",
     slipTitle: "传真回执", deadTitle: "没接通", deadText: "线路不通：可能没联网，或者对方没开机。", badTitle: "收到的不是报纸",
     badText: "对方有回应，但传来的内容看不懂：", missingTitle: "号码不存在", missingText: (s) => `对方说没有这份报纸（${s}）。`,
     lastPaper: (d) => `看上次的报纸（${d}）`, old: "旧报", changeSource: "换数据源地址",
-    parcelTitle: "包裹", parcelText: (n) => `收到 ${n}。皮肤换装以后接上，现在先放在桌上。`, parcelClear: "收起包裹", close: "关闭",
+    parcelTitle: "包裹", parcelText: (n) => `${n} 已放在桌上，暂不能换装。`, parcelClear: "收起包裹", close: "关闭",
   },
   en: {
     title: "News fax", mast: "DP Daily", edition: "Fax edition", issue: (n) => `No. ${n}`, free: "Free",
@@ -56,16 +57,15 @@ const STR = {
     foot: (s) => `This paper only downloads; it uploads and counts nothing. Source: ${s}`, redial: "Redial", about: "About this fax",
     lcd: { idle: "DP DAILY  PRESS START", dial: (n) => `DIAL ${n}`, ring: "RINGING…", ok: "CONNECTED  RECEIVING", print: "PRINTING 1/1", done: (d) => `RECEIVED ${d}`,
            dead: "NO LINE", bad: "NOT A PAPER", missing: (s) => `NO SUCH NUMBER ${s}`, wait: "RECEIVING…" },
-    noticeTitle: "This fax", noticeWhat: "What it is",
-    noticeWhatText: "A fax that only receives. Press it and it fetches today's \"paper\" from the address you set: new DP versions and the changelog, disc background presets, disc artworks, jokes and what is planned.",
-    noticeDo: "What it does", noticeDoText: "The disc-probe program downloads the paper, with one plain request per address. If the line is dead, it tries the next address, then the last paper or the bundled sample. Ordering a skin downloads its parcel too.",
-    noticeNever: "What it never does", noticeNeverText: "It uploads nothing, sends nothing about you, counts nothing, tracks nothing, and never dials by itself.",
-    source: "Source address", sourceDefault: "Default (GitHub repository)", sourceHelp: "The default paper lives in the GitHub repository. You can use your own HTTPS address. The disc-probe program downloads it with one plain request and uploads nothing.",
+    noticeTitle: "This fax",
+    noticeDo: "Receiving issues and skins", noticeDoText: "Dial to download the DP Daily. If that fails, you’ll see the last issue or a sample. Skins download separately when ordered.",
+    noticeNever: "Privacy", noticeNeverText: "Downloads only. No personal information is sent. No tracking, counting or automatic calls.",
+    source: "Source address", sourceDefault: "Default (GitHub repository)", sourceHelp: "Use the default GitHub source or enter an HTTPS address.",
     reset: "Default", dial: "Dial", sourceBad: "Use HTTPS without a query or fragment",
     slipTitle: "Fax receipt", deadTitle: "No line", deadText: "The line is dead: no network, or nobody answering.", badTitle: "That was not a paper",
     badText: "Somebody answered, but what came through cannot be read:", missingTitle: "No such number", missingText: (s) => `The other end has no such paper (${s}).`,
     lastPaper: (d) => `Read the last paper (${d})`, old: "Old paper", changeSource: "Change the source address",
-    parcelTitle: "Parcel", parcelText: (n) => `${n} arrived. Wearing a skin comes later; for now it waits on the desk.`, parcelClear: "Put the parcel away", close: "Close",
+    parcelTitle: "Parcel", parcelText: (n) => `${n} is on the desk. You can’t apply it yet.`, parcelClear: "Put the parcel away", close: "Close",
   },
 };
 
@@ -258,7 +258,7 @@ export async function start(homeApi, { from: origin = null } = {}) {
   from = origin;
   const fly = !!origin?.getBoundingClientRect?.().width && !motionOff();
   const push = fly ? pushLobby(pushFor(origin)) : null;
-  if (push) await new Promise((r) => setTimeout(r, 300));
+  if (push) await new Promise((r) => setTimeout(r, SCENE_LEAD));   // the push is under way; the page follows it closely
   root.dataset.mode = "faxnews";
   $("back").hidden = false;
   resetStage();
@@ -345,7 +345,7 @@ async function call() {
   // the download starts at once; the call is there to cover it
   const community = receiveCommunity({ refresh: true, signal: run.abort.signal }).then(r => {
     if (alive()) { communityData = r; communityError = ''; }
-  }, e => { if (alive()) { communityData = null; communityError = String(e.message || e); } });
+  }, e => { if (alive()) { communityData = null; communityError = e; } });
   const got = Promise.all([download(source, { signal: run.abort.signal }).then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, ...e })), community]).then(([r]) => r);
   const wait = (ms) => new Promise((r) => { if (run.skipped) return r(); const t = setTimeout(r, ms); run.wake = () => { clearTimeout(t); r(); }; });
   const anim = (node, frames, opts) => { const a = node.animate(frames, { fill: "forwards", ...opts }); if (run.skipped) a.finish(); return a.finished.catch(() => {}); };
@@ -498,7 +498,11 @@ function showPaper(lay, source, old, from = "network") {
   // column 1: the changelog as news stories
   const c1 = el("section", "fx-col");
   if (communityData) mountCommunity(c1, communityData, {zh: L === 'zh', onImported: () => api.syncState?.()});
-  else if (communityError) c1.append(el('p','fx-note',(L === 'zh' ? '社区提示未取到：' : 'Community hints unavailable: ') + communityError));
+  else if (communityError) {
+    const notice = el('p','fx-note');
+    showError(notice,explain(communityError,L,{fallback:{text:L === 'zh' ? '社区提示未取到。' : 'Community hints are unavailable.'}}),L);
+    c1.append(notice);
+  }
   if (lay.stories.length) {
     c1.append(el("h3", "fx-sect", t.stories));
     for (const s of lay.stories) {
@@ -588,14 +592,15 @@ function paintAds() {
 // a background preset, printed as a small disc (design/pattern.mjs draws the pattern, slot 0 = ink)
 async function drawPattern(cv, p) {
   try {
-    const { render } = await import("./design/pattern.mjs");
+    const {render} = await loadModule("./design/pattern.mjs", import.meta.url);
     const n = cv.width, cell = 120 / n;
     const out = render({ version: 1, ...p, origin_mm: [0, 0], phase_mm: [0, 0], materials: [0, 1], ...(p.coordinates === "polar" ? { reference_radius_mm: 40 } : {}) },
       { width: n, height: n, cell_mm: cell, left_mm: -60, top_mm: -60, annulus_mm: [7.5, 59] });
     const g = cv.getContext("2d"), im = g.createImageData(n, n), ink = getComputedStyle(F.paper).color.match(/\d+/g).map(Number);
+    const light = ink[0] > 127;   // light ink on the night's dark paper: it prints the other slot, so dark stays dark
     for (let i = 0; i < out.length; i++) {
       const v = out[i]; if (v === 65535) continue;
-      const a = v === 0 ? 235 : 46;
+      const a = (v === 0) !== light ? 235 : 46;
       im.data.set([ink[0], ink[1], ink[2], a], i * 4);
     }
     g.putImageData(im, 0, 0);
@@ -609,7 +614,7 @@ function showNotice(then) {
   noticeThen = then;
   N.replaceChildren();
   N.append(el("h2", "", t.noticeTitle));
-  for (const [h, p] of [[t.noticeWhat, t.noticeWhatText], [t.noticeDo, t.noticeDoText], [t.noticeNever, t.noticeNeverText]]) N.append(el("h3", "", h), el("p", "", p));
+  for (const [h, p] of [[t.noticeDo, t.noticeDoText], [t.noticeNever, t.noticeNeverText]]) N.append(el("h3", "", h), el("p", "", p));
   const lab = el("label", "fx-src");
   const input = el("input"); input.type = "text"; input.spellcheck = false; input.autocomplete = "off";
   const source = sourceOf();
@@ -662,3 +667,4 @@ export async function openParcel(homeApi, anchor) {
 
 // for tests
 export const _test = { STR, numberFor, orders, compareVersions };
+import {explain, showError} from './kit/errors.mjs';

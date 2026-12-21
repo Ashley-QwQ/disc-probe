@@ -1,0 +1,244 @@
+{
+ "note": "Dark background mixtures (user 12-05: \"learn from PCAL-C, but reversed\"): several textures laid at random in 20 um\ncells, area shares solved so the mixture stays dark at every angle.  Texture colours from the Disc Neo texlib\n(F:/dp-archive/texlib/latest/colour_table.npz; model predictions except D363, which is measured).\n\nPool: textures with a byte < 0x58, F512 0 %, and frame-end drift <= 50 under the writer's baseline drive\n(DSV control-byte rule).  LP: minimise the max luminance over delta 0.25..0.50 (the main viewing window) with every\ndelta in 0.10..0.90 capped; \"flat\" minimises the max over the whole range.\n\n    python dark_mix.py OUT.json\n",
+ "cell_um": 20,
+ "mixes": {
+  "d363": {
+   "textures": [
+    [
+     "D363A5A2A327B657EC626262A7A7E29F0E7032",
+     1.0
+    ]
+   ],
+   "main_max": 0.006728079169988632,
+   "overall_max": 0.032936062663793564,
+   "drift": 8
+  },
+  "cap020": {
+   "textures": [
+    [
+     "E2E71B6158D79FA461C8ECA76EFD9E9CFDDFA1A73FA1",
+     0.198
+    ],
+    [
+     "5660DD9B27B3A39C2BF8A56161A5656565DFA8",
+     0.1773
+    ],
+    [
+     "1C91938D91",
+     0.1768
+    ],
+    [
+     "938B1606",
+     0.106
+    ],
+    [
+     "D363A5A2A327B657EC626262A7A7E29F0E7032",
+     0.0854
+    ],
+    [
+     "161193",
+     0.0846
+    ],
+    [
+     "BE16",
+     0.0492
+    ],
+    [
+     "00",
+     0.0466
+    ],
+    [
+     "65B1DF9FD6639CBF261BDDFF5014EC6205EC62A5A76161C64CFAA7A5616562A7B1",
+     0.0268
+    ],
+    [
+     "455412",
+     0.0216
+    ],
+    [
+     "3BE4C2EB",
+     0.0164
+    ],
+    [
+     "40EDA71C",
+     0.0114
+    ]
+   ],
+   "main_max": 0.005741180378016221,
+   "main_mean": 0.005647343742802317,
+   "overall_max": 0.020000000000000052,
+   "drifts": [
+    38,
+    6,
+    48,
+    6,
+    8,
+    6,
+    6,
+    8,
+    10,
+    4,
+    10,
+    4
+   ]
+  },
+  "cap015": {
+   "textures": [
+    [
+     "8DC362E5548BD663BC654EFA62E2584970DF70DF701B1BC8A39B77E334A162A5C1",
+     0.2879
+    ],
+    [
+     "3BE4C2EB",
+     0.1199
+    ],
+    [
+     "40EDA71C",
+     0.1189
+    ],
+    [
+     "938B1606",
+     0.1125
+    ],
+    [
+     "00",
+     0.0881
+    ],
+    [
+     "1C91938D91",
+     0.0723
+    ],
+    [
+     "BE16",
+     0.0582
+    ],
+    [
+     "006C",
+     0.0435
+    ],
+    [
+     "E2E71B6158D79FA461C8ECA76EFD9E9CFDDFA1A73FA1",
+     0.0317
+    ],
+    [
+     "455412",
+     0.0281
+    ],
+    [
+     "A73BB7",
+     0.0257
+    ],
+    [
+     "21D5FE8EC8859185919590938D8B",
+     0.0131
+    ]
+   ],
+   "main_max": 0.006576100083797988,
+   "main_mean": 0.006244622070189133,
+   "overall_max": 0.015000000000000117,
+   "drifts": [
+    6,
+    10,
+    4,
+    6,
+    8,
+    48,
+    6,
+    6,
+    38,
+    4,
+    10,
+    6
+   ]
+  },
+  "flat": {
+   "textures": [
+    [
+     "C76204258E61ED0162E98B",
+     0.165
+    ],
+    [
+     "002BA82C72",
+     0.1464
+    ],
+    [
+     "0C3D0ABC",
+     0.1197
+    ],
+    [
+     "16EB5AB185",
+     0.075
+    ],
+    [
+     "00",
+     0.0681
+    ],
+    [
+     "8F540EC88477",
+     0.068
+    ],
+    [
+     "BC2FA5",
+     0.0609
+    ],
+    [
+     "838B8E1BED",
+     0.0582
+    ],
+    [
+     "A2260AA35152FD8D",
+     0.0515
+    ],
+    [
+     "C4B60E",
+     0.0383
+    ],
+    [
+     "3B65627AFDD222D5",
+     0.0369
+    ],
+    [
+     "455412",
+     0.0363
+    ],
+    [
+     "2413A1D5D51C16A4607CA1D115A3",
+     0.025
+    ],
+    [
+     "A73BB7",
+     0.0175
+    ],
+    [
+     "8B0B928B8D",
+     0.0166
+    ],
+    [
+     "83D88A5CF0CB154B83D8B9928B",
+     0.0165
+    ]
+   ],
+   "main_max": 0.00921406622949231,
+   "main_mean": 0.009071585187544072,
+   "overall_max": 0.00924640863684445,
+   "drifts": [
+    10,
+    4,
+    4,
+    48,
+    8,
+    6,
+    4,
+    6,
+    8,
+    10,
+    4,
+    4,
+    4,
+    10,
+    6,
+    10
+   ]
+  }
+ }
+}

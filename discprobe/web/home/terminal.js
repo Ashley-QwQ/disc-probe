@@ -1,4 +1,6 @@
+import {explain, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
+import { SCENE_IN, SCENE_LEAD } from "./scene-time.mjs";
 // The terminal: what opens when the monitor in the lobby is clicked. The screen lights up (a baked layer,
 // lobby.js), then a console slides down from the top, dressed as the shell of the machine the core runs
 // on (PowerShell on Windows, bash elsewhere), with an optional worn-screen look.
@@ -14,11 +16,11 @@ import { PALETTE, painted, progressLine } from "./core-render.js";
 const STR = {
   zh: {
     title: { win: "PowerShell · disc-probe", bash: "bash · disc-probe" }, close: "关闭", real: "旧屏幕质感",
-    hello: "disc-probe 终端。输入 help 看能用的命令；命令和页面上的按钮走同一条路，只是用打字代替点击。",
+    hello: "输入 help 查看可用命令。",
     help: ["读光驱里的盘（只读）", "测转速", "测几何", "等你换一张盘（只读）", "做随机数据盘的镜像", "做刻录镜像", "导出 DIS 预设",
       "CD 探测", "光驱和正在跑的任务", "清屏", "关掉终端"],
     helpNote: "光驱默认是页面上选中的那台（--drive 可改），盘种默认 DVD（--media 可改）。",
-    noBurn: "刻录请到刻录页：在那里按住按钮确认，更不容易误刻。",
+    noBurn: "请到刻录页滑动确认刻录。",
     unknown: (c) => `没有这个命令：${c}。输入 help 看能用的命令。`,
     busy: "上一条命令还在跑。等它结束，或按 Ctrl+C 停下。",
     ask: "（y 继续 / n 取消）",
@@ -28,12 +30,12 @@ const STR = {
   },
   en: {
     title: { win: "PowerShell · disc-probe", bash: "bash · disc-probe" }, close: "Close", real: "Old screen look",
-    hello: "disc-probe terminal. Type help for the commands; they take the same path as the buttons on the pages, typed instead of clicked.",
+    hello: "Type help to list commands.",
     help: ["read the disc in the drive (read-only)", "measure the rotation", "measure the geometry", "wait while you change discs (read-only)",
       "make a random-data disc image", "make a burn image", "export a DIS preset", "CD probe", "drives and running jobs",
       "clear the screen", "close the terminal"],
     helpNote: "The drive is the one chosen on the pages (--drive to change); the disc kind is DVD (--media to change).",
-    noBurn: "Burn from the burn page: holding its button to confirm makes a mistaken burn less likely.",
+    noBurn: "Go to the burn page and slide to confirm.",
     unknown: (c) => `No such command: ${c}. Type help for the commands.`,
     busy: "The last command is still running. Wait for it, or press Ctrl+C to stop it.",
     ask: "(y to continue / n to decline)",
@@ -99,7 +101,7 @@ function words() {
 function print(text, cls = "", ansi = null) {
   const line = document.createElement("div");
   line.className = "term-row" + (cls ? " " + cls : "");
-  if (ansi) line.append(painted(ansi, PALETTE[kind()])); else line.textContent = text;
+  if (ansi) line.append(painted(ansi, PALETTE[kind()])); else showNotice(line,text,api.lang());
   W.out.append(line);
   while (W.out.childElementCount > 2000) W.out.firstElementChild.remove();
   W.screen.scrollTop = W.screen.scrollHeight;
@@ -145,7 +147,7 @@ async function enter(line) {
     const yes = /^\s*y(es)?\s*$/i.test(line) || (!line.trim() && ask.default === true);
     print(`${ask.question} ${t.ask} ${line}`, "echo");
     const a = ask; ask = null; words();
-    try { await api.backend.answer(a.job, a.id, yes); } catch (err) { print(api.backend.errorText(err, api.lang()), "error"); }
+    try { await api.backend.answer(a.job, a.id, yes); } catch (err) { print(explain(err,api.lang()),"error"); }
     return;
   }
   print(prompt() + line, "echo");
@@ -190,7 +192,7 @@ async function status() {
     const s = await api.backend.state();
     print(t.drives((s.drives ?? []).map((d) => (d.name && d.name !== d.id ? `${d.id} ${d.name}` : d.id)).join(", ")));
     print(t.jobs((s.jobs ?? []).filter((j) => j.exit === null).length));
-  } catch (err) { print(api.backend.errorText(err, api.lang()), "error"); }
+  } catch (err) { print(explain(err,api.lang()),"error"); }
 }
 async function run(payload) {
   const t = T();
@@ -225,16 +227,14 @@ async function run(payload) {
     });
     print(t.done, "ok");
   } catch (err) {
-    // 400: the server's whitelist said no (an action or option it does not take); 422: the command ran and failed
-    print(err.status === 400 ? t.refused(err.message) : err.status === 422 ? t.failed(String(err.message).match(/\((-?\d+)\)/)?.[1] ?? "?")
-      : api.backend.errorText(err, api.lang()), "error");
+    print(explain(err,api.lang(),{fallback:{text:err.status === 422 ? t.failed(String(err.message).match(/\((-?\d+)\)/)?.[1] ?? "?") : undefined}}),"error");
   } finally {
     job = null; ask = null; words();
   }
 }
 async function stop() {
   if (!job?.id) return;
-  try { await api.backend.cancel(job.id); } catch (err) { print(api.backend.errorText(err, api.lang()), "error"); }
+  try { await api.backend.cancel(job.id); } catch (err) { print(explain(err,api.lang()),"error"); }
 }
 
 // ---------------------------------------------------------------- in and out
@@ -243,13 +243,20 @@ export async function open(homeApi, { closed = null } = {}) {
   if (!W) { await build(); print(T().hello, "dim"); }
   words();
   W.hidden = false;
-  if (!api.reduce) W.animate([{ transform: "translateY(calc(-100% - 140px))" }, { transform: "none" }], { duration: 560, easing: "cubic-bezier(.2, .8, .2, 1)" });
+  // the desk under the window is out of reach while it is open: Tab stays in what can be seen
+  opener = document.activeElement !== document.body ? document.activeElement : document.querySelector('.lb-hit[data-target="screen"]');
+  document.getElementById("lobby")?.setAttribute("inert", "");
+  if (!api.reduce) W.animate([{ transform: "translateY(calc(-100% - 140px))" }, { transform: "none" }], { duration: SCENE_IN - SCENE_LEAD, easing: "cubic-bezier(.2, .8, .2, 1)" });   // after the lit screen's lead: one scene
   setTimeout(() => W.input.focus({ preventScroll: true }), api.reduce ? 0 : 420);
 }
 export async function close() {
   if (!isOpen()) return;
   if (!api.reduce) await W.animate([{ transform: "none" }, { transform: "translateY(calc(-100% - 140px))" }], { duration: 380, easing: "cubic-bezier(.5, 0, .9, .5)" }).finished;
   W.hidden = true;
+  document.getElementById("lobby")?.removeAttribute("inert");
   onClose?.();
+  const lost = document.activeElement;
+  if (!lost || lost === document.body || W.contains(lost)) opener?.focus?.({ preventScroll: true });   // back to the monitor
 }
+let opener = null;
 export const isOpen = () => !!W && !W.hidden;

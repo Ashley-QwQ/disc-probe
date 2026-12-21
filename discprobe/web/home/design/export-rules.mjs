@@ -2,6 +2,7 @@
 // The page, the preview's checklist and the tests all ask here, so what the checklist says is what is made.
 // Pure functions: no DOM, no fetch.
 import { calibratedBatch } from "../batches.mjs";
+import { correctionFailed } from "../guidance.mjs";
 
 // The two textures of a black-and-white burn, per disc kind (the core's own defaults: `image --dark/--light`,
 // cdimage 0D/AA). Background (slot 0) is light; every other material is dark.
@@ -36,7 +37,7 @@ export function hasBatch(item) {
 // plan has no batch at all, and then the record is named.
 //   catalogue: the library's entries for this disc kind; latest: the newest finished geo run's path (or null).
 // Returns { path, source, name }: source is batch | imported | imported_corrected | saved | latest | none.
-// The radii the picture may use with this geometry: the burnable ring cut to the measured interval, a
+// The radii the picture may use with this geometry: the burnable ring cut to the accepted interval, a
 // little inside it (the core refuses any drawn radius outside, coverage.range_warning). None: no limit known.
 export function measuredRing(measured, ring) {
   if (!Array.isArray(measured) || measured.length !== 2) return null;
@@ -53,7 +54,9 @@ export function measuredRings(intervals, legacy, ring) {
 const measuredOf = (x) => ({
   ...(x?.starter && Array.isArray(x.checked_mm) ? { measured: x.checked_mm } :
     Array.isArray(x?.measured_mm) ? { measured: x.measured_mm } : {}),
-  ...(x?.measured_intervals_mm?.length ? { intervals: x.measured_intervals_mm } : {}),
+  ...(x?.drawable_intervals_mm?.length ? { intervals: x.drawable_intervals_mm } :
+    x?.measured_intervals_mm?.length ? { intervals: x.measured_intervals_mm } : {}),
+  ...(x?.skipped_mm?.length ? { skipped: x.skipped_mm } : {}),
 });
 const importedChoice = (item, entry, media) => {
   const nominal = entry?.nominal_mm;
@@ -64,6 +67,16 @@ const importedChoice = (item, entry, media) => {
         name: item.name ?? "", ...(nominal ? { nominal } : {}) }
     : { path: null, source: "none", name: item.name ?? "", importProblem: entry ? "range" : "incompatible" };
 };
+// The newer measurement this choice passes over because its angle correction cannot be used, or null. The core refuses
+// `--geo latest` then (guide.unusable_newer); the page names a run itself, so it has to say it.
+export function passedOver(geo, catalogue = []) {
+  if (!geo?.path || !["batch", "saved", "latest"].includes(geo.source)) return null;
+  const at = path => /-(\d{8}-\d{6})/.exec(String(path ?? ""))?.[1] ?? "";
+  const issues = catalogue.filter(x => geo.source === "latest" || same(geo.path, x.geo)).map(x => x.calibration_issue)
+    .filter(x => correctionFailed(x) && at(x.geo) > at(geo.path));
+  const newest = issues.sort((a, b) => at(b.geo).localeCompare(at(a.geo)))[0];
+  return newest ? { geo: geo.path, newer: newest.geo, can_resume: !!newest.can_resume } : null;
+}
 export function geoChoice(plan, catalogue = [], latest = null) {
   if (plan?.batchDeferred) return { path: null, source: "none", name: "" };
   const item = plan?.item;
@@ -99,6 +112,18 @@ export function geoChoice(plan, catalogue = [], latest = null) {
 export function specsUsed(doc, slots) {
   const out = new Set();
   for (const s of slots) { const m = doc.materials?.[s]; if (m?.spec) out.add(String(m.spec).toUpperCase()); }
+  return [...out];
+}
+
+// Every label slot composing the work could give (editor-ops.compose), without composing it: the bare disc, the dark
+// slot, the fills' and patterns' materials, and a template's colours where there is a picture to match them in. Null
+// when only composing can tell (an effect picks among all the textures). Never fewer than compose really uses.
+export function possibleSlots({ materials = [], assignments = [], layers = [] }) {
+  if (assignments.some((a) => a.effect) || layers.some((l) => l.kind === "fx")) return null;
+  const at = new Map(materials.map((m, i) => [m.id, i])), dark = at.get("dark") ?? materials.findIndex((m) => m.spec === "A5");
+  const out = new Set([0, dark >= 0 ? dark : 1]);
+  for (const a of assignments) for (const id of a.pattern?.materials ?? [a.material]) if (at.has(id)) out.add(at.get(id));
+  if (layers.some((l) => !l.shape)) materials.forEach((m, i) => { if (m.template_name && m.rgb) out.add(i); });
   return [...out];
 }
 

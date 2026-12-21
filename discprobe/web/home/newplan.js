@@ -1,3 +1,4 @@
+import {loadModule} from "./kit/load-module.mjs";
 import { isActionEnter } from "./kit/shared.js";
 // The new-plan page: what opens when "new work" is clicked in the lobby.
 //
@@ -13,48 +14,53 @@ import { isActionEnter } from "./kit/shared.js";
 // the drive from above on the lit desk, the paper sheet and its shadow, the envelope's back and front.
 // All motion is transform / opacity only.
 
-import * as presets from "./presetio.js";
-import { driveTarget, prepareLobby, pushLobby } from "./lobby.js";
-import { receive as receiveCommunity, hint as communityHint, safeGithub } from "./community.mjs";
+import { receive as receiveCommunity, hint as communityHint, listRingCodes, ringCodeText, ringHint, safeGithub } from "./community.mjs";
 import { calibrated, calibratedBatch, localDay, sameMaker } from "./batches.mjs";
 import { hasCapability } from "./handshake.mjs";
+import { SCENE_IN, SCENE_OUT } from "./scene-time.mjs";
+import { trimWorkName, workNameError } from "./pastworks/work-name.mjs";
+
+const [{driveTarget, prepareLobby, pushLobby}, presets] = await Promise.all([
+  loadModule("./lobby.js", import.meta.url, {quiet: true}),
+  loadModule("./presetio.js", import.meta.url, {quiet: true}).catch(() => null),
+]);
 
 const STR = {
   zh: {
     title: "新作品", name: "作品名", nameHelp: "这件作品叫什么", tab: "Tab 采用",
-    disc: "盘类型 / Disc type", discHelp: "例如：Verbatim DVD-R 16x", noBatch: "没选盘：画好后要刻时再选",
+    disc: "盘类型", discHelp: "例如：Verbatim DVD-R 16x", noBatch: "可先画，刻前选盘",
     left: (l, o) => `还剩 ${l} / ${o} 张`, newPack: "新开一包 · 登记", kinds: "盘的种类", subs: "盘的类型",
     next: "下一步：放进图片", library: "去盘库看这批盘",
-    calOk: (d) => `已标定 · ${d}`, calNone: "这批还没有参数：可以先画；要刻之前标定一次，或者带上已有参数", calGo: "标定这批",
+    calOk: (d) => `已标定 · ${d}`, calNone: "这批盘还没标定。可先画，刻前标定或导入参数", calGo: "标定这批",
     months: ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"],
     suggest: (m, d, w) => `${m}${d} 的 ${w}`, soon: "这一项以后接上",
-    reading: "正在读光驱里的盘…", readFail: "没读到光驱里的盘，可以手动选。", trayOpen: "光驱托盘开着。",
+    reading: "正在读光驱里的盘…", readFail: "没读到盘，请手动选。", trayOpen: "光驱托盘开着。",
     noDisc: "光驱里没有盘。", later: "稍后再定", batches: "可选批次",
-    readingStateUnknown: "没读出光驱托盘或盘的状态，可以手动选。",
+    readingStateUnknown: "盘状态未知，请手动选。",
     unknownBlank: (disc) => `没读出光驱里这张盘是不是空白的${disc ? `（${disc}）` : ""}。`,
-    blank: (disc) => `光驱里认出的是空白盘 · ${disc}`,
-    closed: (disc) => `光驱里这张盘已封盘（${disc}），不能再刻图案。可以先设计，刻之前换一张空白盘。`,
-    written: (disc) => `光驱里这张盘已经刻过（${disc}），不能再刻图案。可以先设计，刻之前换一张空白盘。`,
-    openSession: (disc) => `光驱里这张盘已经刻过，尚未封盘（${disc}）。可以先设计，刻之前换一张空白盘。`,
-    rom: (disc) => `光驱认出的是只读盘（${disc}），不能刻图案。可以先设计，刻之前换一张空白盘。`,
+    blank: (disc) => `空白盘 · ${disc}`,
+    closed: (disc) => `已封盘（${disc}），不能再刻。可先画，刻前换空白盘。`,
+    written: (disc) => `已刻过（${disc}），不能再刻。可先画，刻前换空白盘。`,
+    openSession: (disc) => `已有内容，尚未封盘（${disc}）。可先画，刻前换空白盘。`,
+    rom: (disc) => `只读盘（${disc}）。可先画，刻前换空白盘。`,
     rwWritten: (disc) => `这张可擦写盘上有数据（${disc}），刻之前要先擦除。`,
   },
   en: {
     title: "New work", name: "Name", nameHelp: "What is this work called?", tab: "Tab to use",
-    disc: "Disc type", discHelp: "For example: Verbatim DVD-R 16x", noBatch: "No disc selected: choose one when you are ready to burn",
+    disc: "Disc type", discHelp: "For example: Verbatim DVD-R 16x", noBatch: "Choose a disc before burning",
     left: (l, o) => `${l} / ${o} left`, newPack: "Opened a new pack? Register it", kinds: "Disc kind", subs: "Disc type",
     next: "Next: add a picture", library: "View this batch in the library",
-    reading: "Reading the disc in the drive…", readFail: "Couldn't read the drive; choose by hand.", trayOpen: "The drive's tray is open.",
+    reading: "Reading the disc in the drive…", readFail: "Can’t read the disc. Choose one manually.", trayOpen: "The drive's tray is open.",
     noDisc: "No disc in the drive.", later: "Choose later", batches: "Available batches",
-    readingStateUnknown: "Couldn't tell whether the tray holds a disc. You can choose by hand.",
+    readingStateUnknown: "Disc status unknown. Choose one manually.",
     unknownBlank: (disc) => `Couldn't tell whether the disc in the drive is blank${disc ? ` (${disc})` : ""}.`,
-    blank: (disc) => `The drive recognised a blank disc · ${disc}`,
-    closed: (disc) => `The disc in the drive is finalized (${disc}) and can't take a picture. You can design now. Swap in a blank disc before burning.`,
-    written: (disc) => `The disc in the drive already has data (${disc}) and can't take a picture. You can design now. Swap in a blank disc before burning.`,
-    openSession: (disc) => `The disc in the drive already has data and is still open (${disc}). You can design now. Swap in a blank disc before burning.`,
-    rom: (disc) => `The drive recognised a read-only disc (${disc}). You can design now. Swap in a blank disc before burning.`,
+    blank: (disc) => `Blank disc · ${disc}`,
+    closed: (disc) => `Finalized (${disc}). Design now and switch to a blank before burning.`,
+    written: (disc) => `Already recorded (${disc}). Design now and switch to a blank before burning.`,
+    openSession: (disc) => `Recorded but still open (${disc}). Design now and switch to a blank before burning.`,
+    rom: (disc) => `Read-only disc (${disc}). Design now and switch to a blank before burning.`,
     rwWritten: (disc) => `This rewritable disc has data (${disc}). Erase it before burning.`,
-    calOk: (d) => `Calibrated · ${d}`, calNone: "This batch has no parameters yet: draw first; calibrate before burning, or bring your existing parameters", calGo: "Calibrate this batch",
+    calOk: (d) => `Calibrated · ${d}`, calNone: "Batch uncalibrated. Design now, then calibrate or import settings before burning.", calGo: "Calibrate this batch",
     months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
     suggest: (m, d, w) => `${m}${d}'s ${w}`, soon: "Not connected yet",
   },
@@ -101,10 +107,10 @@ function calibrationNotice() {
   const it = chosen(), zh = api.lang() !== "en";
   if (!it) return T().noBatch;
   const text = calibrated(it) ? T().calOk((it.last || "—").slice(0, 10))
-    : imported(it) ? (zh ? `参数来自 DIS 预设“${it.name}”：不是 DP 测的，没有实测范围（DIS 只给标称半径），这批盘还没确认`
-      : `Parameters from the DIS preset “${it.name}”: not measured by DP, no measured range (DIS gives nominal radii only), this batch not confirmed yet`) : T().calNone;
+    : imported(it) ? (zh ? `DIS 预设“${it.name}”，只有标称范围，这批盘未经 DP 实测`
+      : `DIS preset “${it.name}” · Nominal range only. DP hasn’t measured this batch.`) : T().calNone;
   return text + (state.kind === "cd" && !it.along_track?.known
-    ? (zh ? "；沿轨常数未知" : "; along-track constant unknown") : "");
+    ? (zh ? "，位置偏移未知" : " · Offset unknown") : "");
 }
 
 async function loadWords() {
@@ -236,6 +242,7 @@ function build() {
     document.head.append(css);
     // the page's own back and next buttons (top left, bottom right) belong to this page while it is up
     $("back").addEventListener("click", (e) => {
+      if (entering && root.dataset.mode !== "newplan") { e.stopImmediatePropagation(); cancelEntry(); return; }
       if (!isOn()) return;
       if (bagFlight) { e.stopImmediatePropagation(); bagFlight.cancel(); return; }
       if (going) return;
@@ -243,6 +250,7 @@ function build() {
     }, { capture: true });
     $("next").addEventListener("click", (e) => { if (!isOn()) return; e.stopImmediatePropagation(); next(); }, { capture: true });
     addEventListener("dp-lang", () => { if (isOn()) { paintDial(); fillBatches(); words_(); } });
+    document.fonts?.addEventListener?.("loadingdone", fitTitle);
     addEventListener("dp-theme", () => {
       if (isOn() && !motionOff()) {
         if (W.classList.contains("filing")) void showEnvelopeArt();
@@ -254,14 +262,14 @@ function build() {
   W.className = "np"; W.hidden = true;
   W.innerHTML = `
     <div class="np-desk" aria-hidden="true"><div class="np-scene"></div></div>
-    <h1 class="np-title"></h1>
+    <h1 class="np-title np-title-type"></h1>
     <div class="np-env-back" aria-hidden="true"></div>
     <form class="np-sheet" autocomplete="off" novalidate>
       <div class="np-head"></div>
       <div class="np-dial-clip"><div class="np-dial" id="np-dial">${dialMarkup()}</div></div>
       <label class="np-field np-first"><span class="np-label np-name-label"></span>
-        <span class="np-input"><input class="np-name" name="name" spellcheck="false"><kbd class="np-tab">Tab</kbd></span>
-        <small class="np-help np-name-help"></small></label>
+        <span class="np-input"><input class="np-name" name="name" spellcheck="false" aria-describedby="np-name-help"><kbd class="np-tab">Tab</kbd></span>
+        <small class="np-help np-name-help" id="np-name-help" aria-live="polite"></small></label>
       <div class="np-field"><label class="np-label np-disc-label" id="np-disc-label" for="np-batch"></label>
         <div class="np-batch-control">
           <span class="np-input"><input id="np-batch" class="np-batch" name="batch" spellcheck="false"
@@ -274,12 +282,13 @@ function build() {
         <div class="np-cal"><span class="np-cal-text" id="np-cal-text"></span>
           <button type="button" class="np-cal-go"></button>
           <span class="np-own"><button type="button" class="np-import"></button><span aria-hidden="true"> · </span><button type="button" class="np-type"></button></span></div>
-        <small class="np-help"><span class="np-disc-help" id="np-disc-help" role="status"></span><span class="np-left"></span></small>
+        <small class="np-help"><span class="np-disc-help" id="np-disc-help" role="status"></span><button class="np-ring-go" type="button" aria-haspopup="dialog" hidden></button><span class="np-left"></span></small>
         <small class="np-help np-community" role="status" hidden></small>
         <button type="button" class="np-library"></button></div>
     </form>
     <div class="np-env-front" aria-hidden="true"></div>
-    <div class="np-toast" role="status"></div>`;
+    <div class="np-toast" role="status"></div>
+    <dialog class="np-ring" aria-labelledby="np-ring-title"></dialog>`;
   document.body.append(W);
   // the letterhead: the folded wordmark (the header's own markup, so the drawn D is the same one)
   // and the release after it
@@ -291,6 +300,8 @@ function build() {
   W.querySelector(".np-head").append(mark, ver);
   const q = (s) => W.querySelector(s);
   Object.assign(W, { q, sheet: q(".np-sheet"), name: q(".np-name"), batch: q(".np-batch"), dial: q(".np-dial-svg"), toast: q(".np-toast") });
+  const paper = new URLSearchParams(location.search).get("paper");
+  if (paper === "laid" || paper === "woven") W.sheet.dataset.paper = paper;
   W.batchMenu = q(".np-matches");
   W.batchToggle = q(".np-batch-toggle");
   q(".np-library").addEventListener("click", () => {
@@ -307,7 +318,7 @@ function build() {
     const original = chosen(), formState = state;
     let importedItem = null;
     state.picked = original; state.touched = true;
-    if (presets.open(opener, {state: 1, manual, media: state.kind,
+    if (presets?.open(opener, {state: 1, manual, media: state.kind,
       onImported: async (result) => {
         await api.syncState?.();
         if (state !== formState) return;
@@ -330,6 +341,7 @@ function build() {
     if (e.key === "Tab" && !e.shiftKey && !W.name.value) { e.preventDefault(); W.name.value = suggestion(); W.name.select(); }
     if (isActionEnter(e)) { e.preventDefault(); next(); }
   });
+  W.name.addEventListener("input", () => nameIssue(""));
   W.dial.addEventListener("click", (e) => {
     const k = e.target.closest(".np-key:not(.blank)");
     if (!k) return;
@@ -388,20 +400,69 @@ function build() {
     if (option) pickBatch(state.matches[Number(option.dataset.match)]);
   });
   W.batchMenu.addEventListener("wheel", (e) => e.stopPropagation());
+  addEventListener("resize", placeMatches);
+  document.fonts?.ready.then(fitTitle);
   pullable();
   q(".np-cal-go").addEventListener("click", calibrateFirst);
+  const ringBox = q(".np-ring");
+  q(".np-ring-go").addEventListener("click", openRing);
+  // With the slip open the page's own keys wait (Esc goes back to the lobby), also after a click on bare paper
+  // has left the focus on the page. The browser still closes the slip on Esc.
+  const hold = (e) => {
+    if (!ringBox.open || !ringBox.checkVisibility()) removeEventListener("keydown", hold, true);      // left some other way
+    else if (!ringBox.contains(e.target)) e.stopImmediatePropagation();
+  };
+  let ringTimer = 0;
+  ringBox.addEventListener("change", (e) => {
+    const value = e.target.type === "radio" ? e.target.value : ""; if (!value) return;
+    clearTimeout(ringTimer);
+    if (value === "own") { pickRing("own", state.ring?.pick === "own" ? state.ring.code : ""); q(".np-ring-own").focus(); }
+    else if (value === "skip") pickRing("skip");
+    else pickRing("code", value.slice(5));
+  });
+  ringBox.addEventListener("input", (e) => {
+    if (e.target.type !== "text" || !state.ring) return;
+    state.ring.code = e.target.value;
+    clearTimeout(ringTimer); ringTimer = setTimeout(() => { if (W && isOn()) paintCommunity(); }, 350);     // the answer is read aloud: not at every key
+  });
+  ringBox.addEventListener("keydown", (e) => {
+    e.stopPropagation();                                   // the page's own keys (Esc goes back) wait under the slip
+    if (!isActionEnter(e) || e.target.tagName !== "INPUT") return;
+    e.preventDefault(); clearTimeout(ringTimer);
+    if (e.target.type === "radio") e.target.click(); else paintCommunity();
+  });
+  ringBox.addEventListener("close", () => {
+    clearTimeout(ringTimer); removeEventListener("keydown", hold, true);
+    if (state?.ring?.pick === "own" && !state.ring.code.trim()) state.ring = null;       // opened, nothing typed: as before
+    if (W && isOn()) { paintCommunity(); q(".np-ring-go").focus({ preventScroll: true }); }
+  });
+  ringBox.addEventListener("toggle", () => { if (ringBox.open) addEventListener("keydown", hold, true); });
+  ringBox.addEventListener("click", (e) => { if (e.target === ringBox) ringBox.close(); });      // on the backdrop
   W.sheet.addEventListener("submit", (e) => { e.preventDefault(); next(); });
 }
 function toast(text) {
   W.toast.textContent = text; W.toast.classList.add("on");
   clearTimeout(W.toastT); W.toastT = setTimeout(() => W.toast.classList.remove("on"), 2400);
 }
+// Printed on the drive's face, the words take at most 86% of it (newplan.css). How wide they really are, in em,
+// is measured on a hidden line in the same face, stretch and spacing: an estimate per letter let "New work" run
+// over the body's edges. In em the number holds for any window size; it is taken again when a font arrives.
+function fitTitle() {
+  if (!W) return;                                   // a font may arrive after the page is put away
+  const title = W.q(".np-title"), probe = document.createElement("span");
+  probe.className = "np-title-type np-title-probe"; probe.textContent = title.textContent;
+  probe.setAttribute("aria-hidden", "true");
+  document.body.append(probe);
+  const em = probe.getBoundingClientRect().width / 100;   // the line is set at 100 px
+  probe.remove();
+  if (em > 0) title.style.setProperty("--title-em", em.toFixed(3));
+}
 function words_() {
   const t = T(), q = W.q;
   q(".np-title").textContent = t.title;
-  // printed on the drive's face: the size fits the face whatever the language (CJK ~1.05 em a glyph, Latin ~.62)
-  q(".np-title").style.setProperty("--title-em", [...t.title].reduce((n, c) => n + (/[⺀-鿿]/.test(c) ? 1.05 : .62), 0).toFixed(2));
-  q(".np-name-label").textContent = t.name; q(".np-name-help").textContent = t.nameHelp;
+  fitTitle();
+  q(".np-name-label").textContent = t.name;
+  nameIssue(W.name.getAttribute("aria-invalid") === "true" ? workNameError(W.name.value, api.lang()) : "");
   q(".np-disc-label").textContent = t.disc;
   q(".np-cal-go").textContent = t.calGo;
   W.batchToggle.setAttribute("aria-label", t.batches);
@@ -443,6 +504,7 @@ function newBatch(name, manual = false) {
 }
 function fillBatches() {
   state.list = api.catalogue(state.kind).filter((it) => !it.imported || imported(it));
+  if (state.picked?.id) state.picked = state.list.find((it) => it.id === state.picked.id) ?? state.picked;
   const [lastKind, last] = api.lastBatch({ preferDrive: false }), recent = usage();
   let lastId;
   try { lastId = localStorage.getItem("dp-batch"); } catch {}
@@ -485,6 +547,25 @@ function expandMatches(expanded) {
   W.batchMenu.hidden = !expanded;
   W.batch.setAttribute("aria-expanded", String(expanded));
   W.batchToggle.setAttribute("aria-expanded", String(expanded));
+  if (expanded) placeMatches();
+}
+// The list never runs under the "next" button or off the window: it opens downward while three rows fit
+// above that button, else upward when there is more room there, and scrolls inside the room it has.
+function placeMatches() {
+  const box = W?.batchMenu, field = W?.batch?.closest(".np-input");
+  if (!box) return;
+  if (box.hidden || !field) return;
+  box.style.maxHeight = ""; box.removeAttribute("data-up");
+  const rect = field.getBoundingClientRect(), scale = rect.width / (field.offsetWidth || rect.width) || 1;
+  const next = document.getElementById("next")?.getBoundingClientRect();
+  const floor = (next?.height && next.left < rect.right ? next.top : innerHeight) - 12;
+  const ceiling = (document.querySelector(".top")?.getBoundingClientRect().bottom ?? 0) + 12;
+  const gap = rect.height * .1, row = 44 * scale;
+  const below = floor - rect.bottom - gap, above = rect.top - gap - ceiling;
+  const up = below < 3 * row && above > below;
+  box.toggleAttribute("data-up", up);
+  const cap = parseFloat(getComputedStyle(box).maxHeight) || Infinity;
+  box.style.maxHeight = `${Math.floor(Math.max(row, Math.min(cap * scale, up ? above : below)) / scale)}px`;
 }
 function hideMatches() {
   expandMatches(false);
@@ -502,11 +583,14 @@ function showMatches(text = "") {
     const row = document.createElement("div"); row.id = `np-match-${i}`; row.dataset.match = i;
     row.setAttribute("role", "option"); row.setAttribute("aria-selected", "false");
     const name = document.createElement("span"); name.textContent = it?.name ?? t.later; row.append(name);
-    const details = [it?.mid, calibrated(it) ? t.calOk((it.last || "—").slice(0, 10)) : null].filter(Boolean);
-    if (details.length) {
+    // the code is data (mono); "calibrated" is words, with only its date in figures
+    if (it?.mid || calibrated(it)) {
       const info = document.createElement("small");
-      for (const detail of details) {
-        const line = document.createElement("span"); line.textContent = detail; info.append(line);
+      if (it.mid) { const mid = document.createElement("span"); mid.className = "np-mid"; mid.textContent = it.mid; info.append(mid); }
+      if (calibrated(it)) {
+        const [word, date] = t.calOk("\u0000").split("\u0000"), line = document.createElement("span"), day = document.createElement("time");
+        line.className = "np-cal-state"; day.textContent = (it.last || "—").slice(0, 10);
+        line.append(word, day, date); info.append(line);
       }
       row.append(info);
     }
@@ -535,7 +619,7 @@ function paintLeft() {
   const newBatchCheck = canCheckNewBatch(it);
   W.q(".np-cal-go").hidden = !it || (hasGeometry(it) && !newBatchCheck);
   W.q(".np-cal-go").textContent = newBatchCheck ? (api.lang() === 'zh' ? '标定新批次' : 'Calibrate a new batch') : t.calGo;
-  W.q(".np-own").hidden = !!it && hasGeometry(it) || !presets.ready();
+  W.q(".np-own").hidden = !!it && hasGeometry(it) || !presets?.ready();
   W.q(".np-disc-help").textContent = driveNotice(t);
   paintCommunity();
 }
@@ -558,18 +642,100 @@ function driveNotice(t) {
 function paintCommunity() {
   const node = W.q('.np-community'), d = driveOfKind(), zh = api.lang() !== 'en';
   // A batch DP has already measured (or the user imported) needs no community hint.
-  const found = d && state.community && !hasGeometry(chosen()) && communityHint(state.community.feed.entries, {media: d.media, mid: d.mid, sectors: d.sectors}, zh);
+  const entries = state.community?.feed.entries, identity = d && {media: d.media, mid: d.mid, sectors: d.sectors};
+  const found = d && entries && !hasGeometry(chosen()) && communityHint(entries, identity, zh);
   node.replaceChildren(); node.hidden = !found;
+  const ring = found ? ringAnswer(d) : null, by = ring?.code.trim() ? ringHint(entries, identity, ring.code, zh) : null;
+  paintRing(found, identity, by, zh);
+  const go = W.q('.np-ring-go'); go.hidden = !found;
   if (!found) return;
+  const known = d.mid && listRingCodes(entries, {media: d.media, mid: d.mid}).length;
+  go.textContent = ring?.code.trim() ? (zh ? `圈码 ${ring.code.trim()}，更改` : `Ring code ${ring.code.trim()}, change`)
+    : known ? (zh ? '核对盘心圈码' : 'Check the ring code') : zh ? '按圈码找' : 'Search by ring code';
+  // one line here, the closest records or else those with this MID; the codes and the rest are on the slip
+  if (!by) { say(node, found.text, found.rows, zh); return; }
+  // records with another ring code are never offered, so they do not come back as "same MID" either
+  const hit = by.lines[0], gap = zh ? '' : ' ';
+  say(node, [by.none, hit ? hit.text : by.fallback ? found.text : by.rest.join(gap)].filter(Boolean).join(gap), hit ? hit.rows : by.fallback ? found.rows : [], zh);
+  if (by.check) say(node, by.check, [], zh);
+}
+function say(node, text, rows, zh) {
   const line = document.createElement('span');
-  line.append(document.createTextNode(found.text + ' '));
-  for (const row of found.rows.slice(0, 3)) {
+  line.append(`${text} `);
+  for (const row of rows.slice(0, 3)) {
     if (!safeGithub(row.source.url)) continue;
     const a = document.createElement('a'); a.textContent = row.id; a.href = row.source.url;
-    a.target = '_blank'; a.rel = 'noopener noreferrer'; line.append(a, document.createTextNode(' '));
+    a.target = '_blank'; a.rel = 'noopener noreferrer'; line.append(a, ' ');
   }
-  if (found.rows.length > 3) line.append(document.createTextNode(zh ? '更多见传真机。' : 'More in the fax.'));
+  if (rows.length > 3) line.append(zh ? '更多见传真机。 ' : 'More in the fax. ');
   node.append(line);
+  return line;
+}
+function press(text, act) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', act); return b;
+}
+// The hub ring code, on a slip of its own that the hint opens. Discs with one MID can have quite different spirals;
+// those whose ring codes start the same match. Nothing waits for it, and "unreadable" is an answer like the others.
+// state.ring: { disc, pick: "code" (one of the known), "own" (typed) or "skip", code }, for the disc in the drive only.
+const ringKeyOf = d => `${d.media}|${d.mid ?? ''}`;
+const ringAnswer = d => state.ring && state.ring.disc === ringKeyOf(d) && state.ring.pick !== 'skip' ? state.ring : null;
+function pickRing(pick, code = '') {
+  const d = driveOfKind(); if (!d) return;
+  state.ring = { disc: ringKeyOf(d), pick, code };
+  paintCommunity();
+}
+function openRing() {
+  const box = W.q('.np-ring'), d = driveOfKind(); if (!d) return;
+  if (state.ring?.disc !== ringKeyOf(d)) state.ring = null;
+  // no known code to pick from: straight to typing it
+  if (!state.ring && !listRingCodes(d.mid ? state.community.feed.entries : [], {media: d.media, mid: d.mid}).length) pickRing('own');
+  else paintCommunity();
+  box.showModal();
+  (state.ring?.pick === 'own' ? box.querySelector('input[type=text]') : box.querySelector('input:checked') ?? box.querySelector('input')).focus();
+}
+function paintRing(found, identity, by, zh) {
+  const box = W.q('.np-ring');
+  if (!found) { if (box.open) box.close(); box.dataset.shape = ''; return; }
+  const entries = state.community.feed.entries, ring = state.ring?.disc === ringKeyOf(identity) ? state.ring : null;
+  const codes = identity.mid ? listRingCodes(entries, {media: identity.media, mid: identity.mid}) : [];
+  const shape = JSON.stringify([ringKeyOf(identity), zh, codes]);
+  if (box.dataset.shape !== shape) {                     // built once, so typing and focus survive each repaint
+    box.dataset.shape = shape;
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const set = el('div', 'np-ring-set');
+    const option = (value, ...words) => {
+      const label = el('label'), input = el('input'), face = el('span');
+      Object.assign(input, { type: 'radio', name: 'np-ring', value }); face.append(...words); label.append(input, face); set.append(label);
+    };
+    codes.forEach(({ prefix, count }) => option(`code:${prefix}`, el('b', '', prefix), ' ', el('small', '', zh ? `${count} 条` : count === 1 ? '1 record' : `${count} records`)));
+    option('own', zh ? '自己填' : 'Type it');
+    option('skip', zh ? '看不清或没有' : 'Unreadable or none');
+    const title = el('h2', '', zh ? '盘心圈码是哪个？' : 'Which ring code is on the hub?'), text = el('input', 'np-ring-own');
+    title.id = 'np-ring-title'; set.setAttribute('role', 'radiogroup'); set.setAttribute('aria-labelledby', title.id);
+    Object.assign(text, { type: 'text', spellcheck: false, autocomplete: 'off', autocapitalize: 'characters', maxLength: 80, placeholder: codes[0]?.prefix ?? 'DR5F6O-PW104' });
+    text.setAttribute('aria-label', zh ? '圈码，填前段就行' : 'Ring code; its first part is enough');
+    const said = el('div', 'np-ring-said'); said.setAttribute('role', 'status');
+    const done = el('button', '', zh ? '完成' : 'Done'); done.type = 'button'; done.addEventListener('click', () => box.close());
+    const foot = el('div', 'np-ring-foot'); foot.append(done);
+    box.replaceChildren(title, el('p', '', zh ? '从数据面看，字是镜像的。垫黑纸，侧面打光，慢慢转盘。' : 'It reads mirrored from the data side. Lay the disc on black paper, light it from the side and turn it slowly.'), set, text, said, foot);
+  }
+  const value = ring?.pick === 'code' ? `code:${ring.code}` : ring?.pick;
+  for (const input of box.querySelectorAll('input[type=radio]')) input.checked = input.value === value;
+  const text = box.querySelector('.np-ring-own'), said = box.querySelector('.np-ring-said');
+  text.hidden = ring?.pick !== 'own';
+  if (!text.hidden && text.value !== ring.code) text.value = ring.code;
+  said.replaceChildren();
+  if (by) {
+    for (const prefix of by.suggest) say(said, ringCodeText(zh).suggest(prefix), [], zh).append(press(zh ? `是 ${prefix}` : `Yes, ${prefix}`, () => {
+      pickRing(codes.some(choice => choice.prefix === prefix) ? 'code' : 'own', prefix);
+      box.querySelector('input:checked')?.focus();
+    }));
+    if (by.none) say(said, by.none, [], zh);
+    for (const line of by.lines) say(said, line.text, line.rows, zh);
+    for (const more of by.rest) say(said, more, [], zh);
+    if (by.check) say(said, by.check, [], zh);
+  } else if (ring?.pick === 'skip') say(said, ringCodeText(zh).skip, [], zh);
+  if (by?.fallback || ring?.pick === 'skip') say(said, found.text, found.rows, zh);
 }
 // the detour: calibrate this batch, then come back to the form as it was.
 // The sheet goes into the envelope as on "next"; then the camera moves right along the desk: this page (drive,
@@ -580,9 +746,9 @@ let panFlight = null, cardFlight = null;
 async function calibrateFirst() {
   if (going) return;
   going = true;
-  const form = state, refreshed = api.syncState?.();
+  const form = state, page = W, refreshed = api.syncState?.();
   const pan = !motionOff();
-  const calibrating = import("./calibrate.js");
+  const calibrating = loadModule("./calibrate.js", import.meta.url).catch(() => null);
   if (pan && !await bagging(false)) { going = false; return; }
   await refreshed;
   if (state !== form || !isOn()) { going = false; return; }
@@ -596,21 +762,29 @@ async function calibrateFirst() {
   }
   state.picked = item;
   const cal = await calibrating;
+  if (!cal || state !== form || !isOn()) {
+    page.classList.remove("filing", "leaving");
+    going = false;
+    return;
+  }
   api.useForPlan(state.kind, isLibrary(item) ? item : null);
   if (pan) root.classList.add("pan-in");                      // its layers wait off to the right
   const flight = pan ? (panFlight = { anims: [], reversing: false }) : null;
   const stillCal = () => root.dataset.mode === "cal" && !flight?.reversing;
   let panned = false;
-  const shown = cal.start(withInitialItem(item ? { ...item } : api.current().item), { returnTo: ({ id, batch } = {}) => {
+  const shown = cal.start(withInitialItem(item ? { ...item } : api.current().item), { fromWork: true, returnTo: ({ id, batch } = {}) => {
     // the batch just calibrated, by its library entry (its name may not match the disc in the drive)
     const saved = batch || (id && api.catalogue(state.kind).find((x) => x.id === id));
-    if (saved) { state.picked = saved; state.sub = subOf(state.kind, saved); }
+    if (saved) {
+      state.picked = saved; state.sub = subOf(state.kind, saved); state.touched = true;
+      state.detected = api.driveDisc?.() ?? state.detected;
+    }
     reopen({ unfile: panned });
   }, returnAnim: pan ? (finish, reverseDisc) => { panned = true; return panBack(finish, reverseDisc); } : null });
   if (pan) {
     await Promise.race([shown, wait(1500)]);
     if (!stillCal()) return;
-    const opt = { duration: 760, easing: "cubic-bezier(.65, 0, .35, 1)" };
+    const opt = { duration: SCENE_IN, easing: "cubic-bezier(.65, 0, .35, 1)" };   // the camera pan is one scene
     const coming = [...document.querySelectorAll(PAN_IN)].map((el) => el.animate([{ translate: "100vw 0" }, { translate: "0 0" }], { ...opt, fill: "forwards" }));
     const going_ = W.animate([{ transform: "none" }, { transform: "translateX(-100vw)" }], { ...opt, fill: "forwards" });
     flight.anims = [going_, ...coming];
@@ -754,7 +928,7 @@ async function panBack(finish, reverseDisc) {
       fileInto(); W.classList.add("filing");
       W.getBoundingClientRect();
       W.classList.remove("instant");
-      const opt = { duration: 760, easing: "cubic-bezier(.65, 0, .35, 1)", fill: "forwards" };
+      const opt = { duration: SCENE_IN, easing: "cubic-bezier(.65, 0, .35, 1)", fill: "forwards" };
       const leaving = returning.skipped ? [] : [...document.querySelectorAll(PAN_IN), card, ...inEnv.parts].filter(Boolean)
         .map((el) => el.animate([{ translate: "0 0" }, { translate: "100vw 0" }], opt));
       const coming = returning.skipped ? null : W.animate([{ transform: "translateX(-100vw)" }, { transform: "none" }], opt);
@@ -802,7 +976,7 @@ async function readDrive() {
   const readingState = state;
   state.reading = true; paintLeft();
   let disc;
-  try { disc = await api.readDisc(); } catch { disc = undefined; }
+  try { await api.findDiscDrive?.(); disc = await api.readDisc(); } catch { disc = undefined; }
   if (state !== readingState || !isOn()) return;
   state.reading = false; state.readFailed = disc === undefined;
   state.detected = disc;
@@ -871,6 +1045,7 @@ let formInputs = null;
 function parkForm() {
   if (!W) return;
   formInputs = {name: W.name.value, batch: W.batch.value};
+  if (W.q(".np-ring").open) W.q(".np-ring").close();
   W.hidden = true;
   W.resetPull?.(); clearTimeout(W.toastT); clearDialFlight();
   clearEnvelopeArt(); kept = []; ready = null;
@@ -942,11 +1117,16 @@ export function prepare(homeApi) {
   })();
   return ready;
 }
-export async function start(homeApi, { from = null, file = null, resume = null } = {}) {
+export async function start(homeApi, { from = null, file = null, resume = null, batch = null } = {}) {
+  if (entering) return;                                  // already flying in (a second click on the drive)
   api = homeApi; $ = api.$;
+  // from the click on, Back (Esc) turns the entrance round, also while the page is still loading
+  const entry = entering = from ? { from } : null;
+  if (entry) $("back").hidden = false;
   await Promise.race([prepare(homeApi), wait(600)]);     // pictures still loading after 0.6 s come in late
   if (!W) build();
   await cssReady;
+  if (entry && entering !== entry) return;
   nextPending = !!from && !motionOff();
   const [col, item] = api.lastBatch({ preferDrive: false });
   let saved = [];
@@ -958,10 +1138,17 @@ export async function start(homeApi, { from = null, file = null, resume = null }
   receiveCommunity().then(got => { if (state === communityState) { state.community = got; paintCommunity(); } }).catch(() => {});
   state.sub = saved[0] === kind && SUBS[kind].some((s) => s.key === saved[1]) ? saved[1] : subOf(kind, col === kind ? item : {});
   W.name.value = "";
+  nameIssue("");
   if (resume) {
     Object.assign(state, resume.state, {newItems: new Map(resume.newItems || []), file: resume.file || null});
     W.name.value = resume.name || '';
     W.batch.value = resume.batch || '';
+  }
+  if (batch) {
+    state.kind = batch.row;
+    state.sub = subOf(state.kind, batch);
+    state.picked = batch;
+    state.touched = true;
   }
   paintDial(); fillBatches(); words_();
   // the camera flies at the drive: the lobby pushes in with the drive coming to the middle of the window;
@@ -970,25 +1157,33 @@ export async function start(homeApi, { from = null, file = null, resume = null }
   const fly = from?.getBoundingClientRect?.().width > 0 && !motionOff();
   leavingBack = false;
   pushOrigin = fly ? pushTransform(from) : null;       // measure before the lobby acquires a transform
-  const push = fly ? pushLobby(pushOrigin) : null;
+  // One 620 ms flight: the lobby pushes in (280 ms) until its tray disc is where, and as large as, the top view's
+  // disc will be; the top view takes over by a short cross-fade with the two discs on top of each other (90 ms),
+  // then settles, the disc moving left and the sheet coming in (250 ms). Back (Esc) works from the first frame.
+  const push = fly ? pushLobby(pushOrigin, false, { duration: FLY_PUSH }) : null;
   pushFlight = push;
-  if (push) await wait(300);
+  if (push) {
+    await Promise.race([push.finished.catch(() => {}), wait(FLY_PUSH + 60)]);
+    if (entering !== entry) return;                   // backed out of the push: the lobby is already back
+  }
+  entering = null;
   root.dataset.mode = "newplan";
   sceneScale();
   $("back").hidden = false; $("next").disabled = false;
   W.hidden = false;
   if (!motionOff()) prepareEnvelope();
-  if (!push) { nextPending = false; $("next-text").textContent = T().next; }
-  if (!resume || state.reading) readDrive();
+  if (!push) { nextPending = false; $("next-text").textContent = T().next; }   // flying: the lobby's words until arrival
+  if (!resume || state.reading || batch) readDrive();
   W.classList.remove("leaving", "filing");
   if (push) {
-    const [tx, ty] = discPoint();
+    const [tx, ty] = discPoint(), hold = FLY_FADE / (FLY_FADE + FLY_SETTLE);
     W.style.transformOrigin = `${tx}px ${ty}px`;
-    const transform = W.animate([{ transform: topStart() }, { transform: "none" }],
-      { duration: 760, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "both" });
-    const opacity = W.animate([{ opacity: 0 }, { opacity: 1, offset: .65 }, { opacity: 1 }],
-      { duration: 760, easing: "linear", fill: "both" });
-    push.anims.push(transform, opacity);
+    const timing = { duration: FLY_FADE + FLY_SETTLE, fill: "both" };
+    const transform = W.animate([{ transform: topStart() }, { transform: topStart(), offset: hold, easing: "cubic-bezier(.2, .8, .2, 1)" }, { transform: "none" }], timing);
+    const opacity = W.animate([{ opacity: 0 }, { opacity: 1, offset: hold }, { opacity: 1 }], { ...timing, easing: "linear" });
+    // the form comes in with the move, after the hand-over: never words over the old drive
+    const form = W.sheet?.animate([{ opacity: 0 }, { opacity: 0, offset: hold }, { opacity: 1 }], timing);
+    push.anims.push(transform, opacity, ...(form ? [form] : []));
     if (push.resized) push.anims.forEach(a => a.finish());
     Promise.all(push.anims.map((a) => a.finished)).catch(() => {}).then(() => {
       if (pushFlight !== push || leavingBack) return;
@@ -1026,6 +1221,20 @@ const pushTransform = (from) => {
 const topStart = () => { const [tx, ty] = discPoint(), [cx, cy] = mid(); return `translate(${cx - tx}px, ${cy - ty}px) scale(${TOP_START})`; };
 // the lobby flying in (or, reversed, back out); it stays drawn under this page until done() (lobby.css .leaving)
 let pushFlight = null, pushOrigin = null, leavingBack = false;
+// entering: set while the lobby is still pushing in, before this page is shown (Back then turns the push round)
+let entering = null;
+const FLY_PUSH = 280, FLY_FADE = 90, FLY_SETTLE = 250;
+async function cancelEntry() {
+  const push = pushFlight, from = entering?.from;
+  entering = null; pushFlight = null; nextPending = false;
+  if (push) {
+    push.anims.forEach((a) => a.reverse());
+    await Promise.all(push.anims.map((a) => a.finished)).catch(() => {});
+    push.done();
+  }
+  api.toLobby();
+  if (!document.activeElement || document.activeElement === document.body) from?.focus?.({ preventScroll: true });   // back where it began
+}
 addEventListener("resize", () => {
   pushOrigin = null;
   if (!pushFlight) return;
@@ -1051,21 +1260,26 @@ export async function back() {
     await Promise.all(push.anims.map((a) => a.finished)).catch(() => {});
     leave(); api.toLobby(); push.done(); pushFlight = null;
     W.style.transformOrigin = "";
-    parkForm();
+    parkForm(); focusDrive();
     return;
   }
   await Promise.race([prepareLobby(), wait(600)]);
   const pull = pushLobby(pushOrigin ?? pushTransform($("lobby-new")), true), [tx, ty] = discPoint();
   W.style.transformOrigin = `${tx}px ${ty}px`;
   const transform = W.animate([{ transform: "none" }, { transform: topStart() }],
-    { duration: 520, easing: "cubic-bezier(.5, 0, .9, .5)", fill: "both" });
+    { duration: SCENE_OUT, easing: "cubic-bezier(.5, 0, .9, .5)", fill: "both" });
   const opacity = W.animate([{ opacity: 1 }, { opacity: 1, offset: .35 }, { opacity: 0 }],
-    { duration: 520, easing: "linear", fill: "both" });
+    { duration: SCENE_OUT, easing: "linear", fill: "both" });
   await Promise.all([transform.finished, opacity.finished, pull.finished]).catch(() => {});
   leave(); api.toLobby();
   transform.cancel(); opacity.cancel(); W.style.transformOrigin = "";
   pull.done();
-  parkForm();
+  parkForm(); focusDrive();
+}
+// the page left by Back: focus goes back to the drive it was opened from (when the page's own focus was dropped)
+function focusDrive() {
+  const active = document.activeElement;
+  if (!active || active === document.body || W?.contains(active)) $("lobby-new")?.focus({ preventScroll: true });
 }
 // Where the envelope stops and how the sheet goes in, measured from the page as it is laid out.
 // Envelope picture (envelope.json): 1600 x 2494, pocket top 16.9 % down, its front ends 3.4 % above the
@@ -1135,16 +1349,31 @@ async function bagging(drop = true) {
   }
   return !cancelled;
 }
+function nameIssue(issue) {
+  W.q(".np-name-help").textContent = issue || T().nameHelp;
+  if (issue) W.name.setAttribute("aria-invalid", "true");
+  else W.name.removeAttribute("aria-invalid");
+}
 async function next() {
   if (going) return;
+  const proposed = W.name.value || suggestion();
+  const issue = workNameError(proposed, api.lang());
+  nameIssue(issue);
+  if (issue) { W.name.focus(); return; }
   going = true;
+  const form = state, page = W;
   clearEnvelopes();                               // nothing from the calibration hand-off may follow into design
-  const name = W.name.value.trim() || suggestion(), item = chosen();
+  const name = trimWorkName(proposed), item = chosen();
   hideMatches(); remember(item);
   // the envelope rises, the sheet slides in, both drop out of the frame
-  const designing = import("./design.js");       // fetched and parsed while the envelope animates
+  const designing = loadModule("./design.js", import.meta.url).catch(() => null); // loaded while the envelope animates
   if (!await bagging()) { going = false; return; }
   const design = await designing;
+  if (!design || state !== form || !isOn()) {
+    page.classList.remove("filing", "leaving");
+    going = false;
+    return;
+  }
   api.useForPlan(state.kind, item);
   // useForPlan locates only library objects. Supply the form's exact item for the editor's first read,
   // then delegate subsequent reads (e.g. calibration) to the home API as usual.

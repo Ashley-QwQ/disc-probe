@@ -12,6 +12,7 @@ DATA_OUT, DATA_IN, DATA_NONE = 0, 1, 2
 ALLOWED_OPCODES = {
     0x00: "TEST UNIT READY",
     0x12: "INQUIRY",
+    0x23: "READ FORMAT CAPACITIES",
     0x25: "READ CAPACITY",
     0x28: "READ(10)",
     0x43: "READ TOC/PMA/ATIP",
@@ -89,6 +90,8 @@ def execute_probe(dev, cdb, alloc=0):
         return dev.execute(cdb, alloc, DATA_IN if alloc else DATA_NONE,
                            timeout_s=PROBE_TIMEOUT_S)
     except OSError as exc:
-        raise TimeoutError(f"{name} failed (limit {PROBE_TIMEOUT_S}s): {exc}. "
-                           "Close other drive software, reload this same disc and retry; "
-                           "save diagnostics before changing the disc.") from exc
+        detail = str(exc).rstrip(". ")
+        # The Windows and Linux layers already say to reload and retry; say it once.
+        advice = (" Close other drive software first." if "Reload this same disc" in detail else
+                  " Close other drive software, reload this same disc and retry; save diagnostics before changing the disc.")
+        raise TimeoutError(f"{name} failed (limit {PROBE_TIMEOUT_S}s): {detail}.{advice}") from exc

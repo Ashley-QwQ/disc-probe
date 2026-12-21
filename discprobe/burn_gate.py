@@ -1,10 +1,21 @@
 """Read-only media checks shared by the burn CLI and the web preflight."""
 import json
 from pathlib import Path
+import sys
 
 from . import mmc
 
 EXPECTED_MID_ENV = 'DISCPROBE_BURN_EXPECTED_MID'
+CD_CAPACITY = 359849  # cd.CAPACITY: ATIP lead-out of an 80-minute CD-R
+# Closing a CD needs room after the image. Windows IMAPI refused 359,800 sectors and burned 359,600 on a
+# CD-R whose lead-out is 359,849 (KNOWLEDGE, 2026-11-04). The Linux burner keeps LINUX_CD_CLOSING_ROOM
+# back from the lead-out, so an image the size Windows takes never passes its capacity check there.
+LINUX_CD_CLOSING_ROOM = 300
+
+
+def cd_image_sectors(platform=None):
+    """The largest image this computer's burner takes on an 80-minute CD-R."""
+    return CD_CAPACITY - (LINUX_CD_CLOSING_ROOM if (platform or sys.platform).startswith('linux') else 249)
 
 
 def problem(code, zh, en, **fields):

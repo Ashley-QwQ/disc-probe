@@ -71,7 +71,7 @@ def test_linux_launcher_execs_bundled_python_from_package_root(package):
     assert result.returncode == 0, result.stderr
     cwd, argv = json.loads(result.stdout)
     assert Path(cwd) == root
-    assert argv == ["-X", "utf8", "-B", "-m", "discprobe", "webui", "--open",
+    assert argv == ["-X", "utf8", "-B", "-m", "discprobe", "app",
                     "--local-only", "--out", "my results"]
     assert not (root / ".venv").exists()
 
@@ -80,7 +80,8 @@ def test_windows_batch_is_safe_in_sh_and_start_note_is_packaged(package):
     root, launcher, run = package
     build_winpack.write_start(root)
     batch = root / build_winpack.START_NAME
-    assert batch.read_bytes().count(b"\r\n") == 2
+    data = batch.read_bytes()
+    assert data.count(b"\r\n") == data.count(b"\n") == len(data.splitlines())
     result = run(batch, shell="sh")
     assert result.returncode == 1 and "bash start-linux.sh" in result.stdout and not result.stderr
     note = "先看我 Read me first.txt"

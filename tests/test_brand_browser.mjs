@@ -1,5 +1,5 @@
 // Real browser glyph selection and requested screenshots; local synthetic data, no drives.
-import {PROFILE_RM, devToolsPortFile, launchBrowser, selectBrowser, stopBrowser} from './browser.mjs';
+import {PROFILE_RM, devToolsPort, launchBrowser, selectBrowser, stopBrowser} from './browser.mjs';
 import assert from 'node:assert/strict';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';
@@ -64,8 +64,7 @@ async function fontsFor(selector) {
   return (await send('CSS.getPlatformFontsForNode',{nodeId})).fonts;
 }
 try {
-  for (let i=0;i<80 && !existsSync(devToolsPortFile(child));i++) await sleep(100);
-  const port = readFileSync(devToolsPortFile(child),'utf8').split('\n')[0];
+  const port = await devToolsPort(child);
   const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   ws = new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});

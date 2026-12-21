@@ -8,7 +8,9 @@ export const stopWords = (lang, rewritable=false) => lang === 'en' ? {
   stop:'停止刻录', risk:rewritable?'停止后这次刻录作废，要擦掉才能重新刻。':'停止后这张盘作废：不能再刻，也不能拿来测。',
   keep:'继续刻录', slide:'滑动停止刻录', ready:'倒计时结束，可以滑动停止刻录。',
 };
-export function closeBurnStop() { active?.close(); }
+// Both the calibration and the burn page open this panel. Each closes only its own: a background job that ends
+// must not fold away the panel somebody is waiting on in the other page.
+export function closeBurnStop(button) { if(!button||active?.button===button)active?.close(); }
 export function expandBurnStop(button, {lang='zh', rewritable=false, valid=()=>true, done=()=>{}}={}) {
   // The stop button stays as the panel's anchor: pressing it again folds the panel away.
   if(active?.button===button){closeBurnStop();button.focus();return;}
@@ -62,19 +64,23 @@ export function shortDiscWords(disc, lang='zh') {
   return lang==='en'?`This disc has only the beginning recorded (${n} sectors, about ${mb} MB). Burning probably stopped partway; it cannot be used for measurement. Replace it with a blank disc and burn again.`
     :`这张盘只刻了开头一点（${n} 扇区，约 ${mb} MB），多半是刻录中途停了，不能用来测。换一张空白盘重新刻。`;
 }
-export function interruptedBurn(flow, lang='zh') {
+export function interruptedBurn(flow, lang='zh', {includeReason=true}={}) {
   const burn=flow.burnCheck, cancelled=flow.cancelledByUser?.phase==='burn';
   if(!cancelled&&!['cancelled','failed','stopped'].includes(burn?.result)&&!flow.burnInterrupted)return null;
   const p=flow.cancelledByUser?.fraction ?? flow.burnP;
   const percent=Number.isFinite(p)?`${Math.round(Math.max(0,Math.min(1,p))*100)}%`:(lang==='en'?'unknown progress':'进度未知');
+  const reason=burn?.reason||flow.error||burn?.result;
+  const stopped=lang==='en'
+    ? (includeReason ? `The burn did not finish: ${reason||'cause unknown'}.` : 'The burn did not finish.')
+    : (includeReason ? `刻录没有完成：${reason||'原因未知'}。` : '刻录没有完成。');
   if(flow.detected?.rewritable || flow.rewritable){
     if(cancelled)return lang==='en'?`You stopped the burn at about ${percent}. This recording cannot be measured; erase this rewritable disc before burning again.`
       :`你在刻录时点了停止。刻到约 ${percent} 停下，这次刻录不能拿来测。擦除这张可擦写盘后重新刻。`;
-    return lang==='en'?`The burn did not finish: ${burn?.reason||flow.error||burn?.result||'cause unknown'}. Erase this rewritable disc before burning again.`
-      :`刻录没有完成：${burn?.reason||flow.error||burn?.result||'原因未知'}。擦除这张可擦写盘后重新刻。`;
+    return lang==='en'?`${stopped} Erase this rewritable disc before burning again.`
+      :`${stopped}擦除这张可擦写盘后重新刻。`;
   }
   if(cancelled)return lang==='en'?`You stopped the burn. It stopped at about ${percent}. This disc is unusable: it cannot be burned again or measured. Start again with a blank disc from the same batch.`
     :`你在刻录时点了停止。刻到约 ${percent} 停下，这张盘已经作废，不能再刻也测不了。换一张同批的空白盘，重新开始。`;
-  return lang==='en'?`The burn did not finish: ${burn?.reason||flow.error||burn?.result||'cause unknown'}. Replace it with a blank disc from the same batch and burn again.`
-    :`刻录没有完成：${burn?.reason||flow.error||burn?.result||'原因未知'}。换一张同批的空白盘重新刻。`;
+  return lang==='en'?`${stopped} Replace it with a blank disc from the same batch and burn again.`
+    :`${stopped}换一张同批的空白盘重新刻。`;
 }

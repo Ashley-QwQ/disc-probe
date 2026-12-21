@@ -1,0 +1,15 @@
+{
+  "geometry": "synthetic 8192-sector DVD geometry",
+  "work": "aligned",
+  "timestamp_utc": "2026-12-02T12:00:00Z",
+  "bytes": 16777216,
+  "alpha": "89cb8e3738530165a5fc41529df05e946a14bc0f",
+  "alpha_web": "616d2e838f5a6b98b1323401efb453d5ffeb38b1",
+  "iso_sha256": {
+    "current": "a5e91296a4d06808f8b583ba2dd3859b1378dbb5843e3563f9af72e97646e98e",
+    "alpha": "a5e91296a4d06808f8b583ba2dd3859b1378dbb5843e3563f9af72e97646e98e",
+    "alpha_web": "a5e91296a4d06808f8b583ba2dd3859b1378dbb5843e3563f9af72e97646e98e"
+  },
+  "byte_equal": true,
+  "alpha_labels_equal": true
+}

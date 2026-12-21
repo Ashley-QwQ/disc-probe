@@ -112,7 +112,14 @@ async function start(lab, preferred = 0) {
 }
 async function stop() {
   if (!server) return;
-  server.child.kill();
+  if (process.platform === 'win32' && server.child.exitCode === null && server.child.signalCode === null) {
+    await new Promise(resolve => {
+      const taskkill = spawn('taskkill', ['/T', '/F', '/PID', String(server.child.pid)], {windowsHide:true, stdio:'ignore'});
+      taskkill.once('error', resolve);
+      taskkill.once('close', resolve);
+    });
+  }
+  if (server.child.exitCode === null && server.child.signalCode === null) server.child.kill();
   await server.done;
   server = null;
 }
@@ -165,6 +172,104 @@ async function reload() {
   await delay(300); // allow the existing navigation snapshot to commit to IndexedDB
   await cdp('Page.reload');
   await pageHas('document.documentElement?.dataset.navigation === "ready" && !!document.querySelector("#photo-burn-confirmed")', 'selected burn restored');
+}
+
+async function holdBurn(label) {
+  const slider = '.next-confirm [role="slider"]';
+  await pageHas(`document.querySelector('${slider}')?.getAttribute('aria-disabled') === 'false'`, label);
+  await js(`document.querySelector('${slider}').focus()`);
+  await cdp('Input.dispatchKeyEvent', {type:'keyDown', key:' ', code:'Space'});
+  await delay(1200);
+  await cdp('Input.dispatchKeyEvent', {type:'keyUp', key:' ', code:'Space'});
+}
+
+async function blankCapacityScenario(reopen) {
+  const lab = mkdtempSync(join(base, 'lab-capacity-'));
+  const logName = join(base, `capacity-${reopen ? 'reopen' : 'same-page'}.log`);
+  let transcript = '';
+  try {
+    await command(lab, 'prepare-blanks');
+    await start(lab);
+    assert.deepEqual((await api('/api/state')).drives.map(drive => drive.id), ['X:']);
+    await cdp('Page.navigate', {url:origin + '/home/#/library'});
+    await pageHas('document.documentElement?.dataset.navigation === "ready" && document.documentElement.dataset.home === "library"', 'library ready');
+    await js('document.getElementById("library-calibrate").click()');
+    await pageHas('document.documentElement.dataset.mode === "cal" && !document.getElementById("next").disabled', 'calibration is ready to inspect');
+    await js('document.getElementById("next").click()');
+    await pageHas('!!document.querySelector("#real-name") && !document.getElementById("next").disabled', 'blank batch detected');
+    await js('document.getElementById("next").click()');
+    await holdBurn('measurement disc is ready to burn');
+    const calibration = await waitFor(async () => (await api('/api/state')).jobs.find(job => job.action === 'calibrate' && job.exit !== null),
+      'measurement did not finish', 240000);
+    assert.equal(calibration.exit, 0, JSON.stringify(calibration.result));
+    const {geo, sectors, disc} = calibration.result;
+    assert.ok(sectors > disc.sectors, 'blank capacity differs from the recorded measurement length');
+    const record = JSON.parse(readFileSync(join(lab, geo.path, 'calibration.json'), 'utf8'));
+    const batch = (await api('/api/catalogue')).dvd.find(row => row.geo === geo.path);
+    assert.equal(record.sectors, sectors);
+    assert.equal(batch.capacity_sectors, sectors);
+    transcript += `Run ${geo.path}: blank ${sectors}, recorded ${disc.sectors}, ${record.capacity_source}\n`;
+    await pageHas('!!document.querySelector("#left-input") && !document.getElementById("next").disabled', 'measurement result is ready');
+    await js('document.getElementById("next").click()');
+    await pageHas('!!document.querySelector("#cal-check-later")', 'measurement saved');
+    // The random image is no longer needed. Keep only the check-disc image in the Lab.
+    rmSync(join(lab, calibration.args.iso));
+    await command(lab, 'tray', 1);
+    await js('document.getElementById("next").click()');
+    const checkReady = await waitFor(() => js(`document.documentElement.dataset.mode === 'burn' ? 'ready' :
+      document.querySelector('#cal .note[data-s="error"]')?.textContent`), 'check disc was not generated', 480000);
+    assert.equal(checkReady, 'ready', checkReady);
+    await pageHas('!document.querySelector(".burn-consent input")?.disabled && !document.querySelector(".burn-consent").hidden', 'blank check disc passed preflight');
+    await js('document.querySelector(".burn-consent input").click()');
+    await holdBurn('check disc is ready to burn');
+    await pageHas('!document.getElementById("next").hidden && !document.getElementById("next").disabled', 'check disc burned', 120000);
+    await js('document.getElementById("next").click()');
+    await pageHas('!!document.querySelector(".pc-file")', 'photo page after the check-disc burn');
+    const discNumber = 'document.querySelector(".pc-disc-id input[type=text]")?.value';
+    const discId = await js(discNumber);
+    assert.match(discId, /^C\d{4}-\d{4}$/);
+    if (reopen) {
+      const started = await js('performance.timeOrigin');
+      await delay(300); // let the photo navigation snapshot commit
+      await cdp('Page.reload');
+      await pageHas(`performance.timeOrigin > ${started} && document.documentElement?.dataset.navigation === "ready" && !!document.querySelector(".pc-file")`, 'photo page restored after reload');
+    }
+    await pageHas('!!document.querySelector(".pc-file")', 'photo page is ready');
+    transcript += await command(lab, 'shoot', 1, 1);
+    const files = JSON.parse(readFileSync(join(lab, 'camera.json'), 'utf8'));
+    const {root:document} = await cdp('DOM.getDocument');
+    const {nodeId} = await cdp('DOM.querySelector', {nodeId:document.nodeId, selector:'.pc-file'});
+    assert.ok(nodeId);
+    await cdp('DOM.setFileInputFiles', {nodeId, files});
+    await pageHas('!document.getElementById("next").disabled && /采用结果|Use the result/.test(document.getElementById("next-text").textContent)', 'photos agree and can be adopted', 240000);
+    const photo = JSON.parse(readFileSync(join(lab, geo.path, 'photo.json'), 'utf8'));
+    assert.equal(photo.verdict, 'ok');
+    transcript += 'Agreeing photos: ' + photo.photos.filter(p => p.status === 'ok').length + '\n';
+    await js('document.getElementById("next").click()');
+    await pageHas('!!document.querySelector(".pc-disc-id input[type=number]") || /预设已保存|Preset saved/.test(document.querySelector("#cal h2")?.textContent)', 'photo adoption finished', 120000);
+    assert.equal(await js('!!document.querySelector(".pc-disc-id input[type=number]")'), false, 'adoption asked for the blank capacity');
+    const exports = (await api('/api/state')).jobs.filter(job => job.action === 'disexport');
+    assert.equal(exports.at(-1)?.args.sectors, sectors, 'the export uses the measured blank capacity');
+    assert.equal(exports.at(-1)?.exit, 0);
+    const shift = exports.at(-1).result.photo_shift;
+    // The core accepts the automatic DVD photo evidence for images. DIS export
+    // reports not_cd after that check because its frame adapter is for CD.
+    assert.equal(shift.reason, 'not_cd', JSON.stringify(shift));
+    const preset = JSON.parse(readFileSync(join(lab, exports.at(-1).result.path), 'utf8'));
+    assert.equal(preset.preset.totalSectors, sectors);
+    assert.equal(photo.disc_id, discId, 'the photographs keep the check-disc number');
+    assert.deepEqual(await js('window.reshootErrors'), []);
+    transcript += `Saved with ${sectors} sectors. Photo export decision: ${shift.reason}.\n`;
+    console.log(`Blank capacity ${reopen ? 'after reload' : 'on the same page'}: saved ${sectors} sectors after accepting the photos.`);
+  } catch (error) {
+    transcript += '\n' + error.stack + '\n' + (server?.output() || '');
+    throw error;
+  } finally {
+    await cdp('Page.navigate', {url:'about:blank'}).catch(() => {});
+    await stop();
+    writeFileSync(logName, transcript);
+    await removeTemp(lab);
+  }
 }
 
 async function scenario(burnCount) {
@@ -287,9 +392,27 @@ try {
     window.reshootErrors=[];
     addEventListener('error', e => { if (e.message) reshootErrors.push(e.message); });
     addEventListener('unhandledrejection', e => reshootErrors.push(String(e.reason)));
+    const request = window.fetch.bind(window);
+    window.fetch = async (path, options) => {
+      try { return await request(path, options); }
+      catch (error) {
+        // A busy Lab can drop a polling connection. Retrying a read cannot start another job.
+        if (options?.method !== 'GET' || typeof path !== 'string' ||
+            !(path.startsWith('/api/jobs/') || path.startsWith('/api/iso?'))) throw error;
+        await new Promise(resolve => setTimeout(resolve, 250));
+        return request(path, options);
+      }
+    };
   `});
-  for (const count of [1,2]) await scenario(count);
-  console.log('reshoot: 2 Disc Lab scenarios, 8 UI screenshots, 1 alignment-arrow preview');
+  const capacityOnly = process.argv.includes('--capacity');
+  if (!capacityOnly) {
+    for (const count of [1,2]) await scenario(count);
+    console.log('reshoot: 2 Disc Lab scenarios, 8 UI screenshots, 1 alignment-arrow preview');
+  }
+  if (!process.argv.includes('--reshoot-only')) {
+    const modes = process.argv.includes('--same-page') ? [false] : process.argv.includes('--reopen') ? [true] : [false,true];
+    for (const reopen of modes) await blankCapacityScenario(reopen);
+  }
 } finally {
   await stop();
   await stopBrowser(browser, socket);

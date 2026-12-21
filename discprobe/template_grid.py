@@ -238,7 +238,7 @@ def _write_pixels(conversion, bounds, stream):
 
 
 @contextmanager
-def native_raster(raw, scratch=None, *, manage_icc=False):
+def native_raster(raw, scratch=None, *, manage_icc=False, reserve=None):
     """Keep compact artwork in RAM and page dense native artwork through a scratch file."""
     with tempfile.TemporaryFile(dir=scratch) as stream:
         with _grid_png(raw, manage_icc) as (im, conversion):
@@ -252,6 +252,8 @@ def native_raster(raw, scratch=None, *, manage_icc=False):
                 pixels = np.asarray(conversion.band(bounds))
             else:
                 pixels = None
+                if reserve is not None:
+                    reserve(math.prod(shape))
                 _write_pixels(conversion, bounds, stream)
         del conversion
         del raw

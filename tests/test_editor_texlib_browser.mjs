@@ -102,11 +102,19 @@ try{
     dt.items.add(file);picker.files=dt.files;picker.dispatchEvent(new Event('change',{bubbles:true}));
   })()`);
   await until(()=>run('A.state().layers.some(l=>l.name==="Illustration.png"||l.name==="Illustration")'));
-  await run(`document.querySelector('[data-ed-tab=colour-picture]').click();
-    document.querySelector('[data-ed-dismiss-colour-intro]').click();
-    document.querySelector('.ed-colour-picture .ed-rig-step details summary').click();`);
+  await run(`document.querySelector('[data-ed-tab=colour-picture]').click();`);
   assert(await run(`document.querySelector('[data-ed-colour-preview]').disabled&&
-    document.querySelector('#ed-colour-action-help').textContent.includes('先确认手机距离，再选拍摄高度')`));
+    document.querySelector('#ed-colour-action-help').textContent.includes('先确认手机和高度')`));
+  await run(`(()=>{
+    document.querySelector('[data-ed-offset="0"]').value=-14;
+    document.querySelector('[data-ed-offset="1"]').value=0;
+    document.querySelector('.ed-rig-offset').requestSubmit();
+    document.querySelector('[data-ed-rig=height][data-value="30"]').click();
+  })()`);
+  await until(()=>run(`JSON.stringify(A.state().scene.rig.flash_offset_mm)==='[-14,0]' &&
+    document.querySelector('.colour-shoot-guide svg circle[cy="-42.45"]')!==null &&
+    document.querySelector('.colour-shoot-guide').textContent.includes('手机顶端')`));
+  await run(`document.querySelector('.ed-colour-picture .ed-rig-step details summary').click();`);
   const height=process.env.EDITOR_COLOUR_HEIGHT??'21';
   await run(`document.querySelector('[data-ed-rig=phone][data-value=iphone17pro]').click();document.querySelector('[data-ed-rig=height][data-value="'+${JSON.stringify(height)}+'"]').click();`);
   await until(()=>run('A.editor.colourPalette&&document.querySelector("[data-ed-action=fill]:not(:disabled)")'));
@@ -148,6 +156,22 @@ try{
   assert.deepEqual(await snapshot(),arrow);
   await run('A.undo()');
   assert.deepEqual(await snapshot(),{arrows:0,filled:false,above:false,spec:null,name:null,tip:null});
+  // The wedges stay blank unless asked for; the choice is saved with the fill and survives a rebuilt panel.
+  const wedge='document.querySelector("[data-ed=fillUnseen]")';
+  const unseen=()=>run('A.editor.document().assignments.find(a=>a.colour)?.colour.fill_unseen??null');
+  assert.equal(await run(wedge+'.checked'),false);
+  await run(fill);
+  assert.equal(await unseen(),null);
+  await run('A.undo()');
+  await run(wedge+'.click();'+fill);
+  assert.equal(await unseen(),true);
+  assert.equal(await run(wedge+'.checked'),true);
+  await run('A.editor.resetPanel();A.editor.right();');
+  assert.equal(await run(wedge+'.checked'),true,'reopening the work keeps the choice');
+  await arrowShots('wedges');
+  await run(wedge+'.click();'+fill);
+  assert.equal(await unseen(),null);
+  await run('A.undo()');await run('A.undo()');
   await run('A.state().ring=[40.21,50];'+fill);
   assert.equal((await snapshot()).arrows,0,'the arrow is omitted if its tail would cross the hub');
   assert.equal((await snapshot()).filled,true);
@@ -158,9 +182,9 @@ try{
   assert.deepEqual(await snapshot(),arrow);
   const candidates=await run(`(()=>{const d=A.editor.document(),c=d.assignments.find(a=>a.colour)?.colour;return c?.materials.every(id=>d.materials.some(m=>m.id===id))?c.materials.length:0;})()`);
   assert.equal(candidates,58);
-  assert(await run(`document.querySelector('.ed-colour-picture > .ed-help').textContent.includes('用 6 张色卡盘实拍校准的模型')`));
+  assert(await run(`document.querySelector('.ed-colour-picture > .ed-help').textContent.includes('色表用 6 张色卡盘校准')`));
   assert(await run(`(()=>{const text=document.querySelector('.ed-colour-picture > .ed-help').textContent;
-    return text.includes('手机角度偏一两度')&&text.includes('正对闪光灯的那条带看不到图');})()`));
+    return text.includes('手机偏一两度就可能变色')&&text.includes('斜线处正对闪光灯，看不到图');})()`));
   const evidence=process.env.EDITOR_COLOUR_EVIDENCE;
   if(evidence)await mkdir(evidence,{recursive:true});
   const capture=async name=>{
@@ -175,7 +199,7 @@ try{
   await capture('night-colour');
   const started=Date.now();
   const status=await run(`(()=>{document.querySelector('.ws .viewsw [data-v=lamp]').click();return {note:document.querySelector('.ws .ed-view-note').textContent,view:A.state().view};})()`);
-  assert.match(status.note,/正在按机位预测颜色|实盘会更暗、颜色更淡/,JSON.stringify({status,errors}));
+  assert.match(status.note,/正在按机位预测颜色|实盘可能比预览暗、颜色更淡/,JSON.stringify({status,errors}));
   await until(async()=>{
     const state=await run('({phase:A.editor.colourRenderer?.phase,error:A.editor.colourRenderer?.error})');
     assert.notEqual(state.phase,'error',state.error);
@@ -183,8 +207,8 @@ try{
     return state.phase==='ready';
   },180000);
   const predictSeconds=(Date.now()-started)/1000;
-  assert(await run(`document.querySelector('.ws .ed-view-note').textContent.includes('预览用斜线标出')`));
-  assert(await run(`document.querySelector('.ws .ed-view-note').textContent.includes('实盘会更暗、颜色更淡')`));
+  assert(await run(`document.querySelector('.ws .ed-view-note').textContent.includes('斜线处正对闪光灯，看不到图')`));
+  assert(await run(`document.querySelector('.ws .ed-view-note').textContent.includes('实盘可能比预览暗、颜色更淡')`));
   const frame=await run(`(()=>{const p=A.editor.colourRenderer.frame;return {w:p.image.width,h:p.image.height,view:p.view};})()`);
   assert.equal(frame.view,'lamp');assert(frame.w>=200&&frame.w===frame.h);
   for(const [theme,name] of [['light','paper'],['dark','night']]){

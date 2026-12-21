@@ -50,8 +50,14 @@ def _date17(when: datetime.datetime | None) -> bytes:
     return when.strftime("%Y%m%d%H%M%S").encode() + b"00\x00"
 
 
-def sectors(total_sectors: int, volume_id: str, identity=None) -> dict[int, bytes]:
-    when = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None, microsecond=0)
+def now() -> datetime.datetime:
+    """The volume timestamp, to the second and in UTC: what `sectors` records when no time is given."""
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None, microsecond=0)
+
+
+def sectors(total_sectors: int, volume_id: str, identity=None, when: datetime.datetime | None = None) -> dict[int, bytes]:
+    """Header sectors by LBA. Pass `when` to make them reproducible: a streamed burn rebuilds them for read-back."""
+    when = now() if when is None else when
     pvd = bytearray(2048)
     pvd[0] = 1
     pvd[1:6] = b"CD001"
@@ -100,8 +106,8 @@ def sectors(total_sectors: int, volume_id: str, identity=None) -> dict[int, byte
     return {_PVD: bytes(pvd), _TERM: bytes(term), _LPATH: bytes(lpath), _MPATH: bytes(mpath), _ROOT: bytes(root), **extra}
 
 
-def add(path: str, total_sectors: int, volume_id: str, identity=None) -> None:
-    header = sectors(total_sectors, volume_id, identity)
+def add(path: str, total_sectors: int, volume_id: str, identity=None, when=None) -> None:
+    header = sectors(total_sectors, volume_id, identity, when)
     with open(path, "r+b") as f:
         for lba, data in header.items():
             f.seek(lba * 2048)

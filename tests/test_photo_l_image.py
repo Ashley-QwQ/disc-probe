@@ -18,7 +18,7 @@ from discprobe.calib import theta, SECTOR_BITS
 from tests.iso_fixture import write_checked_iso
 
 
-def run_files(root, media="dvd"):
+def run_files(root, media="dvd", offset=20.):
     folder = root / "geo-H-20261112-010101"
     folder.mkdir(parents=True)
     bit = cd.BIT_NM if media == "cd" else 133.3
@@ -26,10 +26,10 @@ def run_files(root, media="dvd"):
     geo = dict(fit=fit, identity=dict(drive="test drive", device_id="H:"))
     summary = folder / "summary.json"
     summary.write_text(json.dumps(geo), encoding="utf-8")
-    shots = [dict(id=str(i), disc_id="physical-target-01", status="ok", L_mm=20., zone_spread_mm=.2,
+    shots = [dict(id=str(i), disc_id="physical-target-01", status="ok", L_mm=offset, zone_spread_mm=.2,
                   c_deg=30 * i, input_sha256=str(i + 1) * 64) for i in range(2)]
-    record = dict(path=str(folder), media=media, verdict="ok", offset_mm=20.,
-                  L_frames=20 / pcal.CD_FRAME_MM if media == "cd" else None,
+    record = dict(path=str(folder), media=media, verdict="ok", offset_mm=offset,
+                  L_frames=offset / pcal.CD_FRAME_MM if media == "cd" else None,
                   disc_id="physical-target-01", photos=shots, reader_version="v1",
                   reader_sha256=photo.READER_SHA256,
                   burn_path=dict(burner="H:", path="recorded writer", mode="recorded mode"),
@@ -79,7 +79,7 @@ def test_photo_manual_cli_overrides_then_freezes_for_image_and_preset(tmp_path, 
     ("duplicate", "duplicate_photo"), ("spread", "unknown_spread_or_pose"),
     ("other_drive", "different_drive"), ("other_run", "different_run"),
     ("burn", "unknown_burn_path"), ("disc", "unknown_disc"), ("other_disc", "different_disc"),
-    ("reader", "unknown_reader"), ("BD", "unsupported_media"), ("CLV", "unsupported_model"),
+    ("reader", "unknown_reader"), ("candidate", "unknown_reader"), ("BD", "unsupported_media"), ("CLV", "unsupported_model"),
 ])
 def test_application_rules(tmp_path, media, change, reason):
     summary, target, record, fit = run_files(tmp_path, media)
@@ -113,6 +113,8 @@ def test_application_rules(tmp_path, media, change, reason):
         record['photos'][1]['disc_id'] = 'physical-target-02'
     elif change == "reader":
         record.pop('reader_sha256')
+    elif change == "candidate":
+        record['reader_version'] = 'v1-candidate'
     elif change in ("BD", "CLV"):
         data = json.loads(summary.read_text())
         data['fit'].update(media='bd' if change == 'BD' else media, model='clv')
@@ -129,6 +131,45 @@ def test_application_rules(tmp_path, media, change, reason):
         assert not decision['written'] and decision['reason'].startswith(reason)
         assert not {'L_mm', 'frames', 'sectors', 'channel_bits'} & decision.keys()
         assert photo.shifted_u(fit, decision) == fit['u']
+
+
+@pytest.mark.parametrize("version,fingerprint,accepted", [
+    ("v1", "d6375faed8fe489e01854dc09afcbaf057d7042968c5157f5ae56dc8ed4a9f6f", True),
+    ("v2", "7a097162b8d7cfa94bb05ea4c4deba9529abf1fc5f4679260f62f48fb33a6db5", True),
+    ("v2", photo.READER_SHA256, False),
+    ("v1", photo.READER_SHA256_BY_VERSION["v2"], False),
+    ("v1-candidate", photo.READER_SHA256, False),
+    ("v2-candidate", photo.READER_SHA256_BY_VERSION["v2"], False),
+    ("v3", photo.READER_SHA256_BY_VERSION["v2"], False),
+])
+def test_versioned_photo_application_and_webui(tmp_path, version, fingerprint, accepted):
+    summary, target, record, _ = run_files(tmp_path)
+    record.update(reader_version=version, reader_sha256=fingerprint)
+    target.write_text(json.dumps(record), encoding="utf-8")
+    decision = photo.photo_l(summary)
+    web = webui.photo_application(summary.parent)
+    if accepted:
+        assert decision["written"] is True
+        assert decision["reader_version"] == web["reader_version"] == version
+        assert decision["provenance"]["reader_sha256"] == fingerprint
+        assert photo.photo_l(summary, frozen=decision) == decision
+        assert web["written"] is True
+    else:
+        assert web == decision == dict(written=False, reason="unknown_reader")
+
+
+def test_mixed_reader_batch_requires_rereading(tmp_path):
+    summary, target, record, _ = run_files(tmp_path)
+    record["photos"][0].update(reader_version="v1", reader_sha256=photo.READER_SHA256)
+    record["photos"][1].update(reader_version="v2", reader_sha256=photo.READER_SHA256_BY_VERSION["v2"])
+    target.write_text(json.dumps(record), encoding="utf-8")
+    refusal = dict(written=False, reason="unknown_reader")
+    assert photo.photo_l(summary) == refusal
+    assert webui.photo_application(summary.parent) == refusal
+
+    record["photos"][1].update(reader_version="v1", reader_sha256=photo.READER_SHA256)
+    target.write_text(json.dumps(record), encoding="utf-8")
+    assert photo.photo_l(summary)["written"] is True
 
 
 def test_majority_excludes_outlier_and_refused_shots():
@@ -281,7 +322,7 @@ def test_geometry_and_actual_iso_bytes(tmp_path, media, sign, monkeypatch):
             return cls(2026, 11, 12, 12, 0, 0, tzinfo=tz)
     # ISO 9660 carries wall-clock timestamps; compare at the same instant.
     monkeypatch.setattr(iso9660.datetime, 'datetime', FixedDate)
-    summary, target, record, fit = run_files(tmp_path, media)
+    summary, target, record, fit = run_files(tmp_path, media, offset=81.25 if media == "dvd" else 20.)
     if sign < 0:
         record['offset_mm'] *= -1
         if record['L_frames'] is not None:
@@ -407,7 +448,7 @@ def test_web_image_result_contains_server_decision(tmp_path):
     class FinishedChild:
         def __init__(self, argv, **kwargs):
             assert '--along-track-frames' not in argv
-            assert argv[argv.index('--reading-drive') + 1] == 'H:'
+            assert '--reading-drive=H:' in argv
         def wait(self):
             return 0
         def close(self):
@@ -458,3 +499,46 @@ def test_saved_decision_rechecks_run_and_policy(tmp_path):
     data['fit']['u'] += 1
     summary.write_text(json.dumps(data))
     assert photo.photo_l(summary, media='dvd', frozen=decision)['reason'] == 'different_run'
+
+
+def test_image_cli_refuses_an_along_track_shift_past_the_spiral_origin(tmp_path):
+    from discprobe.cd import FRAME_BITS
+    summary, target, record, fit = run_files(tmp_path, 'cd')
+    frames = 2 * fit['u'] ** 2 * math.pi / (fit['v'] * FRAME_BITS)
+    parser, _, _ = cli._build_parser()
+    args = parser.parse_args(['image', '--geo', str(summary), '--media', 'cd', '--output', str(tmp_path / 'cli.iso'),
+                              '--along-track-frames', f'{frames:.0f}'])
+    with patch.object(imagedisc, 'grid_design', return_value=np.zeros((600, 600), bool)), \
+         patch.object(cli, '_warn_other_run'), patch.object(cli, '_image_ready'), \
+         pytest.raises(SystemExit) as stop:
+        cli.cmd_image(args)
+    assert 'outside the measured spiral' in str(stop.value)
+
+
+def test_work_moved_to_a_resumed_measurement_takes_its_photo_l(tmp_path):
+    """Issue #54: a work first made from an older measurement (no photos) and then from the resumed one that was
+    photographed gets that measurement's L in its new image record; the old one stays without it."""
+    old_summary, old_photo, _, _ = run_files(tmp_path / 'old', 'dvd')
+    old_photo.unlink()                                   # the batch's earlier measurement was never photographed
+    new_summary, _, record, fit = run_files(tmp_path / 'resumed', 'dvd')
+    parser, _, _ = cli._build_parser()
+    taken = {}
+    for name, summary in (('old', old_summary), ('resumed', new_summary)):
+        args = parser.parse_args(['image', '--geo', str(summary), '--media', 'dvd', '--output', str(tmp_path / f'{name}.iso')])
+
+        def write_image(path, *args, **kwargs):
+            image = Path(path)
+            image.write_bytes(bytes(4096))
+            meta = image.with_suffix('.image.json')
+            meta.write_text(json.dumps(dict(photo_l=kwargs['meta']['photo_l'])), encoding='utf-8')
+            return str(meta)
+
+        with patch.object(imagedisc, 'grid_design', return_value=np.zeros((600, 600), bool)), \
+             patch.object(imagedisc, 'sectors_to_radius', return_value=128), \
+             patch.object(imagedisc, 'write_iso', side_effect=write_image), \
+             patch.object(imagedisc, 'verify_iso', return_value=[]), patch.object(imagedisc, 'preview'), \
+             patch.object(cli, '_warn_other_run'), patch.object(cli, '_image_ready'):
+            cli.cmd_image(args)
+        taken[name] = json.loads((tmp_path / f'{name}.image.json').read_text(encoding='utf-8'))['photo_l']
+    assert not taken['old']['written']
+    assert taken['resumed']['written'] and taken['resumed']['L_mm'] == pytest.approx(record['offset_mm'])

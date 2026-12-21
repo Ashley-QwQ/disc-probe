@@ -9,6 +9,21 @@ from discprobe.geo import Ladder, SENTINEL_REPS
 from discprobe.sim import SimDrive
 
 
+@pytest.mark.parametrize('mode,expected', [(None, 115), ('slope', 240), ('off', 240), ('loo', 115)])
+def test_dense_progress_reservation_follows_refinement_mode(monkeypatch, mode, expected):
+    if mode is None:
+        monkeypatch.delenv('DISCPROBE_GEO_REFINE', raising=False)
+    else:
+        monkeypatch.setenv('DISCPROBE_GEO_REFINE', mode)
+    ladder = Ladder(None)
+    monkeypatch.setattr(ladder, '_dense_first_points', lambda: 100)
+    ladder._reserve_dense_progress()
+    assert ladder._dense_points_reserved == expected
+    every = ladder._dense_plan()[1]
+    checks = (expected + every - 2) // every   # ceil((p - 1) / every)
+    assert ladder.progress_dense_budget == ladder.progress_total == (2 * expected + checks) * ladder.reps
+
+
 @pytest.mark.parametrize('state_check,max_targets,sectors', [(True, 22, 1), (False, 8, 4)])
 def test_simulated_geo_progress(monkeypatch, state_check, max_targets, sectors):
     dev = ui.ProgressDevice(SimDrive(jitter_us=0, outlier_rate=0))
@@ -59,6 +74,7 @@ def test_dense_geo_progress_is_monotonic_through_retry(monkeypatch):
     ladder = Ladder(dev, ranges=[(20000, 2294000)], speed_kbs=None, log=lambda *_: None)
     status = ui.geo_status(ladder, dev)
     fractions = []
+    left = []
     retried = []
 
     class Observer:
@@ -66,6 +82,7 @@ def test_dense_geo_progress_is_monotonic_through_retry(monkeypatch):
             fraction, stage, _ = status()
             if stage == 'measuring angle correction':
                 fractions.append(fraction)
+                left.append(ladder.progress_total - ladder.progress_probe_done)
 
         def play(self):
             pass
@@ -82,9 +99,16 @@ def test_dense_geo_progress_is_monotonic_through_retry(monkeypatch):
 
     monkeypatch.setattr(ladder, 'measure', measure)
     assert ladder.run()['completion_status'] == 'target_reached'
-    assert retried and ladder.correction and len(ladder.probes) > 100
+    assert retried and ladder.correction and len(ladder.probes) > 50
     assert fractions[0] < fractions[-1] < 1
+    # The reads reserved for the probes are the ones taken: no jump from half way to the end (worst-case
+    # reservation went 0.09 -> 0.68 here, then jumped to 1). What is left is the closing check-point pass, about
+    # 5 % of the reads since the probes start at 0.7 mm.
+    assert fractions[-1] > .94
     assert fractions == sorted(fractions)
+    # The refinement rounds fit in the reservation, so the time left does not grow while the probes run
+    # (reserving the first round alone went from 20 to 50 minutes on a real drive's pace).
+    assert max(left) == left[0]
     assert status() == (1., 'geometry complete', 0.)
 
 

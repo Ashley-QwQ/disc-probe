@@ -68,6 +68,7 @@ python -m disclab practice --media dvd-r --lab LAB-practice --port 8853
 
 ```bash
 python -m disclab box --lab LAB-json --count 3 --json
+python -m disclab tray --lab LAB-json --disc "LAB-A 1-01" --json
 python -m disclab dp --lab LAB-json --json -- info --drive X: --out LAB-json/results
 ```
 
@@ -78,13 +79,11 @@ python -m disclab dp --lab LAB-json --json -- info --drive X: --out LAB-json/res
 
 ## 安装与兼容性
 
-需要 Python 3.11 或更新版本。这个源码快照要求 **disc-probe 0.1.2.1**，按 `discprobe.version.__version__` 判断。版本字符串必须完全相同，包括预发布后缀；缺少依赖或版本不符时，用一句话说明并退出。
-
-任务卡计划的发布文件叫 `disc-lab-1.0.0.0-alpha.zip`，但当前受保护的 disc-probe 源码版本仍是 0.1.2.1。真正发布该版本前，维护者需要让 `disclab/compat.py` 和实际配套的 disc-probe 版本一致，并重新验证。本任务没有更改 disc-probe 版本。
+需要 Python 3.11 或更新版本。请选**同一发布版**的 Disc Lab 和 disc-probe。Disc Lab 会核对 `discprobe.version.__version__` 与 `disclab/compat.py` 中的 `REQUIRED_DISCPROBE_VERSION`，预发布后缀也要一致。此源码检出的配套版本是 `1.0.0.0-alpha`，发布构建会在打包副本中写入对应的版本。
 
 有两种摆放方式：
 
-1. **安装 wheel。** 在要用的 Python 环境中运行 `python -m pip install disc_probe-0.1.2.1-py3-none-any.whl`。wheel 的依赖声明包括 NumPy、SciPy、Pillow 和 OpenCV；离线安装时，需要事先备好这些依赖。把 Disc Lab 压缩包解到任意目录，在包含 `disclab/` 的目录打开终端。
+1. **安装 wheel。** 在要用的 Python 环境中运行 `python -m pip install disc_probe-1.0.0.0a0-py3-none-any.whl`，按所用版本替换 wheel 文件名。离线安装时，事先备好 NumPy、SciPy、Pillow 和 OpenCV 的 wheel。把 Disc Lab 压缩包解开，在包含 `disclab/` 的目录打开终端。
 2. **配合 Windows 完整包。** 解开相同版本的完整包，保留它的 Python 和依赖；把 Disc Lab 解到包含 `discprobe/` 的那一层，让 `disclab/` 和 `discprobe/` 并排。下文的 `python` 要替换为完整包内 Python 的路径。Disc Lab 自身不带 Python 或 disc-probe。
 
 运行 `python -m disclab --help`。下文都从包含 `disclab/` 的目录开始，实验目录可以放在别处。启动钩子按自身文件位置找到包：先找旁边的 `discprobe/`，没有再用已安装的 wheel，并在加载设备钩子前核对版本。网页子进程从实验目录启动时也能找到它。运行中不要移动解包目录；实验记录会保存解析后的完整路径。
@@ -130,7 +129,7 @@ python -m disclab score --lab LAB --disc "LAB-A 1-01" --geo GEO_DIR
 
 ```bash
 python -m disclab box --lab LAB-photo --media dvd-r --count 12 --seed 1
-python -m disclab loop photo --lab LAB-photo --targets 6 --photos 6 --workers 3
+python -m disclab loop photo --lab LAB-photo --targets 6 --photos 6 --workers 2
 ```
 
 它先给第 1 张盘虚拟写入随机镜像、测几何；再给第 2–7 张盘写入实验用的 A5/B9 标靶、生成手机照片、调用 disc-probe 读照片，并把测得的 L 和真值对照。若一组照片通过并应用 L，就分别生成有、无照片修正的图像，比较最终落图，并虚拟写入修正后的图像。汇总与逐照片结果在 `LAB-photo/scores/photo.json`，日志在 `loop-photo.log`。照片或照片组被拒绝时会保留原判定。

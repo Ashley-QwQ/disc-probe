@@ -1,4 +1,4 @@
-// disc-probe UI helpers: the radius rainbow, ghost completion, hold-to-confirm. No dependencies.
+// disc-probe UI helpers: the radius rainbow and ghost completion. No dependencies.
 
 // OKLCH to sRGB hex, same maths as discprobe/ui.py `oklch`.
 export function oklch(light, chroma, hueDeg) {
@@ -67,37 +67,4 @@ export function ghostInput(input, ghost, suggestions) {
     }
   });
   show();
-}
-
-// Hold to confirm: the ring fills along the circumference; letting go early cancels.
-export function holdToConfirm(button, { ms = 1000, onConfirm, label } = {}) {
-  const ring = button.querySelector(".hold-ring");
-  const stops = Array.from({ length: 13 }, (_, i) => `${rainbowAt(R_INNER + ((R_OUTER - R_INNER) * i) / 12)} ${(i * 30).toFixed(0)}deg`);
-  ring.style.setProperty("--ring", `conic-gradient(${stops.join(", ")})`);
-  let start = 0, raf = 0, done = false;
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const draw = (t) => ring.style.setProperty("--deg", `${(t * 360).toFixed(1)}deg`);
-  const stop = () => { cancelAnimationFrame(raf); if (!done) draw(0); start = 0; };
-  const tick = (now) => {
-    const t = Math.min(1, (now - start) / ms);
-    draw(reduce ? (t < 1 ? 0 : 1) : t);
-    if (t < 1) { raf = requestAnimationFrame(tick); return; }
-    done = true;
-    onConfirm?.();
-  };
-  const begin = (e) => {
-    if (done || start) return;
-    e.preventDefault();
-    start = performance.now();
-    raf = requestAnimationFrame(tick);
-  };
-  button.addEventListener("pointerdown", begin);
-  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(ev, stop);
-  // ime-enter-exempt: A button hold, never a text field.
-  button.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) begin(e); });
-  // ime-enter-exempt: Release cancels a button hold, never submits text.
-  button.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") stop(); });
-  button.addEventListener("click", (e) => e.preventDefault());
-  if (label) button.setAttribute("aria-label", label);
-  return { reset() { done = false; draw(0); } };
 }

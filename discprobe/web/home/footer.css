@@ -144,7 +144,18 @@ footer.bar {
 }
 .drive-reading > :empty { display: none; }
 #drivebar-state { font-weight: 600; }
-#drivebar-disc { font-size: .9em; }
+#drivebar-disc, #drivebar-geo { font-size: .9em; }
+/* the editor and the preview also name the measurement in use, under the drive's state and disc on one line;
+   a phone's card is too narrow for the name */
+#drivebar-geo { display: none; }
+@media (min-width: 761px) {
+  :root:is([data-mode="design"], [data-mode="preview"]) .drive-reading:has(> #drivebar-geo:not(:empty)) {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: baseline;
+  }
+  :root:is([data-mode="design"], [data-mode="preview"]) #drivebar-geo:not(:empty) { display: block; grid-column: 1 / -1; }
+}
 
 @media (max-width: 760px) {
   footer.bar { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }

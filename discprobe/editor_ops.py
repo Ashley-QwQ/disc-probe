@@ -14,7 +14,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import numpy as np
 from . import editor_pattern
-from . import editor_tone
+from . import editor_tone, job_io, ui
 COVERAGE=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])
 
 
@@ -124,15 +124,19 @@ def validate(d):
                 not 2 <= len(spec) <= 256 or len(spec)%2 or any(c not in "0123456789abcdefABCDEF" for c in spec))):
             raise ValueError("material must be a supported hex byte texture")
     for l in d["layers"]:
-        if any(type(l[k]) not in (int,float) or not math.isfinite(l[k]) for k in ("x","y","width","rot","opacity")) or not 0 < l["width"] <= 240 or not 0 <= l["opacity"] <= 1:
+        # Cropping can make a layer arbitrarily large. Sampling still visits only the disc grid.
+        if (any(type(l[k]) not in (int,float) or not math.isfinite(l[k]) for k in ("x","y","width","rot","opacity"))
+                or any(k in l and (type(l[k]) not in (int,float) or not math.isfinite(l[k]) or l[k] <= 0) for k in ("w","h"))
+                or not 0 < l["width"] or not 0 <= l["opacity"] <= 1):
             raise ValueError("invalid layer transform")
-        if "height" in l and (type(l["height"]) not in (int,float) or not math.isfinite(l["height"]) or not 0<l["height"]<=240):
+        if "height" in l and (type(l["height"]) not in (int,float) or not math.isfinite(l["height"]) or not 0<l["height"]):
             raise ValueError("invalid layer height")
         if "shape" in l and l["shape"]["type"] not in ("rectangle","ellipse","polygon","line","stroke"):
             raise ValueError("unknown shape")
         if "raster" in l:
             r=l["raster"]
-            if not 0 < r["width"]*r["height"] <= 36_000_000 or len(base64.b64decode(r["rgba"],validate=True)) != r["width"]*r["height"]*4:
+            if (type(r["width"]) is not int or type(r["height"]) is not int or r["width"] <= 0 or r["height"] <= 0
+                    or r["width"]*r["height"] > 36_000_000 or len(base64.b64decode(r["rgba"],validate=True)) != r["width"]*r["height"]*4):
                 raise ValueError("raster dimensions")
         if "tone" in l:
             editor_tone.tone(l["tone"])
@@ -180,6 +184,8 @@ def validate(d):
                 raise ValueError('colour fill needs ordered or nearest dithering')
             if c.get('mapping', 'perceptual') not in ('perceptual', 'vivid'):
                 raise ValueError('colour mapping must be perceptual or vivid')
+            if type(c.get('fill_unseen', False)) is not bool:
+                raise ValueError('colour fill_unseen must be true or false')
             candidates = c.get('materials')
             if (not isinstance(candidates, list) or not candidates or any(k not in ids for k in candidates)
                     or len(candidates) != len(set(candidates))):
@@ -235,7 +241,7 @@ def _picture_values(px, materials, tone):
 
 
 @contextmanager
-def _native_layers(document, scratch):
+def _native_layers(document, scratch, *, reserve=None):
     colour_layers = {a['layer'] for a in document['assignments'] if 'colour' in a}
     with ExitStack() as stack:
         native = {}
@@ -243,7 +249,8 @@ def _native_layers(document, scratch):
             if l.get("gridPng") and l["visible"]:
                 from .template_grid import PNG_DATA_PREFIX, native_raster
                 raw = base64.b64decode(l["gridPng"][len(PNG_DATA_PREFIX):], validate=True)
-                native[l["id"]] = stack.enter_context(native_raster(raw, scratch, manage_icc=l['id'] in colour_layers))
+                native[l["id"]] = stack.enter_context(native_raster(
+                    raw, scratch, manage_icc=l['id'] in colour_layers, reserve=reserve))
                 del raw
         yield native
 
@@ -254,7 +261,7 @@ def compose(data, g=None, out=None, *, colour_table=None, scratch=None):
         return _compose(d, g, out, colour_table, native)
 
 
-def _compose(d, g, out, colour_table, native):
+def _compose(d, g, out, colour_table, native, *, report=False, painted=None):
     g=g or grid(round(120/d["cell"]))
     w,h=g["width"],g["height"]
     out=np.zeros((h,w),np.uint8) if out is None else out
@@ -290,7 +297,9 @@ def _compose(d, g, out, colour_table, native):
                     raise ValueError('vivid colour mapping requires a fitted colour table')
                 matcher = editor_colour.Matcher(*args, relative=not legacy)
                 codes = None
-            colour[l['id']] = matcher, layer_table.get('delta_scale', 1.), codes
+            # Fill unseen: cells outside the table's angles take the textures chosen at its nearest edge.
+            edges = (layer_table['delta'][0], layer_table['delta'][-1]) if c.get('fill_unseen') else None
+            colour[l['id']] = matcher, layer_table.get('delta_scale', 1.), codes, edges
     dark=ids.get("dark",next((i for i,m in enumerate(d["materials"]) if m["spec"]=="A5"),1))
     # per picture: the template colour each pixel matches (-1: none) and its toned grey (editor_tone)
     source_slots={};greys={};tones={};diffusion={};tone_tables={}
@@ -320,7 +329,10 @@ def _compose(d, g, out, colour_table, native):
             return slot
         return np.full(w,ids[a["material"]])
     x=q(g["left_mm"]+(np.arange(w)+.5)*g["cell_mm"])
+    report_every = max(1, h // 20)
     for j in range(h):
+        if report and j % report_every == 0:
+            ui.stage("Composing material labels", .10 + .88 * j / h)
         y=float(q(g["top_mm"]+(j+.5)*g["cell_mm"]))
         row=out[j];row[:]=0
         r=q(np.hypot(x,y));writable=(r>=d['annulus_mm'][0])&(r<d['annulus_mm'][1])
@@ -353,9 +365,12 @@ def _compose(d, g, out, colour_table, native):
                         # Composition rows run down the canvas; the optical frame runs toward 12 o'clock.
                         dt = simulate.along_track(x, -y, **pose)
                     slots = np.full(w, -1, dtype=int)
-                    matcher, scale, codes = colour[l['id']]
-                    target = codes[cy[hit],cx[hit]] if codes is not None else editor_colour.picture_lab(px[hit,:3])
-                    slots[hit] = matcher.row(dt[hit] * scale, target, j, columns[hit])
+                    matcher, scale, codes, edges = colour[l['id']]
+                    target = codes[cy[hit], cx[hit]] if codes is not None else editor_colour.picture_lab(px[hit, :3])
+                    angle = dt[hit] * scale
+                    if edges is not None:
+                        angle = np.clip(angle, *edges)
+                    slots[hit] = matcher.row(angle, target, j, columns[hit])
                 else:
                     if exact is None:
                         slots = source_slots[l["id"]][cy,cx]
@@ -378,28 +393,47 @@ def _compose(d, g, out, colour_table, native):
                     z=shade(a,x,y,u,v,j);slots=np.where(z>=0,z,slots)
             hit &= slots >= 0  # A fitted colour with no table support leaves the underlying cells alone.
             row[hit]=slots[hit]
+            if painted is not None:
+                painted(l.get('name') or str(l['id']), slots[hit & writable])
         for a in d["assignments"]:
             if a.get("selection"):
                 mg=d["maskGrid"];sx=np.floor((x-mg["left_mm"])/mg["cell_mm"]).astype(int);sy=math.floor((y-mg["top_mm"])/mg["cell_mm"])
                 if not 0<=sy<mg["height"]:continue
                 hit=(sx>=0)&(sx<mg["width"])&(masks[a["selection"]][sy,np.clip(sx,0,mg["width"]-1)]!=0)
                 z=shade(a,x,y,x/120,np.full(w,y/120),j);hit&=z>=0;row[hit]=z[hit]
+                if painted is not None:
+                    painted(a.get('name') or str(a['selection']), z[hit & writable])
         row[~writable]=0
     return out
 
 
-def compose_file(source, target, *, table_path=None):
+def label_side(document):
+    if document["cell"] not in (.02, .01, .005):
+        raise ValueError("choose 20, 10 or 5 um cells")
+    return round(120 / document["cell"])
+
+
+def compose_file(source, target, *, table_path=None, painted=None):
+    ui.stage("Preparing the work for composition", .01)
     d=validate(migrate(json.loads(Path(source).read_text(encoding="utf-8-sig"))))
-    if d["cell"] not in (.02,.01,.005):raise ValueError("choose 20, 10 or 5 um cells")
+    n, target = label_side(d), Path(target)
+    job_io.check_space(target, n**2)
     table = None
     if table_path and any('colour' in a for a in d['assignments']):
         from .editor_colour import active_table
         table = active_table(d, table_path)
-    n=round(120/d["cell"]);target=Path(target);target.parent.mkdir(parents=True,exist_ok=True)
-    with _native_layers(d, target.parent) as native:
-        out=np.lib.format.open_memmap(target,mode="w+",dtype=np.uint8,shape=(n,n))
-        _compose(d, None, out, table, native)
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    def reserve(scratch_bytes):
+        job_io.check_space(target, n**2 + scratch_bytes)
+
+    ui.stage("Preparing artwork and colour tables", .05)
+    with _native_layers(d, target.parent, reserve=reserve) as native:
+        job_io.set_output(target, n**2)
+        out = np.lib.format.open_memmap(target, mode="w+", dtype=np.uint8, shape=(n, n))
+        _compose(d, None, out, table, native, report=ui.events_enabled(), painted=painted)
         out.flush()
     manifest=target.with_suffix(".textures.json")
     manifest.write_text(json.dumps(dict(textures=[m["spec"] for m in d["materials"]],document_version=2),indent=2),encoding="utf8")
+    ui.stage("Material labels ready", 1.)
     return d

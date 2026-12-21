@@ -19,6 +19,7 @@ import json
 import math
 import os
 import re
+from functools import lru_cache
 
 import numpy as np
 
@@ -79,21 +80,29 @@ def grid_design(r_min=24.5, r_max=56.0, spacing=5.0, line=0.3, size: int = SIZE)
     """True = dark. Cartesian grid, radial lines every 30 degrees, circles every
     spacing mm, and a block letter F (asymmetric, so a mirrored burn is obvious)."""
     x, y = _grid_coords(size)
-    r = np.hypot(x, y)
-    th = np.degrees(np.arctan2(y, x))
     half = line / 2
     near = lambda v: np.abs((v + spacing / 2) % spacing - spacing / 2) < half
     dark = near(x) | near(y)
-    dark |= np.abs(r - np.round(r / spacing) * spacing) < half
-    for a in range(0, 360, 30):
-        d = np.abs(((th - a + 180) % 360) - 180)
-        dark |= (np.radians(d) * r < max(0.2, half)) & (d < 90)
     # Letter F, 10 mm tall, in the upper half (stroke 1.2 mm).
     fx, fy, s = -3.0, 33.0, 1.2
     dark |= (x >= fx) & (x < fx + s) & (y >= fy) & (y < fy + 10)
     dark |= (x >= fx) & (x < fx + 6) & (y >= fy + 10 - s) & (y < fy + 10)
     dark |= (x >= fx) & (x < fx + 4.5) & (y >= fy + 5 - s / 2) & (y < fy + 5 + s / 2)
-    return dark & (r >= r_min) & (r <= r_max)
+    for start in range(0, size, 64):
+        rows = slice(start, start + 64)
+        r = np.hypot(x, y[rows])
+        dark[rows] |= np.abs(r - np.round(r / spacing) * spacing) < half
+        # Only the two adjacent spokes can be closest. Keep the original
+        # 0..330 angles and wrap arithmetic on both sides of a tie.
+        th = np.degrees(np.arctan2(y[rows], x))
+        lower = np.floor(th / 30) * 30
+        lower[lower < 0] += 360
+        upper = np.where(lower == 330, 0, lower + 30)
+        for a in (lower, upper):
+            d = np.abs(((th - a + 180) % 360) - 180)
+            dark[rows] |= np.radians(d) * r < max(0.2, half)
+        dark[rows] &= (r >= r_min) & (r <= r_max)
+    return dark
 
 
 def upright(im):
@@ -251,14 +260,23 @@ CHUNK = 2048
 _COL = (12 + np.arange(dvd.SECTOR_BYTES)) % 172
 
 
-def _hash(lbas: np.ndarray, salt: int) -> np.ndarray:
-    """Deterministic pseudo-random uint64 per (sector, byte) (splitmix64 finaliser)."""
+def _hash_positions(positions: np.ndarray, salt: int) -> np.ndarray:
+    """SplitMix64 at absolute user-byte positions, independent of chunk boundaries."""
     with np.errstate(over="ignore"):
-        x = (lbas[:, None].astype(np.uint64) * np.uint64(2048) + np.arange(dvd.SECTOR_BYTES, dtype=np.uint64)[None, :]
-             + np.uint64(salt) * np.uint64(0x9E3779B97F4A7C15))
-        x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
-        x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
-    return x ^ (x >> np.uint64(31))
+        x = positions + np.uint64(salt) * np.uint64(0x9E3779B97F4A7C15)
+        x ^= x >> np.uint64(30)
+        x *= np.uint64(0xBF58476D1CE4E5B9)
+        x ^= x >> np.uint64(27)
+        x *= np.uint64(0x94D049BB133111EB)
+        x ^= x >> np.uint64(31)
+    return x
+
+
+def _random_bytes(spec, positions):
+    if spec == "RND":
+        return _hash_positions(positions, 1).astype(np.uint8)
+    pool = np.array([int(b, 16) for b in spec[4:].split(",")], np.uint8)
+    return pool[_hash_positions(positions, 2) % np.uint64(len(pool))]
 
 
 def texture_bytes(spec: str, lbas: np.ndarray) -> np.ndarray:
@@ -266,32 +284,128 @@ def texture_bytes(spec: str, lbas: np.ndarray) -> np.ndarray:
     "A5" one byte; "8B00" a byte sequence repeated along each row; "RND" random bytes;
     "MIX:92,4F" a random choice from the listed bytes."""
     n = len(lbas)
-    if spec == "RND":
-        return (_hash(lbas, 1) & np.uint64(0xFF)).astype(np.uint8)
-    if spec.startswith("MIX:"):
-        pool = np.array([int(b, 16) for b in spec[4:].split(",")], np.uint8)
-        return pool[(_hash(lbas, 2) % np.uint64(len(pool))).astype(np.int64)]
+    if spec == "RND" or spec.startswith("MIX:"):
+        positions = lbas[:, None].astype(np.uint64) * dvd.SECTOR_BYTES + np.arange(dvd.SECTOR_BYTES, dtype=np.uint64)
+        return _random_bytes(spec, positions)
     seq = np.frombuffer(bytes.fromhex(spec), np.uint8)
     return np.broadcast_to(seq[_COL % len(seq)], (n, dvd.SECTOR_BYTES)).copy()
 
 
-def _sample(design, u, v, bit_mm, lba0, count, correction=None, media="dvd"):
-    """Design value at every grid-selected byte group (False / 0 outside)."""
-    bits, group_bits = sector_bits(media, group_bytes(design, media))
-    lbas = np.arange(lba0, lba0 + count)
-    n = lbas[:, None].astype(np.float64) * bits + group_bits[None, :]
+def _design_polar(u, v, bit_mm, n, correction):
+    """Radius and angle of channel-bit positions in the data-side design."""
     s = np.sqrt(u * u + v * n / math.pi)
     th = -(2.0 * n / (s + u))  # theta's identical expression, reusing its square root
     r = bit_mm * s
     if correction is not None:
         # A byte at model angle th shows up at th + phi(r): give it the design there.
         th = th + np.radians(correction(r))
+    return r, th
+
+
+# Blu-ray (ISO/IEC 30190). A recording unit is 2760 run-in bits, 496 frames of 1932 channel bits
+# and 1104 run-out bits; it carries 32 sectors. The sectors are not laid down one after another:
+# each gets a 4-byte EDC, the 65 664 bytes fill a 216 x 304 block column by column (one LDC
+# codeword a column), and the block is written row by row, two frames to a row of 304 bytes. So
+# consecutive user bytes sit two frames (0.29 mm) apart and one sector is spread over 62 mm of
+# track. Frames 432-495 hold the 32 parity rows and no user byte at all.
+BD_RUB_BITS = 2760 + 496 * 1932 + 1104
+BD_SECTORS = 32
+BD_FRAME_BITS = 1932
+BD_FRAME_DATA_BITS = 1240       # 152 LDC + 3 BIS bytes; one DC bit after each 45 (sync counts as 20)
+BD_USER_FRAMES = 432
+# One LDC byte with its share of sync, BIS and DC bits is 0.93 um of track.
+BD_BYTE_MM = BD_FRAME_BITS / 155 * 74.5e-6
+
+
+def _bd_frame_bits(frame, column):
+    """Channel bit, from the start of the recording unit, at the middle of LDC byte `column` of `frame`."""
+    pos = column + column // 38                 # a BIS byte follows each of the first three runs of 38
+    mid = 8 * pos + 4
+    dc = np.where(mid < 25, 0, 1 + (mid - 25) // 45)
+    return 2760 + BD_FRAME_BITS * frame + 30 + 1.5 * (mid + dc)
+
+
+@lru_cache(maxsize=4)
+def bd_layout():
+    """(frame, LDC column) of every user byte of a unit, each a (32, 2048) array; the same for every unit."""
+    k = np.arange(BD_SECTORS)[:, None] * (dvd.SECTOR_BYTES + 4) + np.arange(dvd.SECTOR_BYTES)[None, :]
+    row, codeword = k % 216, k // 216
+    frame = 2 * row + (codeword & 1)
+    column = (codeword // 2 - 3 * row) % 152
+    frame.flags.writeable = column.flags.writeable = False
+    return frame, column
+
+
+def bd_group_columns(design) -> int:
+    """Physical bytes per sample along a frame: the most (8 at most) that stay under half a cell,
+    8 (7.4 um) on the 20 um grid, 4 at 10 um, 2 at 5 um."""
+    columns = 8
+    while columns > 1 and columns * BD_BYTE_MM >= cell_mm(design) / 2:
+        columns //= 2
+    return columns
+
+
+@lru_cache(maxsize=4)
+def _bd_groups(columns: int):
+    """Sample positions (channel bits from the unit start) and the sample each user byte takes."""
+    per_frame = 152 // columns
+    f = np.repeat(np.arange(BD_USER_FRAMES), per_frame)
+    g = np.tile(np.arange(per_frame), BD_USER_FRAMES)
+    cols = g[:, None] * columns + np.arange(columns)[None, :]
+    centres = _bd_frame_bits(f[:, None], cols).mean(axis=1)
+    frame, column = bd_layout()
+    index = frame * per_frame + column // columns
+    centres.flags.writeable = index.flags.writeable = False
+    return centres, index
+
+
+def _pick(design, r, th):
     size = design.shape[0]
     cell = cell_mm(design)
     ix = np.floor((r * np.cos(th) + HALF_MM) / cell).astype(np.int64)
     iy = np.floor((HALF_MM - r * np.sin(th)) / cell).astype(np.int64)
     ok = (ix >= 0) & (ix < size) & (iy >= 0) & (iy < size)
     return np.where(ok, design[np.clip(iy, 0, size - 1), np.clip(ix, 0, size - 1)], 0).astype(design.dtype)
+
+
+def _bd_sample(design, u, v, bit_mm, lba0, count, correction=None):
+    """Design value for every user byte (count, 2048), each taken where the LDC interleave puts it."""
+    centres, index = _bd_groups(bd_group_columns(design))
+    first, last = lba0 // BD_SECTORS, (lba0 + count - 1) // BD_SECTORS
+    units = np.arange(first, last + 1)
+    n = units[:, None].astype(np.float64) * BD_RUB_BITS + centres[None, :]
+    labels = _pick(design, *_design_polar(u, v, bit_mm, n, correction))
+    lbas = np.arange(lba0, lba0 + count)
+    return labels[(lbas // BD_SECTORS - first)[:, None], index[lbas % BD_SECTORS]]
+
+
+def bd_texture_bytes(spec: str, lbas: np.ndarray) -> np.ndarray:
+    """`texture_bytes` for a Blu-ray: a byte sequence runs on along the recorded frame, not the sector."""
+    if spec == "RND" or spec.startswith("MIX:") or len(spec) == 2:
+        return texture_bytes(spec, lbas)
+    seq = np.frombuffer(bytes.fromhex(spec), np.uint8)
+    frame, column = bd_layout()
+    run = frame * 155 + column + column // 38
+    return np.broadcast_to(seq[run[np.asarray(lbas) % BD_SECTORS] % len(seq)], (len(lbas), dvd.SECTOR_BYTES)).copy()
+
+
+def _sample(design, u, v, bit_mm, lba0, count, correction=None, media="dvd"):
+    """Design value at every grid-selected byte group (False / 0 outside); every byte on a Blu-ray."""
+    if media == "bd":
+        return _bd_sample(design, u, v, bit_mm, lba0, count, correction)
+    bits, group_bits = sector_bits(media, group_bytes(design, media))
+    # Keep coordinate arrays small without changing the writer's chunks
+    # (which also seed the random lead-in). A custom correction may expect
+    # the whole array, so only split the built-in pointwise calculations.
+    rows = 32768 // len(group_bits)
+    if correction is not None and type(correction) not in (Correction, SplineCorrection):
+        rows = max(count, 1)
+    samples = np.empty((count, len(group_bits)), design.dtype)
+    for start in range(0, count, rows):
+        lbas = np.arange(lba0 + start, lba0 + min(start + rows, count))
+        n = lbas[:, None].astype(np.float64) * bits + group_bits[None, :]
+        samples[start:start + rows] = _pick(design, *_design_polar(u, v, bit_mm, n, correction))
+    return samples
 
 
 def _textures(design: np.ndarray, dark: str, light: str, textures):
@@ -305,6 +419,13 @@ def _textures(design: np.ndarray, dark: str, light: str, textures):
 
 def _sector_q(design, texs, u, v, bit_mm, lba0, count, correction, media="dvd"):
     lbas = np.arange(lba0, lba0 + count)
+    if media == "bd":
+        labels = _sample(design, u, v, bit_mm, lba0, count, correction, media)
+        labels = labels.astype(np.uint8) if labels.dtype == bool else labels
+        if all(len(t) == 2 for t in texs):
+            return np.array([bytes.fromhex(t)[0] for t in texs], dtype=np.uint8)[labels]
+        stack = np.stack([bd_texture_bytes(t, lbas) for t in texs])
+        return np.take_along_axis(stack, labels.astype(np.int64)[None], 0)[0]
     step = group_bytes(design, media)
     samples = _sample(design, u, v, bit_mm, lba0, count, correction, media)
     if all(len(t) == 2 for t in texs):
@@ -316,17 +437,50 @@ def _sector_q(design, texs, u, v, bit_mm, lba0, count, correction, media="dvd"):
         if step == 1:
             return groups
         return np.broadcast_to(groups[:, :, None], (*groups.shape, step)).copy().reshape(count, dvd.SECTOR_BYTES)
-    labels = np.repeat(samples.astype(np.int64),
-                       step, axis=1)
-    stack = np.stack([texture_bytes(t, lbas) for t in texs])
-    return np.take_along_axis(stack, labels[None], 0)[0]
+    # A repeating texture has the same phase at a given column in every
+    # sector. Gather whole groups from one sector per texture, then fill
+    # only the groups that actually call for random data.
+    table = np.stack([texture_bytes(spec, np.array([0]))[0] for spec in texs])
+    columns = dvd.SECTOR_BYTES // step
+    labels = samples.astype(np.int64, copy=False)
+    groups = table.reshape(len(texs), columns, step)[labels, np.arange(columns)].reshape(-1, step)
+    for i, spec in enumerate(texs):
+        if spec != "RND" and not spec.startswith("MIX:"):
+            continue
+        at = np.flatnonzero(labels == i)
+        # Bound the uint64 scratch space even in an all-random band.
+        offsets = np.uint64(lba0) * np.uint64(dvd.SECTOR_BYTES) + np.arange(step, dtype=np.uint64)
+        for start in range(0, len(at), 32768):
+            index = at[start:start + 32768]
+            groups[index] = _random_bytes(spec, index.astype(np.uint64)[:, None] * step + offsets)
+    return groups.reshape(count, dvd.SECTOR_BYTES)
 
 
-def _scramble_masks(media: str, lbas: np.ndarray) -> np.ndarray:
-    """The mask the drive will XOR into these sectors: DVD's preset table or Blu-ray's register."""
+# Physical sector of LBA 0 on a Blu-ray formatted with spare areas: after the inner spare area
+# (ISA0, 4096 clusters on a single layer). An unformatted BD-R or BD-RE starts at bd.DATA_START_PSN.
+BD_SPARE_START_PSN = 0x100000 + 4096 * 32
+
+
+def check_start_psn(start_psn: int) -> int:
+    """A Blu-ray's LBA 0 as a physical sector: a cluster start at or past 0x100000."""
+    if (isinstance(start_psn, bool) or not isinstance(start_psn, int) or start_psn < 0x100000
+            or start_psn % 32):
+        raise ValueError(f"the physical sector of LBA 0 must be a cluster start at or past 0x100000, "
+                         f"not {start_psn!r}")
+    return start_psn
+
+
+def _scramble_masks(media: str, lbas: np.ndarray, start_psn: int | None = None) -> np.ndarray:
+    """The mask the drive will XOR into these sectors: DVD's preset table or Blu-ray's register
+    (start_psn: the physical sector of a Blu-ray's LBA 0; None is the unspared 0x100000)."""
     if media == "bd":
         from . import bd
-        return bd.masks(lbas)
+        if start_psn is None:
+            return bd.masks(lbas)
+        # The register is seeded from the physical sector, so a later start is the same masks further on.
+        return bd.masks(np.asarray(lbas, dtype=np.int64) + (check_start_psn(start_psn) - bd.DATA_START_PSN))
+    if start_psn is not None:
+        raise ValueError("start_psn is the physical start of a Blu-ray's LBA 0; a DVD has none to choose")
     if media != "dvd":
         raise ValueError(f"no scrambler for {media!r}: a picture disc is dvd or bd")
     return dvd.MASKS[((lbas + dvd.DATA_START_PSN) >> 4) & 0xF]
@@ -359,6 +513,12 @@ def _job_init(job: dict) -> None:
 SHARED_DESIGN_BYTES = 64 << 20     # above this the workers read the design from one file, not a copy each
 
 
+def shared_design_size(sectors, design_bytes, *, count=None):
+    if sectors < PARALLEL_MIN_SECTORS or design_bytes <= SHARED_DESIGN_BYTES:
+        return 0
+    return design_bytes if (workers() if count is None else count) > 1 else 0
+
+
 def _job_chunk(span):
     """The recorded bytes of sectors a .. a+n as written to the file: the design (or random data below
     lead_lba, seeded by the chunk start), scrambled as the drive will scramble it."""
@@ -372,13 +532,13 @@ def _job_chunk(span):
             lo, hi = max(a, low), min(a+n, high)
             if lo < hi:
                 q = _sector_q(j['design'], j['texs'], j['u'], j['v'], j['bit_mm'], lo, hi-lo, j['correction'], j['media'])
-                data[lo-a:hi-a] = q ^ _scramble_masks(j['media'], np.arange(lo, hi))
+                data[lo-a:hi-a] = q ^ _scramble_masks(j['media'], np.arange(lo, hi), j.get('start_psn'))
         return a, n, data.tobytes()
     q = _sector_q(j["design"], j["texs"], j["u"], j["v"], j["bit_mm"], a, n, j["correction"], j["media"])
     if a < j["lead_lba"]:
         k = min(n, j["lead_lba"] - a)
         q[:k] = np.random.default_rng(a).integers(0, 256, (k, dvd.SECTOR_BYTES), dtype=np.uint8)
-    return a, n, (q ^ _scramble_masks(j["media"], np.arange(a, a + n))).tobytes()
+    return a, n, (q ^ _scramble_masks(j["media"], np.arange(a, a + n), j.get("start_psn"))).tobytes()
 
 
 def _job_chunk_to_file(span):
@@ -416,11 +576,11 @@ def _write_chunks(path: str, job: dict, spans, first_lba: int):
         f.truncate(total * dvd.SECTOR_BYTES)
     shared = {**job, "path": path, "first_lba": first_lba}
     design_file = None
-    if job["design"].nbytes > SHARED_DESIGN_BYTES:      # 576 MB at 5 um: once on disk, not once per worker
-        design_file = path + ".design.npy"
-        np.save(design_file, np.ascontiguousarray(job["design"]))
-        shared = {k: v for k, v in shared.items() if k != "design"} | {"design_file": design_file}
     try:
+        if shared_design_size(total, job["design"].nbytes, count=count):
+            design_file = path + ".design.npy"
+            np.save(design_file, np.ascontiguousarray(job["design"]))
+            shared = {k: v for k, v in shared.items() if k != "design"} | {"design_file": design_file}
         with ProcessPoolExecutor(max_workers=count, initializer=_job_init, initargs=(shared,)) as pool:
             for done in as_completed([pool.submit(_job_chunk_to_file, span) for span in spans]):
                 yield done.result()
@@ -435,11 +595,12 @@ def _write_chunks(path: str, job: dict, spans, first_lba: int):
 def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, total_sectors: int,
               dark: str = "A5", light: str = "B9", log=print, meta: dict | None = None, correction=None,
               textures=None, first_lba: int = 0, lead_lba: int = 0, media: str = "dvd",
-              disc_id=False, disc_id_code=None, file_layout=None) -> str:
+              disc_id=False, disc_id_code=None, file_layout=None, start_psn: int | None = None, iso_time=None) -> str:
     """With first_lba, the file holds only sectors first_lba.. for appending to a disc already written up to
     there; it then has no file system of its own. Sectors below lead_lba hold random data instead of the design:
     a GU70N in a USB case failed to write a picture from the first sector on, yet wrote textures after random data."""
     texs = _textures(design, dark, light, textures)
+    _scramble_masks(media, np.arange(1), start_psn)     # refuses a start that is not a Blu-ray cluster
     identity = None
     from . import discid
     if file_layout is not None:
@@ -468,6 +629,8 @@ def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, 
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     job = {"design": design, "texs": texs, "u": u, "v": v, "bit_mm": bit_nm * 1e-6, "correction": correction,
            "media": media, "lead_lba": lead_lba}
+    if start_psn is not None:
+        job["start_psn"] = start_psn
     if file_layout is not None:
         job['picture_lba'] = file_layout.picture_lba
     # Bound coordinate/label arrays to the old number of sample points per
@@ -485,11 +648,15 @@ def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, 
         from .discfiles import write_files
         file_hashes = write_files(path, file_layout, identity)
     elif not first_lba:
-        iso9660.add(path, total_sectors, "DISCPROBE_IMAGE", identity)
+        iso9660.add(path, total_sectors, "DISCPROBE_IMAGE", identity, when=iso_time)
     spec = {"kind": "dvd-picture", "media": media, "u": u, "v": v, "bit_nm": bit_nm,
             "total_sectors": total_sectors,
             "first_lba": first_lba, "lead_lba": lead_lba, "textures": texs, "cell_mm": cell_mm(design),
             "group_bytes": group_bytes(design, media), **(meta or {})}
+    if media == "bd":
+        from . import bd
+        spec.update(bd_mapping="ldc-interleave", bd_group_columns=bd_group_columns(design),
+                    bd_start_psn=f"0x{bd.DATA_START_PSN if start_psn is None else start_psn:X}")
     if file_layout is not None:
         spec['disc_files'] = file_layout.as_dict()
         spec['disc_files']['sha256'] = file_hashes
@@ -510,7 +677,8 @@ def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, 
 
 def verify_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, total_sectors: int,
                dark: str = "A5", light: str = "B9", samples: int = 300, seed: int = 3, correction=None,
-               textures=None, first_lba: int = 0, lead_lba: int = 0, media: str = "dvd", file_layout=None) -> list[str]:
+               textures=None, first_lba: int = 0, lead_lba: int = 0, media: str = "dvd", file_layout=None,
+               start_psn: int | None = None) -> list[str]:
     """Descramble random sectors and compare every byte with a recomputation from the design (past lead_lba)."""
     problems = []
     if os.path.getsize(path) != (total_sectors - first_lba) * dvd.SECTOR_BYTES:
@@ -526,7 +694,7 @@ def verify_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float,
             if lba in reserved:
                 continue
             f.seek((int(lba) - first_lba) * dvd.SECTOR_BYTES)
-            rec = np.frombuffer(f.read(dvd.SECTOR_BYTES), dtype=np.uint8) ^ _scramble_masks(media, np.array([int(lba)]))[0]
+            rec = np.frombuffer(f.read(dvd.SECTOR_BYTES), dtype=np.uint8) ^ _scramble_masks(media, np.array([int(lba)]), start_psn)[0]
             want = _sector_q(design, texs, u, v, bit_nm * 1e-6, int(lba), 1, correction, media)[0]
             if not np.array_equal(rec, want):
                 problems.append(f"LBA {lba} differs from the design")

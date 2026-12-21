@@ -105,6 +105,7 @@ def _gauss_newton(data, u, v, c, layout, sigma_d, fit_uv=True, iters=12):
         cols = list(range(3 + m)) if fit_uv else [2] + list(range(3, 3 + m))
         Jc = J[:, cols]
         scale = np.sqrt((Jc ** 2).sum(axis=0))
+        scale = np.where(scale > 0, scale, 1.0)
         step, *_ = np.linalg.lstsq(Jc / scale, r, rcond=None)
         step = step / scale
         full = np.zeros(3 + m)
@@ -154,7 +155,14 @@ def fine_fit(bands: list[dict], u, v, layout: CalLayout):
         chi2 = float(sum(np.sum((r / sigma_d) ** 2) for r in res))
         dof = max(1, sum(len(r) for r in res) - 3)
         sc = np.sqrt((J ** 2).sum(axis=0))
-        cov = (np.linalg.inv((J / sc).T @ (J / sc)) / np.outer(sc, sc))[:2, :2] * max(1.0, chi2 / dof)
+        sc = np.where(sc > 0, sc, 1.0)
+        normal = (J / sc).T @ (J / sc)
+        if np.linalg.matrix_rank(normal) < normal.shape[0]:
+            # A rank-deficient normal matrix leaves some parameters unconstrained.
+            # There is no meaningful covariance to report; callers must show it as unavailable.
+            cov = None
+        else:
+            cov = (np.linalg.inv(normal) / np.outer(sc, sc))[:2, :2] * max(1.0, chi2 / dof)
     else:
         res = [_wrap(d["delta"] - _model(d["n"], d["s"], u, v, layout) - c) for d in data]
     for d, rr in zip(data, res):
@@ -308,6 +316,20 @@ def analyse(path: str | None, layout: CalLayout, out_dir: str, dpi: float | None
     return summary
 
 
+def _sigma_from_variance(value) -> float | None:
+    """The standard deviation, or None when the value is not a usable variance.
+
+    A negative or NaN diagonal means the covariance is invalid, not that the
+    uncertainty is zero: callers omit the field instead of publishing 0.
+    """
+    if value is None:
+        return None
+    value = float(value)
+    if not math.isfinite(value) or value <= 0:
+        return None
+    return math.sqrt(value)
+
+
 def _report(u, v, cov, coarse, layout: CalLayout, n_of_r) -> dict:
     b_nm = layout.bit_nm
     out = {"u": u, "v": v, "coarse_u": coarse[0], "coarse_v": coarse[1],
@@ -335,9 +357,15 @@ def _report(u, v, cov, coarse, layout: CalLayout, n_of_r) -> dict:
         g_hi = np.array(_dtheta(n_hi, u, v))
         g_lo = np.array(_dtheta(n_lo, u, v))
         g = g_hi - g_lo
-        out["angle_sigma_deg"] = math.degrees(math.sqrt(float(g @ cov[:2, :2] @ g)))
-        out["u_sigma"] = math.sqrt(cov[0, 0])
-        out["v_sigma"] = math.sqrt(cov[1, 1])
+        u_sigma = _sigma_from_variance(cov[0, 0])
+        v_sigma = _sigma_from_variance(cov[1, 1])
+        angle_sigma = _sigma_from_variance(float(g @ cov[:2, :2] @ g))
+        if u_sigma is not None:
+            out["u_sigma"] = u_sigma
+        if v_sigma is not None:
+            out["v_sigma"] = v_sigma
+        if angle_sigma is not None:
+            out["angle_sigma_deg"] = math.degrees(angle_sigma)
     return out
 
 

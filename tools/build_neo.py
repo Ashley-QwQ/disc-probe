@@ -62,7 +62,7 @@ CPU_HELPERS = ('x1280p-a', 'x1280p-b', 'x1280p-c', 'xlocal-a', 'xlocal-b', 'xgla
 NEO_REQUIRED = ('README.md', 'README.zh.md', 'SCHEMA.md', 'PROVENANCE.json', 'LICENSE')
 HEAVY = ('runs', 'top', 'seeds', 'options', 'prior_domain_runs', 'proofs')
 REFINE_HOSTS = ('x79', 'lab1280p')
-VERSION = '1.0.0.0-alpha'
+VERSION = '1.0.0'
 
 
 def allowed(path):
@@ -817,8 +817,10 @@ def render(template, values):
     return text
 
 
-# Links follow the release, not main: the tag must be exactly the one published (release notes use v[VERSION]).
-DP_DOC_BASE = f'https://github.com/Ashley-QwQ/disc-probe/blob/v{VERSION}/'
+# Links follow a Disc Probe release, not main. Disc Neo has its own version, so the tag is named here: it must exist
+# before the pack is published.
+DP_DOC_TAG = 'v1.0.1'
+DP_DOC_BASE = f'https://github.com/Ashley-QwQ/disc-probe/blob/{DP_DOC_TAG}/'
 DP_DOCS = {
     'COLOUR_EN': ('docs/colour.md', 'In the web app'),
     'COLOUR_ZH': ('docs/colour.zh.md', '在网页里做'),

@@ -1,14 +1,19 @@
-.burn-stop { width:min(420px,80vw); padding:16px; background:var(--paper); border:1px solid var(--rule-strong); border-radius:4px; }
+.burn-stop { width:min(420px,80vw); padding:16px; background:var(--paper); border:1px solid var(--rule-strong); border-radius:var(--radius); }
 .job:has(.burn-stop) { position:relative; }
 .job > .burn-stop { position:absolute; bottom:calc(100% + 16px); right:0; z-index:20; }   /* above the bar: the progress stays in view */
-.burn-stop-risk { margin:0 0 16px; color:var(--burn-danger); font-weight:700; animation:burn-stop-risk 1.2s ease-in-out infinite; }
+/* The risk is read in full, so its words never fade: it stays solid red, and a frame round it pulses twice as it
+   appears (design review 26, 2026-12-14). The outline takes no layout, inside the card's padding. */
+.burn-stop-risk { margin:0 0 16px; color:var(--burn-danger); font-weight:700; border-radius:2px;
+  outline:2px solid transparent; outline-offset:5px; animation:burn-stop-risk 520ms ease-in-out 2; }
 .burn-stop-keep { margin-top:12px; }
 /* Locked: the countdown sits on the knob in large digits; only the caption fades, not the number. */
 .burn-stop-locked .kit-slide-track[data-disabled="true"] { opacity:1; }
+.burn-stop .kit-slide-label { transition:opacity 180ms ease-out; }   /* unlocking: the caption comes back, nothing else moves */
 .burn-stop-locked .kit-slide-track[data-disabled="true"] .kit-slide-label { opacity:.45; }
 .burn-stop-locked .kit-slide-knob { border-color:var(--burn-danger); }
 .burn-stop-count { font:800 28px/1 var(--font); font-stretch:112%; font-variant-numeric:tabular-nums; color:var(--burn-danger); }
 .job-cancel:not(.btn-icon) { width:auto; white-space:nowrap; padding-inline:16px; }
-@keyframes burn-stop-risk { 50% { opacity:.6; } }
-@media (prefers-reduced-motion:reduce) { .burn-stop-risk { animation:none; } }
+@keyframes burn-stop-risk { 50% { outline-color:var(--burn-danger); } }
+@media (prefers-reduced-motion:reduce) { .burn-stop-risk { animation:none; } .burn-stop .kit-slide-label { transition:none; } }
 :root[data-motion="off"] .burn-stop-risk { animation:none; }
+:root[data-motion="off"] .burn-stop .kit-slide-label { transition:none; }

@@ -1,6 +1,7 @@
 import { observeActivity } from "./kit/shared.js";
 import { lastDiscCheck, lobbyDrive, lobbyStatus } from "./lobby-state.js";
 import { rugGreeting, nextLocalDayDelay } from "./lobby-weekday.js";
+import { SCENE_IN, SCENE_OUT, SCENE_LEAD } from "./scene-time.mjs";
 
 // The lobby: a corner desk with four things on it (docs/goals/gui-outline.md 3.0, art/desk NOTES "Lobby v3").
 //
@@ -165,9 +166,9 @@ function fitLabel(n, i) {
 function hover(key, on) {
   const t = M.targets[key];
   on ||= L.root.querySelector(`.lb-hit[data-target="${key}"]`) === document.activeElement;
-  if (on && key === "newplan") import("./newplan.js").then((m) => m.prepare(api)).catch(() => {});   // ready before the click
-  if (on && key === "filebox") import("./pastworks.js").then((m) => m.prepare(api)).catch(() => {});
-  if (on && key === "faxnews") import("./faxnews.js").then((m) => m.prepare(api)).catch(() => {});
+  if (on && key === "newplan") loadModule("./newplan.js", import.meta.url, {quiet: true}).then((m) => m.prepare(api)).catch(() => {});   // ready before the click
+  if (on && key === "filebox") loadModule("./pastworks.js", import.meta.url, {quiet: true}).then((m) => m.prepare(api)).catch(() => {});
+  if (on && key === "faxnews") loadModule("./faxnews.js", import.meta.url, {quiet: true}).then((m) => m.prepare(api)).catch(() => {});
   if (t.layer !== "base") L.layer[t.layer]?.classList.toggle("lift", on);
   if (key === "lamp") L.root.classList.toggle("lamp-hot", on);
   L.root.querySelectorAll(`[data-target="${key}"]`).forEach((n) => n.classList.toggle("hot", on));
@@ -187,14 +188,19 @@ export function driveTarget(from) {
   return { x: r0.left + r0.width / 2 - 63.5 * k, y: r0.top + r0.height / 2 + 31.5 * k, diameter: 250 * k };
 }
 // Shared by the drive and letter-tray entrances. The origin is measured before anything moves.
-export function pushLobby(p, reverse = false) {
+// duration: the drive's entrance pushes in shorter, its top view taking over on the same timeline (newplan.js).
+// The labels printed on the objects fade in the first half, so the old page's words never sit under the new.
+export function pushLobby(p, reverse = false, { duration = reverse ? SCENE_OUT : SCENE_IN } = {}) {
   const lobby = document.getElementById("lobby"), art = document.getElementById("lobby-art"), greet = lobby.querySelector(".lobby-greet");
   lobby.classList.add("leaving"); art.style.transformOrigin = p.origin;
   paintTheme();
   const frames = [{ transform: "none" }, { transform: p.to }], fade = [{ opacity: 1 }, { opacity: 0 }];
-  const a = art.animate(reverse ? frames.reverse() : frames, { duration: 560, easing: reverse ? "cubic-bezier(.2, .8, .2, 1)" : "cubic-bezier(.5, 0, .6, 1)", fill: "forwards" });
-  const g = greet?.animate(reverse ? fade.reverse() : fade, { duration: reverse ? 400 : 200, fill: "forwards" });
-  const anims = [a, g].filter(Boolean);
+  const a = art.animate(reverse ? frames.reverse() : frames, { duration, easing: reverse ? "cubic-bezier(.2, .8, .2, 1)" : "cubic-bezier(.5, 0, .6, 1)", fill: "forwards" });
+  const g = greet?.animate(reverse ? fade.reverse() : fade, { duration: Math.min(reverse ? 400 : 200, duration), fill: "forwards" });
+  const words = [{ opacity: 1 }, { opacity: 0, offset: .5 }, { opacity: 0 }];
+  const labels = [...lobby.querySelectorAll(".lb-label:not(.lb-rug-greeting)")]
+    .map(n => n.animate(reverse ? [...words].reverse() : words, { duration, fill: "forwards" }));
+  const anims = [a, g, ...labels].filter(Boolean);
   return { anims, finished: a.finished, done() { anims.forEach(anim => anim.cancel()); art.style.transformOrigin = ""; lobby.classList.remove("leaving"); } };
 }
 function act(key) {
@@ -202,12 +208,12 @@ function act(key) {
   if (key === "screen") { openTerminal(); return; }
   const hit = L.root.querySelector(`.lb-hit[data-target="${key}"]`);
   if (key === "faxnews") {                 // the news fax (faxnews.js, prototype)
-    import("./faxnews.js").then((m) => m.start(api, { from: hit })).catch((e) => { console.error("fax", e); toast(T().soon); });
+    loadModule("./faxnews.js", import.meta.url).then((m) => m.start(api, { from: hit })).catch((e) => { console.error("fax", e); if (e.code !== "module_load_failed") toast(T().soon); });
     return;
   }
-  if (key === "parcel") { import("./faxnews.js").then((m) => m.openParcel(api, hit)).catch(() => {}); return; }
+  if (key === "parcel") { loadModule("./faxnews.js", import.meta.url).then((m) => m.openParcel(api, hit)).catch(() => {}); return; }
   if (key === "fax") {                     // the letter tray: DIS presets in and out (presetio.js; hidden on an old server)
-    import("./presetio.js").then((m) => { if (!m.open(document.activeElement)) toast(T().soon); }).catch(() => toast(T().soon));
+    loadModule("./presetio.js", import.meta.url).then((m) => { if (!m.open(document.activeElement)) toast(T().soon); }).catch((e) => { if (e.code !== "module_load_failed") toast(T().soon); });
     return;
   }
   toast(T().soon);
@@ -230,10 +236,10 @@ function paintParcel(arrived = true) {
 // the monitor: its screen lights up (the baked screen_on layer, when the art has it), then the terminal
 // slides down; closing it turns the screen off again
 async function openTerminal() {
-  const term = await import("./terminal.js");
+  const term = await loadModule("./terminal.js", import.meta.url);
   if (term.isOpen()) return;
   lightScreen(true);
-  await new Promise((r) => setTimeout(r, api.reduce ? 0 : 320));
+  await new Promise((r) => setTimeout(r, api.reduce ? 0 : SCENE_LEAD));   // the screen is lit; the window follows at once
   term.open(api, { closed: () => lightScreen(false) });
 }
 function lightScreen(on) {
@@ -242,8 +248,10 @@ function lightScreen(on) {
   paintTheme();
 }
 function toast(text) {
-  L.toast.textContent = text; L.toast.classList.add("on");
-  clearTimeout(L.toastT); L.toastT = setTimeout(() => L.toast.classList.remove("on"), 2200);
+  L.toast.classList.add("on");
+  clearTimeout(L.toastT);
+  if (errorToast(L.toast,text,api.lang(),() => L.toast.classList.remove("on")))
+    L.toastT = setTimeout(() => L.toast.classList.remove("on"), 2200);
 }
 function paintTheme() {
   if (!M) return;
@@ -300,6 +308,7 @@ function fit() {
   const [W, H] = M.size, vw = innerWidth, vh = innerHeight;
   const k = Math.min(vw / W, vh / H) * (vw < 720 ? 1.25 : 1);
   L.k = k;
+  L.world.style.setProperty("--lift", `${(-8 / k).toFixed(2)}px`);   // a hovered object rises 8 screen px (lobby.css)
   L.world.style.transform = `translate(${((vw - W * k) / 2).toFixed(1)}px, ${((vh - H * k) / 2).toFixed(1)}px) scale(${k.toFixed(5)})`;
 }
 
@@ -392,14 +401,15 @@ export async function init(homeApi) {
   L = { root: sec, art: $("lobby-art"), hello: $("lobby-hello"), recent: $("lobby-recent"), toast: document.createElement("div") };
   L.toast.className = "lb-toast"; L.toast.setAttribute("role", "status");
   sec.append(L.toast);
+  loadModule("./import-data.js", import.meta.url, {quiet: true}).then(module => module.init(api, sec)).catch(() => {});
   // Own this entry in capture phase: index.html's old file-picker listener stays dormant.
   // The same native button answers the printed label/hotspot and the lobby keyboard path.
   $("lobby-open").addEventListener("click", async (e) => {
     e.preventDefault(); e.stopImmediatePropagation();
     if (root.dataset.mode === "pastworks") return;
     const button = $("lobby-open"); button.setAttribute("aria-busy", "true");
-    try { await (await import("./pastworks.js")).start(api, { from: button }); }
-    catch (error) { console.error("past works", error); toast(api.lang() === "en" ? "Could not open past works. Try again." : "没能打开往期作品，请重试。"); }
+    try { await (await loadModule("./pastworks.js", import.meta.url)).start(api, { from: button }); }
+    catch (error) { console.error("past works", error); toast(explain(error,api.lang(),{fallback:{text:api.lang() === "en" ? "Could not open past works." : "没能打开往期作品。"}})); }
     finally { button.removeAttribute("aria-busy"); }
   }, { capture: true });
   paintHello();
@@ -437,9 +447,11 @@ export async function init(homeApi) {
     }
   });
   const prepareNew = () => {
-    if (!root.dataset.mode && root.dataset.home === "lobby") import("./newplan.js").then(m => m.prepare(api)).catch(() => {});
+    if (!root.dataset.mode && root.dataset.home === "lobby") loadModule("./newplan.js", import.meta.url, {quiet: true}).then(m => m.prepare(api)).catch(() => {});
   };
   $("next")?.addEventListener("pointerenter", prepareNew);
   $("next")?.addEventListener("focus", prepareNew);
 }
 export const relabel = () => words();
+import {errorToast, explain} from './kit/errors.mjs';
+import {loadModule} from "./kit/load-module.mjs";

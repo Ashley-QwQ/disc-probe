@@ -227,6 +227,17 @@ try {
     })()`);
     assert.ok(rows[0].height>0 && rows[0].bottom+3<=rows[1].top && rows[1].bottom<rows[2].top);
     assert.ok(rows[3].left>=0 && rows[3].right<=390);
+    // A wrapped lamp status changes the dock height without changing the work.
+    // Refitting must not discard the just-completed frame and start it over.
+    await run("window.fixtureLanguage = 'zh'");
+    await select('lamp');
+    await until('actions.editor.lamp?.stats.some(f => f.fine)', 1200);
+    await frame();
+    const revision = await run('actions.editor.revision');
+    await run("actions.editor.h.dom().viewDock.style.paddingTop = '24px'");
+    await frame();
+    assert.equal(await run('actions.editor.revision'), revision);
+    await until('actions.editor.lamp.phase === "ready"', 1200);
   }
   for (const [width, height] of dimensions) {
     const size = `${width}x${height}`;
@@ -326,6 +337,51 @@ try {
       measurements.push({ name: size + ' manual fine grid', ...sample });
       await run(`dispatchEvent(new KeyboardEvent('keydown', { key: '0' }))`);
       await measure(size + ' fine grid reset');
+      // A steady zoom scales the last painting under a sharp selection frame, then paints once it stops.
+      for (const view of ['proj', 'burn', 'lamp']) {
+        await run(`dispatchEvent(new KeyboardEvent('keydown', { key: '0' }))`);
+        await run(`actions.state().tool = 'move'; actions.state().selected = actions.state().layers[0].id`);
+        await select(view);
+        await pause(200);                                              // the last zoom is over
+        await frame();
+        const seen = await run(`(async () => {
+          const { canvas, frame, surface } = actions.editor.h.dom(), v = actions.editor.h.view();
+          const stage = surface.getBoundingClientRect(), x = stage.x + v.cx, y = stage.y + v.cy;
+          const next = () => new Promise(requestAnimationFrame);
+          const step = async delta => {
+            canvas.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: delta, clientX: x, clientY: y, cancelable: true }));
+            await next();
+          };
+          const copper = () => {                                         // the frame's own width, on screen
+            const g = frame.getContext('2d'), L = actions.state().layers[0];
+            const half = L.width / 2 * v.s, row = Math.round(v.cy + L.y * v.s);
+            const left = Math.round((v.cx + L.x * v.s - half) * v.dpr);
+            const line = g.getImageData(left - 6, Math.round(row * v.dpr) - 20, 12, 1).data;
+            return Array.from({ length: 12 }, (_, i) => line[i * 4 + 3] > 40).filter(Boolean).length;
+          };
+          const clean = canvas.getContext('2d'), raw = clean.clearRect;
+          let paints = 0;
+          clean.clearRect = function (...args) { paints++; return raw.apply(this, args); };
+          const scaled = [], widths = [];
+          for (let i = 0; i < 12; i++) { await step(-5); scaled.push(!!canvas.style.transform); widths.push(copper()); }
+          const during = paints, total = v.s;
+          await new Promise(done => setTimeout(done, 260)); await next();
+          const settled = { transform: canvas.style.transform, paints };
+          for (let i = 0; i < 40; i++) await step(-5);                   // far enough to need a fresh painting on the way
+          const refreshed = paints - settled.paints;
+          await new Promise(done => setTimeout(done, 260)); await next();
+          delete clean.clearRect;
+          return { scaled, widths, during, settled, refreshed, total, hidden: frame.hidden, frame: frame.style.transform };
+        })()`);
+        assert.equal(seen.scaled[0], view === 'burn', view + ': the first step is painted, but for the burn view');
+        assert.ok(seen.scaled.slice(2).every(Boolean), view + ': a steady zoom is scaled ' + JSON.stringify(seen));
+        assert.ok(seen.during <= 2, view + ': no painting per step ' + seen.during);
+        assert.ok(seen.widths.every(w => w >= 1 && w <= 3), view + ': the frame keeps its line width ' + seen.widths);
+        assert.deepEqual([seen.settled.transform, seen.hidden, seen.frame], ['', false, '']);
+        assert.ok(seen.settled.paints > seen.during, view + ': painted again after the zoom');
+        assert.ok(seen.refreshed >= 2 && seen.refreshed <= 12, view + ': long zooms are refreshed ' + seen.refreshed);
+      }
+      await run(`dispatchEvent(new KeyboardEvent('keydown', { key: '0' }))`);
     }
   }
   assert.deepEqual(errors, []);

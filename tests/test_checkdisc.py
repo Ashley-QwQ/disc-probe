@@ -11,6 +11,7 @@ from discprobe import checkdisc, imagedisc, webui
 from discprobe.__main__ import main
 from discprobe.geo import CD_AUDIO_RANGE, Ladder
 from discprobe.sim import SimDrive
+from tools.audit_colour_solver import hash_iso
 
 
 @pytest.fixture(scope='module')
@@ -43,10 +44,10 @@ def geo(tmp_path, media='dvd', intervals=None, last=127):
     return path, fit
 
 
-@pytest.mark.parametrize('media', ['cd', 'bd'])
-def test_refuse_other_media(tmp_path, media):
+@pytest.mark.parametrize('media, message', [('cd', 'add --media cd'), ('bd', 'Use DVD geometry')])
+def test_refuse_other_media(tmp_path, media, message):
     path, _ = geo(tmp_path, media)
-    with pytest.raises(SystemExit, match='DVD only'):
+    with pytest.raises(SystemExit, match=message):
         main(['checkdisc', '--geo', str(path)])
     assert not list(tmp_path.glob('*.iso'))
 
@@ -86,6 +87,7 @@ def test_small_iso_cli(tmp_path, monkeypatch, target, explicit, capsys):
     assert spec['geometry_from'] == str(path.resolve()) and spec['u'] == fit['u']
     assert spec['design'] == 'pcal round2' and spec['lead_lba'] == 0
     assert spec['textures'] == list(checkdisc.TEXTURES)
+    assert hash_iso(output)['without_dates'] == '0663d2c1a55d2f9b538c58f84877b3bb496230acccf19429029ea5142c1f4128'
     assert imagedisc.verify_iso(str(output), target, fit['u'], fit['v'], fit['bit_nm_assumed'],
                                128, textures=checkdisc.TEXTURES, samples=300) == []
     assert 'After burning, photograph it' in capsys.readouterr().out
@@ -113,9 +115,13 @@ def test_webui_whitelist(tmp_path):
         geo='geo-run', output='check.iso', sectors=128, work='w-20261113-123456-abcd', disc_code='PCAL-C 4-02')),
         tmp_path.resolve(), [])
     assert drive is None and '--drive' not in argv and '--media' not in argv
-    assert argv[argv.index('--disc-code')+1] == 'PCAL-C 4-02'
-    for payload in (dict(action='checkdisc', media='cd'), dict(action='checkdisc', media='bd'),
+    assert '--disc-code=PCAL-C 4-02' in argv
+    argv, drive = webui.command(dict(action='checkdisc', media='cd', args=dict(geo='geo-run', output='cd.iso')),
+                                 tmp_path.resolve(), [])
+    assert drive is None and ('--media=cd' in argv or argv[argv.index('--media')+1] == 'cd')
+    for payload in (dict(action='checkdisc', media='bd'),
                     dict(action='checkdisc', args={}),
+                    dict(action='checkdisc', media='cd', args=dict(geo='g', correction='elsewhere.json')),
                     dict(action='checkdisc', args=dict(geo='g', no_photo_l=True))):
         with pytest.raises(webui.APIError):
             webui.command(payload, tmp_path.resolve(), [])
@@ -139,3 +145,58 @@ def test_default_geo_ranges(media, audio, fractions):
     last, block = ladder.tp.last_lba, ladder.block
     assert ladder.ranges == [(int(last*fractions[0])//block*block,
                               int(last*fractions[1])//block*block)]
+
+
+def test_refuse_imported_dis_preset(tmp_path):
+    # An imported preset has u and v but no geo run for the photos, and its pitch terms would be dropped.
+    path, fit = geo(tmp_path)
+    fit.update(model='dis_import', image_compatible=True)
+    path.write_text(json.dumps(dict(fit=fit, preset={'id': 'x'}, setup=dict(last_lba=127))))
+    with pytest.raises(SystemExit, match='DiscImageStudio') as caught:
+        main(['checkdisc', '--geo', str(path), '--sectors', '128'])
+    assert '/ A check disc cannot be made' in str(caught.value)
+    assert not list(tmp_path.glob('**/*.iso'))
+
+
+def _bent(tmp_path, status=None, write=True):
+    from scipy.interpolate import make_interp_spline
+    path, fit = geo(tmp_path)
+    radii = np.linspace(24, 58, 18)
+    spline = make_interp_spline(radii, 2 * np.sin(2 * np.pi * (radii - 24) / 34), k=3)
+    if write:
+        (tmp_path/'correction.json').write_text(json.dumps(dict(
+            kind='angle-correction', radius_valid_mm=[24, 58],
+            spline=dict(t=spline.t.tolist(), c=spline.c.tolist(), k=3))))
+    fit.update(correction_file='correction.json', **({'completion_status': status} if status else {}))
+    path.write_text(json.dumps(dict(fit=fit, setup=dict(last_lba=127))))
+    return path
+
+
+def test_automatic_correction_lays_out_the_check_disc(tmp_path, monkeypatch, target, capsys):
+    # A bent disc's check disc must carry the same correction image will use, or its photos see the bend
+    # (shape_not_1_over_r) and L counts it twice (Disc Lab S curve, 2026-12-05).
+    from discprobe import guide
+    monkeypatch.setattr(guide, 'optical_drives', lambda: [])
+    monkeypatch.setenv('DISCPROBE_WORKERS', '1')
+    monkeypatch.setattr(checkdisc, 'build_design', lambda: target)
+    seen = []
+    write_iso, verify_iso = imagedisc.write_iso, imagedisc.verify_iso
+    monkeypatch.setattr(imagedisc, 'write_iso', lambda *a, **k: seen.append(('write', k.get('correction'))) or write_iso(*a, **k))
+    monkeypatch.setattr(imagedisc, 'verify_iso', lambda *a, **k: seen.append(('verify', k.get('correction'))) or verify_iso(*a, **k))
+    path = _bent(tmp_path)
+    output = tmp_path/'check.iso'
+    main(['checkdisc', '--geo', str(path), '--output', str(output)])
+    assert [kind for kind, _ in seen] == ['write', 'verify'] and all(c is not None for _, c in seen)
+    spec = json.loads(output.with_suffix('.image.json').read_text())
+    assert spec['correction'] == str((tmp_path/'correction.json').resolve())
+    assert abs(float(seen[0][1](32.5)) - 2) < .05   # the bend's peak, as image would apply it
+    assert 'Using the automatic angle correction' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('status, write, message', [('correction_unvalidated', True, 'failed independent validation'),
+                                                     (None, False, 'correction is missing')])
+def test_check_disc_refuses_an_unusable_correction(tmp_path, status, write, message):
+    path = _bent(tmp_path, status, write)
+    with pytest.raises(SystemExit, match=message):
+        main(['checkdisc', '--geo', str(path), '--output', str(tmp_path/'check.iso')])
+    assert not list(tmp_path.glob('*.iso'))

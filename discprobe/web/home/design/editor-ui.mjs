@@ -1,33 +1,58 @@
 import { isActionEnter } from "../kit/shared.js";
 import * as O from './editor-ops.mjs';
+import {tone as toneOf} from './tone.mjs';
 import {controls,TOOL_KEYS} from './editor-controls.mjs';
-import {materialPose,identityRGB} from './editor-materials.mjs';
+import {EFFECT_MAX_MM, MAX_FILLS, MAX_PATTERN_ANGLE, MAX_PATTERN_PITCH, MAX_SELECTIONS,
+  MIN_PATTERN_PITCH, fillCount, fillInputError, keptSelections, limitWords} from './work-limits.mjs';
+import {materialPose,identityRGB,identityPixels} from './editor-materials.mjs';
+import {burnDocument,hasColourPicture,TEXTURES} from './export-rules.mjs';
 import {held,visible} from './editor-texlib.mjs';
 import {LampPreview} from './editor-lamp.mjs';
 import {ColourPreview} from './colour-preview.mjs';
 import {lampPose} from './lamp-pose.mjs';
 import {LampControls} from './lamp-controls.mjs';
 import {ExactView} from './exact-view.mjs';
-import {decodeSet,setKey,rigScene,rigLabel,rigWords,needsCustom,customMM,flashMM,example} from './editor-rig.mjs';
+import {decodeSet,setKey,rigScene,rigLabel,rigWords,needsCustom,legacyDistance,flashMM,example} from './editor-rig.mjs';
 import directionArrow from './direction-arrow.json' with {type:'json'};
 
 const WORDS={
-  zh:{selection:'选区',rectangle:'矩形选区',lasso:'套索',ring:'圆环',sector:'扇形',colour:'按颜色',shape:'简单形状',rectangleShape:'矩形',ellipse:'椭圆',polygon:'多边形',line:'直线',pen:'手绘',materials:'材质',model:'仅预览实验：颜色是模型预测，没有照片验证。刻录默认按黑白刻，上了颜色、彩色图案和特效的地方刻成深色。',target:'填充对象',layer:'当前图层',mask:'当前选区',material:'单材质',pattern:'图案填充',effect:'特效',diamond:'菱格',dots:'点阵',stripes:'条纹',cartesian:'直角坐标',polar:'绕盘心',inner:'内半径',outer:'外半径',start:'起始角',end:'结束角',tolerance:'颜色容差',contiguous:'只选相连部分',apply:'建立选区',clear:'取消选区',name:'选区名称',saveMask:'保存命名选区',restore:'恢复选区',removeMask:'删除选区',hint:'Shift 加 · Alt 减 · Shift+Alt 交',snap:'吸附盘心和半径尺',rename:'重命名图层',up:'上移图层',down:'下移图层',remove:'删除图层',pitch:'间距 mm',size:'线宽 / 点径 mm',angle:'旋转 °',fill:'应用填充',flow:'流光',ox:'O/X 切换',merge:'两点合成环',sync:'整片同时亮',y1:'手机起点 mm',y2:'手机终点 mm',history:'选区和填充均可撤销',none:'先选图层或建立选区',swatch:'筛选材质：周期或纹理',details:'材质详情',empty:'没有匹配的材质',draw:'拖动绘制，多边形松手闭合。画布上用方向键移动、空格起笔、Enter 完成。',operation:'选区运算',replace:'替换',add:'相加',subtract:'相减',intersect:'相交',radiusNote:'选区蒙版 0.2 mm；刻录格子 20 / 10 / 5 µm。',gesture:'拖动选取；也可填写数值',choose:'选区记录',layerName:'图层名称',opacity:'不透明度',busy:'正在合成…',toneH:'影调',dither:'抖动方式',modes:{'floyd-steinberg':'误差扩散','blue-noise':'蓝噪声',ordered:'有序',clustered:'网点',threshold:'不抖动'},strength:'抖动强度',brightness:'亮度',contrast:'对比度',highlights:'高光',shadows:'阴影',toneReset:'恢复默认',toneNote:um=>`灰度在 ${um} µm 刻录格子上抖动成深浅两种纹理。放大到 100% 以上，画布上就是刻进去的那些格子。`},
-  en:{selection:'Selection',rectangle:'Rectangle selection',lasso:'Lasso',ring:'Ring',sector:'Sector',colour:'By colour',shape:'Basic shapes',rectangleShape:'Rectangle',ellipse:'Ellipse',polygon:'Polygon',line:'Line',pen:'Freehand',materials:'Materials',model:'Preview experiment only: the colours are a model prediction, not checked against photos. The burn is black and white by default; coloured, colour-patterned and effect areas burn dark.',target:'Fill target',layer:'Selected layer',mask:'Active selection',material:'Single material',pattern:'Pattern fill',effect:'Effect',diamond:'Diamond grid',dots:'Dot matrix',stripes:'Stripes',cartesian:'Cartesian',polar:'Around disc',inner:'Inner radius',outer:'Outer radius',start:'Start angle',end:'End angle',tolerance:'Colour tolerance',contiguous:'Contiguous only',apply:'Create selection',clear:'Clear selection',name:'Selection name',saveMask:'Save named selection',restore:'Restore selection',removeMask:'Delete selection',hint:'Shift adds · Alt subtracts · Shift+Alt intersects',snap:'Snap to centre and radius ruler',rename:'Rename layer',up:'Raise layer',down:'Lower layer',remove:'Delete layer',pitch:'Pitch mm',size:'Width / diameter mm',angle:'Rotation °',fill:'Apply fill',flow:'Flowing band',ox:'O/X switch',merge:'Two spots into ring',sync:'Whole area at once',y1:'Phone start mm',y2:'Phone end mm',history:'Selections and fills can be undone',none:'Select a layer or create a selection first',swatch:'Filter: period or texture',details:'Material details',empty:'No matching materials',draw:'Drag to draw; polygons close on release. On canvas: arrows move, Space starts, Enter finishes.',operation:'Mask operation',replace:'Replace',add:'Add',subtract:'Subtract',intersect:'Intersect',radiusNote:'Selection masks: 0.2 mm; burn cells: 20 / 10 / 5 µm.',gesture:'Drag to select, or enter values',choose:'Saved selections',layerName:'Layer name',opacity:'Opacity',busy:'Composing…',toneH:'Tone',dither:'Dither',modes:{'floyd-steinberg':'Error diffusion','blue-noise':'Blue noise',ordered:'Ordered',clustered:'Halftone',threshold:'No dither'},strength:'Dither strength',brightness:'Brightness',contrast:'Contrast',highlights:'Highlights',shadows:'Shadows',toneReset:'Reset',toneNote:um=>`Greys are dithered into the two textures on the ${um} µm burn grid. Zoomed to 100% or more, the canvas shows the cells that are burned.`}
+  zh:{selection:'选区',rectangle:'矩形选区',lasso:'套索',ring:'圆环',sector:'扇形',colour:'按颜色',shape:'简单形状',rectangleShape:'矩形',ellipse:'椭圆',polygon:'多边形',line:'直线',pen:'手绘',materials:'材质',model:'默认刻黑白，颜色、彩色图案和特效会刻成深色。',target:'填充对象',layer:'当前图层',mask:'当前选区',material:'单材质',pattern:'图案填充',effect:'特效',diamond:'菱格',dots:'点阵',stripes:'条纹',cartesian:'直角坐标',polar:'绕盘心',inner:'内半径',outer:'外半径',start:'起始角',end:'结束角',tolerance:'颜色容差',contiguous:'只选相连部分',apply:'建立选区',clear:'取消选区',name:'选区名称',saveMask:'保存命名选区',restore:'恢复选区',removeMask:'删除选区',hint:'Shift 加 · Alt 减 · Shift+Alt 交',snap:'吸附盘心和半径尺',rename:'重命名图层',up:'上移图层',down:'下移图层',remove:'删除图层',pitch:'间距 mm',size:'线宽 / 点径 mm',angle:'旋转 °',fill:'应用填充',flow:'流光',ox:'O/X 切换',merge:'两点合成环',sync:'整片同时亮',y1:'手机起点 mm',y2:'手机终点 mm',history:'选区和填充均可撤销',none:'先选图层或建立选区',swatch:'筛选材质：周期或纹理',details:'材质详情',empty:'没有匹配的材质',draw:'拖动绘制，多边形松手闭合。画布上用方向键移动、空格起笔、Enter 完成。',operation:'选区运算',replace:'替换',add:'相加',subtract:'相减',intersect:'相交',radiusNote:'选区蒙版 0.2 mm；刻录格子 20 / 10 / 5 µm。',gesture:'拖动选取；也可填写数值',choose:'选区记录',layerName:'图层名称',opacity:'不透明度',busy:'正在合成…',toneH:'影调',dither:'抖动方式',modes:{'floyd-steinberg':'误差扩散','blue-noise':'蓝噪声',ordered:'有序',clustered:'网点'},toneGrey:'保留灰阶',tonePure:'纯黑白',
+    pureNote:um=>`每格 ${um} µm。比中灰暗的刻深色，其余刻浅色。调亮度可改变分界。`,strength:'抖动强度',brightness:'亮度',contrast:'对比度',highlights:'高光',shadows:'阴影',toneReset:'恢复默认',toneNote:um=>`用深浅两色表现灰度。放大到 100% 以上看 ${um} µm 格子。`},
+  en:{selection:'Selection',rectangle:'Rectangle selection',lasso:'Lasso',ring:'Ring',sector:'Sector',colour:'By colour',shape:'Basic shapes',rectangleShape:'Rectangle',ellipse:'Ellipse',polygon:'Polygon',line:'Line',pen:'Freehand',materials:'Materials',model:'The default black-and-white burn renders colours, coloured patterns and effects as dark areas.',target:'Fill target',layer:'Selected layer',mask:'Active selection',material:'Single material',pattern:'Pattern fill',effect:'Effect',diamond:'Diamond grid',dots:'Dot matrix',stripes:'Stripes',cartesian:'Cartesian',polar:'Around disc',inner:'Inner radius',outer:'Outer radius',start:'Start angle',end:'End angle',tolerance:'Colour tolerance',contiguous:'Contiguous only',apply:'Create selection',clear:'Clear selection',name:'Selection name',saveMask:'Save named selection',restore:'Restore selection',removeMask:'Delete selection',hint:'Shift adds · Alt subtracts · Shift+Alt intersects',snap:'Snap to centre and radius ruler',rename:'Rename layer',up:'Raise layer',down:'Lower layer',remove:'Delete layer',pitch:'Pitch mm',size:'Width / diameter mm',angle:'Rotation °',fill:'Apply fill',flow:'Flowing band',ox:'O/X switch',merge:'Two spots into ring',sync:'Whole area at once',y1:'Phone start mm',y2:'Phone end mm',history:'Selections and fills can be undone',none:'Select a layer or create a selection first',swatch:'Filter: period or texture',details:'Material details',empty:'No matching materials',draw:'Drag to draw; polygons close on release. On canvas: arrows move, Space starts, Enter finishes.',operation:'Mask operation',replace:'Replace',add:'Add',subtract:'Subtract',intersect:'Intersect',radiusNote:'Selection masks: 0.2 mm; burn cells: 20 / 10 / 5 µm.',gesture:'Drag to select, or enter values',choose:'Saved selections',layerName:'Layer name',opacity:'Opacity',busy:'Composing…',toneH:'Tone',dither:'Dither',modes:{'floyd-steinberg':'Error diffusion','blue-noise':'Blue noise',ordered:'Ordered',clustered:'Halftone'},toneGrey:'Keep greys',tonePure:'Pure black & white',
+    pureNote:um=>`Each ${um} µm cell below mid-grey burns dark. The rest burn light. Adjust brightness to shift the cutoff.`,strength:'Dither strength',brightness:'Brightness',contrast:'Contrast',highlights:'Highlights',shadows:'Shadows',toneReset:'Reset',toneNote:um=>`Light and dark cells form greys. Zoom past 100% to see the ${um} µm cells.`}
 };
+const sketchCanvas=job=>new Promise((resolve,reject)=>{
+  const worker=new Worker(new URL('./sketch-worker.mjs',import.meta.url),{type:'module'});
+  const end=(act,value)=>{worker.terminate();act(value);};
+  worker.onmessage=({data})=>{if(data.error){end(reject,Error(data.error));return;}
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=data.size;canvas.getContext('2d').putImageData(new ImageData(data.rgba,data.size,data.size),0,0);end(resolve,{canvas,slots:data.slots});};
+  worker.onerror=event=>end(reject,Error(event.message||'Sketch worker failed'));
+  worker.postMessage(job);
+});
 // a picture's pixels as base64, once per ImageData (an edit makes a new one): document() runs once per revision
 let RASTER=new WeakMap();
 const raster64=px=>{let b=RASTER.get(px);if(b===undefined){b=O.base64(px.data);RASTER.set(px,b);}return b;};
+function layerRaster(layer, rasterPixels) {
+  if (!layer.px || layer.shape) return undefined;
+  const {width, height, data} = layer.px;
+  if (!rasterPixels) return {width, height, rgba: raster64(layer.px)};
+  rasterPixels.set(layer.id, data);
+  return {width, height};
+}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COLOUR_WORDS={
-  zh:{label:'彩色图',note:'预览是模型估计，混色还没实刻验证。',about:'说明',
-    poseWarning:'预测只代表这一个机位，手机角度偏一两度，颜色就会变。',unseen:'正对闪光灯的那条带看不到图，预览用斜线标出。',
-    advice:'插画、平涂、色块分明的图效果最好；大片亮白和饱和的红做不出来。盘面会有一层底光让颜色发灰，拍的时候让盘面倒影的方向保持暗（背对灯，或者用深色东西挡住倒影那边）。',
-    calibrated:'用 6 张色卡盘实拍校准的模型；盘面会叠一层随拍法变化的灰，让镜面方向保持暗效果更好。',picture:'先选择一张未锁定的图片。',unavailable:'彩色图的色表或材质集无法加载。',loading:'正在加载彩色材质…'},
-  en:{label:'Colour picture',note:'The preview is a model estimate. Colour mixing has yet to be checked on a burned disc.',about:'About',
-    poseWarning:'This prediction is for this shooting position. Tilting the phone by a degree or two changes the colours.',unseen:'The picture is not visible in the band facing the flash. Hatching marks this area.',
-    advice:'Illustrations with flat, distinct areas of colour work best. Broad areas of bright white and saturated red are out of reach. Reflected light gives the disc a grey cast. Keep the area reflected in the disc dark when shooting: face away from the light or shade that area with something dark.',
-    calibrated:'This model was calibrated with photos of six colour-chart discs. A grey cast varies with how you shoot. Keep the area reflected in the disc dark for better colour.',picture:'Select an unlocked picture first.',unavailable:'The colour table or material set could not be loaded.',loading:'Loading colour materials…'}
+  zh:{label:'彩色图',note:'预览颜色仅供参考。',about:'说明',
+    poseWarning:'手机偏一两度就可能变色。',unseen:'斜线处正对闪光灯，看不到图。',
+    advice:'选色块分明的图，避开大片亮白和鲜红。背对灯拍，减少反光。',
+    calibrated:'色表用 6 张色卡盘校准。反光会让颜色发灰。',picture:'先选择一张未锁定的图片。',unavailable:'彩色图的色表或材质集无法加载。',loading:'正在加载彩色材质…'},
+  en:{label:'Colour picture',note:'Preview colours are approximate.',about:'About',
+    poseWarning:'A degree or two can shift the colours.',unseen:'Flash glare hides the hatched area.',
+    advice:'Choose flat, distinct colours. Avoid large areas of bright white or vivid red. Keep the light behind you to reduce glare.',
+    calibrated:'The palette uses photos of 6 test discs. Reflections can wash out colours.',picture:'Select an unlocked picture first.',unavailable:'The colour table or material set could not be loaded.',loading:'Loading colour materials…'}
+};
+const FILL_UNSEEN_WORDS={
+  zh:{label:'填满 12 点和 6 点的空白',note:'这两块在设计机位下颜色不准，也可能发暗。「灯下」算不出它们的颜色，仍画斜线。'},
+  en:{label:"Fill the blank wedges at 12 and 6 o'clock",note:'Colours there will be wrong, and may be dark, from the design position. Under the lamp cannot predict them and keeps its hatching.'}
 };
 const ARROW_WORDS={
   zh:{label:'加方向箭头（12 点）',name:'方向箭头',ring:'可刻环带太窄，未加方向箭头。',
@@ -70,19 +95,26 @@ export class Editor {
     const set=this.rigSet();
     if(!set||this.s.media!=='dvd')return null;
     const rig=this.rig(), height=this.rigData.heights.find(h=>h.id===rig.height)?.ruler_cm??rig.height_cm;
-    return {height,lensOffset:set.camera[1],flashOffset:set.flash[1]};
+    return {height,lensOffset:set.camera[1],flashOffset:set.flash[1],...(needsCustom(rig)?
+      {phoneFlash:rig.flash_offset_mm,directionUnknown:legacyDistance(rig)}:{})};
   }
   rigLights(){const k=setKey(this.rig(),this.rigData);if(!k||!this.rigSets[k])return null;if(this.rigDecoded?.key!==k)this.rigDecoded={key:k,lights:decodeSet(this.rigData.order,this.rigSets[k])};return this.rigDecoded.lights;}
   // the scene follows the rig: the lamp view and the swatches then speak of the same pose
-  rigSync(){const s=this.s,rig=this.rig();if(!s?.scene||!this.rigData)return;if(needsCustom(rig)&&customMM(rig.flash_mm,this.rigData)!=null&&!this.rigSet())this.loadCustom();
+  rigSync(){const s=this.s,rig=this.rig();if(!s?.scene||!this.rigData)return;if(needsCustom(rig)&&flashMM(rig,this.rigData)!=null&&!this.rigSet())this.loadCustom();
     const set=this.rigSet();if(!set)return;const next=rigScene(s.scene,rig,this.rigData,set);
     if(JSON.stringify(next)!==JSON.stringify(s.scene)){s.scene=next;s.lookY=set.camera[1];}}
-  setRig(patch){const s=this.s;if(!s)return;this.h.checkpoint();s.scene={...(s.scene??{}),rig:{...this.rig(),...patch}};delete s.scene.deltaScale;this.panelState().rigExpanded=false;this.rigSync();this.invalidate();this.h.changed();this.right();this.h.status?.();this.h.draw();}
+  setRig(patch){const s=this.s;if(!s)return;this.h.checkpoint();const rig={...this.rig(),...patch};
+    if(patch.flash_offset_mm||rig.phone!=='custom')delete rig.flash_mm;
+    if(rig.phone!=='custom')delete rig.flash_offset_mm;
+    s.scene={...(s.scene??{}),rig};delete s.scene.deltaScale;this.panelState().rigExpanded=false;this.rigSync();this.invalidate();this.h.changed();this.right();this.h.status?.();this.h.draw();}
   rigExample(){if(!this.rigData)return null;if(this.rigExampleCache===undefined){const sets={};for(const k of ['iphone17pro@21','iphone17pro@40'])if(this.rigSets[k])sets[k]=decodeSet(this.rigData.order,this.rigSets[k]);this.rigExampleCache=example(this.rigData,sets);}return this.rigExampleCache;}
   // the lamp view's note
   poseNote(){const w=rigWords(this.h.lang());return this.rigOpen()?w.lampNote(rigLabel(this.rig(),this.rigData,this.h.lang())):w.lampNone;}
   get s(){return this.h.state();} get t(){return WORDS[this.h.lang()]??WORDS.zh;}
   get colourWords(){return COLOUR_WORDS[this.h.lang()]??COLOUR_WORDS.zh;}
+  get fillUnseenWords(){return FILL_UNSEEN_WORDS[this.h.lang()]??FILL_UNSEEN_WORDS.zh;}
+  // Until the box is touched, follow the saved work.
+  fillUnseen(){return this.panelState().fillUnseen??this.s.assignments?.some(a=>a.colour?.fill_unseen===true)??false;}
   get arrowWords(){return ARROW_WORDS[this.h.lang()]??ARROW_WORDS.zh;}
   hasColour(){return this.s?.assignments?.some(a=>a.colour)??false;}
   loadColourPalette(){
@@ -114,21 +146,23 @@ export class Editor {
   }
   // During layer manipulation, show the last burn bitmap and the moving source; compose after idle.
   deferPreview(){this.motionPreview??=this.previewCache?.canvas;clearTimeout(this.motionTimer);this.motionTimer=setTimeout(()=>{this.motionPreview=null;this.h.draw();},150);}
-  mutate(fn){this.h.checkpoint();fn();this.invalidate();this.h.changed();this.panels();}
-  document(){this.init();const s=this.s;return O.migrate({format:'disc-probe design',version:2,media:s.media,cell:s.cell,annulus_mm:this.ring(),maskGrid:s.maskGrid,selections:s.selections,activeMask:s.activeMask,assignments:s.assignments,materials:s.materials,...(this.hasColour()?{scene:s.scene}:{}),
-      layers:s.layers.map(l=>({id:l.id,kind:l.kind,name:l.name,visible:l.visible,locked:l.locked,opacity:l.opacity,x:l.x,y:l.y,width:l.width,height:l.kind==='fx'?l.height:l.width*l.h/l.w,rot:l.rot,w:l.w,h:l.h,sourceKind:l.sourceKind??(l.kind==='fx'?'shape':'bitmap'),fxKind:l.fxKind,y1:l.y1,y2:l.y2,shape:l.shape,svg:l.svg,raster:l.px&&!l.shape?{width:l.px.width,height:l.px.height,rgba:raster64(l.px)}:undefined,tone:l.px&&!l.shape&&l.tone?l.tone:undefined}))});}
+  mutate(fn){this.h.checkpoint();fn();this.s.selections=keptSelections(this.s);this.invalidate();this.h.changed();this.panels();}
+  document({rasterPixels=null}={}){this.init();const s=this.s;return O.migrate({format:'disc-probe design',version:2,media:s.media,cell:s.cell,annulus_mm:this.ring(),maskGrid:s.maskGrid,selections:s.selections,activeMask:s.activeMask,assignments:s.assignments,materials:s.materials,...(this.hasColour()?{scene:s.scene}:{}),
+      layers:s.layers.map(l=>({id:l.id,kind:l.kind,name:l.name,visible:l.visible,locked:l.locked,opacity:l.opacity,x:l.x,y:l.y,width:l.width,height:l.kind==='fx'?l.height:l.width*l.h/l.w,rot:l.rot,w:l.w,h:l.h,sourceKind:l.sourceKind??(l.kind==='fx'?'shape':'bitmap'),fxKind:l.fxKind,y1:l.y1,y2:l.y2,shape:l.shape,svg:l.svg,raster:layerRaster(l,rasterPixels),tone:l.px&&!l.shape&&l.tone?l.tone:undefined}))});}
   panels(){if(!this.s)return;this.init();this.left();this.right();}
   n(key,label,min,max,step=1){return `<label>${label}<input data-ed="${key}" type="number" min="${min}" max="${max}" step="${step}" value="${this.options[key]}" class="num"></label>`;}
   input(e){const el=e.target;
     if(el.matches('[data-tone]')){this.toneInput(el);return;}
     if(el.matches('[data-ed-shape]')){this.options.shape=el.value;this.h.tool(el.value);return;}
     if(el.matches('[data-ed-search]')){this.search=el.value;this.swatches();return;}
-    if(el.matches('[data-ed-rig-mm]')){if(e.type==='change')this.setRig({flash_mm:el.value===''?null:+el.value});return;}
     if(el.matches('[data-ed-name]')){this.maskName=el.value;return;}
     if(el.matches('[data-ed-layer-name]')){const l=this.s.layers.find(l=>l.id===this.s.selected);if(l&&!l.locked)this.mutate(()=>{l.name=el.value.trim()||l.name;this.h.rebuild();});return;}
     if(!el.dataset.ed)return;
     if(el.dataset.ed==='directionArrow'){this.panelState().directionArrow=el.checked;return;}
-    this.options[el.dataset.ed]=el.type==='checkbox'?el.checked:el.type==='number'?+el.value:el.value;
+    if(el.dataset.ed==='fillUnseen'){this.panelState().fillUnseen=el.checked;return;}
+    const fillField=el.matches('[aria-describedby^="ed-fill-error-"]');
+    this.options[el.dataset.ed]=el.type==='checkbox'?el.checked:el.type==='number'?(fillField?el.valueAsNumber:+el.value):el.value;
+    if(fillField)this.fillFieldError();
     if(['fillKind','target'].includes(el.dataset.ed))this.right();
   }
   click(e){const b=e.target.closest('[data-ed-tool],[data-ed-action],[data-ed-material],[data-ed-rig],[data-ed-tab],[data-ed-choice]');if(!b)return;e.preventDefault();e.stopPropagation();
@@ -142,10 +176,14 @@ export class Editor {
     if(['copy','cut','delete','keep'].includes(a))return this.h.selectionEdit(a);
     if(a==='rig-change'){this.panelState().rigExpanded=!this.panelState().rigExpanded;this.right();this.h.dom().right.querySelector('[data-ed-action=rig-change]')?.focus();return;}
     if(a==='fill')return this.fill();
+    if(a==='tone-grey'||a==='tone-pure'){const l=this.pictureLayer();if(l&&!l.locked)this.mutate(()=>{l.tone={...toneOf(l.tone),dither:a==='tone-pure'?'threshold':'floyd-steinberg'};});return;}
     if(a==='tone-reset'){const l=this.pictureLayer();if(l&&!l.locked)this.mutate(()=>{l.tone=undefined;});return;}
     if(a==='select'){const tool=['rectangle','ring','sector'].includes(this.tool)?this.tool:'ring';return this.select({tool,...this.options,a:[-30,-30],b:[30,30]},this.options.operation);}
     if(a==='clear')return this.mutate(()=>{this.s.activeMask=null;});
-    if(a==='save-mask'){const current=this.s.selections.find(s=>s.id===this.s.activeMask);if(current)this.mutate(()=>{this.s.selections.push({...current,id:crypto.randomUUID(),named:true,name:this.maskName?.trim()||this.t.selection+' '+(this.s.selections.filter(m=>m.named!==false).length+1)});this.s.activeMask=this.s.selections.at(-1).id;});return;}
+    if(a==='save-mask'){const current=this.s.selections.find(s=>s.id===this.s.activeMask);if(current&&this.roomForSelection())this.mutate(()=>{this.s.selections.push({...current,id:crypto.randomUUID(),named:true,name:this.maskName?.trim()||this.t.selection+' '+(this.s.selections.filter(m=>m.named!==false).length+1)});this.s.activeMask=this.s.selections.at(-1).id;});return;}
+    if(a==='delete-fill')return this.mutate(()=>{this.s.assignments.splice(Number(b.dataset.index),1);});
+    if(a==='delete-issue')return this.mutate(()=>{this.s.importIssues.splice(Number(b.dataset.index),1);});
+    if(a==='delete-issues')return this.mutate(()=>{this.s.importIssues=[];});
     const id=this.h.dom().left.querySelector('[data-ed-mask]')?.value;
     if(a==='restore-mask'&&id)return this.mutate(()=>{this.s.activeMask=id;this.options.target='mask';});
     if(a==='delete-mask'&&id)return this.mutate(()=>{this.s.selections=this.s.selections.filter(s=>s.id!==id);this.s.assignments=this.s.assignments.filter(a=>a.selection!==id);if(this.s.activeMask===id)this.s.activeMask=null;});
@@ -156,22 +194,66 @@ export class Editor {
     if(e.key==='F2'){e.preventDefault();this.s.selected=l.id;this.h.rebuild();this.h.rename(l.id);return;}
     if(e.altKey&&['ArrowUp','ArrowDown'].includes(e.key)&&!l.locked){e.preventDefault();e.stopPropagation();this.s.selected=l.id;const action=e.key==='ArrowUp'?'up':'down';this.click({target:{closest:()=>({dataset:{edAction:action}})},preventDefault(){},stopPropagation(){}});this.h.dom().left.querySelector(`[data-id="${l.id}"]`)?.focus();}
   }
-  select(def,op='replace',rgba=null){this.init();this.selectionOptions(def);const mask=O.selection(def,this.s.maskGrid,rgba),prior=this.s.selections.find(s=>s.id===this.s.activeMask);this.mutate(()=>{const bits=O.booleanMask(prior?O.bytes(prior.bits):new Uint8Array(mask.length),mask,op),id=crypto.randomUUID();this.s.selections.push({id,name:this.maskName?.trim()||this.t[def.tool],bits:O.base64(bits),named:false,definition:def});this.s.activeMask=id;this.options.target='mask';});}
-  fill(){this.init();if(!this.rigOpen()){this.h.error(rigWords(this.h.lang()).locked);return;}const o=this.options;
+  roomForSelection(){
+    if(keptSelections(this.s,null).length<MAX_SELECTIONS)return true;
+    this.h.error(limitWords(this.h.lang()).masks(0));return false;
+  }
+  select(def,op='replace',rgba=null){this.init();if(!this.roomForSelection())return;this.selectionOptions(def);const mask=O.selection(def,this.s.maskGrid,rgba),prior=this.s.selections.find(s=>s.id===this.s.activeMask);this.mutate(()=>{const bits=O.booleanMask(prior?O.bytes(prior.bits):new Uint8Array(mask.length),mask,op),id=crypto.randomUUID();this.s.selections.push({id,name:this.maskName?.trim()||this.t[def.tool],bits:O.base64(bits),named:false,definition:def});this.s.activeMask=id;this.options.target='mask';});}
+  fillFieldError(key){
+    const w=this.h.dom()?.right;if(!w)return;
+    const words=limitWords(this.h.lang()), t=this.t;
+    const labels={y1:t.y1,y2:t.y2,pitch_mm:t.pitch,angle_deg:t.angle};
+    const ranges={y1:[0,EFFECT_MAX_MM,'mm'],y2:[0,EFFECT_MAX_MM,'mm'],
+      pitch_mm:[MIN_PATTERN_PITCH,MAX_PATTERN_PITCH,'mm'],angle_deg:[-MAX_PATTERN_ANGLE,MAX_PATTERN_ANGLE,'°']};
+    for(const note of w.querySelectorAll('[data-fill-error]')){
+      const field=note.dataset.fillError,input=w.querySelector(`[data-ed="${field}"]`);
+      note.textContent=field!==key?'':key==='size_mm'?words.size:words.range(labels[key].replace(/ (?:mm|°)$/,''),...ranges[key]);
+      if(field===key){input.setAttribute('aria-invalid','true');input.focus();}
+      else input.removeAttribute('aria-invalid');
+    }
+  }
+  roomForFill(assignments = this.s.assignments){
+    if(fillCount(this.s,assignments)<MAX_FILLS)return true;
+    this.h.error(limitWords(this.h.lang()).fills(0));return false;
+  }
+  bwFillTarget(){
+    const s=this.s;
+    if(!s.materials?.length||hasColourPicture(s))return null;
+    if(s.activeMask)return this.hasFillSelection()?{selection:s.activeMask}:null;
+    const l=s.layers.find(l=>l.id===s.selected);
+    return l?.visible&&!l.locked?{layer:l.id}:null;
+  }
+  bwFillMaterial(tone){
+    const materials=this.s.materials??[];
+    if(tone==='light')return materials[0];
+    // The draft uses the same slots as manual colour. Export maps those slots to the disc kind's pair.
+    const spec=TEXTURES.dvd.dark;
+    return materials.find((m,i)=>i>0&&m.id!=='background'&&m.spec===spec)??
+      this.palette?.swatches.find(m=>m.id!=='background'&&m.spec===spec&&!materials.some(v=>v.id===m.id));
+  }
+  fill(tone){this.init();if(!tone&&!this.rigOpen()){this.h.error(rigWords(this.h.lang()).locked);return;}
+    const o=tone?{fillKind:'material'}:this.options;
     if(o.fillKind==='colour'&&this.s.media==='dvd')return this.fillColour();
-    const target=o.target==='mask'&&this.s.activeMask?{selection:this.s.activeMask}:{layer:this.s.selected},l=this.s.layers.find(l=>l.id===target.layer);if(!target.selection&&(!l||l.locked)){this.h.error(this.t.none);return;}
-    const added=!this.s.materials.some(m=>m.id===this.material)?this.palette?.swatches.find(m=>m.id===this.material):null;
+    const target=tone?this.bwFillTarget():o.target==='mask'&&this.s.activeMask?{selection:this.s.activeMask}:{layer:this.s.selected};
+    const l=this.s.layers.find(l=>l.id===target?.layer);if(!target||(!target.selection&&(!l||l.locked))){this.h.error(this.t.none);return;}
+    const invalid=fillInputError(o);
+    if(invalid){this.fillFieldError(invalid);return;}
+    if(!this.roomForFill())return;
+    const materials=this.s.materials,plain=tone&&(this.bwFillMaterial(tone)??{id:crypto.randomUUID(),spec:TEXTURES.dvd.dark,rgb:[40,40,40]});
+    const material=plain?plain.id:this.material;
+    const added=materials.some(m=>m.id===material)?null:plain||this.palette?.swatches.find(m=>m.id===material);
     if(added&&this.s.materials.length>=256){this.h.error(this.h.lang()==='zh'?'一件作品最多使用 256 种材质，请先减少材质。':'A work can use at most 256 materials. Reduce its materials first.');return;}
-    if(!added&&!this.s.materials.some(m=>m.id===this.material)){this.h.error(this.t.empty);return;}
+    if(!added&&!materials.some(m=>m.id===material)){this.h.error(this.t.empty);return;}
     const a={id:crypto.randomUUID(),...target};
-    if(o.fillKind==='pattern'){if(!(o.size_mm>0&&o.size_mm<=o.pitch_mm/2)){this.h.error('0 < size ≤ pitch / 2');return;}a.pattern={version:1,pattern:o.pattern,coordinates:o.coordinates,pitch_mm:o.pitch_mm,size_mm:o.size_mm,angle_deg:o.angle_deg,origin_mm:[0,0],phase_mm:[0,0],reference_radius_mm:40,materials:[this.material,'background']};}
-    else if(o.fillKind==='effect')a.effect={kind:o.effect,y1:o.y1,y2:o.y2,wavelength_um:.53};else a.material=this.material;
+    if(o.fillKind==='pattern'){a.pattern={version:1,pattern:o.pattern,coordinates:o.coordinates,pitch_mm:o.pitch_mm,size_mm:o.size_mm,angle_deg:o.angle_deg,origin_mm:[0,0],phase_mm:[0,0],reference_radius_mm:40,materials:[material,'background']};}
+    else if(o.fillKind==='effect')a.effect={kind:o.effect,y1:o.y1,y2:o.y2,wavelength_um:.53};else a.material=material;
     this.mutate(()=>{if(added){const {colour,texture_ids,...m}=added;this.s.materials.push(m);}this.s.assignments.push(a);});
   }
   fillColour(){
     const s=this.s,l=this.pictureLayer(),palette=this.colourPalette;
     if(s.media!=='dvd'||!l||l.locked||!palette)return;
     const assignments=s.assignments.filter(a=>!(a.layer===l.id&&a.colour));
+    if(!this.roomForFill(assignments))return;
     const ids=new Set(s.materials.map(m=>m.id));
     const added=palette.materials.filter(m=>!ids.has(m.id));
     let materials=s.materials;
@@ -187,7 +269,7 @@ export class Editor {
       const shape=arrowShape(this.ring());
       const existing=materials.find(m=>m.spec===directionArrow.material.spec);
       if(!shape)skipped=this.arrowWords.ring;
-      else if(s.layers.length>=16||assignments.length>=1023||(!existing&&materials.length>=256))skipped=this.arrowWords.slots;
+      else if(s.layers.length>=16||fillCount(s,assignments)>=MAX_FILLS-1||(!existing&&materials.length>=256))skipped=this.arrowWords.slots;
       else {
         arrow=this.h.shapeLayer(this.arrowWords.name,shape,directionArrow.material.rgb);
         const id=materials.some(m=>m.id===directionArrow.material.id)?crypto.randomUUID():directionArrow.material.id;
@@ -198,7 +280,8 @@ export class Editor {
     this.mutate(()=>{
       s.materials=materials;
       s.assignments=[...assignments,{id:crypto.randomUUID(),layer:l.id,
-        colour:{materials:palette.materials.map(m=>m.id),dither:'ordered',table:palette.table}}];
+        colour:{materials:palette.materials.map(m=>m.id),dither:'ordered',table:palette.table,
+          ...(this.fillUnseen()?{fill_unseen:true}:{})}}];
       if(arrow){
         s.layers.splice(s.layers.indexOf(l)+1,0,arrow);
         s.assignments.push({id:crypto.randomUUID(),layer:arrow.id,material:arrowMaterial.id});
@@ -266,7 +349,9 @@ export class Editor {
     for(let i=0;i<labels.length;i++){if(!labels[i])continue;const m=doc.materials[labels[i]]??doc.materials[0],rgb=identityRGB(m,i%size,Math.floor(i/size),dark);im.data.set([...rgb,235],i*4);}
     ctx.putImageData(im,0,0);this.fillsCache={key,canvas};return canvas;}
   // what the preview page needs for its lamp view: the same work, revision and pose as this page's
-  lampProject(){return {document:()=>this.document(),revision:()=>this.revision,pose:()=>lampPose(this.s),colour:this.hasColour()};}
+  lampMode(){return this.s.media==='dvd'&&hasColourPicture(this.s)?'experimental':'bw';}
+  lampProject(mode){return {mode,document:burnMode=>burnMode?burnDocument(this.document(),this.s.media,burnMode).doc:this.document(),
+    revision:()=>this.revision,pose:()=>lampPose(this.s),colour:hasColourPicture(this.s)};}
   colourFrame(size,view){
     this.colourRenderer??=new ColourPreview(()=>{if(this.h.active?.()===false)return;this.h.status?.();this.h.draw();});
     const pose=view==='lamp'?lampPose(this.s):undefined;
@@ -275,13 +360,18 @@ export class Editor {
   }
   // the lamp view: frames from the lamp worker (editor-lamp.mjs), null until the first one; never composed here
   lampFrame(size){this.lamp??=new LampPreview({onChange:()=>{if(this.h.active?.()===false)return;this.h.status?.();this.h.draw();}});
-    const image=this.lamp.view({rev:this.revision,document:()=>this.document(),pose:lampPose(this.s),screen:size});this.h.status?.();return image;}
+    const image=this.lamp.view({rev:this.revision,document:()=>burnDocument(this.document(),this.s.media,'bw').doc,pose:lampPose(this.s),screen:size});this.h.status?.();return image;}
   preview(size=420,identityOnly=false){const lamp=!identityOnly&&this.s.view==='lamp',dark=false,key=JSON.stringify([size,this.revision,dark,this.s.view!=='proj'&&!identityOnly]);
-    if(!identityOnly&&this.hasColour()&&(lamp||this.s.view==='burn'))return this.colourFrame(size,this.s.view);
+    if(lamp&&this.s.media==='cd')return null;
+    if(!identityOnly&&(lamp?this.lampMode()==='experimental':this.s.view==='burn'&&this.hasColour()))return this.colourFrame(size,this.s.view);
     if(this.motionPreview&&this.s.view==='burn'&&!identityOnly)return this.motionPreview;
     if(lamp)return this.lampFrame(size);else if(!identityOnly)this.lamp?.pause();
     if(this.previewCache?.key===key)return this.previewCache.canvas;
-    const labelKey=`${size}:${this.revision}`;if(this.labelCache?.key!==labelKey){const d=this.document(),share=new Float32Array(size*size).fill(NaN);this.labelCache={key:labelKey,materials:d.materials,labels:O.compose(d,O.grid(size),{share}),share};}
+    const labelKey=`${size}:${this.revision}`;
+    if(this.labelCache?.key!==labelKey){
+      const rasterPixels=new Map(),d=this.document({rasterPixels}),share=new Float32Array(size*size).fill(NaN);
+      this.labelCache={key:labelKey,materials:d.materials,labels:O.compose(d,O.grid(size),{share,rasterPixels}),share};
+    }
     const {labels,materials,share}=this.labelCache,canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d'),im=ctx.createImageData(size,size);
     // As burned: the eye cannot see 20 um cells, so a dithered picture is the share of the two textures in each
     // screen pixel, mixed in linear light. A map, not the look: light/ink for the black-and-white burn, and for
@@ -291,11 +381,17 @@ export class Editor {
     const light=dark?[58,64,62]:[218,214,205],ink=dark?[200,198,190]:[62,60,56],burnColour=m=>m.id==='background'?light:m.spec==='A5'||m.id==='dark'?ink:this.burnLights?.[m.id]??this.burnLights?.[String(m.spec).toUpperCase()]??identityRGB(m,1,0,dark);
     // also what the lamp view shows until its render arrives
     const burn=!identityOnly&&this.s.view!=='proj',colours=materials.map(burnColour),L=lin;
-    for(let i=0;i<labels.length;i++){let rgb;
-      if(burn){const t=share[i];rgb=t===t?light.map((v,c)=>enc(L(v)*(1-t)+L(ink[c])*t)):colours[labels[i]]??light;}
-      else{const m=materials[labels[i]]??materials[0];rgb=identityRGB(m,i%size,Math.floor(i/size),dark);}
+    if(!burn)im.data.set(identityPixels(labels,materials,size,dark));
+    else for(let i=0;i<labels.length;i++){const t=share[i],rgb=t===t?light.map((v,c)=>enc(L(v)*(1-t)+L(ink[c])*t)):colours[labels[i]]??light;
       im.data.set([...rgb,255],i*4);}
     ctx.putImageData(im,0,0);this.previewCache={key,canvas};return canvas;
+  }
+  // preview(size,true) for the preview page, composed in a worker: a promise of { canvas, slots }, the same pixels
+  // and the label slots in use, kept until the work changes. Rejects when the worker cannot make it.
+  sketch(size){const key=`${size}:${this.revision}`;
+    if(this.sketchCache?.key!==key){const pixels=new Map(),document=this.document({rasterPixels:pixels}),cache=this.sketchCache={key,made:sketchCanvas({document,pixels,size})};
+      cache.made.catch(()=>{if(this.sketchCache===cache)this.sketchCache=null;});}
+    return this.sketchCache.made;
   }
   // At a cell a pixel or more, the burn cells on screen, from the composer the core uses (exact-view.mjs).
   exactCells(v){const s=this.s,cell=s.cell||.02;
@@ -331,13 +427,13 @@ export class Editor {
     // shapes, effects) is laid over, so an imported picture is never replaced by its burned two-texture form.
     // As burned / under the lamp: the composed disc at screen resolution.
     const screen=Math.max(200,Math.min(2048,Math.round(120*v.s*v.dpr)));
-    if(s.view==='lamp')(this.lampControls??=new LampControls({parent:this.h.dom().canvas.parentElement,state:()=>this.s,lang:()=>this.h.lang(),changed:()=>this.h.draw(),z:()=>lampPose({...this.s,lampLook:null}).camera[2],mark:cm=>{const h=this.rigData?.heights.find(h=>Math.abs(h.ruler_cm-cm)<.01);if(!h||!this.rigOpen())return false;this.setRig({height:h.id});return true;}})).show(true);else this.lampControls?.show(false);
+    if(s.view==='lamp'&&s.media!=='cd')(this.lampControls??=new LampControls({parent:this.h.dom().canvas.parentElement,state:()=>this.s,lang:()=>this.h.lang(),changed:()=>this.h.draw(),z:()=>lampPose({...this.s,lampLook:null}).camera[2],mark:cm=>{const h=this.rigData?.heights.find(h=>Math.abs(h.ruler_cm-cm)<.01);if(!h||!this.rigOpen())return false;this.setRig({height:h.id});return true;}})).show(true);else this.lampControls?.show(false);
     if(s.view==='proj'||!this.hasColour())this.colourRenderer?.pause();
     if(s.view==='proj'&&this.hasColour())this.h.status?.();
-    if(this.hasColour()){this.lamp?.pause();this.exact?.off();}
+    if(this.hasColour()){if(s.view!=='lamp'||this.lampMode()==='experimental')this.lamp?.pause();this.exact?.off();}
     if(s.view==='proj'){const over=this.fillsOverlay(Math.min(1024,screen));if(over){ctx.save();this.h.annulus(ctx,...this.ring());ctx.clip('evenodd');ctx.drawImage(over,v.cx-60*v.s,v.cy-60*v.s,120*v.s,120*v.s);ctx.restore();}this.lamp?.pause();}
     else if(s.layers.length||s.assignments.length||s.view==='lamp'){ctx.save();this.h.annulus(ctx,...this.ring());ctx.clip('evenodd');const shown=this.preview(screen);if(shown)ctx.drawImage(shown,v.cx-60*v.s,v.cy-60*v.s,120*v.s,120*v.s);
-      if(shown&&s.view==='lamp'&&this.hasColour()&&this.panelState().compare)this.compareSource(ctx,v);
+      if(shown&&s.view==='lamp'&&this.lampMode()==='experimental'&&this.panelState().compare)this.compareSource(ctx,v);
       const exact=s.view==='burn'&&!this.hasColour()&&s.layers.length&&!this.motionPreview?this.exactCells(v):null;if(exact){ctx.imageSmoothingEnabled=false;ctx.drawImage(exact.canvas,v.cx+(exact.cols[0]*s.cell-60)*v.s,v.cy+(exact.rows[0]*s.cell-60)*v.s,(exact.cols[1]-exact.cols[0])*s.cell*v.s,(exact.rows[1]-exact.rows[0])*s.cell*v.s);}
       if(this.motionPreview){const l=s.layers.find(l=>l.id===s.selected),source=l?.visible&&this.h.source(l);if(source){ctx.save();ctx.globalAlpha=l.opacity;ctx.filter='grayscale(1)';ctx.translate(v.cx+l.x*v.s,v.cy+l.y*v.s);ctx.rotate(l.rot*Math.PI/180);ctx.drawImage(source,-l.width*v.s/2,-l.width*l.h/l.w*v.s/2,l.width*v.s,l.width*l.h/l.w*v.s);ctx.restore();}}
       ctx.restore();}else this.lamp?.pause();

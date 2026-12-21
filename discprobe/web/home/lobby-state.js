@@ -14,7 +14,7 @@ export function lobbyStatus(state, lang = "zh") {
   if (!state) return en ? "Your first disc starts at the drive" : "第一张盘从光驱开始";
   if (state.error) return en ? "Drive status is unavailable. Check the local service." : "暂时读不到光驱状态，请检查本机服务";
   const drives = state.drives ?? [];
-  if (!drives.length) return en ? "No drive found. Connect one to start." : "还没找到光驱，接好后就能开始";
+  if (!drives.length) return en ? "Design now. Connect a drive to burn." : "可先画，刻前接光驱";
   const drive = lobbyDrive(state);
   const busy = (state.jobs ?? []).some(j => j.drive === drive.id && j.exit === null);
   if (busy) return en ? "The drive is busy. Let it finish." : "光驱正在工作，等它完成";
@@ -23,14 +23,14 @@ export function lobbyStatus(state, lang = "zh") {
   const disc = drive.disc;
   if (!disc) return en ? "Your first disc starts at the drive" : "第一张盘从光驱开始";
   if (disc.tray === "open") return en ? "The tray was open at the last check." : "上次检测时托盘开着";
-  if (disc.tray === "loading") return en ? "The drive is reading the disc. One moment." : "光驱正在认盘，稍等一下";
+  if (disc.tray === "loading") return en ? "Identifying the disc…" : "光驱正在认盘…";
   if (disc.present === false) return en ? "The drive was empty at the last check." : "上次检测时光驱里没有盘";
   if (disc.present !== true) return en ? "The disc has not been identified yet." : "还没认出光驱里的盘";
   const name = discDisplayKind({ ...disc, kind: disc.kind?.trim().split(/\s+/)[0] }, lang);
-  if (disc.blank === true) return en ? `Last check found a blank ${name}.` : `上次检测到空白 ${name}`;
+  if (disc.blank === true) return en ? `Last check · ${name}, blank` : `上次检测 · 空白 ${name}`;
   if (disc.blank === false) {
     if (/^DVD-ROM\b/i.test(disc.kind)) return name;
-    return en ? `The ${name} found at the last check has been written.` : `上次检测到的 ${name} 已写过`;
+    return en ? `Last check · ${name}, already written` : `上次检测 · ${name} 已写过`;
   }
-  return en ? `Last check found a ${name}. Its blank status is unknown.` : `上次检测到 ${name}，还不知道是不是空白盘`;
+  return en ? `Last check · ${name}, blank status unknown` : `上次检测 · ${name}，空白状态未知`;
 }

@@ -2,9 +2,24 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import * as words from '../discprobe/web/home/photowords.mjs';
+import {shootPair} from '../discprobe/web/home/guide-art.mjs';
+
+for (const blocks of [1, -2]) {
+  const read = {status: 'ok', verdict: 'ok', completion_blocks: blocks};
+  const stage = words.photoStage(read);
+  assert.equal(stage.stage, 'ok');
+  assert.match(stage.why.zh, blocks > 0 ? /晚约 1 个 ECC 块/ : /早约 2 个 ECC 块/);
+  assert.match(stage.why.en, blocks > 0 ? /16 sectors\) later/ : /32 sectors\) earlier/);
+  const absolute = 16 + 16 * blocks;
+  const app = {...read, written: true, L_mm: blocks * 82.5, suggested_completion_sectors: absolute};
+  const message = words.applicationWords(app, 'dvd').words;
+  assert.ok(message.zh.includes(`--completion-sectors ${absolute}`) && message.en.includes(`--completion-sectors ${absolute}`));
+  assert.match(message.zh, /直接出图/);
+  assert.doesNotMatch(words.applicationWords({...app, written: false}, 'dvd').words.zh, /直接出图/);
+}
 
 const html=readFileSync(new URL('../discprobe/web/phone/index.html',import.meta.url),'utf8');
-const source=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*;$/m,'');
+const source=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*;$/gm,'');
 const jpegSource=source.slice(source.indexOf('async function jpegPhoto'),source.indexOf('// XMLHttpRequest'));
 const file={name:'相片.HEIC',type:'image/heic'};
 function encoder({bitmap=true, ignored=false, throws=false, imgFails=false, blob=true, nullBlob=false, width=6000, height=4000}={}) {
@@ -46,7 +61,7 @@ for(const code of [...py.match(/REASONS = \{([\s\S]*?)\n\}/)[1].matchAll(/"([\w]
 }
 // The actions the task names map to the statuses that cause them.
 assert.equal(words.photoReasons.no_rim.act.zh,'拍全盘');
-assert.equal(words.photoReasons.too_few_votes.act.zh,'换个角度');assert.match(words.photoReasons.too_few_votes.why.zh,/倾斜角度.*闪光灯的白斑/);
+assert.equal(words.photoReasons.too_few_votes.act.zh,'换个角度');assert.match(words.photoReasons.too_few_votes.why.zh,/调整倾角.*闪光灯的白斑/);
 assert.equal(words.photoReasons.poor_angle_coverage.act.zh,'转一下盘');
 assert.equal(words.photoReasons.poor_radius_coverage.act.zh,'补内外圈');
 // A future status keeps the core's own reason, after a plain "retake".
@@ -69,7 +84,7 @@ for(const st of ['retake','ok','reading','queued','waiting'])assert.doesNotMatch
 // ---- adoption: adopted / provisional / disagree / none ------------------------------------------------------
 assert.equal(words.adoptionWords({state:'adopted',n_agree:2,spread_mm:.012}).title.zh,'已采用');
 assert.match(words.adoptionWords({state:'adopted',n_agree:2,spread_mm:.012}).body.zh,/2 张不同角度的照片读数一致，采用它们的中位数/);
-assert.match(words.adoptionWords({state:'provisional'}).body.zh,/临时 L，尚未采用.*再拍一张不同角度.*不用重刻/);
+assert.match(words.adoptionWords({state:'provisional'}).body.zh,/只有一张读出偏移，尚未采用.*再拍一张不同角度.*两张一致才采用.*不用重刻/);
 assert.match(words.adoptionWords({state:'disagree',spread_mm:.4}).body.zh,/对不上.*0.400 mm.*不用重刻/);
 assert.equal(words.adoptionWords({},[]).title.zh,'还没有照片');
 assert.equal(words.adoptionWords({},[{id:'a'}]).title.zh,'等待读取');
@@ -94,11 +109,11 @@ assert.equal(words.deskWords({photos:[{id:'a'}],desk_age:2}).state,'open');
 assert.equal(words.deskWords({photos:[{id:'a'}],desk_age:40}).state,'closed');
 assert.equal(words.deskWords({photos:[{id:'a'}],desk_age:null}).state,'closed');
 assert.equal(words.deskWords({photos:[{id:'a',verdict:'ok'}],desk_age:40}).state,'open','nothing waits: nothing to say');
-assert.match(words.deskWords({desk_elsewhere:true}).words.zh,/另一次标定.*不会挂到新的上/);
+assert.match(words.deskWords({desk_elsewhere:true}).words.zh,/另一次标定.*重新扫码.*照片仍归上一次/);
 assert.ok(words.shootingTips.some(t=>/背对/.test(t.zh))&&words.shootingTips.some(t=>/白色圆形反光/.test(t.zh)));
 // The core's two-pose rule: provisional shows its value as provisional, refusals say which check failed.
-assert.match(words.adoptionWords({state:'provisional',provisional_mm:-2.1234}).body.zh,/临时 L −2.123 mm，尚未采用.*转一下盘/);
-assert.doesNotMatch(words.adoptionWords({state:'provisional'}).body.zh,/L 0|0\.000/,'no value is never shown as zero');
+assert.match(words.adoptionWords({state:'provisional',provisional_mm:-2.1234}).body.zh,/只有一张读出偏移 −2.123 mm，尚未采用.*转盘再拍/);
+assert.doesNotMatch(words.adoptionWords({state:'provisional'}).body.zh,/偏移 0|0\.000/,'no value is never shown as zero');
 for (const reason of ['same_pose','duplicate_photo','unknown_spread_or_pose','unknown_photo_input','group_not_ok']) {
   const w=words.adoptionWords({state:'refused',reason});assert.equal(w.title.zh,'不采用');assert.ok(w.body.zh&&w.body.en,reason);
 }
@@ -110,9 +125,9 @@ assert.match(words.applicationWords({written:true,L_mm:-2.12,frames:-12.985,sect
 assert.match(words.applicationWords({written:true,L_mm:.5,frames:3,sectors:.012},'dvd').words.en,/\+0.500 mm · 0.012 sectors/);
 assert.doesNotMatch(words.applicationWords({written:true,L_mm:.5,frames:3,sectors:.012},'dvd').words.en,/frames/,'DVD never in CD frames');
 assert.match(words.applicationWords({written:false,reason:'unknown_disc'}).words.zh,/标靶盘号/);
-assert.match(words.applicationWords({written:false,reason:'unknown_burn_path'}).words.zh,/不能说已修正/);
-assert.match(words.photoLWords({written:true,L_mm:1,sectors:.5,reader_version:'v1'},'dvd',{reopened:true}).zh,/沿用此 ISO 已保存的 L \+1.000 mm/);
-assert.match(words.photoLWords({written:false,reason:'opted_out'}).zh,/没有用照片 L：.*不用照片修正/);
+assert.match(words.applicationWords({written:false,reason:'unknown_burn_path'}).words.zh,/缺刻录器、程序或模式，不能确认修正/);
+assert.match(words.photoLWords({written:true,L_mm:1,sectors:.5,reader_version:'v1'},'dvd',{reopened:true}).zh,/沿用 ISO 保存的偏移 \+1.000 mm/);
+assert.match(words.photoLWords({written:false,reason:'opted_out'}).zh,/ISO 未用照片修正：.*不用照片修正/);
 
 // ---- the page itself, with a small DOM ----------------------------------------------------------------------
 class Element {
@@ -123,7 +138,7 @@ class Element {
   closest(){return this.parent||new Element('label');}
   get innerText(){return [this.textContent,...this.children.map(c=>typeof c==='string'?c:c.innerText)].join(' ');}
 }
-const ids=['config','link','title','lede','chip','gallery-text','shutter-text','tips-title','diagram','d-lamp','d-phone','d-disc','photos-title','count','foot',
+const ids=['config','link','title','lede','chip','gallery-text','shutter-text','tips-title','diagram','photos-title','count','foot',
   'run','disc','overall','problem','tips','tip-list','empty','sent','camera','gallery'];
 // The page in a small DOM, for a phone set to `language`. `answer` is what the computer replies next.
 function mount(language) {
@@ -132,7 +147,7 @@ function mount(language) {
   nodes.config.textContent=JSON.stringify({run:'run-one',token:'phone-token'});
   const state={answer:{status:200,body:{photos:[],adoption:{state:'none'},now:1000,desk_age:1}}}, requests=[];
   const listeners=[],timers=new Map();let timerId=0;
-  const context=vm.createContext({...words,Blob,Uint8Array,atob,URLSearchParams,Set,Map,JSON,Math,Number,Date,console,
+  const context=vm.createContext({...words,shootPair,Blob,Uint8Array,atob,URLSearchParams,Set,Map,JSON,Math,Number,Date,console,
     document:{hidden:false,documentElement:{},getElementById:id=>nodes[id],querySelectorAll:()=>[nodes.camera,nodes.gallery],createElement:t=>new Element(t),addEventListener(name,fn){if(name==='visibilitychange')listeners.push(fn)}},
     navigator:{onLine:true,language},addEventListener(){},
     sessionStorage:{getItem:()=> '[]',setItem(){}},URL:{createObjectURL:()=> 'blob:x',revokeObjectURL(){}},
@@ -163,6 +178,10 @@ const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
   assert.equal(nodes['tip-list'].children.length,words.shootingTips.length);
   assert.doesNotMatch(nodes['tip-list'].innerText,/ceiling/,'one language at a time');
   assert.match(nodes.overall.innerText,/还没有照片/);
+  state.answer.body={media:'dvd',photos:[],adoption:{state:'adopted'},desk_age:1,
+    application:{written:true,L_mm:81.25,completion_blocks:1,suggested_completion_sectors:16}};
+  await context.poll();
+  assert.match(nodes.overall.innerText,/晚约 1 个 ECC 块.*直接出图.*--completion-sectors 16/);
   // Photos from every device of this run are listed; their stage and time are shown.
   state.answer.body={photos:[{id:'a',name:'a.jpg',url:'/api/photos/run-one/a',time:990,verdict:'unsure',status:'too_few_votes'},{id:'b',name:'b.jpg',url:'/api/photos/run-one/b',time:995}],
     adoption:{state:'none'},now:1000,read_at:999,read_photos:['a'],analysis:{state:'reading',photos:['a','b'],seconds:4},desk_age:1,disc_id:'T1'};
@@ -172,11 +191,18 @@ const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
   assert.equal(nodes.sent.children.length,2);
   const [newest,older]=nodes.sent.children;
   assert.equal(newest.dataset.stage,'reading');assert.equal(older.dataset.stage,'retake');
+  const retry = older.children.at(-1).children[0];
+  state.answer.body.analysis.seconds = 6;
+  await context.poll();
+  assert.equal(nodes.sent.children[0], newest);
+  assert.match(newest.innerText, /6 秒/);
+  assert.equal(nodes.sent.children[1].children.at(-1).children[0], retry);
   assert.match(older.innerText,/换个角度/);assert.match(older.innerText,/重拍/);assert.doesNotMatch(older.innerText,/Retake/);
   assert.equal(nodes.empty.hidden,true);
   // The computer's photo step is closed: say so instead of "reading".
   state.answer.body={...state.answer.body,analysis:null,desk_age:60};await context.poll();
-  assert.match(nodes.overall.innerText,/拍照”这一步没打开/);
+  assert.equal(newest.dataset.stage, 'waiting');
+  assert.match(nodes.overall.innerText,/照片已存在电脑上.*拍照”这一步没打开.*自动读取/);
   // The run moved on: the old link never joins the new run.
   state.answer.body={...state.answer.body,desk_elsewhere:true};await context.poll();
   assert.match(nodes.overall.innerText,/另一次标定/);

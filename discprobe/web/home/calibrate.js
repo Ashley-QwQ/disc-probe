@@ -1,7 +1,9 @@
+import {loadModule} from "./kit/load-module.mjs";
+import {detailHTML, errorHTML, explain, showError, showNotice} from './kit/errors.mjs';
 import { isActionEnter } from "./kit/shared.js";
 import { expandBurnStop, closeBurnStop, paintStopButton, shortDiscWords, interruptedBurn } from './burn-stop.js';
-import { calibratedBatch, discDisplayKind, localDay, sameMaker } from "./batches.mjs";
-import { checkBurn, confirmBurn, checkingText, discText, failureText, keepDiscForReview, measurementGateText, recheckText } from './burn-preflight.js';
+import { calibratedBatch, discDisplayKind, discProfileKind, localDay, sameMaker } from "./batches.mjs";
+import { checkBurn, confirmBurn, checkingText, discText, explainBurnFailure, keepDiscForReview, measurementGateText, readBackText, recheckText } from './burn-preflight.js';
 import { nextConfirm } from "./kit/nextconfirm.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { flipNumber, flipValue } from "./kit/flipnum.js";
@@ -10,27 +12,29 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // becomes the step panel, the bar shows the job, the back button takes the top-left corner.
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
-import { adviceHTML, budgetHTML, cdPhoto, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
-import { photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, seconds as photoSeconds } from "./photowords.mjs";
+import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, geometryTimeNote, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
+import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
+import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds, isUnread, stoppedEarly, stopWords } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { cutaway } from "./drive-scene.js";
 import { floorLog } from "./floor-log.js";
-import * as sfx from "./sfx.js";
 import { stage } from "./calstage.js";
 import * as loadDisc from "./loaddisc.js";
-import * as calchart from "./calchart.js";      // the measurement charts as engineering drawings (the designer's review)
 import { photoPage } from "./photocal.js";
 import { curveEditor } from "./curve-edit.js";
+
+const sfx = await loadModule("./sfx.js", import.meta.url, {quiet: true});
+const calchart = await loadModule("./calchart.js", import.meta.url, {quiet: true});
 const DEMO = Number(new URLSearchParams(location.search).get("demo")) || 40;   // simulated jobs run this many times faster (?demo=N)
 const R0 = 22, R1 = 58.5;             // data area, mm: the radius the head sweeps while burning
 
 const STR = {
   zh: {
-    steps: ["准备测量盘", "测转速", "测几何", "拍照"],
+    steps: ["准备测量盘", "测转速", "测盘面", "拍照"],
     prepare: "准备一张测量盘",
-    prepareLede: (d) => `测量要用一张刻满随机数据的 ${d}。刻一次，测量就能开始。`,
-    optBurn: "刻一张测量盘", optBurnSub: "放入一张同批次的空白盘；耗盘和时间见上面的预算。",
-    optHave: "用已刻好的数据盘", optHaveSub: "同批次、刻满随机数据的盘也可以，省一张盘。",
+    prepareLede: (d) => `用一张刻满随机数据的 ${d} 来测量。`,
+    optBurn: "刻一张测量盘", optBurnSub: "放入同批次的空白盘。",
+    optHave: "用已刻好的数据盘", optHaveSub: "同批次、刻满随机数据就能用。",
     putBlank: (d) => `把一张空白 ${d} 放到托盘上。`, putData: "把刻好的测量盘放到托盘上。",
     placed: "我放好了", placedAgain: "我换好了", wrongDemo: "（样稿）放一张不对的盘",
     checking: "正在看托盘里的盘……",
@@ -44,32 +48,32 @@ const STR = {
     genJob: "生成镜像",
     recheck: "开刻之前，再确认一次托盘里还是那张空白盘……",
     notBlankNow: ["托盘里不是空盘了", "可能被换过。这次没有开始刻录，放一张空白盘再来。"],
-    readyBurn: "镜像好了，可以刻", readyLede: "滑动右下角的确认条开始刻录。刻的时候托盘会关上；耗盘和时间见下面的预算。",
+    readyBurn: "镜像好了，可以刻", readyLede: "滑动后托盘会关闭，刻录不能撤销。",
     holdBurn: "滑动确认刻测量盘",
     burning: "正在刻测量盘", burningLede: "托盘关着，别动光驱。刻完会自动接着测量。",
     burnJob: "刻测量盘",
     burned: "测量盘刻好了",
     startMeasure: "下一步：开始测量",
-    nameH: "先认一下这张新盘", newPut: (k) => `把这种盘的一张空白 ${k} 放进光驱，先读出它的类型和厂商编号。`,
-    identified: (k, mid) => [`读出来了：空白 ${k}`, `厂商编号 ${mid}。页面会复用这个编号以前的测量（如果有）；编号相同也可能几何不同。先在另一张同批空盘上刻网格，检查线是否笔直。`],
+    nameH: "先认一下这张新盘", newPut: (k) => `放入空白 ${k}，读取盘种和厂商编号。`,
+    identified: (k, mid) => [`读出来了：空白 ${k}`, `厂商编号 ${mid} 相同，盘也可能不同。复用测量前，先用同批空白盘试刻网格，看线直不直。`],
     nameLabel: "给这种盘起个名字", nameUse: "下一步：就叫这个", newDiscPrint: "新盘",
     timing: "正在测转速", timingLede: "确认这台光驱读盘时转速稳定，1 到 3 分钟。",
     timingJob: "测转速",
     rpm: "转速", jitter: "抖动", mode: "转法",
-    geo: "正在测几何", geoLede: "光头在不同半径读出螺旋的位置。每测完一处，图上就添一个点。",
-    geoJob: "测几何", geoDone: "几何测好了",
+    geo: "正在测量盘面", geoLede: "每个点代表一次测量。",
+    geoJob: "测盘面", geoDone: "盘面测好了",
     points: "测点", span: "覆盖", sigma: "角度不确定度",
-    photo: "拍几张照片", photoLede: "第一次用这台光驱配这批盘，还差一个沿轨常数，要靠照片读出来。刻一张标靶盘，用手机拍 3 张就够。",
-    photoScan: "用手机扫这个码，打开拍照页", photoGot: (n) => `已收到 ${n} / 3 张`, photoDemo: "（样稿）收到一张照片",
-    photoRead: "读出来了：沿轨常数 −2.12 mm", next: "下一步",
-    done: "标定好了", doneLede: "曲线是拟合的几何，色带是它的不确定范围。点太偏的话可以去掉再拟合。",
+    photo: "拍几张照片", photoLede: "第一次用这台光驱刻这批盘，请刻标靶盘后拍照校正。" + photoCountAdvice.zh,
+    photoScan: "用手机扫这个码，打开拍照页", photoGot: (n) => `已收到 ${n} 张`, photoDemo: "（样稿）收到一张照片",
+    photoRead: "测得偏移 −2.12 mm", next: "下一步",
+    done: "标定好了", doneLede: "色带表示误差范围。可去掉偏得太远的点再拟合。",
     source: "来源：自动", leftQ: "这一桶还剩", leftUnit: "张",
     save: "保存，回到首页",
     cancel: "取消", leaveNote: "离开这一页，任务也会接着跑。",
     stNoDisc: ["光驱里没有盘", "放入一张盘再继续。"],
     stBlank: ["这是空白盘", "测量要刻好的数据盘。先回到第 1 步刻一张。"],
     stBusy: ["光驱正忙", "命令行里有别的任务在用它（geo，H:）。等它结束，这里会自己接着走。"],
-    stStopped: ["提前停了", "29–33 mm 那一段读得不稳。换个速度再测一次，或跳过这一段。"],
+    stStopped: ["提前停了", "29–33 mm 那一段读得不稳。换个速度再测一次。"],
     stChanged: ["光驱中途变了", "开头和结尾的检查点对不上，之前的结果不能接着用。"],
     stNarrow: ["测到的范围偏窄", "只覆盖到 41 mm，外圈的图会偏。再测一次外圈。"],
     stUnknown: ["不知道", "两次结果差了 0.6°，比不确定度大。换个速度再测一次。"],
@@ -77,11 +81,11 @@ const STR = {
     remeasure: "下一步：重新测量", retry: "下一步：换速度重测", waitBusy: "等光驱空出来", trayOk: "下一步：打开托盘",
   },
   en: {
-    steps: ["Measurement disc", "Speed", "Geometry", "Photos"],
+    steps: ["Measurement disc", "Speed", "Disc layout", "Photos"],
     prepare: "Prepare a measurement disc",
-    prepareLede: (d) => `Measuring needs a ${d} filled with random data. Burn it once and measuring can start.`,
-    optBurn: "Burn a measurement disc", optBurnSub: "Put in a blank from the same batch; see the disc and time budget above.",
-    optHave: "Use a data disc you already burned", optHaveSub: "A disc from the same batch filled with random data works too, and saves a blank.",
+    prepareLede: (d) => `Use a ${d} filled with random data.`,
+    optBurn: "Burn a measurement disc", optBurnSub: "Insert a blank from this batch.",
+    optHave: "Use a data disc you already burned", optHaveSub: "Use one from this batch filled with random data.",
     putBlank: (d) => `Put a blank ${d} on the tray.`, putData: "Put the burned measurement disc on the tray.",
     placed: "It's in", placedAgain: "Swapped it", wrongDemo: "(mock) Put in the wrong disc",
     checking: "Looking at the disc in the tray…",
@@ -95,32 +99,32 @@ const STR = {
     genJob: "Image",
     recheck: "Before burning, checking once more that the tray still holds the blank…",
     notBlankNow: ["The disc is no longer blank", "It may have been swapped. Burning didn't start; put in a blank and try again."],
-    readyBurn: "The image is ready to burn", readyLede: "Slide the confirmation at the bottom right to start. The tray closes while it burns; see the disc and time budget below.",
+    readyBurn: "The image is ready to burn", readyLede: "Sliding closes the tray and starts an irreversible burn.",
     holdBurn: "Slide to burn the measurement disc",
     burning: "Burning the measurement disc", burningLede: "The tray stays closed; leave the drive alone. Measuring follows on its own.",
     burnJob: "Burning",
     burned: "Measurement disc burned",
     startMeasure: "Next: start measuring",
-    nameH: "First, identify the new disc", newPut: (k) => `Put a blank ${k} of this kind in the drive; its type and maker code are read first.`,
-    identified: (k, mid) => [`Found a blank ${k}`, `Maker code ${mid}. The page reuses an earlier measurement for this code, if one exists. Geometry can still differ: burn a grid on another blank from this batch and check for straight lines.`],
+    nameH: "First, identify the new disc", newPut: (k) => `Insert a blank ${k} to check its type and maker code.`,
+    identified: (k, mid) => [`Found a blank ${k}`, `Discs marked ${mid} can vary. Before reusing a measurement, burn a grid on a blank from this batch and check for straight lines.`],
     nameLabel: "Name this kind of disc", nameUse: "Next: use this name", newDiscPrint: "New disc",
     timing: "Measuring the speed", timingLede: "Checks the drive spins the disc steadily. 1 to 3 minutes.",
     timingJob: "Speed",
     rpm: "Speed", jitter: "Jitter", mode: "Mode",
-    geo: "Measuring the geometry", geoLede: "The drive reads the spiral at different radii. Each completed reading adds a point to the chart.",
-    geoJob: "Geometry", geoDone: "Geometry measured",
+    geo: "Measuring the disc", geoLede: "Each point marks a reading.",
+    geoJob: "Disc layout", geoDone: "Disc measured",
     points: "Points", span: "Covers", sigma: "Angle uncertainty",
-    photo: "Take a few photos", photoLede: "First time with this drive and this batch: one constant along the track is still missing, and only a photo can read it. Burn a target disc and take 3 photos with a phone.",
-    photoScan: "Scan this with your phone to open the camera page", photoGot: (n) => `${n} of 3 photos received`, photoDemo: "(mock) A photo arrives",
-    photoRead: "Read: along-track constant −2.12 mm", next: "Next",
-    done: "Calibrated", doneLede: "The curve is the fitted geometry; the band is how sure it is. Points far off can be removed and the fit redone.",
+    photo: "Take a few photos", photoLede: "For this drive and batch, burn a target disc and photograph it to correct alignment. " + photoCountAdvice.en,
+    photoScan: "Scan this with your phone to open the camera page", photoGot: (n) => `${n} received`, photoDemo: "(mock) A photo arrives",
+    photoRead: "Measured offset: −2.12 mm", next: "Next",
+    done: "Calibrated", doneLede: "The band shows uncertainty. You can remove outliers and refit.",
     source: "Source: automatic", leftQ: "Left in this spindle", leftUnit: "",
     save: "Save and go home",
     cancel: "Cancel", leaveNote: "Leaving this page keeps the job running.",
     stNoDisc: ["No disc in the drive", "Put a disc in to go on."],
     stBlank: ["This is a blank", "Measuring needs a burned data disc. Go back to step 1 and burn one."],
     stBusy: ["The drive is busy", "Another job is using it from the command line (geo, H:). This page carries on when it ends."],
-    stStopped: ["Stopped early", "The 29–33 mm band read unsteadily. Measure again at another speed, or skip that band."],
+    stStopped: ["Stopped early", "The 29–33 mm band read unsteadily. Measure again at another speed."],
     stChanged: ["The drive changed during the run", "The check points at the start and the end disagree; the earlier result can't be reused."],
     stNarrow: ["The measured range is narrow", "It only reaches 41 mm; artwork further out will be off. Measure the outer area again."],
     stUnknown: ["Not sure", "Two runs differ by 0.6°, more than the uncertainty. Measure again at another speed."],
@@ -176,7 +180,7 @@ function giveBack(result) {
   void r(result);
   return true;
 }
-export function start(homeApi, { returnTo: back = null, returnAnim: anim = null, returnLabel: label = null, keep = false, item = homeApi.current().item } = {}) {
+export function start(homeApi, { returnTo: back = null, returnAnim: anim = null, returnLabel: label = null, fromWork = !!label, keep = false, item = homeApi.current().item } = {}) {
   api = homeApi; $ = api.$;
   if (!keep && !flow?.job) { returnTo = back; returnAnim = back ? anim : null; returnLabel = label; }
   // a job still running belongs to its disc: come back to it; otherwise start over for this disc
@@ -185,11 +189,12 @@ export function start(homeApi, { returnTo: back = null, returnAnim: anim = null,
     flow = newFlow(item);
     if (!ui) build();
   }
+  if (!keep && !flow.job) flow.fromWork = fromWork;
   if (!api.backend.mock) { flow.realPhase ??= "inspect"; flow.disc = "waiting"; }
   return open();
 }
 
-export function resumeSaved(homeApi, item) {
+export function resumeSaved(homeApi, item, {skip = false} = {}) {
   api = homeApi; $ = api.$;
   if (flow?.job) return open();
   const issue = item.calibration_issue;
@@ -199,42 +204,66 @@ export function resumeSaved(homeApi, item) {
   flow.detected = {media:item.row, mid:item.mid, capacity_sectors:item.capacity_sectors};
   flow.blankSectors = item.capacity_sectors;
   flow.geo = {path:issue.geo, verdict:issue.verdict, measurement:{missing_mm:issue.missing_mm,
-    can_resume:issue.can_resume, ...(issue.stopped ? {retry_kind:"rung"} : {})}};
+    span_mm:issue.span_mm, can_resume:issue.can_resume, completion_status:issue.completion_status,
+    correction_validation:issue.correction_validation, ...(issue.stopped ? {retry_kind:"rung"} : {})}};
   flow.calibratedOk = false;
   flow.calibrationReason = issue.reason;
   flow.realPhase = "review";
-  return open();
+  const shown = open();
+  if (skip) {
+    const recovery = reviewAction();
+    if (recovery.id === 'skip') void retryCoverage(recovery.bands);
+  }
+  return shown;
 }
 
-// After a DVD measurement is saved: the PCAL-C check disc (checkdisc.py) is the default next step, as the CD's
-// target photos are. Not when this page is itself the photo step of a check disc burned elsewhere.
+const cdTargetSupported = () => flow?.detected?.media === "cd" && hasCapability("cd-photo-target");
+// Offer a target after saving the timing geometry, before entering the photo step.
 function checkDiscOffered() {
-  return flow?.realPhase === "saved" && flow.detected?.media === "dvd" && !flow.photoOnly && !!flow.geo?.path && !flow.savedPhotoShift?.written;
+  return flow?.realPhase === "saved" && (flow.detected?.media === "dvd" || cdTargetSupported())
+    && !flow.photoOnly && !!flow.geo?.path && !savedPhotoConfirmed(flow);
 }
 // leave the saved page: back to the new-plan form with the new batch in it, else the lobby
 function savedDone() {
   if (returnTo) { leave(); return; }
   flow = null; release(); api.toLobby?.();
 }
+function continueWithBatch() {
+  if (returnTo && flow.fromWork) { leave(); return; }
+  const batch = flow.savedBatch;
+  returnTo = returnAnim = returnLabel = null;
+  flow = null;
+  release();
+  api.newWork?.(batch);
+}
 // Make the check disc from this measurement, burn it on the burn page, then photograph it here (as the
 // burn review's "check disc" does, afterburn.js). Whoever opened the calibration gets it back at the end.
 async function burnCheckDisc() {
-  const f = flow, geo = f.geo.path;
+  const f = flow, geo = f.geo.path, media = f.detected.media, cd = media === "cd";
   if (f.checkMaking) return;
   f.checkMaking = -1; f.checkError = null; paint();
   try {
-    const output = `iso/check-${Date.now()}.iso`;
-    await realJob("checkdisc", { geo, output });      // the task bar shows it, as the measurement image's making
+    const output = `iso/${cd ? 'cd-target' : 'check'}-${Date.now()}.iso`;
+    const made = await realJob("checkdisc", { geo, output });
     const iso = await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);
-    iso.target = true; iso.geo = geo;
-    const burnPage = await import("./burn.js");
-    if (flow !== f) return;                      // the page was left meanwhile: the file is made, nothing is burned
+    iso.target = true; iso.geo = geo; iso.cleanup = made?.iso_cleanup;
+    const burnPage = await loadModule("./burn.js", import.meta.url);
     const id = api.selectedDrive(), drive = { id, name: id, speeds: [] };
-    const request = (speed, erase) => ({ action: "burn", drive: id, media: "dvd", args: { iso: iso.path, ...(speed ? { speed } : {}), ...(erase ? { erase: true } : {}) } });
+    const otherOnly = cd && api.platform?.() === "win32";
+    const otherCommand = otherOnly ? (await api.backend.request(
+      `/api/burn-command?drive=${encodeURIComponent(id || '')}&media=cd&iso=${encodeURIComponent(iso.path)}`)).command : null;
+    if (flow !== f) return;                      // the page was left meanwhile: the file is made, nothing is burned
+    const request = (speed, erase) => ({ action: "burn", drive: id, media, args: { iso: iso.path, ...(speed ? { speed } : {}), ...(erase ? { erase: true } : {}) } });
     const opener = returnTo, result = { done: true, id: f.savedId, batch: f.savedBatch };
     const finish = () => f.starterCheck ? backToMeasurement(f, 'check_not_completed', opener) : opener ? void opener(result) : api.toLobby?.();
     const item = f.item;
-    const ctx = { media: "dvd", item: { name: f.savedBatch?.name ?? f.detected?.mid ?? "" }, iso, drive, preflight: true,
+    const ctx = { media, item: { name: f.savedBatch?.name ?? f.detected?.mid ?? "" }, iso, drive, preflight: !otherOnly,
+      otherOnly, otherCommand,
+      ...(otherOnly ? {
+        otherNote: () => liveText('换一张同批空白盘，在终端运行下面的命令。写完再拍照。',
+          'Insert another blank from the same batch. Run this command in Terminal and wait for the burn to finish before taking photos.'),
+        otherNext: () => liveText('标靶盘已刻好，去拍照', 'Target burned: take photos'),
+      } : {}),
       back: finish, done: () => ctx.photograph(),
       backText: () => opener ? liveText('回到刚才那一步', 'Back to where you were') : liveText('返回大厅', 'Back to the lobby'),
       async recheck() {
@@ -257,17 +286,22 @@ async function burnCheckDisc() {
           onProgress({ status: "failed", errorInfo: error, started: !!jobId }); } })();
         return { cancel() { if (jobId) api.backend.cancel(jobId); } };
       },
-      async photograph() { burnPage.leave(); photograph(api, { item, media: "dvd", geo, burnCheck: iso.burnResult ?? null,
-        starterCheck: f.starterCheck, returnTo: f.starterCheck ? opener : opener ? () => opener(result) : null }); },
-      photographSaved() { burnPage.leave(); photographSaved(api, {item, geo, returnTo: () => burnPage.start(api, ctx),
-        burnAgain: () => burnPage.start(api, ctx)}); },
+      async photograph() {
+        burnPage.leave();
+        const burnCheck = otherOnly ? {result:'completed', burner:id, burn_path:'IMAPI', burn_mode:'mode2form1; physical interleave unknown'} : iso.burnResult ?? null;
+        photograph(api, { item: cd ? f.savedBatch ?? item : item, media, geo, capacitySectors:f.blankSectors, burnCheck,
+          starterCheck: f.starterCheck, fromWork: f.fromWork,
+          returnTo: f.starterCheck ? opener : opener ? outcome => opener(cd && outcome.done ? outcome : result) : null });
+      },
+      ...(!cd ? {photographSaved() { burnPage.leave(); photographSaved(api, {item, geo, returnTo: () => burnPage.start(api, ctx),
+        burnAgain: () => burnPage.start(api, ctx)}); }} : {}),
     };
     // close this page without handing it back yet: the opener gets it after the photos (or the burn page's back)
     returnTo = returnAnim = returnLabel = null; f.checkMaking = 0;
     flow = null; release();
     burnPage.start(api, ctx);
   } catch (error) {
-    f.checkMaking = 0; f.checkError = error?.message || String(error);
+    f.checkMaking = 0; f.checkError = error;
     if (flow === f) paint();
   }
 }
@@ -275,25 +309,36 @@ async function burnCheckDisc() {
 // Straight to the photos of a disc just burned with this geometry (the burn page's "Photograph the disc"):
 // the photo page reads them against that geometry's run, the core keeps the result next to it (photo.json),
 // and the next burn file made from that geometry applies the along-track correction. Back or done: returnTo.
-export function photograph(homeApi, { item = null, media = "dvd", geo, burnCheck = null, saved = null, burnAgain = null, starterCheck = null, returnTo: back = null } = {}) {
+export function photograph(homeApi, { item = null, media = "dvd", geo, capacitySectors, burnCheck = null, discId, saved = null, burnAgain = null, starterCheck = null, fromWork = false, returnTo: back = null } = {}) {
   api = homeApi; $ = api.$;
   if (flow?.job) return open();                // a measurement still running comes first
   returnTo = back; returnAnim = returnLabel = null;
   flow = newFlow(item ?? { kind: "new", row: media, name: "", mid: "", s: "new" });
+  flow.fromWork = fromWork;
   if (!ui) build();
-  flow.detected = { media, mid: item?.mid ?? null, capacity_sectors: item?.capacity_sectors ?? item?.sectors ?? null };
+  const path = geo?.replace(/[\\/](?:summary|starter)\.json$/i, "");
+  const batch = path && (api.catalogue?.(media)?.find(row => row.geo === path) ?? (item?.geo === path ? item : null));
+  flow.detected = { media, mid: item?.mid ?? null, kind: batch?.media_kind,
+    // The core keeps the blank's capacity with the measurement (calibrate.py: read before the check disc was
+    // burned; catalogue row via webui_catalog._capacity). The page's own copy is only a fallback.
+    capacity_sectors: manualCapacity(batch?.capacity_sectors) ?? (batch?.imported ? manualCapacity(batch.sectors) : undefined)
+      ?? manualCapacity(capacitySectors) };
   // the burn page's own record of this write: the photo result names how the disc was burned (photo.photo_l)
-  flow.geo = { path: geo?.replace(/[\\/](?:summary|starter)\.json$/i, "") }; flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
+  const span = media === 'cd' ? batch?.measured_mm : null;
+  const photoSpan = span && [Math.max(24, span[0]), Math.min(58, span[1])].map(r => Number(r.toFixed(3)));
+  flow.geo = { path, ...(photoSpan ? {measurement:{span_mm:photoSpan}} : {}) };
+  flow.burnCheck = burnCheck; flow.photoOnly = true; flow.realPhase = "photo";
   flow.starterCheck = starterCheck;
   if (saved) {
-    flow.savedBurn = {id:saved.id || null, confirmed:!!saved.confirmed, burnAgain};
+    flow.savedBurn = {id:saved.id || null, confirmed:!!saved.confirmed, burnAgain,
+      ...(saved.manualForm ? {manualForm:true, manual:saved.manual ?? null} : {})};
     if (typeof saved.discId === "string") flow.photoDiscId = saved.discId;
   }
   // Photographed straight after its burn here: the disc is known, so it gets a number at once (editable) rather
   // than an empty field that, left empty, keeps the photos from ever reaching a picture.
   if (burnCheck?.result === "completed") {
     const d = new Date(), two = (n) => String(n).padStart(2, "0");
-    flow.photoDiscId = burnCheck.disc_id || `C${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+    flow.photoDiscId = discId ?? (burnCheck.disc_id || `C${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`);
   }
   if (starterCheck) {
     flow.photoDiscId = burnCheck?.starter_burn?.disc_id;
@@ -305,6 +350,28 @@ export function photograph(homeApi, { item = null, media = "dvd", geo, burnCheck
 
 export function photographSaved(homeApi, options) {
   return photograph(homeApi, {...options, saved:options.saved ?? {}});
+}
+
+// A measured batch, at the step that offers its check disc.
+export function checkDiscForBatch(homeApi, item, back = null) {
+  api = homeApi; $ = api.$;
+  if (flow?.job) return open();
+  returnTo = back; returnAnim = returnLabel = null;
+  flow = newFlow(item);
+  if (!ui) build();
+  flow.realPhase = 'saved';
+  flow.detected = {media:item.row, mid:item.mid, capacity_sectors:item.capacity_sectors};
+  flow.geo = {path:item.geo};
+  flow.savedPath = item.preset || item.geo;
+  flow.savedId = item.id; flow.savedBatch = item;
+  return open();
+}
+
+export function restoreWorkReturn(back) {
+  if (flow && !returnTo) {
+    flow.fromWork = true;
+    returnTo = back;
+  }
 }
 
 // Follow the job's record after reloading, including a result that arrived while the page was closed.
@@ -436,6 +503,9 @@ function build() {
   $("back").addEventListener("click", back);
   $("job-cancel").addEventListener("click", cancelJob);
   addEventListener("dp-lang", () => { if (isCal()) paint(); if (flow?.job) paintJob(); });
+  // a drive appearing or going changes what the first step can ask for
+  let hadDrive = null;
+  addEventListener("dp-drive-state", () => { const has = !!api.selectedDrive?.(); if (has !== hadDrive) { hadDrive = has; if (isCal() && flow?.realPhase === "inspect" && !flow.job) paint(); } });
   // Esc is keys.js's (the Back button); in the mock, Shift+S steps through the states
   addEventListener("keydown", (e) => {
     if (isCal() && api.backend.mock && e.key === "S" && e.shiftKey) cycleState();
@@ -473,11 +543,12 @@ export function arrived() {
   if (isCal() && pendingNext !== null) writeNext(pendingNext);
 }
 function jobTime(job, seconds) {
-  const text = countdownText(seconds);
+  const text = countdownText(api.backend.mock || seconds > 0 ? seconds : null);
   if (text === job.left) return;
   job.left = text;
   $("job-time").textContent = text;
   if (!isCal() || leaving) return;
+  paintGeoLeft();
   st?.time(text);
   if (job.nextLabel) nextWords(job.nextLabel, text);
 }
@@ -515,7 +586,7 @@ function release() {
   // A result is "seen" once its page is left, not when it is drawn: a reload on the result (or the CD's
   // photos after it) reopens it, since home reattaches a calibration whose result was not seen.
   if (flow && !flow.photoOnly && ["review", "photo"].includes(flow.realPhase)) acknowledgeResult();
-  closeBurnStop();
+  closeBurnStop($("job-cancel"));
   globalThis.dispatchEvent(new Event('dp-catalogue-changed'));
   closePhoto();
   nextKit(false, false);
@@ -543,13 +614,18 @@ function release() {
 }
 
 let leaving = false;
-// For navigation snapshots: a photo step opened straight on a batch (photograph()) is restored to that batch's
-// photo page after a reload, instead of starting a new calibration. Nothing about a running job is kept.
+// Restore the same measurement and check disc when the photo page is reopened.
 export function navigationState() {
   if (!flow?.photoOnly || flow.realPhase !== 'photo' || !flow.geo?.path) return null;
-  const saved = flow.savedBurn;
+  const saved = flow.savedBurn ?? (flow.starterCheck ? {id:null, confirmed:false} : null), burn = flow.burnCheck;
+  const burnCheck = !flow.starterCheck && burn?.result === 'completed'
+    ? {result:burn.result, disc_id:burn.disc_id, burn_record:burn.burn_record,
+      burner:burn.burner, burn_path:burn.burn_path, burn_mode:burn.burn_mode} : null;
   return {media: flow.detected?.media || 'dvd', geo: flow.geo.path, batch: flow.item?.id ?? null,
-    ...(saved ? {saved:{id:saved.id, confirmed:saved.confirmed, discId:flow.photoDiscId}} : {})};
+    capacitySectors: flow.detected.capacity_sectors,
+    ...(burnCheck ? {burnCheck, discId:flow.photoDiscId} : {}),
+    ...(saved ? {saved:{id:saved.id, confirmed:saved.confirmed, discId:flow.photoDiscId,
+      ...(saved.manualForm ? {manualForm:true, manual:saved.manual ?? null} : {})}} : {})};
 }
 export function suspendNavigation() {
   if (!flow) return;
@@ -558,7 +634,7 @@ export function suspendNavigation() {
 }
 function leave() {
   if (leaving) return;                         // the opener already owns the return pan/card hand-off
-  closeBurnStop();
+  closeBurnStop($("job-cancel"));
   // a disc that was in the air goes back to waiting; detection starts over next time
   if (!flow.job && ["detecting", "identify", "flying", "hover", "falling", "checking"].includes(flow.disc)) flow.disc = "detect";
   if (!flow.job && flow.disc === "remove") flow.disc = "detect";
@@ -727,7 +803,7 @@ function runJob(kind, seconds, onTick, onDone) {
     if (flow.job !== job) return;
     job.p = Math.min(1, ((performance.now() - job.started) / 1000) * DEMO / seconds);
     const r = radiusAt(job.p);
-    api.jobProgress(job.p, flow.item?.row || "dvd");
+    api.jobProgress(job.p, flow.item?.row || "dvd", disc ? r : null);   // the head's radius colours the bar; the image job has none
     const leftS = seconds * (1 - job.p);
     jobTime(job, leftS / DEMO);
     job.fraction = job.p;
@@ -749,7 +825,7 @@ function runJob(kind, seconds, onTick, onDone) {
 
 function endJob() {
   if (!flow.job) return;
-  closeBurnStop();
+  closeBurnStop($("job-cancel"));
   clearInterval(flow.job.timer);
   flow.job.clock?.clear();
   flow.job = null;
@@ -798,7 +874,7 @@ function cancelJob(confirmed = false) {
   if (!api.backend.mock) { if (current.id && !current.stopping) {
     current.stopping=true;$("job-cancel").disabled=true;
     api.backend.cancel(current.id).catch(error=>{current.stopping=false;$("job-cancel").disabled=false;
-      flow.error=api.backend.errorText(error,api.lang());paint();});
+      flow.error=error;paint();});
   } return; }
   const kind = flow.job?.kind;
   if(kind==='burn'){
@@ -1040,7 +1116,8 @@ function cycleState() {
 // ---------------------------------------------------------------- drawing
 const ICON = { good: "i-good", warn: "i-warn", error: "i-error", unknown: "i-none", info: "i-drive" };
 function note(kind, [title, why]) {
-  return `<div class="note" data-s="${kind}"><svg class="icon"><use href="#${ICON[kind] || "i-none"}"/></svg><p>${title}${why ? `<small>${why}</small>` : ""}</p></div>`;
+  const tag = title.includes('<details') ? 'div' : 'p';
+  return `<div class="note" data-s="${kind}"><svg class="icon"><use href="#${ICON[kind] || "i-none"}"/></svg><${tag}>${title}${why ? `<small>${why}</small>` : ""}</${tag}></div>`;
 }
 
 function chart(n, done) {
@@ -1250,7 +1327,7 @@ function diagnosticWords() {
   const part = flow.geo || flow.timing;
   const details = flow.retryDiagnostics;
   const reason = part?.measurement?.stopped || flow.calibrationReason || flow.burnCheck?.reason
-    || flow.coverageNotice || flow.error || measurementRecovery(flow)[api.lang()];
+    || (flow.coverageNotice && explain(flow.coverageNotice, api.lang()).text) || (flow.error && explain(flow.error, api.lang()).text) || measurementRecovery(flow)[api.lang()];
   const powershell = api.platform?.() === 'win32';
   const argv = (details?.argv || []).map(word => /^[\w.:/\\-]+$/.test(word) ? word
     : "'" + word.replaceAll("'", powershell ? "''" : "'\\''") + "'");
@@ -1311,14 +1388,43 @@ function manualCapacity(value) {
   const sectors = Number(value);
   return Number.isInteger(sectors) && sectors > 0 && sectors <= MAX_SECTORS ? sectors : undefined;
 }
+function discCapacity(disc) {
+  return manualCapacity(disc?.capacity_sectors) ?? (disc?.blank === true ? manualCapacity(disc.sectors) : undefined);
+}
+function capacityHelp(media) {
+  return media === 'dvd'
+    ? liveText('在大厅检测一张同批空白盘，查看总可写扇区数。如果刻录镜像刚好占满空白盘，可用镜像文件的字节数 ÷ 2048。',
+      'Check a blank from this batch in the lobby for its total writable sectors. If the burn image fills the blank, divide its file size in bytes by 2048.')
+    : liveText('在大厅检测一张同批空白盘，查看总可写扇区数。',
+      'Check a blank from this batch in the lobby for its total writable sectors.');
+}
+function capacitySuggestions(input, {media, kind}, className) {
+  // See presets/catalogue.json (MCC 02RG20), rings.py (DVD_PLUS_R_SECTORS) and cd.py (CAPACITY).
+  const dvdR = ['DVD-R', 2297888], dvdPlusR = ['DVD+R', 2295104];
+  let choices = [];
+  if (media === 'cd' && (!kind || kind === 'CD-R')) choices = [[liveText('CD-R 80 分钟', 'CD-R 80 min'), 359849]];
+  if (media === 'dvd') {
+    if (kind === 'DVD-R Sequential' || kind === 'DVD-R') choices = [dvdR];
+    else if (kind === 'DVD+R') choices = [dvdPlusR];
+    else if (!kind || kind === 'DVD-ROM') choices = [dvdR, dvdPlusR];
+  }
+  if (!choices.length) return null;
+  const group = document.createElement('div');
+  for (const [label, sectors] of choices) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = className;
+    button.textContent = `${label} · ${sectors.toLocaleString('en-US')}`;
+    button.onclick = () => { input.value = String(sectors); input.dispatchEvent(new Event('input', {bubbles:true})); };
+    group.append(button, ' ');
+  }
+  return group;
+}
 function realError(error) {
   setTimeout(callBack, 0);
   if (error?.failure) sfx.failure(); else sfx.problem();      // a disc lost, or something to put right
   const burnPhase = ['burn','burning','erasing','checking'].includes(flow.realPhase) && flow.iso;
   if(burnPhase)flow.burnFailureGate=error.burnGate;
-  flow.error = burnPhase ? measurementGateText(error.burnGate,api.lang()) ||
-    failureText(error,api.lang(),{started:!!flow.burnStarted,readBack:!!flow.burnCheck?.verification})
-    : api.backend.errorText(error, api.lang());
+  flow.error = error;
   if (flow.realPhase === "saving") flow.realPhase = "review";
   if(interruptedBurn(flow,api.lang()) || flow.burnStarted && flow.realPhase==='burning'){
     flow.burnInterrupted=true;flow.realPhase='burnStopped';
@@ -1333,9 +1439,11 @@ function realError(error) {
 function realPaint() {
   if (!flow || !isCal()) return;
   const esc = api.backend.escapeHTML, phase = flow.realPhase;
+  const profileDetails = kind => kind && kind !== discProfileKind(kind)
+    ? `<details class="cal-drive-profile"><summary>${liveText('详情', 'Details')}</summary><p>${esc(kind)}</p></details>` : "";
   if (phase === "photo") {
     paintRuler();
-    if (flow.savedBurn && (!flow.savedBurn.confirmed || !flow.savedBurn.record)) paintSavedBurn();
+    if (flow.savedBurn && (!flow.savedBurn.confirmed || !(flow.savedBurn.record || manualBurnReady(flow.savedBurn)))) paintSavedBurn();
     else paintPhoto();
     return;
   }
@@ -1344,12 +1452,22 @@ function realPaint() {
   let html = "", disabled = !!flow.job;
   let hold = false;
   if (phase === "inspect") {
-    text = liveText('放入这种盘，再点检测。检测只读，不会打开托盘。', 'Insert this disc, then check it. Checking is read-only and leaves the tray alone.');
+    text = liveText('放入光盘再检测。只读，不开托盘。', 'Insert the disc. This check only reads it and leaves the tray closed.');
     button = liveText('检测光盘', 'Check disc');
+    if (api.platform?.() === "darwin") {
+      text = liveText('Mac 暂不支持接光驱。可以导入测量结果，继续编辑和出图。',
+        'Optical drives are not supported on macOS yet. Import a measurement to edit and make images.');
+      disabled = true;
+    } else if (!api.selectedDrive?.()) {
+      // no drive to check with: the first step is getting one (or importing), not inserting a disc
+      text = liveText('没找到光驱。请接好光驱，或导入测量结果。',
+        'No drive found. Connect one or import a measurement.');
+      disabled = true;
+    }
     if (flow.starterFailure) html = note('warn', [esc(flow.starterFailure), '']);
   } else if (phase === "capacityBlank") {
     title = liveText('读取空白盘容量', 'Read blank disc capacity');
-    text = liveText('放入一张同批次的空白盘，再点检测。检测只读，不会打开托盘。', 'Insert a blank from the same batch, then check it. Checking is read-only and leaves the tray alone.');
+    text = liveText('放入同批空白盘再检测。只读，不开托盘。', 'Insert a blank from this batch. The check is read-only and leaves the tray closed.');
     button = liveText('检测光盘', 'Check disc');
   } else if (phase === "capacityWritten") {
     title = liveText('放回测量盘', 'Put the measurement disc back');
@@ -1358,9 +1476,9 @@ function realPaint() {
     button = liveText('检测刻好的盘', 'Check the burned disc');
   } else if (phase === "prepare") {
     title = discDisplayKind(flow.detected, api.lang());
-    text = `${flow.detected.mid || liveText('厂商编号未知', 'Unknown maker code')} · ${flow.detected.sectors ?? "—"} sectors`;
-    html = `<label class="name-field">${liveText('盘的名称', 'Disc name')}<input id="real-name" maxlength="120" value="${esc(flow.realName || flow.detected.mid || flow.detected.kind)}"></label>`;
-    html += `<p>${esc(T().identified(title, flow.detected.mid || '—')[1])}</p>`;
+    text = `${flow.detected.mid || liveText('厂商编号未知', 'Unknown maker code')} · ${flow.detected.sectors ?? "—"} ${liveText('扇区', 'sectors')}`;
+    html = `<label class="name-field">${liveText('盘的名称', 'Disc name')}<input id="real-name" maxlength="120" value="${esc(flow.realName || flow.detected.mid || title)}"></label>`;
+    html += profileDetails(flow.detected.kind);
     if (flow.detected.rewritable && flow.detected.blank === false) {
       html += `<p>${liveText('这张可擦写盘已有内容。擦除后重刻会清掉盘上的内容。','This rewritable disc has data. Erasing before burning clears its contents.')}</p><button id="real-erase" type="button" class="btn">${liveText('擦除后重刻','Erase and burn again')}</button>`;
     }
@@ -1372,17 +1490,17 @@ function realPaint() {
           const measured = source.measured_span_mm?.join('–');
           const from = ({same_drive:liveText('同一台光驱', 'Same drive'), same_model:liveText('同型号光驱', 'Same drive model'),
             community:liveText('社区', 'Community')})[source.kind];
-          const warning = source.kind === 'same_drive' ? '' : liveText(' · 未验证：跨机器/跨批次没有实测数据', ' · Unverified: no measurements across machines or batches');
+          const warning = source.kind === 'same_drive' ? '' : liveText(' · 跨光驱或批次未验证', ' · Untested across drives or batches');
           return `${from} · ${source.name} · ${source.drive} · ${measured ? `${measured} mm` : liveText('测量范围未知', 'Measured range unknown')}${warning}`;
         };
         // The route is the first decision on this page, so it sits above the name, as cards like the
         // measuring-disc choice rather than a menu. The measuring disc stays first and chosen by default.
         const card = (value, head, sub) => `<label class="choice"><input type="radio" name="starter-choice" value="${esc(value)}"${(flow.starterChoice || '') === value ? ' checked' : ''}><b>${head}</b><span>${sub}</span></label>`;
         html = `<div class="choices" id="starter-choice" role="radiogroup" aria-label="${esc(liveText('用起步预设，跳过测量盘', 'Use a starter preset and skip the measurement disc'))}">${
-          card('', liveText('先刻测量盘', 'Burn a measurement disc first'), liveText('原来的路线：测量盘、检查盘、成品。', 'The usual route: measurement disc, check disc, picture.'))}${
-          flow.starterCandidates.map(s => card(s.id, s.kind === 'same_drive' ? liveText('跳过测量盘，用这台光驱的已有标定', 'Skip it: start from this drive’s calibration')
-            : liveText('跳过测量盘，用别处的标定（未验证）', 'Skip it: start from another calibration (unverified)'), esc(sourceText(s)))).join('')}</div>
-          <p>${liveText('这批盘还没确认。选择起步预设后，仍要刻检查盘并拍照。', 'This batch is unconfirmed. A starter preset still needs a burned check disc and photos.')}</p>` + html;
+          card('', liveText('先刻测量盘', 'Burn a measurement disc first'), liveText('这批盘还没确认。', 'This batch is unconfirmed.'))}${
+          flow.starterCandidates.map(s => card(s.id, s.kind === 'same_drive' ? liveText('沿用这台光驱的标定，跳过测量盘', 'Skip measurement with this drive’s calibration')
+            : liveText('用其他标定跳过测量盘', 'Skip measurement with another calibration'), esc(sourceText(s)))).join('')}</div>
+          <p>${liveText('用预设也要刻检查盘并拍照。', 'Even with a preset, burn and photograph a check disc.')}</p>` + html;
         if (flow.starterChoice) button = liveText('刻检查盘', 'Burn the check disc');
       }
     }
@@ -1390,13 +1508,13 @@ function realPaint() {
       html += `<label><input id="measurement-confirm" type="checkbox" ${flow.measureConfirmed ? "checked" : ""}>${liveText('这是同批次、刻满随机数据的测量盘', 'This is a full random-data measurement disc from this batch')}</label>`;
       button = liveText('测转速', 'Measure rotation'); disabled = !flow.measureConfirmed;
       if (flow.measureConfirmed && needsBlankCapacity()) {
-        html += `<p>${liveText('这批盘的空白容量未知。推荐放一张同批空白盘读容量，再换回这张测量盘。', 'The blank capacity for this batch is unknown. We recommend reading a blank from the same batch, then putting this measurement disc back.')}</p>
+        html += `<p>${liveText('容量未知。先读同批空白盘，再放回测量盘。', 'Capacity unknown. Read a blank from this batch, then put the measurement disc back.')}</p>
           <button id="real-capacity-check" type="button" class="btn">${liveText('放一张同批空白盘读容量', 'Read a blank from the same batch')}</button>
           <label class="name-field">${liveText('或手动输入空白盘扇区数', 'Or enter the blank disc sector count')}
             <input id="real-capacity" type="number" inputmode="numeric" min="1" max="${MAX_SECTORS}" step="1"
               aria-describedby="real-capacity-help" value="${esc(flow.manualSectors ?? '')}">
           </label>
-          <p id="real-capacity-help">${liveText('用同批空白盘的 info 读数。常见值仅供参考：DVD-R 2,297,888，DVD+R 2,295,104。', 'Use the info reading from a blank of the same batch. Common values for reference: DVD-R 2,297,888 and DVD+R 2,295,104.')}</p>`;
+          <p id="real-capacity-help">${capacityHelp(flow.detected.media)}</p>`;
         disabled = !manualCapacity(flow.manualSectors);
       }
     } else { text += liveText('。空白状态未知，请重新检测。', '. Blank status is unknown; check again.'); button = liveText('重新检测', 'Check again'); }
@@ -1404,26 +1522,27 @@ function realPaint() {
     // the core cannot write CDs on Windows yet (burner.WindowsDVD): Windows' own image burner, as guide.py says
     title = liveText('刻测量盘', 'Burn the measurement disc');
     cdCommand();
-    text = liveText('这台电脑上还不能从页面刻 CD。光驱里放着这批的空白 CD 时，在 PowerShell 里运行下面这条命令，用仓库里的刻录脚本以 8x 刻（Windows 自带的“刻录光盘映像”会用 40x，在 GH70N 上刻便宜的 CD-R 失败过）。约 11 分钟；刻完托盘弹出又收回，再点“检测刻好的盘”。',
-      "This computer cannot burn CDs from the page yet. With a blank CD from this batch in the drive, run the command below in PowerShell: it burns at 8x with the repo's script (Windows' own Burn disc image picks 40x, which failed on a GH70N with cheap CD-R). About 11 minutes; the tray opens and closes again when it is done, then press Check the burned disc.");
+    text = liveText('放入同批空白 CD，在 PowerShell 运行下面的命令以 8x 刻录。Windows 默认的 40x 可能刻坏盘。刻录时别动光驱。托盘弹出又收回后再检测。',
+      "Insert a blank CD from this batch. Run this PowerShell command to burn at 8x. The Windows burner may fail at 40x. Keep the drive still. Check the disc once the tray opens and closes.");
     html = flow.cdCommand ? `<pre class="cal-cmd">${esc(flow.cdCommand)}</pre><button id="real-copy" type="button" class="btn">${liveText('复制刻录命令', 'Copy the burn command')}</button>`
       : flow.cdCommand === "" ? `<p>${liveText('没取到刻录命令。在终端运行 guide --media cd，它会打印同一条命令。', 'Could not get the burn command. In Terminal, guide --media cd prints the same command.')}</p><p><code>${esc(flow.iso)}</code></p>`
       : `<p><code>${esc(flow.iso)}</code></p>`;
     button = liveText('检测刻好的盘', 'Check the burned disc');
   } else if (phase === "burn") {
     title = liveText('刻测量盘', 'Burn the measurement disc');
-    text = liveText('光驱里放着同批次的空白盘。滑动右下角确认刻录：托盘会关上，刻录不能撤销，DVD 约 14 分钟。刻完会自己检查这张盘，接着开始测量。',
-      'The drive holds a blank from this batch. Slide the confirmation at the bottom right to burn: the tray closes, burning cannot be undone, about 14 minutes for a DVD. When it is done the disc is checked and measuring starts on its own.');
-    html = `<p class="cal-aside">${liveText('也可以用别的刻录程序把', 'Or burn')} <code>${esc(flow.iso)}</code> ${flow.eraseRequested ? liveText('擦除后刻到这张盘上，放进光驱后', 'to this disc with another program after erasing it, put it in, and') : liveText('刻到同批次的空白盘上，放进光驱后', 'to a blank from this batch with another program, put it in, and')} <button id="real-have" type="button" class="btn">${liveText('检测刻好的盘', 'check the burned disc')}</button></p>`;
+    text = liveText('确认是同批空白盘。滑动后关托盘，刻录不能撤销。刻完自动检查并测量。',
+      'Use a blank from this batch. Sliding closes the tray and starts an irreversible burn. Checks and measurement follow automatically.');
+    html = `<p class="cal-aside">${liveText('也可用其他软件把', 'Or burn')} <code>${esc(flow.iso)}</code> ${flow.eraseRequested ? liveText('擦除后刻到这张盘上，放进光驱后', 'to this disc with another program after erasing it, put it in, and') : liveText('刻到同批空白盘，放回后', 'to a matching blank with another app. Reinsert it and')} <button id="real-have" type="button" class="btn">${liveText('检测刻好的盘', 'check the burned disc')}</button></p>`;
     button = flow.eraseRequested?liveText('滑动确认擦除后重刻','Slide to erase and burn again'):liveText('滑动确认刻测量盘', 'Slide to burn the measurement disc');
-    if(flow.eraseRequested)text=liveText('盘上的内容会被清掉。滑动右下角确认擦除后重刻；擦除完成后才开始刻录。','The disc contents will be cleared. Slide to confirm erasing and burning again; burning starts only after erasing succeeds.');
+    if(flow.eraseRequested)text=liveText('滑动后盘上的内容会被清掉，擦除成功才重刻。','Sliding erases all contents. Burning starts only if erasing succeeds.');
     const lang=api.lang(), report=flow.burnInspection, gate=report?.gate;
     const mismatch=gate?.code==='other_batch', blocked=!report || !!(gate&&!mismatch) || !!report.error;
-    const status=discText(report?.disc,lang), message=measurementGateText(gate,lang)||(report?.error&&failureText(report.error,lang));
-    const discLine='<p role="status">'+esc(flow.burnInspecting?checkingText(lang):status)+'</p>';
+    const status=discText(report?.disc,lang), message=measurementGateText(gate,lang,report?.disc);
+    const failure=report?.error || (gate?.detail && {burnGate:gate});
+    const discLine='<p role="status">'+esc(flow.burnInspecting?checkingText(lang):status)+'</p>'+profileDetails(report?.disc?.kind);
     if(blocked){
-      text=message || (flow.burnInspecting?checkingText(lang):liveText('先检查光驱里的盘。','Check the disc in the drive first.'));
-      html=discLine;
+      text=failure ? '' : message || (flow.burnInspecting?checkingText(lang):liveText('先检查光驱里的盘。','Check the disc in the drive first.'));
+      html=discLine+(failure ? `<div role="alert">${errorHTML(explainBurnFailure(failure,lang),lang)}</div>` : '');
       if(gate?.code==='recorded_rw')html+=`<button id="real-burn-erase" type="button" class="btn">${liveText('准备擦除后重刻','Prepare to erase and burn')}</button>`;
       button=recheckText(lang);disabled=!!flow.burnInspecting;
     } else {
@@ -1440,9 +1559,9 @@ function realPaint() {
     // Only stages the page can say in its own language. The core's stage names ("imapi-4", "reading check points")
     // are for logs: untranslated, and meaningless to a person.
     const stage = rung ? liveText(`第 ${rung[1]} 处，共 ${rung[2]} 处。`, `Place ${rung[1]} of ${rung[2]}. `) : "";
-    text = stage + (phase === 'erasing' ? liveText('可以关掉这个网页，擦除和之后的刻录在后台继续。', 'You can close this page; erasing and the burn after it go on.') : phase === 'burning' ? ({verify: liveText('从盘上抽样读回来，和镜像核对，大约一分钟。可以关掉这个网页。', 'Reading samples back from the disc to compare with the image; about a minute. You can close this page.'),
-        finish: liveText('写完了。光驱正在封盘，之后自动抽查回读。可以关掉这个网页。', 'Written. The drive is finishing the disc; the read-back check follows on its own. You can close this page.')}[burnPart()]
-        ?? liveText('大约 14 分钟。可以关掉这个网页，刻录在后台继续。', 'About 14 minutes. You can close this page; the burn keeps going.')) : liveText('可以关掉这个网页，测量在后台继续。', 'You can close this page; the work goes on.'));
+    text = stage + (phase === 'burning' ? ({verify: liveText('抽查约需 1 分钟。', 'The spot check takes about a minute.'),
+      finish: liveText('封盘后自动抽查。', 'A spot check follows automatically.')}[burnPart()]
+      ?? liveText('刻录时别移动光驱。', 'Keep the drive still while burning.')) : '');
     disabled = true;
     if (flow.job) {
       html += runningPaper(phase);                       // what is happening: only while it happens
@@ -1451,63 +1570,65 @@ function realPaint() {
   } else if (phase === "review") {
     title = liveText('测量结果', 'Measurement result');
     const part = flow.geo || flow.timing;
-    text = api.lang() === 'zh' ? ({good:'测量可用', usable:'测量可用', narrow_span:'测量范围偏窄', too_noisy:'噪声太大', drive_changed:'光驱状态改变', stopped_early:'提前停止', unknown:'结果未知'}[part?.verdict] || '结果未知') : (part?.verdict || "unknown").replaceAll("_", " ");
-    const recovery = recoveryAction(flow);
+    const recovery = reviewAction();
     const kind = recoveryKind(flow);
-    if (kind === 'coverage') text = liveText('实测范围有空档', 'Measurement has gaps');
-    if (kind === 'calibration_failed') text = liveText('标定未完成', 'Calibration incomplete');
-    const severity = kind === 'good' ? 'good' : ['too_noisy','drive_changed','media'].includes(kind) ? 'error' : 'warn';
-    // a stamp of equal weight whatever it says, then three lines: what it means, for the picture, what now
+    // The stamp already gives the verdict.
     const zh = api.lang() === "zh" ? 0 : 1;
-    const STAMP = { good: ["可用", "Usable"], usable: ["可用", "Usable"], narrow_span: ["范围偏窄", "Narrow"], too_noisy: ["太吵", "Too noisy"],
+    const STAMP = { good: ["可用", "Usable"], usable: ["可用", "Usable"], narrow_span: ["范围偏窄", "Narrow"], too_noisy: ["读数不稳", "Too noisy"],
       drive_changed: ["光驱变了", "Drive changed"], stopped_early: ["中途停了", "Stopped"], media: ["读不出", "Unreadable"], rotation: ["转速不稳", "Unsteady"],
-      coverage: ["范围待补测", "Gaps in coverage"], calibration_failed: ["未完成", "Incomplete"], slow: ["读盘太慢", "Reading too slowly"],
-      unknown: ["不知道", "Unknown"] }[kind] ?? ["不知道", "Unknown"];
+      coverage: ["范围待补测", "Gaps in coverage"], correction: ["角度修正没通过", "Check failed"], calibration_failed: ["标定未完成", "Incomplete"], slow: ["读盘太慢", "Reading too slowly"],
+      unknown: ["结果未知", "Unknown"] }[kind] ?? ["结果未知", "Unknown"];
     const FOR = { good: ["可以用来刻图。", "Good for a picture."], usable: ["可以刻图，边缘可能有小偏差。", "Good for a picture; the edges may be slightly off."],
       narrow_span: ["测到的范围以外可能偏。", "Outside the measured range it may be off."], stopped_early: ["只测到一部分，还不能用来刻图。", "Only part was measured; not for a picture yet."],
+      correction: ["先别拿去刻，图可能会弯。", "Do not burn with it yet; the picture may come out bent."],
       media: ["这张盘不能用来测。", "This disc cannot be measured."] }[kind] ?? ["还不能用来刻图。", "Not for a picture yet."];
     html = `<div class="cal-stamp"><b>${STAMP[zh]}</b><dl>` +
-      `<div><dt>${liveText("意思", "Means")}</dt><dd>${esc(measurementRecovery(flow)[api.lang()])}</dd></div>` +
+      (kind === 'good' && !part.measurement?.correction ? '' :
+        `<div><dt>${liveText("意思", "Means")}</dt><dd>${esc(measurementRecovery(flow)[api.lang()])}</dd></div>`) +
       `<div><dt>${liveText("对你的图", "For the picture")}</dt><dd>${FOR[zh]}</dd></div>` +
-      `<div><dt>${liveText("现在", "Now")}</dt><dd class="act">${esc(recovery.id === "save" ? (flow.detected.media === "dvd" ? liveText("保存测量，再刻检查盘", "Save, then burn the check disc") : T().save) : recovery.label[api.lang()])}</dd></div></dl></div>`;
+      (recovery.id === "save" && flow.detected.media === "dvd" && !flow.photoResult
+        ? `<div><dt>${liveText("现在", "Now")}</dt><dd class="act">${liveText("保存测量，再刻检查盘拍照", "Save, then burn and photograph a check disc")}</dd></div>` : "") + `</dl></div>`;
+    if (recovery.id === 'skip') html += `<p>${esc(skipRadiiRetry(part.measurement.can_resume)[api.lang()])} ${esc(plannedSkipWords(recovery.bands)[api.lang()])}</p>`;
+    if (part?.measurement?.skipped_mm?.length) html += `<p>${esc(skippedRadiiWords(part.measurement.skipped_mm)[api.lang()])}</p>`;
     // the measurement disc's own read-back after it was burned here: a bad sample is said, never hidden
     const v = flow.burnCheck?.verification;
     if (v && v.status !== "skipped" && (v.status !== "completed" || v.differing || v.unreadable))
-      html += note("warn", [liveText(`刻好的测量盘抽样回读：${v.unreadable} 块读不出、${v.differing} 块不对。测量结果照上面的判断用；若几何停在这些地方，换一张同批空白盘、换个速度再刻测量盘。`,
-        `Read-back of the measurement disc burned here: ${v.unreadable} sampled blocks unreadable, ${v.differing} differing. Use the result as judged above; if measuring stops there, burn another measurement disc from this batch at another speed.`), ""]);
+      html += note("warn", [liveText(`抽查发现 ${v.unreadable} 处读不出、${v.differing} 处不符。若测量停在这些位置，换同批空白盘，用别的速度重刻。`,
+        `Spot check: ${v.unreadable} unreadable, ${v.differing} mismatched. If measurement stalls there, burn another blank from this batch at a different speed.`), ""]);
     const ok = recovery.id === 'save';
     const retryPart = ok ? (flow.timing?.measurement?.retry_kind === 'noisy' ? flow.timing : null) : part;
     if (retryPart) {
       if (ok) html += `<p>${liveText('这次测转速时读数有些乱。也可以换个速度重测。', 'The rotation readings were noisy. You can also try measuring at a different speed.')}</p>`;
       html += readRetryOptions(retryPart);
-      if (!ok && kind !== 'coverage') html += `<p>${usbRetryWords()}</p>`;
+      if (!ok && !['coverage', 'correction'].includes(kind)) html += `<p>${usbRetryWords()}</p>`;
       if (kind === 'media') html += checkMeasurementDisc();
       if (recovery.id === 'coverage' && part?.measurement?.retry_kind === 'rung') html += `<p>${liveText(
-        '继续测时，请使用同一张盘、同一台光驱和原来的读取速度。换速度会重新检查转速并开始新一次测量。',
-        'To continue, use the same disc, drive and read speed. Picking a different speed checks rotation and starts a new measurement.')}</p>`;
+        '续测请用原盘、原光驱和原读速。换速会重新检查转速并重测。',
+        'Resume with the same disc, drive and read speed. Changing speed restarts the rotation check and measurement.')}</p>`;
       html += diagnosticOptions();
     }
-    if (flow.coverageNotice) html += `<div role="alert">${note("warn", [esc(flow.coverageNotice), ""])}</div>`;
+    if (flow.coverageNotice) html += `<div role="alert">${note("warn", [errorHTML(explain(flow.coverageNotice,api.lang()),api.lang()), ""])}</div>`;
     const skipped = flow.detected.media === "cd" && flow.photoSkipped;
     button = ok ? (skipped ? liveText('保存测量（不含照片修正）', 'Save without the photo correction')
-      : flow.detected.media === "cd" ? liveText('查看 CD 标定下一步', 'CD calibration: next step') : returnTo || flow.detected.media === "dvd" ? liveText('保存测量', 'Save the measurement') : T().save) : recovery.label[api.lang()];
-    if (ok && skipped) html += note("info", [liveText('这一轮跳过了拍照：保存的预设只有计时测得的几何，沿轨常数 L 未知，外圈可能偏。保存后可以导出给 DIS，或之后再拍照补上。',
-      'You skipped the photo for this measurement: the saved preset has the timing geometry only, the along-track constant L is unknown and the outer rings may be off. After saving you can export it to DIS, or take the photo later.'), ""]);
+      : flow.detected.media === "cd" && !cdTargetSupported() ? liveText('查看 CD 标定下一步', 'CD calibration: next step') : returnTo || ["dvd", "cd"].includes(flow.detected.media) ? liveText('保存测量', 'Save the measurement') : T().save) : recovery.label[api.lang()];
+    if (ok && skipped) html += note("info", [liveText('已跳过拍照，外圈可能偏。保存后可导出到 DIS 或补拍校正。',
+      'Photo correction skipped. The outer edge may be off. Save to export to DIS or add photos later.'), ""]);
     const details = ok
-      ? liveText('想把这次测量用于同批光盘，点右下角继续。', 'To use this measurement for discs from the same batch, continue with the button at the bottom right.')
-      : liveText(`要继续，点右下角的“${button}”。如果需要重测，先留着这张测量盘。`, `To continue, choose “${button}” at the bottom right. If you need to measure again, keep this measurement disc.`);
-    const reason = ['media', 'slow'].includes(part?.measurement?.retry_kind) ? '' : kind === 'coverage' && flow.calibrationReason === 'the preset was not written'
+      ? liveText('保存后可用于同批盘。', 'Save to reuse this measurement for the same batch.')
+      : liveText(`留好测量盘，方便重测。`, `Keep the disc for retesting.`);
+    const reason = kind === 'correction' || ['media', 'slow'].includes(part?.measurement?.retry_kind) ? '' : kind === 'coverage' && flow.calibrationReason === 'the preset was not written'
       ? liveText('补齐空档后才能保存预设。', 'The preset can be saved once the gaps have been measured.')
       : flow.calibrationReason ? stopText(flow.calibrationReason) : '';
     const chart = calchart.resultChart(flow.geo?.measurement, { zh: api.lang() === "zh" });
     const commands = recoveryCommands(flow, {drive:api.selectedDrive(), media:flow.detected.media, sectors:flow.blankSectors ?? flow.detected.sectors});
     const advanced = liveText('只有在排查读盘问题、需要手动指定速度或测量区域，或比较不同测量结果时，才用这些终端命令。改速度时，把 SPEED 换成光驱支持的值（如 4x），先确认转速稳定再测几何。START-END 是要读的数据扇区范围。导出时指定半径只影响拟合，预设仍覆盖整张盘。', 'Use these terminal commands to troubleshoot reads, set a specific reading speed or area, or compare measurements. For a speed change, replace SPEED with a supported value such as 4x and check that rotation is steady before measuring geometry. START-END is the range of data sectors to read. Export radius options limit the fit. The preset still covers the whole disc.');
     html += `<details class="cal-details"><summary>${liveText('详情', 'Details')}</summary><p>${esc(details)}</p>` +
-      (kind === 'coverage' ? `<p>${esc(measurementRecovery(flow)[api.lang()])}</p>` : "") +
       (reason ? `<p>${esc(reason)}</p>` : "") +
-      (part?.measurement?.correction ? `<p>${liveText('这次带轨距修正：导出给 DIS 的预设未必能完全复现这条曲线，导出前先看转换误差；测量范围以外仍是外推。',
-        'This measurement carries a pitch correction: a DIS preset may not reproduce the curve exactly, so check the conversion error before exporting. Outside the measured radii is extrapolation.')}</p>` : "") +
+      (part?.measurement?.correction ? `<p>${liveText('DIS 预设可能无法还原轨距修正。导出前查看转换误差，实测范围外为估算值。',
+        'Check conversion error before exporting. DIS may approximate the pitch correction. Values beyond the measured range are estimates.')}</p>` : "") +
       (chart ? `<p>${liveText('下图显示光驱在盘面哪些位置检查过。', 'The chart shows where the drive checked the disc.')}</p>${chart}` : "") +
+      (recovery.id === 'skip' ? `<button id="real-skip-radii" class="placed" type="button">${esc(recovery.label[api.lang()])}</button>` : '') +
+      (recovery.id === 'skip' && part?.measurement?.can_resume ? `<button id="real-resume-radii" class="placed" type="button">${liveText('从中断处续测', 'Resume measurement')}</button>` : '') +
       (kind === 'usable' || recovery.id === 'coverage' ? `<button id="real-remeasure" class="placed" type="button">${liveText('检查转速并重测', 'Check rotation and remeasure')}</button>` : "") +
       (commands || part?.path ? `<details class="cal-advanced"><summary>${liveText('进阶', 'Advanced')}</summary>` +
         (commands ? `<p>${advanced}</p><pre>${esc(commands)}</pre>` : "") +
@@ -1519,60 +1640,85 @@ function realPaint() {
       <p id="left-help">${liveText("只用来在盘库里记个数。", "Only shown in the disc library.")}</p>`;
   } else if (phase === "saved") {
     title = liveText('预设已保存', 'Preset saved'); text = flow.savedPath;
-    if (flow.detected.media === "cd" || flow.savedPhotoShift?.reason === "invalid_preset")
+    if ((!flow.photoResult || flow.savedPhotoShift?.origin?.startsWith("manual-")) && (flow.detected.media === "cd" || flow.savedPhotoShift?.reason === "invalid_preset"))
       html = `<p role="status">${esc(photoSaveWords(flow.savedPhotoShift)[api.lang()])}</p>`;
-    if (flow.detected.media === "cd" && !flow.savedPhotoShift?.written) html += `<p>${esc(cdPhoto[api.lang()])}</p>`;
+    if (flow.geo?.measurement?.skipped_mm?.length) html += `<p>${esc(skippedRadiiWords(flow.geo.measurement.skipped_mm)[api.lang()])}</p>`;
+    if (flow.detected.media === "cd" && !flow.savedPhotoShift?.written && !checkDiscOffered()) html += `<p>${esc(cdPhoto[api.lang()])}</p>`;
     if (flow.photoResult && !flow.savedPhotoShift?.origin?.startsWith('manual-')) html += photoStamp(flow.photoResult, flow.savedPhotoShift || {});
     const later = returnLabel?.() ?? (returnTo ? liveText('回到刚才那一步', 'Back to where you were') : liveText('回到大厅', 'Return to lobby'));
-    button = later;
-    if (checkDiscOffered()) {
+    // issue #54: the way on is the picture with this batch, not "back", which from the library meant the library
+    const onward = !checkDiscOffered() && (flow.savedBatch || (returnTo && flow.fromWork));
+    button = onward ? liveText('继续做图，刻成品', 'Make the picture and burn it') : later;
+    if (onward) html += `<button type="button" class="pc-text-button" id="cal-saved-back">${esc(later)}</button>`;
+    if (checkDiscOffered() && cdTargetSupported()) {
+      html += `<p>${liveText(`换一张同批空白盘刻标靶盘，再拍照校正位置。${photoCountAdvice.zh}`,
+        `Burn the target on another blank from the same batch. Photograph it to correct alignment. ${photoCountAdvice.en}`)}</p>` +
+        (flow.checkError ? note('error', [esc(flow.checkError), '']) : '') +
+        // Also straight after measuring: the target may already be burned (outside the core, or earlier).
+        (!flow.checkMaking ? `<button type="button" class="pc-text-button" id="cal-cd-photo">${liveText('标靶盘已刻好？去拍照', 'Already burned a target disc? Take photos')}</button>` : '') +
+        (flow.checkMaking ? '' : `<button type="button" class="pc-text-button" id="cal-check-later">${esc(liveText('先不刻，', 'Not now: ') + later)}</button>`);
+      button = liveText('刻标靶盘', 'Burn the target disc');
+      if (flow.checkMaking) disabled = true;
+    } else if (checkDiscOffered()) {
       const mid = flow.detected?.mid || flow.savedBatch?.mid || "";
-      html += `<p>${liveText('下一步刻一张检查盘（8 倍速约 7 分钟），用手机拍 3 张。程序从照片读出位置偏差，之后刻的图都会自动修正。',
-        'Next, burn a check disc (about 7 minutes at 8×) and take 3 photos of it with your phone. The photos show how far positions are off, and every picture burned afterwards is corrected.')}</p>` +
-        (/RITEKF1/i.test(mid) ? "" : `<p class="cal-aside">${liveText('检查盘的纹理是按 RITEKF1 挑的，这批盘还没试过，照片可能读不出来。', 'The check disc’s textures were chosen for RITEKF1; this batch is untried and the photos may not read.')}</p>`) +
-        (flow.checkError ? note("error", [esc(flow.checkError), ""]) : '') +
+      html += `<p>${liveText(`刻检查盘（8 倍速约 7 分钟），再拍照校正位置。${photoCountAdvice.zh}`,
+        `Burn a check disc (about 7 minutes at 8×). Photograph it to correct alignment. ${photoCountAdvice.en}`)}</p>` +
+        (/RITEKF1/i.test(mid) ? "" : `<p class="cal-aside">${liveText('纹理按 RITEKF1 选的。这批盘未试过，照片可能读不出。', 'Textures chosen for RITEKF1. Photos of this untested batch may not read.')}</p>`) +
+        (flow.checkError ? note("error", [errorHTML(explain(flow.checkError,api.lang()),api.lang()), ""]) : '') +
         (flow.checkMaking ? '' : (hasCapability("photo-burn-recovery")
           ? `<button type="button" class="pc-text-button" id="cal-check-photo">${savedBurnWords.entry[api.lang()]}</button>` : '') +
           `<button type="button" class="pc-text-button" id="cal-check-later">${esc(liveText('先不刻，', 'Not now: ') + later)}</button>`);
       button = liveText('刻检查盘', 'Burn the check disc');
       if (flow.checkMaking) disabled = true;
     }
+    if (flow.savedBatch && !flow.checkMaking && checkDiscOffered()) html += `<button type="button" class="pc-text-button" id="cal-continue-work">${liveText('用刚标定的这批盘继续做图', 'Continue with this calibrated batch')}</button>`;
   }
   if (phase === 'starterCheck') {
     title = liveText('刻检查盘', 'Burn the check disc');
     text = liveText('这批盘还没确认。请刻一张检查盘，再用手机拍照。', 'This batch is unconfirmed. Burn a check disc and take photos with your phone.');
     button = liveText('刻检查盘', 'Burn the check disc');
-    if (flow.checkError) html = note('error', [esc(flow.checkError), '']);
+    if (flow.checkError) html = note('error', [errorHTML(explain(flow.checkError,api.lang()),api.lang()), '']);
     disabled ||= !!flow.checkMaking;
   }
   if (["prepare", "burn"].includes(phase)) html = (flow.detected.rewritable
-    ? `<p class="cal-aside">${liveText('可擦写盘可以重复使用。快速擦除约 1 分钟；完全擦除约为 1× 刻满一张盘的时间。擦除完成后才会开始重刻。','Rewritable discs can be reused. Quick erase takes about a minute; full erase takes about as long as filling a disc at 1x. Burning starts after erasing completes.')}</p>`
-    : budgetHTML(flow.detected.media, api.lang())) + html;
+    ? `<p class="cal-aside">${liveText('快速擦除约 1 分钟，完全擦除约需 1× 刻满整盘的时间。擦完再重刻。','A quick erase takes about 1 minute, a full erase about as long as writing at 1x. Burning follows erasure.')}</p>`
+    : phase === "prepare" ? budgetHTML(flow.detected.media, api.lang()) : "") + html;
   if (flow.ask) {
     html += `<p role="status">${esc(flow.ask.question)}</p><button id="real-yes">${liveText('继续', 'Continue')}</button><button id="real-no">${liveText('取消这一步', 'Decline')}</button>`;
     disabled = true;
   }
   if (flow.error) {
     if (!flow.job && ["timing", "geo", "random", "saving", "burning", "erasing", "checking"].includes(phase)) { title = liveText('这一步没有完成', 'This step did not finish'); text = ""; }
-    const errorText=measurementGateText(flow.burnFailureGate,api.lang())||flow.error;
-    html += `<div role="alert">${note("error", [esc(errorText), ""])}</div><button id="real-retry">${liveText('重新检测', 'Check again')}</button>`; disabled = true;
+    const lang = api.lang();
+    const notice = ['burn','burning','checking','erasing','burnStopped'].includes(phase)
+      ? explainBurnFailure(flow.error,lang,{started:!!flow.burnStarted,readBack:!!flow.burnCheck?.verification})
+      : explain(flow.error,lang);
+    html += `<div role="alert">${note("error", [errorHTML(notice,lang), ""])}</div><button id="real-retry">${liveText('重新检测', 'Check again')}</button>`; disabled = true;
   }
   const badBurn = burnCheckFailed(flow.burnCheck);
   if (badBurn && !flow.job && !['inspect', 'prepare', 'random', 'burn'].includes(phase)) {
     title = liveText('刻录检查未通过', 'Burn check failed');
-    text = flow.burnCheck.reason || liveText('请重新读取这张盘，查看保存的日志，再决定是否重刻。', 'Re-read this disc and inspect the saved logs before another burn.');
+    const reason = flow.burnCheck.reason;
+    text = readBackText(flow.burnCheck.verification, api.lang()) || liveText('请重新读取这张盘，查看保存的日志，再决定是否重刻。', 'Re-read this disc and inspect the saved logs before another burn.');
     html = `<button id="real-retry">${liveText('重新检测', 'Check again')}</button>`;
+    if (reason) html += detailHTML(explainBurnFailure(reason,api.lang(),{readBack:true}),api.lang());
     disabled = true;
   }
-  const burnStop=!flow.job && interruptedBurn(flow,api.lang());
+  const burnStop=!flow.job && interruptedBurn(flow,api.lang(),{includeReason:false});
   if(burnStop){
-    title=liveText(flow.cancelledByUser?.phase==='burn'?'刻录已停止':'刻录没有完成',flow.cancelledByUser?.phase==='burn'?'Burn stopped':'Burn did not finish');
-    text=measurementGateText(flow.burnFailureGate,api.lang())||burnStop;
-    html=keepDiscForReview(flow.burnFailureGate) ? checkMeasurementDisc() : `<p>${liveText(
-      '换盘或擦除后，可以从新盘支持的档位里选一个较低的刻录速度。测量盘可以用低速刻。',
-      'After replacing or erasing the disc, choose a lower write speed from the speeds the drive reports. A measurement disc can be burned at low speed.')}</p>`;
+    // written, but the sample after it did not read back: say so plainly, and offer to read the same disc again
+    const rereadable=!flow.cancelledByUser&&flow.burnCheck?.rereadable===true&&!!flow.iso;
+    title=rereadable?liveText('刻录检查未通过','Burn check failed')
+      :liveText(flow.cancelledByUser?.phase==='burn'?'刻录已停止':'刻录没有完成',flow.cancelledByUser?.phase==='burn'?'Burn stopped':'Burn did not finish');
+    const lang=api.lang(), gate=flow.burnFailureGate;
+    text=(rereadable&&readBackText(flow.burnCheck.verification,lang))||measurementGateText(gate && {...gate,detail:null},lang)||burnStop;
+    html=(keepDiscForReview(flow.burnFailureGate) ? checkMeasurementDisc() : `<p>${liveText(
+      '换盘或擦除后，可选这张盘支持的较低刻速。',
+      'After swapping or erasing, try a lower speed supported by this disc.')}</p>`);
+    const reason=flow.burnCheck?.reason || flow.error || (gate && {burnGate:gate});
+    if (reason) html += detailHTML(explainBurnFailure(reason,lang,{started:true,readBack:rereadable}),lang);
     html += diagnosticOptions();
-    button=keepDiscForReview(flow.burnFailureGate)?recheckText(api.lang())
+    button=rereadable?liveText('再读一次这张盘','Read this disc again'):keepDiscForReview(flow.burnFailureGate)?recheckText(api.lang())
       :flow.detected?.rewritable?liveText('擦除后重新刻','Erase and burn again'):liveText('换一张空白盘重新刻','Replace with a blank and burn again');
     disabled=false;
   } else if(phase==='discRejected'){
@@ -1584,19 +1730,21 @@ function realPaint() {
   if (!burnStop && !badBurn && flow.error && !flow.job && ['timing', 'geo'].includes(phase))
     html += retryButton('real-remeasure', liveText('检查转速并重测', 'Check rotation and remeasure')) + diagnosticOptions();
   if (flow.job && phase === 'burning' && flow.burnStarted && burnPart() === 'write')
-    html += `<p>${liveText('进度很久不动，就点“停止刻录”，换一张盘用低一点的速度重刻。',
-      'If progress stops moving for a long time, choose Stop burn and use a fresh disc at a lower speed.')}</p>`;
+    html += `<p>${liveText('进度长时间不动就停止刻录，换盘降速重刻。',
+      'If progress stalls, stop the burn and retry on a fresh disc at a lower speed.')}</p>`;
   paintRuler(); paintStage();
   sideButton(flow.job && ["burning", "checking", "timing", "geo"].includes(phase)
     ? returnTo ? liveText("先回大厅，测好了叫我", "Go to the lobby; call me when done")
       : liveText("先去放图，测好了叫我", "Place the picture; call me when done") : null);
   const previousAlert = $("cal").querySelector('.note[data-s="warn"], .note[data-s="error"]')?.textContent;
-  // what is not known yet and what to do next, for the phase on screen (an error panel has its own words)
-  const burnNotice=phase==='burn'&&!cdHere()&&(!flow.burnInspection||flow.burnInspection.gate||flow.burnInspection.error||flow.eraseRequested);
-  const advice = flow.error || badBurn || burnNotice ? "" : adviceHTML(phase, api.lang(), { good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined, photoTaken: !!flow.photoOnly, cd: flow.detected?.media === "cd",
-    external: phase === "burn" && cdHere() });
-  $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body"><p class="lede">${esc(text)}</p>${advice}${html}</div>`;
-  if (phase === 'review' && flow.geo?.path && !badBurn) {
+  const advice = flow.error || badBurn || burnStop ? "" : adviceHTML(phase, api.lang(), {
+    good: phase === "review" ? ["good", "usable"].includes(recoveryKind(flow)) : undefined,
+    replace: phase === "review" && reviewAction().id === "blank",
+    photoTaken: savedPhotoConfirmed(flow), onward: !!(flow.savedBatch || (returnTo && flow.fromWork)),
+  });
+  $("cal").innerHTML = `<h2>${esc(title)}</h2><div class="cal-body">${text ? `<p class="lede">${esc(text)}</p>` : ""}${advice}${html}</div>`;
+  // Only a measurement that wrote correction.json has a curve to edit; a stopped one has none.
+  if (phase === 'review' && flow.geo?.path && flow.geo.measurement?.correction && !badBurn) {
     const f = flow;
     curveEditor($("cal").querySelector(".cal-body"), {run:f.geo.path, lang:api.lang(), state:f.curveState ||= {},
       job:payload => api.backend.job(payload), onSaved:() => { f.preset = null; },
@@ -1618,7 +1766,7 @@ function realPaint() {
   // why it is grey, beside it: running, waiting for an answer, a problem to put right, a box to tick
   api.nextWhy?.(flow.error ? liveText('先处理上面的问题', 'Put the problem above right first')
     : flow.ask ? liveText('先回答上面的问题', 'Answer the question above first')
-    : flow.job ? liveText('在测，做完会自己接上；可以关掉网页', 'Working; it goes on by itself, even with the page closed')
+    : flow.job ? liveText('关掉网页也会继续', 'Work continues if you close this page')
     : phase === "prepare" && flow.detected?.blank === false && !flow.measureConfirmed ? liveText('先勾选上面：这是测量盘', 'Tick the box above first: this is the measurement disc')
     : "");
 
@@ -1638,10 +1786,15 @@ function realPaint() {
     flow.measureConfirmed = e.target.checked; paint(); $("measurement-confirm").focus();
   });
   $("real-capacity-check")?.addEventListener("click", () => { flow.error = null; flow.realPhase = "capacityBlank"; paint(); });
-  $("real-capacity")?.addEventListener("input", e => {
-    flow.manualSectors = e.target.value;
-    $("next").disabled = !!flow.error || !manualCapacity(flow.manualSectors);
-  });
+  const capacityInput = $("real-capacity");
+  if (capacityInput) {
+    const suggestions = capacitySuggestions(capacityInput, flow.detected, 'btn');
+    if (suggestions) $("real-capacity-help").before(suggestions);
+    capacityInput.addEventListener("input", e => {
+      flow.manualSectors = e.target.value;
+      $("next").disabled = !!flow.error || !manualCapacity(flow.manualSectors);
+    });
+  }
   $("left-input")?.addEventListener("input", e => { flow.left = e.target.value === "" ? null : Number(e.target.value); });
   $("real-retry")?.addEventListener("click", () => {
     flow.error = null;
@@ -1658,6 +1811,9 @@ function realPaint() {
     try { const ask = flow.ask; await api.backend.answer(ask.job, ask.id, yes); flow.ask = null; paint(); } catch(e) {realError(e);}
   });
   $("cal-check-later")?.addEventListener("click", () => savedDone());
+  $("cal-saved-back")?.addEventListener("click", () => savedDone());
+  $("cal-continue-work")?.addEventListener("click", continueWithBatch);
+  $("cal-cd-photo")?.addEventListener("click", () => photograph(api, {item:flow.savedBatch ?? flow.item, media:'cd', geo:flow.geo.path, returnTo}));
   $("cal-check-photo")?.addEventListener("click", () => {
     const from = flow, opener = returnTo;
     photographSaved(api, {item:from.item, geo:from.geo.path, returnTo:() => {
@@ -1665,6 +1821,8 @@ function realPaint() {
     }});
   });
   $("real-remeasure")?.addEventListener("click", () => retryMeasurement());
+  $("real-skip-radii")?.addEventListener("click", () => retryCoverage(reviewAction().bands));
+  $("real-resume-radii")?.addEventListener("click", () => retryCoverage());
   $("real-suggested-speed")?.addEventListener("click", e => retryMeasurement(e.target.dataset.speed));
   $("real-lower-read")?.addEventListener("click", () => retryMeasurement($("real-lower-read-speed").value));
   $("real-copy-diagnostics")?.addEventListener("click", async e => {
@@ -1678,7 +1836,9 @@ function realPaint() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $("real-photo")?.addEventListener("click", enterPhoto);
-  $("real-have")?.addEventListener("click", () => { flow.realPhase = "inspect"; realNext(); });
+  // burned with another program: an erase asked for before is done or moot, and must not send Measure back to
+  // burning (Calm Soul, 2026-11-28: a DVD+RW burned elsewhere looped back to "erase and burn again")
+  $("real-have")?.addEventListener("click", () => { flow.eraseRequested = false; flow.realPhase = "inspect"; realNext(); });
   $("real-copy")?.addEventListener("click", async (e) => {
     try { await navigator.clipboard.writeText(flow.cdCommand); e.target.textContent = liveText('已复制', 'Copied'); }
     catch { e.target.textContent = liveText('复制不了，请选中命令复制', 'Select the command to copy it'); }
@@ -1709,8 +1869,8 @@ function paintSavedBurn() {
   api.nextWhy?.('');
   const f = flow, saved = f.savedBurn, esc = api.backend.escapeHTML;
   const paper = $('cal');
-  paper.innerHTML = `<h2>${burnWords('title')}</h2>`;
-  const status = text => { const node = document.createElement('p'); node.setAttribute('role','status'); node.textContent = text; paper.append(node); };
+  paper.innerHTML = `<h2>${burnWords(saved.manualForm ? 'manualTitle' : 'title')}</h2>`;
+  const status = text => { const node = document.createElement('p'); node.setAttribute('role','status'); showNotice(node,text,api.lang()); paper.append(node); };
   const action = (key, fn) => {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'placed'; button.id = 'photo-burn-' + key;
@@ -1718,7 +1878,7 @@ function paintSavedBurn() {
   };
   if (!saved.listing) {
     if (saved.error) {
-      status(api.backend.errorText(saved.error,api.lang()));
+      status(explain(saved.error,api.lang()));
       action('retry', () => { saved.error = null; paint(); });
       return;
     }
@@ -1727,6 +1887,12 @@ function paintSavedBurn() {
       saved.loading = api.backend.request(`/api/photo-burns?run=${encodeURIComponent(photoRun(f))}`).then(listing => {
         saved.listing = listing;
         saved.record = listing.burns.find(row => row.id === saved.id) || null;
+        if (listing.starter) {
+          // a receipt is named by its disc number, so the number kept over a reload finds it again
+          saved.record ??= listing.burns.find(row => row.disc_id === f.photoDiscId) || null;
+          if (listing.burns.length === 1) saved.record = listing.burns[0];
+          if (saved.record) { openStarterPhotos(f, listing.starter, saved.record); return; }
+        }
         if (!saved.record) {
           saved.confirmed = false;
           saved.record = listing.burns.length === 1 ? listing.burns[0] : null;
@@ -1742,15 +1908,27 @@ function paintSavedBurn() {
     return;
   }
   const burns = saved.listing.burns;
+  if (saved.manualForm) { manualBurnForm(paper, saved, f); return; }
+  const manualLink = () => {
+    if (saved.listing.starter) return;         // only a verified burn counts as a starter preset's check disc
+    const link = document.createElement('button');
+    link.type = 'button'; link.className = 'pc-text-button'; link.id = 'photo-burn-manual';
+    link.textContent = burnWords('manual');
+    link.onclick = () => { saved.manualForm = true; saved.record = null; saved.id = null; f.photoDiscId = ''; paint(); };
+    paper.append(link);
+  };
   if (!burns.length) {
     const unavailable = saved.listing.unavailable;
     status(burnWords(unavailable.includes('legacy_burn') ? 'legacy' : unavailable.includes('unknown_burn') ? 'unknown' : 'empty'));
-    if (f.checkError) status(f.checkError);
+    if (f.checkError) status(explain(f.checkError,api.lang()));
     action('again', () => {
+      const starter = saved.listing.starter;
+      if (!saved.burnAgain && starter) { f.starterCheck = starter; f.geo = {path:starter.path}; }
       if (!saved.burnAgain) { burnCheckDisc(); return; }
       returnTo = returnAnim = returnLabel = null;
       flow = null; release(); saved.burnAgain();
     }).disabled = !!f.checkMaking;
+    manualLink();
     return;
   }
   status(burnWords('choose'));
@@ -1767,15 +1945,55 @@ function paintSavedBurn() {
     f.photoDiscId = saved.record?.disc_id ?? '';
     paint(); $('photo-burns')?.querySelector?.(`input[value="${CSS.escape(e.target.value)}"]`)?.focus();
   };
+  manualLink();
   if (!saved.record) return;
   paper.insertAdjacentHTML('beforeend', `<label class="pc-disc-id"><span>${burnWords('number')}</span>
     <input id="photo-burn-number" maxlength="40" autocomplete="off" spellcheck="false">
     <small>${burnWords('numberHint')}</small></label>`);
   const input = $('photo-burn-number');
   input.value = f.photoDiscId || '';
+  input.readOnly = !!saved.listing.starter;
   const numberInput = () => { f.photoDiscId = input.value; $('next').disabled = !input.value.trim(); };
   input.oninput = numberInput;
   numberInput();
+}
+// The photos of a starter preset's check disc, opened again from its saved burn. They belong to the preset, not to
+// a burn record, and the receipt fixes the disc number: the same page as straight after the burn, photos included.
+function openStarterPhotos(f, starter, record) {
+  f.starterCheck = {...starter, name:f.item?.name || starter.mid};
+  f.starterRetake = true;
+  f.photoDiscId = record.disc_id;
+  f.detected = {...f.detected, mid:f.detected.mid ?? starter.mid, capacity_sectors:f.detected.capacity_sectors ?? starter.capacity_sectors};
+  f.savedBurn = null;
+}
+// How a check disc burned with another program was burned, as the person says (photo --burner/--burn-path/
+// --burn-mode): saved with the photos as their provenance. A check disc is a DVD of plain data sectors.
+const MANUAL_BURN_MODE = '2048-byte data sectors; physical interleave unknown';   // burner.DVD_BURN_MODE
+const manualBurnReady = saved => !!(saved?.manual?.burner && saved.manual.burn_path);
+function manualBurnForm(paper, saved, f) {
+  const esc = api.backend.escapeHTML;
+  const manual = saved.manual ??= {burner:api.selectedDrive() || '', burn_path:'', burn_mode:MANUAL_BURN_MODE};
+  const field = (id, label, max, hint = '') => `<label class="pc-disc-id"><span>${esc(label)}</span>
+    <input id="${id}" maxlength="${max}" autocomplete="off" spellcheck="false">${hint ? `<small>${esc(hint)}</small>` : ''}</label>`;
+  paper.insertAdjacentHTML('beforeend', `<p>${esc(burnWords('manualNote'))}</p>` +
+    field('photo-manual-drive', burnWords('manualDrive'), 80) +
+    field('photo-manual-program', burnWords('manualProgram'), 80, burnWords('manualProgramHint')) +
+    field('photo-burn-number', burnWords('number'), 40, burnWords('numberHint')));
+  const drive = $('photo-manual-drive'), program = $('photo-manual-program'), number = $('photo-burn-number');
+  drive.value = manual.burner; program.value = manual.burn_path; number.value = f.photoDiscId || '';
+  // the core takes these as command-line values: no leading dash, no control characters
+  const clean = value => value.replace(/[\u0000-\u001f]/g, '').trim().replace(/^-+/, '');
+  const update = () => {
+    manual.burner = clean(drive.value); manual.burn_path = clean(program.value); f.photoDiscId = number.value;
+    $('next').disabled = !(manualBurnReady(saved) && number.value.trim());
+  };
+  for (const input of [drive, program, number]) input.oninput = update;
+  update();
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'pc-text-button'; back.id = 'photo-manual-back';
+  back.textContent = burnWords('manualBack');
+  back.onclick = () => { saved.manualForm = false; saved.manual = null; f.photoDiscId = ''; paint(); };
+  paper.append(back);
 }
 function enterPhoto() {
   if (flow.job) return;
@@ -1791,7 +2009,7 @@ function closePhoto() {
   document.documentElement.classList.remove('cal-photo');
 }
 function photoReview() {
-  if (flow.starterCheck) { backToMeasurement(flow, 'photo_not_confirmed', returnTo); return; }
+  if (flow.starterCheck && !flow.starterRetake) { backToMeasurement(flow, 'photo_not_confirmed', returnTo); return; }
   if (flow.photoOnly) { closePhoto(); flow.error = null; leave(); return; }   // came from the burn page: back there
   closePhoto(); flow.realPhase = 'review'; flow.error = null; paint();
 }
@@ -1825,6 +2043,13 @@ const photoLive = u => photoUI === u && flow === u.flow && isCal() && flow.realP
 const photoAdoption = result => result?.adoption?.state ? result.adoption
   : result?.verdict === 'ok' ? {state:'adopted'} : {state:'none'};
 const PHOTO_HELD = ['provisional','disagree','split','refused'];
+function savedPhotoConfirmed(f) {
+  if (f.realPhase !== 'saved') return false;
+  if (f.savedPhotoShift?.written) return true;
+  // DVD pictures read L from the photos directly. The DIS preset only stores CD frames.
+  return f.detected?.media === 'dvd' && f.photoResult?.verdict === 'ok'
+    && photoAdoption(f.photoResult).state === 'adopted' && f.photoResult.application?.written === true;
+}
 function photoStamp(result, saved = null) {
   const esc = api.backend.escapeHTML, adoption = photoAdoption(result);
   // Only an adopted group is usable: a provisional single photo, a disagreement or a refusal never is.
@@ -1835,19 +2060,31 @@ function photoStamp(result, saved = null) {
   // Adopted by a majority: say how many agreed, and which photos were left out as outliers (never on a tie).
   const majority = ok && adoption.source === 'core' ? adoptionWords(adoption, result.per_photo || []) : null;
   // One line per kind of problem, with how many photos it applies to; the same advice is not repeated.
-  const kinds = new Map();
-  for (const p of result.per_photo || []) if (p.verdict !== 'ok') { const w = photoReasonWords(p)[api.lang()]; if (w) kinds.set(w, (kinds.get(w) || 0) + 1); }
+  const kinds = new Map(), details = new Set(), lang = api.lang(), stop = stoppedEarly(result);
+  for (const p of result.per_photo || []) {
+    if (p.verdict === 'ok' || isUnread(p)) continue;
+    const why = reasonOf(p).why;
+    const raw = p.reason || p.status;
+    const words = raw && why.zh === raw && why.en === raw ? explain(raw,lang,{fallback:{
+      text:liveText('这张照片没读出来。','This photo could not be read.'),
+    }}).text : photoReasonWords(p)[lang];
+    if (raw) details.add(raw);
+    if (words) kinds.set(words, (kinds.get(words) || 0) + 1);
+  }
   const reasons = [...kinds].map(([w, n]) => (n > 1 ? liveText(`${n} 张 · `, `${n} photos · `) : '') + w).join('\n');
   const value = Number.isFinite(result.L_frames) ? `L = ${result.L_frames} frames` : '';
   const row = (zh, en, text, act = false) => `<div><dt>${liveText(zh,en)}</dt><dd${act ? ' class="act"' : ''}>${esc(text)}</dd></div>`;
   const head = held ? held.title[api.lang()] : ok ? liveText('已采用','Adopted') : result.verdict === 'rejected' ? liveText('照片读不出','Photo unreadable') : adoptionWords(adoption, result.per_photo || []).title[api.lang()];
   return `<div class="cal-stamp" role="status" data-adoption="${esc(adoption.state)}"><b>${esc(head)}</b><dl>` +
     row('意思','Means', reasons || (ok ? liveText('照片读完了。','Photo read.') : liveText('照片还不能给出可信的结果。','The photo cannot give a trusted result yet.'))) +
-    row('对你的图','For the picture', ok ? liveText('已保留照片结果；现有几何的覆盖限制仍按测量结果判断。','Photo result retained; the measured geometry still determines its coverage limits.') : liveText('保留现有测量，不用这次照片改它。','Keep the existing measurement; this photo does not change it.')) +
-    (held ? row('沿轨常数','Along-track constant', held.body[api.lang()], true) : '') +
-    (majority ? row('沿轨常数','Along-track constant', majority.body[api.lang()], !!adoption.outliers?.length) : '') +
+    row('对你的图','For the picture', ok ? liveText('照片结果已保留，可刻范围仍由测量决定。','Photo result saved. The measurement still sets the usable area.') : liveText('保留现有测量，不用这次照片改它。','Keep the existing measurement; this photo does not change it.')) +
+    (held ? row('位置偏移','Offset', held.body[api.lang()], true) : '') +
+    (majority ? row('位置偏移','Offset', majority.body[api.lang()], !!adoption.outliers?.length) : '') +
     (applied ? row('出图','Pictures', applied.words[api.lang()], !applied.applied) : '') +
-    row('现在','Now', saved ? photoSaveWords(saved)[api.lang()] : ok ? (value ? `${value} · ${liveText('已保留，尚未写入预设','retained, not yet written into the preset')}` : liveText('保存现有测量和照片结果。','Save the existing measurement and retain the photo result.')) : liveText('再拍一张，或跳过，就用现在的结果。','Take another photo, or skip and keep the current result.'), !ok) + '</dl></div>';
+    // the photos also read the angle ring band by ring band and found a bend: offered at the burn file, off by default
+    (result.phi?.correction && (result.per_photo || []).some(isBent) ? row('角度修正','Angle correction', photoPhiWords[lang], false) : '') +
+    row('现在','Now', saved ? photoSaveWords(saved)[api.lang()] : ok ? (value ? `${value} · ${liveText('已保留，尚未写入预设','retained, not yet written into the preset')}` : liveText('保存现有测量和照片结果。','Save the existing measurement and retain the photo result.')) : stop ? liveText(`重拍，或继续读剩下的 ${stop.left} 张。`, `Retake, or read the remaining ${stop.left}.`) : liveText('再拍一张，或跳过，就用现在的结果。','Take another photo, or skip and keep the current result.'), !ok) + '</dl>' +
+    (details.size ? detailHTML({detail:[...details].join('\n')},lang) : '') + '</div>';
 }
 function photoNavigation(u) {
   if (!photoLive(u)) return;
@@ -1859,10 +2096,25 @@ function photoNavigation(u) {
     api.nextWhy?.(u.reading ? liveText('正在读取照片…','Reading photos…') : '');
     return;
   }
+  const stop = photoStopped(u);
+  if (stop) {
+    $('next-text').textContent = (stop.retake ? stopWords.retake : stopWords.rest(stop.left))[api.lang()];
+    $('next').disabled = !!flow.job; api.nextWhy?.('');
+    return;
+  }
   $('next-text').textContent = unavailable ? (cd ? liveText('导出 DIS 预设','Export DIS preset') : liveText('返回测量结果','Back to measurement result')) : liveText('采用结果','Use the result');
   const usable = u.flow.photoResult?.verdict === 'ok' && !PHOTO_HELD.includes(photoAdoption(u.flow.photoResult).state);
   $('next').disabled = !!flow.job || !!u.reading || !!u.readTimer || (!unavailable && (u.status !== 'ready' || !usable));
   api.nextWhy?.(unavailable ? '' : flow.job || u.reading ? liveText('正在读取照片…','Reading photos…') : u.status === 'loading' ? liveText('正在连接照片服务…','Connecting to the photo service…') : !usable ? (g => liveText(`还差 ${g.left} 张`, `${g.left} more needed`))(photoProgress(u)) : '');
+}
+// The last read stopped after its first photos failed, and nothing is being read now: what to do about it, else null.
+const photoStopped = u => !u || u.status !== 'ready' || u.reading || u.readTimer ? null : stoppedEarly(u.flow.photoResult);
+function retakePhotos(u) {
+  u.retaking = true; paintStatus(u); u.page?.retake?.();
+}
+// The same photos again without the limit; those already read come from their saved readings.
+function readRestOfPhotos(u) {
+  u.flow.photoReadRest = true; readPhoto(u); paintStatus(u); photoNavigation(u);
 }
 function photoFallback(u, error) {
   if (!photoLive(u)) return;
@@ -1870,7 +2122,7 @@ function photoFallback(u, error) {
   if (u.page) u.flow.photoSnapshot = u.page.state();
   u.page?.destroy(); u.page = null; u.host.replaceChildren();
   const esc = api.backend.escapeHTML;
-  $('cal').innerHTML = `<h2>${liveText('照片暂不可用','Photos not available')}</h2><p role="status">${esc(error ? api.backend.errorText(error,api.lang()) : liveText('照片服务暂不可用；可以返回测量结果。','The photo service is not available; you can return to the measurement result.'))}</p>` +
+  $('cal').innerHTML = `<h2>${liveText('照片暂不可用','Photos not available')}</h2><div role="status">${error ? errorHTML(explain(error,api.lang()),api.lang()) : liveText('照片服务暂不可用；可以返回测量结果。','The photo service is not available; you can return to the measurement result.')}</div>` +
     (flow.detected.media === 'cd' ? `<h2>${liveText('CD：接着在 DIS 标定','CD: continue calibration in DIS')}</h2><p>${esc(cdPhoto[api.lang()])}</p>` : '') +
     `<button id="photo-back" class="placed" type="button">${liveText('返回测量结果','Back to measurement result')}</button>`;
   $('photo-back').onclick = photoReview;
@@ -1882,19 +2134,17 @@ async function pollPhotos(u) {
     const result = await api.backend.request(`/api/photos?${photoQuery(u)}`);
     if (!photoLive(u)) return;
     const fresh = (result.photos || []).filter(p => !u.seen.has(p.id));
-    for (const p of result.photos || []) u.rows.set(p.id,p);
     for (const p of fresh) u.seen.add(p.id);
     await u.page.addPhotos(fresh, {preserveSelection:true});
     if (!photoLive(u)) return;
     u.listing = result; u.page.setListing?.(result); paintReadState(u);
     u.page.setReasons(u.flow.photoResult?.per_photo || []);
-    if (fresh.length) queuePhotoRead(u);
-    u.notice.textContent = u.flow.photoNotice || '';
+    showNotice(u.notice,u.flow.photoNotice && explain(u.flow.photoNotice,api.lang()),api.lang());
     await pollDevices(u);
   } catch (error) {
     if (!photoLive(u)) return;
-    if (photoUnavailable(error)) { photoFallback(u); return; }
-    u.notice.textContent = api.backend.errorText(error,api.lang());
+    if (photoUnavailable(error)) { photoFallback(u,error); return; }
+    showError(u.notice,explain(error,api.lang()),api.lang());
   }
   if (photoLive(u) && u.status === 'ready') u.timer = setTimeout(() => pollPhotos(u), 2000);
 }
@@ -1909,6 +2159,9 @@ function paintReadState(u) {
     text = liveText(`收到 ${n} 张。正在读其中 ${a.photos.length} 张，已 ${s.zh}。`, `${n} received. Reading ${a.photos.length} of them: ${s.en} so far.`);
   } else if (photos.some(p => !p.verdict)) {
     text = liveText(`收到 ${n} 张，${photos.filter(p => !p.verdict).length} 张等待读取。`, `${n} received, ${photos.filter(p => !p.verdict).length} waiting to be read.`);
+  } else if (photos.some(isUnread)) {
+    const left = photos.filter(isUnread).length;
+    text = liveText(`收到 ${n} 张，${left} 张还没读。`, `${n} received, ${left} not read yet.`);
   } else if (a && Number.isFinite(a.seconds)) {
     const s = photoSeconds(a.seconds);
     text = liveText(`收到 ${n} 张。上次读取 ${a.photos.length} 张用了 ${s.zh}。`, `${n} received. The last read of ${a.photos.length} took ${s.en}.`);
@@ -1925,7 +2178,7 @@ function photoProgress(u) {
   const usable = per.filter(p => p.verdict === 'ok').length;
   const need = Number.isFinite(adoption.required_count) ? adoption.required_count : 2;
   const adopted = result?.verdict === 'ok' && !PHOTO_HELD.includes(adoption.state);
-  const reading = !!u.reading || l.analysis?.state === 'reading' || photos.some(p => !p.verdict);
+  const reading = !!u.reading || !!u.readTimer || l.analysis?.state === 'reading';
   // photos the page holds, the listing knows or the last read covered: whichever saw most
   const count = Math.max(photos.length, result?.per_photo?.length || 0, u.page?.state?.().photos?.length || 0);
   return {photos, count, per, usable, need, adopted, reading, adoption, left: Math.max(1, need - usable)};
@@ -1938,25 +2191,38 @@ function paintReadProgress(u) {
   part.read.hidden = !reading;
   if (!reading) { u.readBarKey = null; return; }
   const n = a.photos.length, done = Math.min(n - 1, Math.max(0, Math.round((Number(a.fraction) || 0) * n)));
-  const elapsed = Number(a.seconds) || 0, est = done > 0 ? elapsed / done : (u.perPhotoSeconds || 30);
+  const elapsed = Number(a.seconds) || 0;
+  // Several photos are read at once, so the count stands still for a while and then moves by a few: `since` is
+  // when it last moved, and the bar runs on from there at the average time per photo, never back.
+  if (u.readPace?.job !== a.job) u.readPace = {job:a.job, done, since:done ? elapsed : 0, shown:0};
+  if (done > u.readPace.done) Object.assign(u.readPace, {done, since:elapsed});
+  const est = u.readPace.since > 0 && done > 0 ? u.readPace.since / done : (u.perPhotoSeconds || 30);
   // aim at where the read should be at the next poll (2 s), so the 2 s transition keeps it moving
-  const within = Math.min(0.95, Math.max(0, (elapsed + 2 - done * est) / est));
-  const fraction = Math.min(1, (done + within) / n);
+  const within = Math.min(0.95, Math.max(0, (elapsed + 2 - u.readPace.since) / est));
+  const fraction = u.readPace.shown = Math.max(u.readPace.shown, Math.min(1, (done + within) / n));
   if (u.readBarKey !== a.job) { u.readBarKey = a.job; part.readBar.style.transition = 'none'; part.readBar.style.width = '0%'; void part.readBar.offsetWidth; }
   part.readBar.style.transition = ''; part.readBar.style.width = `${(fraction * 100).toFixed(1)}%`;
-  part.readText.textContent = liveText(`正在读第 ${done + 1} / ${n} 张`, `Reading photo ${done + 1} of ${n}`);
+  const took = photoSeconds(elapsed);
+  part.readText.textContent = n === 1 ? liveText(`正在读 1 张 · 用了 ${took.zh}`, `Reading 1 photo · ${took.en}`)
+    : liveText(`已读完 ${done} / ${n} 张 · 用了 ${took.zh}`, `${done} of ${n} read · ${took.en}`);
 }
 function paintStatus(u) {
   if (!photoLive(u) || !u.statusParts) return;
-  const g = photoProgress(u), lang = api.lang();
+  const g = photoProgress(u), lang = api.lang(), stop = photoStopped(u);
   let head, tip = '';
-  if (!g.count) { head = liveText('等第一张照片', 'Waiting for the first photo'); tip = liveText('用手机扫下面的码拍，拍完会自动传到这里。', 'Scan the code below with your phone; photos arrive here by themselves.'); }
+  if (!g.count) {
+    head = liveText('等第一张照片', 'Waiting for the first photo');
+  }
   else if (g.adopted) { head = liveText('可以采用了', 'Ready to use'); tip = liveText(`${g.usable} 张照片读数一致。`, `${g.usable} photos agree.`); }
   else if (['disagree', 'split'].includes(g.adoption.state)) { head = liveText('读数对不上', 'The readings disagree'); tip = liveText('再拍一张不同角度的，看它和哪张一致。', 'Take another from a different angle to see which one it agrees with.'); }
   else if (g.reading && !g.usable) head = liveText('正在读照片…', 'Reading photos…');
+  else if (stop) {
+    head = (u.retaking && stop.retake ? stopWords.waiting : stopWords.head(stop.failed))[lang];
+    tip = stop.reason.why[lang] + (u.retaking && stop.retake ? (lang === 'zh' ? '' : ' ') + stopWords.first[lang] : '');
+  }
   else head = liveText(`还差 ${g.left} 张`, `${g.left} more photo${g.left > 1 ? 's' : ''} needed`);
   if (!tip && g.count && !g.adopted) {
-    const last = [...g.per].reverse().find(p => p.verdict && p.verdict !== 'ok');
+    const last = [...g.per].reverse().find(p => p.verdict && p.verdict !== 'ok' && !isUnread(p));
     tip = last ? reasonOf(last).why[lang] : liveText('转一下盘，再拍一张不同角度的。', 'Turn the disc and take another from a different angle.');
   }
   const box = u.statusBox, part = u.statusParts; if (box.dataset) box.dataset.state = g.adopted ? 'ok' : g.count ? 'open' : 'empty';
@@ -1964,7 +2230,8 @@ function paintStatus(u) {
   part.dots.replaceChildren?.();
   for (let i = 0; i < g.need; i++) { const d = document.createElement('i'); if (d.dataset) d.dataset.on = String(i < g.usable); part.dots.append(d); }
   part.label.textContent = g.count ? liveText(`可用 ${Math.min(g.usable, g.need)} / 需要 ${g.need}`, `${Math.min(g.usable, g.need)} of ${g.need} usable`) : '';
-  part.tip.textContent = tip;
+  part.tip.textContent = tip; part.tip.hidden = !tip;
+  if (part.rest) { part.rest.hidden = !stop?.retake; if (stop) part.rest.textContent = stopWords.rest(stop.left)[lang]; }
   paintReadProgress(u);
 }
 async function phoneLink(u, address) {
@@ -1977,7 +2244,7 @@ async function choosePhoneAddress(u, address) {
   const link = await phoneLink(u,address);
   if (!photoLive(u)) return;
   try { sessionStorage.setItem('discprobe-phone-address',address); } catch { /* storage unavailable */ }
-  u.page.setPhoneLink(link); await pollDevices(u);
+  u.page.setPhoneLink(link); paintStatus(u); await pollDevices(u);
 }
 async function pollDevices(u) {
   if (!photoLive(u) || u.devicesUnavailable) return;
@@ -1992,7 +2259,7 @@ async function pollDevices(u) {
   } catch (error) {
     if (!photoLive(u)) return;
     if (photoUnavailable(error)) { u.devicesUnavailable = true; u.page.setDevices?.(null); }
-    else u.notice.textContent = api.backend.errorText(error,api.lang());
+    else showError(u.notice,explain(error,api.lang()),api.lang());
   }
 }
 async function disconnectPhone(u, id) {
@@ -2009,12 +2276,14 @@ async function disconnectPhone(u, id) {
     const link = await phoneLink(u);
     if (!photoLive(u)) return;
     u.page.setPhoneLink?.(link);
+    paintStatus(u);
     u.notice.textContent = liveText('旧链接已失效。其他手机也需重新扫码。','The old link has expired. Other phones must scan again too.');
     await pollDevices(u);
   } catch (error) {
     if (!photoLive(u)) return;
     u.page.setPhoneLink?.({url:null,qr_svg:null});
-    u.notice.textContent = api.backend.errorText(error,api.lang());
+    paintStatus(u);
+    showError(u.notice,explain(error,api.lang()),api.lang());
   }
 }
 function showPhotoResult(u, result) {
@@ -2035,19 +2304,44 @@ function queuePhotoRead(u) {
   }, 1500);
   photoNavigation(u);
 }
+function photoReadSelectionChanged(u) {
+  u.selectionRevision = (u.selectionRevision ?? 0) + 1;
+  u.flow.photoResult = u.shownResult = null;
+  u.result.hidden = true;
+  queuePhotoRead(u);
+  paintStatus(u);
+}
+// Remove deletes the photos from this run on the computer; the page then drops them and reads what is left.
+// A computer photo without an id yet goes by its upload key: one that has arrived is removed, one still on its
+// way (or one whose upload a read already running starts later, with this same key) is not stored.
+function photoUploadKey(f, file) {
+  f.uploadKeys ??= new WeakMap();
+  let key = f.uploadKeys.get(file);
+  if (!key) { key = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2,'0')).join(''); f.uploadKeys.set(file,key); }
+  return key;
+}
+async function removePhotos(u, list) {
+  const ids = list.map(p => p.id).filter(Boolean);
+  const uploads = hasCapability('photo-upload-cancel') ? list.filter(p => !p.id && p.file).map(p => photoUploadKey(u.flow, p.file)) : [];
+  if (ids.length || uploads.length) await api.backend.request('/api/photo-delete', {run:u.run, photos:ids, ...(uploads.length ? {uploads} : {})});
+  for (const p of list) if (p.file) u.flow.photoUploads?.delete(p.file);
+  for (const [file, id] of u.flow.photoUploads || []) if (ids.includes(id)) u.flow.photoUploads.delete(file);
+}
 function photoBurnArgs(f) {
   if (f.starterCheck) return {};  // The core retrieves the path from the verified burn receipt.
+  const typed = f.savedBurn?.confirmed && !f.savedBurn.record && manualBurnReady(f.savedBurn) ? f.savedBurn.manual : null;
+  if (typed) return {burner:typed.burner, burn_path:typed.burn_path, burn_mode:typed.burn_mode};
   const burn = f.burnCheck;
   const saved = f.savedBurn?.record?.id;
-  const edited = burn?.burn_record && f.photoDiscId && f.photoDiscId !== burn.disc_id;
+  const edited = f.detected?.media !== 'cd' && burn?.burn_record && f.photoDiscId && f.photoDiscId !== burn.disc_id;
   if (saved || edited) return {burn_record:saved || burn.burn_record};
   // A displayed external command cannot prove how, or where, a disc was burned.
   return {burner:burn?.result === 'completed' ? burn.burner || null : null,
     burn_path:burn?.result === 'completed' ? burn.burn_path || null : null,
     burn_mode:burn?.result === 'completed' ? burn.burn_mode || null : null};
 }
-async function usePhotoResult(u, photo = null) {
-  const result = await readPhoto(u,photo);
+async function usePhotoResult(u) {
+  const result = await readPhoto(u);
   if (u.flow.starterCheck && photoLive(u)) {
     if (!result?.starter?.written) { backToMeasurement(u.flow, result?.starter?.reason, returnTo); return; }
     const check = u.flow.starterCheck;
@@ -2063,9 +2357,12 @@ async function usePhotoResult(u, photo = null) {
 }
 async function savePhotoPreset(u) {
   try { await realSave(); if (isCal()) paint(); }
-  catch (error) { if (isCal() && flow === u.flow) { u.flow.photoNotice = api.backend.errorText(error,api.lang()); u.flow.realPhase = 'photo'; paint(); if (photoUI?.notice) photoUI.notice.textContent = u.flow.photoNotice; } }
+  catch (error) { if (isCal() && flow === u.flow) { u.flow.photoNotice = error; u.flow.realPhase = 'photo'; paint(); if (photoUI?.notice) showError(photoUI.notice,explain(u.flow.photoNotice,api.lang()),api.lang()); } }
+  if (u.flow.capacityNeeded && photoLive(u) && !u.capacity && u.notice?.isConnected) u.notice.before(capacityField(u));
 }
-async function readPhoto(u, photo = null, rings = null) {
+// Photos of one disc taken alike tend to fail alike: two in a row are enough to say what to change.
+const PHOTO_STOP_AFTER = 2;
+async function readPhoto(u) {
   const f = u.flow;
   if (!photoLive(u) || u.status !== 'ready' || !u.page) return null;
   if (u.manualSaving) return null;
@@ -2073,72 +2370,93 @@ async function readPhoto(u, photo = null, rings = null) {
   if (u.reading || f.job) { u.readAgain = true; return null; }
   clearTimeout(u.readTimer); u.readTimer = null; u.reading = true;
   f.photoNotice = null; u.notice.textContent = '';
+  const revision = u.selectionRevision, rest = !!f.photoReadRest;
   try {
-    const candidates = [...(u.page.state().photos || [])];
-    if (photo && !candidates.some(p => p.id && p.id === photo.id || p.file && p.file === photo.file)) candidates.push(photo);
+    const candidates = u.page.photosForRead(), selected = new Set();
     for (const photo of candidates) {
       let id = photo.id;
       if (!id && photo.file) {
         f.photoUploads ??= new Map(); id = f.photoUploads.get(photo.file);
         if (!id) {
           const token = new URLSearchParams(location.search).get('token');
-          const response = await fetch(`/api/photos?${photoQuery(u)}`, {method:'POST', headers:{'Content-Type':photo.file.type || 'image/jpeg', 'X-Filename':encodeURIComponent(photo.name), ...(token ? {'X-Discprobe-Token':token} : {})}, body:photo.file});
-          if (response.status === 409) throw new Error(liveText('这张照片已经加过了。转一下盘，拍一张新的。','This photo was already added. Turn the disc and take a new one.'));
-          if (!response.ok) throw Object.assign(new Error(response.statusText),{status:response.status});
+          const key = hasCapability('photo-upload-cancel') ? photoUploadKey(f, photo.file) : null;
+          const response = await fetch(`/api/photos?${photoQuery(u)}`, {method:'POST', headers:{'Content-Type':photo.file.type || 'image/jpeg', 'X-Filename':encodeURIComponent(photo.name), ...(token ? {'X-Discprobe-Token':token} : {}), ...(key ? {'X-Photo-Upload':key} : {})}, body:photo.file});
+          if (!response.ok) {
+            const failure = await response.json().catch(() => ({}));
+            // removed from the strip before its upload arrived: the computer did not keep it; the removal reads again
+            if (failure.code === 'photo_removed') continue;
+            throw Object.assign(new Error(failure.error || response.statusText), {
+              status:response.status, code:failure.code || (response.status === 409 ? 'duplicate_photo' : undefined),
+            });
+          }
           const uploaded = await response.json(); id = uploaded.id;
           f.photoUploads.set(photo.file,id); u.seen.add(id);
         }
       }
       if (!photoLive(u)) return null;
       if (!id) throw new Error(liveText('这张照片还没上传。请重新加入照片。','This photo has not uploaded. Add it again.'));
-      u.page.setPhotoId(photo,id); u.rows.set(id,{id});
+      if (!photo.id) u.page.setPhotoId(photo,id);
+      selected.add(id);
     }
-    const ids = [...u.rows.keys()].sort();
+    if (revision !== u.selectionRevision) return null;
+    const ids = [...selected].sort();
     if (!ids.length) return null;
     const disc = photoDiscId(f, u.run);
-    const key = JSON.stringify([ids,rings,disc]), readIds = JSON.stringify([ids,disc]);
-    if ((f.photoReadKey === key || rings === null && f.photoReadIds === readIds) && f.photoResult) { showPhotoResult(u,f.photoResult); return f.photoResult; }
+    const key = JSON.stringify([ids,null,disc]), readIds = JSON.stringify([ids,disc]);
+    if (!rest && (f.photoReadKey === key || f.photoReadIds === readIds) && f.photoResult) { showPhotoResult(u,f.photoResult); return f.photoResult; }
     // Another page (or an earlier visit) is reading this run now: wait for it instead of a second read.
     if (u.listing?.analysis?.state === 'reading') { u.readAgain = true; await new Promise(r => setTimeout(r, 3000)); return null; }
     // ...and when that read covered exactly these photos, it is this read.
-    const earlier = rings === null && readFromListing(u.listing, ids);
+    const earlier = !rest && readFromListing(u.listing, ids);
     if (earlier) { f.photoResult = earlier; f.photoReadKey = key; f.photoReadIds = readIds; showPhotoResult(u,earlier); return earlier; }
     let result;
-    try { result = await realJob('photo', {run:u.run, media:f.detected.media, photos:ids, rings_mm:rings, ...photoBurnArgs(f), ...(disc ? {disc_id:disc} : {})}); }
-    catch (error) { if (!error.result?.verdict) throw error; result = error.result; }
+    // After a stop the photos it left unread go last, so a retake is read before them.
+    const unread = new Set([...(u.listing?.photos || []), ...(f.photoResult?.per_photo || [])].filter(isUnread).map(p => p.id));
+    const photos = [...ids.filter(id => !unread.has(id)), ...ids.filter(id => unread.has(id))];
+    const limit = !rest && hasCapability('photo-stop-after') ? {stop_after:PHOTO_STOP_AFTER} : {};
+    try { result = await realJob('photo', {run:u.run, media:f.detected.media, photos, ...limit, rings_mm:null, ...photoBurnArgs(f), ...(disc ? {disc_id:disc} : {})}); }
+    catch (error) {
+      // The core reads one run's photos one job at a time; another read of this run is on: wait for it.
+      if (error.code === 'photo_read_running') { u.readAgain = true; await new Promise(r => setTimeout(r, 3000)); return null; }
+      if (!error.result?.verdict) throw error; result = error.result;
+    }
     if (!['ok','unsure','rejected'].includes(result?.verdict)) throw new Error(liveText('照片服务没有返回判断。','The photo service returned no verdict.'));
+    if (revision !== u.selectionRevision) return null;
     if (disc !== photoDiscId(f, u.run)) { u.readAgain = true; return null; }
     // A job may finish after Back. Keep its evidence with its own flow, but never navigate that page.
-    f.photoResult = result; f.photoReadKey = key; f.photoReadIds = readIds;
+    f.photoResult = result; f.photoReadKey = key; f.photoReadIds = readIds; f.photoReadRest = false; u.retaking = false;
     if (f.starterCheck && photoLive(u) && !result?.starter?.written &&
-        (ids.length >= 3 || ['large_residual', 'shape_not_1_over_r'].includes(result?.starter?.reason))) {
+        (ids.length >= 3 && !stoppedEarly(result) && !f.starterRetake || ['large_residual', 'shape_not_1_over_r'].includes(result?.starter?.reason))) {
       backToMeasurement(f, result?.starter?.reason, returnTo);
       return result;
     }
     showPhotoResult(u,result);
     return result;
   } catch (error) {
+    f.photoReadRest = false;
     if (photoLive(u)) {
-      if (photoUnavailable(error)) photoFallback(u);
+      if (photoUnavailable(error)) photoFallback(u,error);
       // Kept in the flow: the 2-second poll repaints the notice from it, and must not wipe a read's failure.
-      else u.notice.textContent = f.photoNotice = api.backend.errorText(error,api.lang());
+      else { f.photoNotice = error; showError(u.notice,explain(error,api.lang()),api.lang()); }
     }
     return null;
   } finally {
     u.reading = false;
-    if (photoLive(u)) { if (u.readAgain) { u.readAgain = false; queuePhotoRead(u); } photoNavigation(u); }
+    if (photoLive(u)) { if (u.readAgain) { u.readAgain = false; queuePhotoRead(u); } photoNavigation(u); paintStatus(u); }
     if (flow === f && isCal() && f.realPhase === 'review') paint();
   }
 }
 // The run's last read, as the listing reports it, when it covered exactly `ids`; else null.
 // It has the verdict, per-photo statuses and the L state; the value itself stays in the run's photo.json.
 function readFromListing(list, ids) {
-  const read = list?.read_photos || [];
+  // a read that stopped early lists the photos it did not look at apart; together they are that read
+  const read = [...(list?.read_photos || []), ...(list?.photos || []).filter(isUnread).map(p => p.id)];
   if (!list?.verdict || !ids.length || read.length !== ids.length || !ids.every(id => read.includes(id))) return null;
   // A read made under another disc number is not this read.
   if ((list.disc_id || '') !== (photoDiscId(flow, photoUI?.run) || '')) return null;
-  return {verdict:list.verdict, per_photo:(list.photos || []).filter(p => ids.includes(p.id)).map(p => ({id:p.id, verdict:p.verdict, status:p.status, reason:p.reason})),
+  return {verdict:list.verdict, per_photo:(list.photos || []).filter(p => ids.includes(p.id)),
     adoption:list.adoption, application:list.application, group:list.group, provisional_mm:list.provisional_mm ?? null,
+    ...(list.phi ? {phi:list.phi} : {}),
     ...(flow?.starterCheck ? {starter:list.application} : {}),
     rings_mm:null, offset_mm:null, L_frames:null, confidence:null};
 }
@@ -2146,6 +2464,27 @@ function readFromListing(list, ids) {
 function photoDiscId(f, run) {
   if (f && typeof f.photoDiscId === 'string') return f.photoDiscId.trim();
   try { return (sessionStorage.getItem('discprobe-disc-id-' + run) || '').trim(); } catch { return ''; }
+}
+// Saving found no blank capacity for this batch (realSave): ask for it here, where the photo result waits.
+function capacityField(u) {
+  const field = document.createElement('div'); field.className = 'pc-disc-id';
+  const label = document.createElement('label'); label.htmlFor = 'photo-blank-capacity';
+  const title = document.createElement('span'); title.textContent = liveText('空白盘扇区数','Blank disc sector count');
+  label.append(title);
+  const input = document.createElement('input'); input.type = 'number'; input.inputMode = 'numeric';
+  input.id = label.htmlFor;
+  input.min = '1'; input.max = String(MAX_SECTORS); input.step = '1'; input.autocomplete = 'off';
+  input.value = u.flow.manualSectors ?? '';
+  input.addEventListener('input', () => { u.flow.manualSectors = input.value; });
+  const hint = document.createElement('small');
+  hint.id = 'photo-blank-capacity-help'; input.setAttribute('aria-describedby', hint.id);
+  hint.textContent = capacityHelp(u.flow.detected.media);
+  field.append(label, input);
+  const suggestions = capacitySuggestions(input, u.flow.detected, 'pc-text-button');
+  if (suggestions) field.append(suggestions);
+  field.append(hint);
+  u.capacity = field;
+  return field;
 }
 function discField(u) {
   const label = document.createElement('label'); label.className = 'pc-disc-id';
@@ -2156,7 +2495,7 @@ function discField(u) {
   if (u.flow.savedBurn) input.addEventListener('input', () => { u.flow.photoDiscId = input.value; });
   input.readOnly = !!u.flow.starterCheck;
   const hint = document.createElement('small');
-  hint.textContent = u.flow.savedBurn ? burnWords('numberHint') : u.flow?.burnCheck?.result === 'completed' && input.value
+  hint.textContent = u.flow.starterRetake ? burnWords('numberSaved') : u.flow.savedBurn ? burnWords('numberHint') : u.flow?.burnCheck?.result === 'completed' && input.value
     ? liveText('刚刻好的这张盘已经自动编了号。想以后认得出它，就用记号笔把编号写在盘的内圈。',
       'The disc just burned has been numbered for you. To know it again later, write the number on its inner ring with a marker.')
     : cd ? liveText('用记号笔在这张标靶盘的内圈写个编号，这里填同样的。照片只和这张盘一起采用；空着就不会用到出图上。',
@@ -2171,7 +2510,7 @@ function discField(u) {
     }
     // The disc number is part of the read: read again under the new one.
     u.flow.photoResult = null; u.flow.photoReadKey = null; u.flow.photoReadIds = null;
-    u.result.hidden = true; if (u.rows.size) queuePhotoRead(u); photoNavigation(u);
+    u.result.hidden = true; if (u.page.photosForRead().length) queuePhotoRead(u); photoNavigation(u);
   });
   label.append(title, input, hint);
   return label;
@@ -2182,7 +2521,7 @@ function paintPhoto() {
   if (photoUI) { photoNavigation(photoUI); return; }
   document.documentElement.classList.add('cal-photo');
   const host = document.createElement('div'); host.className = 'cal-photo-host'; document.body.append(host);
-  const u = photoUI = {host,flow,run:photoRun(flow),lang:api.lang(),status:'loading',seen:new Set(),rows:new Map()};
+  const u = photoUI = {host,flow,run:photoRun(flow),lang:api.lang(),status:'loading',seen:new Set()};
   $('cal').innerHTML = `<p role="status">${liveText('正在连接照片服务…','Connecting to the photo service…')}</p>`;
   photoNavigation(u);
   (async () => {
@@ -2194,12 +2533,14 @@ function paintPhoto() {
       ]);
       if (!photoLive(u)) return;
       const failed = results.find(r => r.status === 'rejected');
-      if (failed) { photoFallback(u,photoUnavailable(failed.reason) ? null : failed.reason); return; }
+      if (failed) { photoFallback(u,failed.reason); return; }
       const [phone,list] = results.map(r => r.value);
       const photos = [...(u.flow.photoSnapshot?.photos || [])];
       for (const p of list.photos || []) if (!photos.some(x => x.id === p.id)) photos.push(p);
+      // Coming back in another visit: the number the photos were read under. Left empty, they would be read again
+      // without one, and that read would no longer be used for pictures.
+      if (!u.flow.savedBurn && !photoDiscId(u.flow, u.run) && typeof u.flow.photoDiscId !== 'string' && list.disc_id) u.flow.photoDiscId = list.disc_id;
       photos.forEach(p => { if (p.id) u.seen.add(p.id); });
-      for (const p of list.photos || []) u.rows.set(p.id,p);
       // Every photo was read already (a reload, or Back and in again): show that read, do not read again.
       const listed = (list.photos || []).map(p => p.id).sort(), earlier = readFromListing(list, listed);
       if (!u.flow.photoResult && earlier) { u.flow.photoResult = earlier; u.flow.photoReadIds = JSON.stringify([listed, photoDiscId(u.flow, u.run)]); }
@@ -2209,20 +2550,22 @@ function paintPhoto() {
         measuredMm:u.flow.geo?.measurement?.span_mm,
         phoneUrl:phone.url, phoneQrSvg:phone.qr_svg, addresses:phone.addresses, address:phone.address,
         onAddress:address => choosePhoneAddress(u,address), automaticRead:true, onPhotos:() => queuePhotoRead(u),
+        readSelection:u.flow.photoSnapshot?.readSelection, onReadSelection:() => photoReadSelectionChanged(u),
         onDisconnect:id => disconnectPhone(u, id),
+        ...(hasCapability('photo-delete') ? {onRemove:list => removePhotos(u, list)} : {}),
         onStateChange:state => { u.canUse = state.canUse; u.manual = state.manual; u.manualSaving = state.manualSaving; photoNavigation(u); },
         onBack:photoReview, onSkip:photoSkip,
         // "Auto-align" re-reads with the target's own rings (the core's default for this run). The page's ring
         // guides start from generic radii, not this target's; sending them once replaced a good read of every
         // photo with a failed one (11-22), so they never go to the reader from here.
-        autoAlign:async (photo) => {
-          const result = await readPhoto(u,photo,null);
+        autoAlign:async () => {
+          const result = await readPhoto(u);
           if (result?.verdict === 'ok') {
             return {rings:result.rings_mm,offsetMm:result.offset_mm};
           }
           return null;
         },
-        onUse:photo => usePhotoResult(u,photo),
+        onUse:() => usePhotoResult(u),
         ...(hasCapability('photo-manual-alignment') && !u.flow.starterCheck ? {
           manualAlignment:(action, photo, values) => api.backend.request('/api/photo-alignment',
             {action, run:u.run, photo:photo.id, ...values}),
@@ -2235,7 +2578,7 @@ function paintPhoto() {
       });
       const paper = $('cal').querySelector('.pc-paper');
       u.notice = document.createElement('p'); u.notice.setAttribute('role','status');
-      u.notice.textContent = u.flow.photoNotice || '';
+      showNotice(u.notice,u.flow.photoNotice && explain(u.flow.photoNotice,api.lang()),api.lang());
       u.result = document.createElement('div'); u.result.hidden = true;
       u.readState = document.createElement('p'); u.readState.className = 'pc-read-state'; u.readState.setAttribute('aria-live','polite');
       u.listing = list;
@@ -2257,12 +2600,19 @@ function paintPhoto() {
       box.addEventListener?.('change', () => u.page.setPrivacy?.(box.checked));
       privacy.append(box, liveText('截图时保护隐私：模糊盘面以外的画面', 'Privacy for screenshots: blur everything around the disc'));
       u.statusBox.append(u.statusParts.head, progress, u.statusParts.read, u.statusParts.tip, privacy);
-      const anchor = paper.querySelector?.('.pc-why'), more = paper.querySelector?.('.pc-more'), phoneSection = paper.querySelector?.('.pc-add-section');
+      const rest = u.statusParts.rest = el('button', 'pc-button pc-wide pc-read-rest'); rest.type = 'button'; rest.hidden = true;
+      rest.onclick = () => readRestOfPhotos(u);
+      u.statusParts.tip.after?.(rest);
+      const cores = api.coresEntry?.(); if (cores) { cores.classList?.add('pc-cores'); u.statusBox.append(cores); }
+      const anchor = paper.querySelector?.('.pc-why') ?? paper.querySelector?.('h1'), more = paper.querySelector?.('.pc-more'), phoneSection = paper.querySelector?.('.pc-add-section');
       if (anchor?.after) anchor.after(u.statusBox); else paper.append(u.statusBox);
       if (u.flow.savedBurn) {
-        const selected = el('section',''), details = el('p',''), change = el('button','pc-text-button');
+        const selected = el('section','pc-burn-used'), details = el('p',''), change = el('button','pc-text-button');
         details.id = 'photo-burn-confirmed';
-        details.textContent = burnLabel(u.flow.savedBurn.record, true);
+        const typed = u.flow.savedBurn.manual;
+        details.textContent = u.flow.savedBurn.record ? burnLabel(u.flow.savedBurn.record)
+          : [photoDiscId(u.flow, u.run), typed?.burner, typed?.burn_path, burnWords('manualLabel')].filter(Boolean).join(' · ');
+        if (u.flow.savedBurn.record) details.title = burnLabel(u.flow.savedBurn.record, true);
         change.type = 'button';
         change.textContent = burnWords('change');
         change.onclick = () => {
@@ -2279,14 +2629,14 @@ function paintPhoto() {
       if (phoneSection?.after) phoneSection.after(field); else paper.append(field);
       if (more?.append) more.append(u.readState, u.result); else paper.append(u.readState, u.result);
       paper.append(u.notice);
+      if (u.flow.capacityNeeded) u.notice.before(capacityField(u));
       // No "take another" button: a connected phone's next photo arrives by itself. Kept detached for the old wiring.
       u.retry = document.createElement('button'); u.retry.hidden = true;
-      u.skip = action(u.flow.starterCheck ? liveText('改用测量盘', 'Use a measurement disc') : liveText('跳过，就用现在的结果','Skip and keep the current result'),photoSkip);
+      u.skip = action(u.flow.starterRetake ? liveText('先不拍了', 'Not now') : u.flow.starterCheck ? liveText('改用测量盘', 'Use a measurement disc') : liveText('跳过，就用现在的结果','Skip and keep the current result'),photoSkip);
       u.skip.className = 'pc-text-button pc-skip-link';   // secondary: the one primary action is "Use the result", bottom right
       u.page.ready?.then(() => { if (!photoLive(u)) return; u.page.setListing?.(u.listing); paintReadState(u); if (u.flow.photoResult) showPhotoResult(u,u.flow.photoResult); });
-      if (photos.length) queuePhotoRead(u);
       pollPhotos(u);
-    } catch (error) { photoFallback(u,photoUnavailable(error) ? null : error); }
+    } catch (error) { photoFallback(u,error); }
   })();
 }
 // a CD on a Windows machine: the core has no CD writer there (burner.WindowsDVD), so the disc is burned elsewhere
@@ -2307,35 +2657,29 @@ function runningPaper(phase) {
   const tape = flow.tape?.length ? `<pre class="cal-tape">${api.backend.escapeHTML(flow.tape.join("\n"))}</pre>` : "";
   const say = (zh, en) => `<p class="cal-say">${liveText(zh, en)}</p>`;
   if (phase === "burning" && burnPart() !== 'write' && burnPart() !== null) return "";
-  if (phase === "burning") return say("随机数据从内圈往外刻。刻完自动抽查回读，然后开始测量。",
-    "Random data goes on from the inside out. Then a sample is read back and measuring starts.");
-  if (phase === "checking") return say("读一下刚刻好的盘：是不是这批、刻满了没有。几秒钟。", "Reading the disc just burned: the right batch, filled. A few seconds.");
-  if (phase === "timing") return say("在盘的三个位置各读几十次，看光驱转得稳不稳。稳了才能测几何。", "Reading at three places on the disc, many times each, to see whether the drive turns steadily. Geometry needs that.") + tape;
+  if (phase === "burning") return say("刻完自动抽查，再开始测量。", "A spot check and measurement follow the burn.");
+  if (phase === "checking") return say("核对批次和写入量。", "Checking the batch and how much was written.");
+  if (phase === "timing") return say("正在检查三个位置的转速。", "Checking rotation at three points.") + tape;
   if (phase === "geo") return say("图上的点越贴近中线，读数越一致。", "Points nearer the middle line agree more closely.")
     // wrapped: as a bare grid item the SVG's row collapsed to 0 and the stamp below sat on the chart
     + `<div class="cal-chart">${calchart.liveChart(flow.points || [], { head: flow.head, zh: api.lang() === "zh" })}</div>` + soFar(flow.points || []) + tape;
-  if (phase === "saving") return say("把测量写成这批盘的预设。", "Writing the measurement as this batch's preset.");
   return "";
 }
-// While the geometry is measured: what the points so far say, as the result's stamp says it (designer's example:
-// "目前可用 / 读过的这一段很稳 / 内圈到 41 mm ... / 不用做什么"). Judged only on what was read: steady when the
-// points' scatter is within about twice their own uncertainty.
+// Compare only the readings so far, allowing twice their typical uncertainty.
 function soFar(points) {
   if (points.length < 3) return "";
   const s = points.map((p) => p.s).sort((a, b) => a - b)[points.length >> 1];
   const mean = points.reduce((a, p) => a + p.d, 0) / points.length;
   const spread = Math.sqrt(points.reduce((a, p) => a + (p.d - mean) ** 2, 0) / points.length);
   const steady = spread <= 2 * Math.max(s, .02);
-  const row = (dt, dd, act = false) => `<div><dt>${dt}</dt><dd${act ? ' class="act"' : ""}>${dd}</dd></div>`;
-  return `<div class="cal-stamp"><b>${steady ? liveText("测点一致", "Readings agree") : liveText("还看不出", "Not clear yet")}</b><dl>` +
-    row(liveText("意思", "Means"), steady ? liveText("已读的测点彼此接近。", "The points read so far agree closely.") : liveText("已读测点有些抖，还要再读几处。", "The readings vary; the drive will read more points.")) +
-    row(liveText("现在", "Now"), liveText("等测完再检查覆盖范围。", "Coverage is checked after the readings finish.")) + `</dl></div>`;
+  return `<div class="cal-stamp"><b>${steady ? liveText("目前测点一致", "Readings agree so far") : liveText("读数仍有波动", "Readings still vary")}</b></div>`;
 }
 // ---------------------------------------------------------------- the stage: what the disc shows now
 function paintStage() {
   if (!st || !flow || api.backend.mock || leaving) return;
   const phase = flow.realPhase, d = flow.detected, job = flow.job, p = Math.max(0, Math.min(1, job?.p ?? 0));
-  const title = job ? `${Math.round(p * 100)}% · ${$("job-name").textContent}` : "disc-probe";
+  const percent = job?.fraction == null ? null : p * 100;
+  const title = job ? [percent == null ? null : `${Math.round(percent)}%`, $("job-name").textContent].filter(Boolean).join(" · ") : "disc-probe";
   if (document.title !== title) document.title = title;
   if (!isCal()) return;
   const disc = (phase === "inspect" && !d) || d?.present === false ? "none" : d?.blank === true || phase === "capacityWritten" ? "blank" : "in";
@@ -2360,7 +2704,8 @@ function paintStage() {
       .finally(() => { if (!leaving && st === scene) scene.hold(false); });
   }
   st.set({ disc, read, readRadii, head, band, busy: !!job,
-    percent: job ? p * 100 : null, left: job ? job.left || job.status || "" : "" });
+    percent, progressLabel: phase === "burning" ? liveText("写入进度", "Write progress") : "",
+    left: job?.left || job?.status || "" });
 }
 // "place the picture first, call me when it is measured": the job goes on; the person goes back to the work
 // (or starts one); the done sound and a note say when it has finished
@@ -2378,16 +2723,24 @@ function sideButton(words) {
 }
 // ---------------------------------------------------------------- the step ruler (header, middle)
 // Four segments as long as the steps take: making and burning the measurement disc (about 14 min), the
-// rotation check (1-3), the geometry (about 5), and the photo, dashed: only when the picture disc is off.
+// rotation check (1-3), the geometry (5, or up to 30 with extra points), and the photo, dashed: only when the picture disc is off.
 // Done: ink with a tick; the current one copper, filled as far as the job is; the rest a thin grey line.
 const RULER = [
   { key: "disc", min: 14, zh: ["准备测量盘", "约 14 分"], en: ["Measurement disc", "~14 min"] },
   { key: "spin", min: 2.5, zh: ["测转速", "1–3 分"], en: ["Rotation", "1–3 min"] },
-  { key: "geo", min: 5, zh: ["测几何", "约 5 分"], en: ["Geometry", "~5 min"] },
+  { key: "geo", min: 5, zh: ["测盘面", "5–30 分"], en: ["Disc layout", "5–30 min"] },   // min: the bar's length only
   { key: "photo", min: 3.5, dashed: true, zh: ["拍照", "需要时"], en: ["Photo", "if needed"] },
 ];
 const RULER_AT = { inspect: 0, prepare: 0, capacityBlank: 0, capacityWritten: 0, random: 0, burn: 0, burning: 0, checking: 1, timing: 1, geo: 2, saving: 2, review: 2, photo: 3, saved: 4 };
-let rulerState, rulerFill;
+let rulerState, rulerFill, geoLeft;
+// Extra points on a disc whose track pitch varies: how long is left is known then, and no longer the range.
+const measuringMore = () => flow?.realPhase === 'geo' && flow.stage === 'measuring angle correction';
+function paintGeoLeft() {
+  if (!geoLeft || !measuringMore()) return;
+  const left = flow.job?.left;
+  const text = left ? liveText(`剩 ${left}`, `${left} left`) : liveText("正在加测", "Extra points");
+  if (geoLeft.textContent !== text) geoLeft.textContent = text;
+}
 function paintRuler() {
   let nav = document.getElementById("cal-ruler");
   if (!nav) {
@@ -2397,43 +2750,99 @@ function paintRuler() {
   }
   const live = isCal() && !api.backend.mock && flow;
   nav.hidden = !live;
-  if (!live) return;
+  if (!live) { delete nav.dataset.placed; return; }
   let at = RULER_AT[flow.realPhase] ?? 0;
   // a measurement disc burned before: the first step is done already; a usable result: the geometry too
   if (at === 0 && flow.realPhase === "prepare" && flow.detected?.blank === false) at = 1;
   const usable = flow.realPhase === "review" && ["good", "usable"].includes(recoveryKind(flow));
   if (usable) at = 3;
   if(interruptedBurn(flow,api.lang()) || flow.realPhase==='discRejected')at=0;
+  const photoConfirmed = savedPhotoConfirmed(flow);
+  const cd = (flow.detected?.media || flow.item?.row) === 'cd';
   const lang = api.lang() === "zh" ? "zh" : "en";
-  const key = `${lang}/${at}/${usable}`;
+  const more = measuringMore();
+  const key = `${lang}/${at}/${usable}/${photoConfirmed}/${cd}/${more}`;
   if (key !== rulerState) {
     const total = RULER.reduce((a, r) => a + r.min, 0);
     nav.setAttribute("aria-label", liveText("标定的步骤和用时", "Calibration steps and their times"));
     nav.innerHTML = RULER.map((r, i) => {
-      const state = i < at ? "done" : i === at && !(r.dashed && usable) ? "now" : "next";
-      return `<div class="step" data-s="${state}" ${r.dashed ? "data-dashed" : ""} style="flex:${r.min / total}" ${state === "now" ? 'aria-current="step"' : ""}>` +
+      const state = i < at && (!r.dashed || photoConfirmed) ? "done" : i === at && !(r.dashed && usable) ? "now" : "next";
+      let length = r[lang][1];
+      if (r.key === 'disc' && cd) length = liveText(`约 ${cdMeasurementBurnMinutes} 分`, `~${cdMeasurementBurnMinutes} min`);
+      if (r.dashed && state === "done") length = liveText("已完成", "Done");
+      if (r.dashed && state === "next" && at >= i) length = liveText("待拍", "Pending");
+      return `<div class="step" data-s="${state}" ${r.dashed ? "data-dashed" : ""} style="flex:${r.min / total}" ${state === "now" ? 'aria-current="step"' : ""}${r.key === "geo" ? ` title="${geometryTimeNote[lang]}"` : ""}>` +
         `<span class="name">${state === "done" ? '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.6L10 3.5"/></svg>' : ""}${r[lang][0]}</span>` +
-        `<span class="line"><i style="width:0%"></i></span><span class="len">${r[lang][1]}</span></div>`;
+        `<span class="line"><i style="width:0%"></i></span><span class="len">${length}</span></div>`;
     }).join("");
     rulerState = key;
     rulerFill = nav.querySelector('[aria-current="step"] .line i');
+    geoLeft = more ? nav.querySelector('[aria-current="step"] .len') : null;
+    paintGeoLeft();
   }
   if (rulerFill) {
     const fill = `${Math.round(100 * Math.max(0, Math.min(1, flow.job?.p || 0)))}%`;
     if (rulerFill.style.width !== fill) rulerFill.style.width = fill;
   }
+  if (typeof ResizeObserver !== 'function') return;   // no layout to fit the ruler into (a test's bare DOM)
+  if (!rulerWatch) {
+    // the wordmark folds and the tools change with the language: place the ruler again whenever either moves
+    rulerWatch = new ResizeObserver(() => settleRuler(nav));
+    for (const el of document.querySelectorAll('.top > .back, .top > .wordmark, .top .tools')) rulerWatch.observe(el);
+    addEventListener('resize', () => fitRuler(nav));
+  }
+  if (nav.dataset.placed !== key) { nav.dataset.placed = key; settleRuler(nav); }
+}
+// the wordmark folds by animation (no layout events at its end): place now, and again when the running ones end
+function settleRuler(nav) {
+  fitRuler(nav);
+  const running = document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime));
+  if (running.length) Promise.allSettled(running.map(a => a.finished)).then(() => fitRuler(nav));
+}
+// The ruler sits in the header's free middle and never under the wordmark or the tools: centred on the window
+// when it fits there, else centred in the gap between them (16 px from each), else on a second row over the
+// left column, which the staged page keeps free (--cal-top).
+let rulerWatch;
+const textWidth = el => { const range = document.createRange(); range.selectNodeContents(el); return Math.ceil(range.getBoundingClientRect().width) + 2; };
+function fitRuler(nav) {
+  if (nav.hidden || !nav.children.length) return;
+  const box = el => el?.getClientRects().length ? el.getBoundingClientRect() : null;
+  const top = document.querySelector('.top'), page = box(top);
+  if (!page) return;
+  const left = Math.max(page.left, ...[...top.querySelectorAll(':scope > .back, :scope > .wordmark, .wm-ver')]
+    .map(box).filter(b => b?.width).map(b => b.right)) + 16;
+  const right = (box(top.querySelector('.tools'))?.left ?? page.right) - 16;
+  const gap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+  // each step at least as wide as its own words (the time under it too), so no name is ever cut
+  let need = gap * (nav.children.length - 1);
+  for (const step of nav.children) {
+    const own = Math.max(...[...step.querySelectorAll('.name, .len')].map(textWidth));
+    step.style.minWidth = `${own}px`; need += own;
+  }
+  const want = Math.max(need, Math.min(620, innerWidth * .44));
+  let x, width, second = false;
+  if (innerWidth / 2 - want / 2 >= left && innerWidth / 2 + want / 2 <= right) { width = want; x = innerWidth / 2 - want / 2; }
+  else if (right - left >= need) { width = Math.min(want, right - left); x = left + (right - left - width) / 2; }
+  else {
+    second = true; x = page.left;
+    const sheet = box(document.getElementById('cal'));
+    width = Math.min(620, Math.max(need, (sheet && sheet.left > x ? sheet.left - 16 : page.right) - x));
+  }
+  nav.toggleAttribute('data-row2', second);
+  nav.style.left = `${Math.round(x)}px`; nav.style.width = `${Math.round(width)}px`;
 }
 // the core's steps (calibrate.py) as this page's phases
 const STEP_PHASE = { burn: "burning", check: "checking", timing: "timing", geo: "geo", preset: "saving" };
 // the core's step names (calibrate.py, info, random) in the page's words, for the job bar
 const STEP_WORDS = {
   info: ["检测光盘", "Checking the disc"], random: ["生成测量图", "Making the image"], burn: ["刻测量盘", "Burning"],
-  check: ["检查刻好的盘", "Checking the burn"], timing: ["测转速", "Rotation"], geo: ["测几何", "Geometry"],
+  check: ["检查刻好的盘", "Checking the burn"], timing: ["测转速", "Rotation"], geo: ["测盘面", "Disc layout"],
   preset: ["保存预设", "Saving the preset"], calibrate: ["标定", "Calibrating"], photo: ["读照片", "Reading photo"],
-  checkdisc: ["生成检查盘", "Making the check disc"],
+  checkdisc: ["生成检查盘", "Making the check disc"], reread: ["再读一次", "Reading again"],
   starter: ["检查起步预设", "Checking starter presets"],
 };
-const stepWords = (name) => STEP_WORDS[name] ? liveText(...STEP_WORDS[name]) : name;
+const stepWords = (name) => name === 'checkdisc' && cdTargetSupported() ? liveText('生成标靶盘', 'Making the target disc')
+  : STEP_WORDS[name] ? liveText(...STEP_WORDS[name]) : name;
 const stepEta = (name, flow) => name === "geo" ? (flow.repairingCoverage ? 120 : 300) : name === "timing" ? 90 : null;
 // The disc check reports no progress of its own and takes a second or two: its bar stays empty and says it is
 // reading, then fills when the answer comes. A bar that filled over a guessed time would look like a measurement.
@@ -2445,9 +2854,10 @@ async function realJob(action, args = {}, extra = {}, following = null) {
   current.clock.estimate(stepEta(action, f));
   if (action === "geo") { f.points = []; f.tape = []; f.head = null; }
   flow.jobWord = action; $("job-name").textContent = stepWords(action); paint(); paintJob();
-  const drive = ["info","timing","geo","burn","calibrate","starter"].includes(action) ? api.selectedDrive() : undefined;
+  const drive = ["info","timing","geo","burn","calibrate","starter","reread"].includes(action) ? api.selectedDrive() : undefined;
   placeLog(); flog.start(commandLine(action, drive));
-  let why = "", lastLine = "", burnGate;            // the core's own reason survives later summary events
+  let why = "", burnGate, checkedDisc = false;       // the core's own reason survives later summary events
+  const lines = [];                                 // the last log lines: a stop's reason comes before its advice
   // checking the disc reports no progress of its own: the bar stays empty and the words say it is reading
   // (a guessed percentage or time left would only be wrong); it fills when the answer is in
   if (action === "info") {
@@ -2455,12 +2865,13 @@ async function realJob(action, args = {}, extra = {}, following = null) {
     $("job-time").textContent = current.status = liveText("读取中", "Reading");
     paintStage();
   }
+  if (action === "random") api.jobProgress(0, f.detected?.media || f.item?.row || "dvd");
   const onEvent = event => {
       if (flow !== f) return;
       if (event.type === 'diagnostics') f.retryDiagnostics = event;
       if (event.type === "error" && event.message) why = event.message;
       if (event.type === "error" && event.burn_gate) burnGate = event.burn_gate;
-      if (event.type === "log" && event.text?.trim()) lastLine = event.text.trim();
+      if (event.type === "log" && event.text?.trim()) { lines.push(event.text.trim()); if (lines.length > 20) lines.shift(); }
       // the measurement record: each geometry rung the core reports ("41.0 mm: moved +0.123 deg ...")
       if (event.type === "log" && /^\s*\d+(\.\d+)? mm: /.test(event.text || "")) {
         // the core's own words, no clock: lines replayed after a reload would all show the reload's time
@@ -2477,22 +2888,27 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       }
       // where the head is: only a radius the core worked out from its own fit, never a guess
       if (event.type === "progress" && Number.isFinite(event.radius_mm)) f.head = event.radius_mm;
-      if (event.type === 'erase_started') {current.clock.clear();f.realPhase='erasing';f.jobWord='erase';$("job-name").textContent=liveText('擦除光盘','Erasing');f.stage=liveText('正在擦除光盘，盘上的内容会被清掉。','Erasing the disc; its contents will be cleared.');closeBurnStop();paint();paintJob();}
-      if (event.type === 'erase_progress') {current.p=event.fraction;api.jobProgress(current.p,f.detected?.media||'dvd');current.clock.estimate(event.eta_s);f.stage=liveText('盘上的内容正在清掉。','The disc contents are being cleared.');paint();}
+      if (event.type === 'erase_started') {current.clock.clear();f.realPhase='erasing';f.jobWord='erase';$("job-name").textContent=liveText('擦除光盘','Erasing');f.stage=liveText('正在擦除光盘，盘上的内容会被清掉。','Erasing the disc; its contents will be cleared.');closeBurnStop($("job-cancel"));paint();paintJob();}
+      if (event.type === 'erase_progress') {current.p=current.fraction=event.fraction;api.jobProgress(current.p,f.detected?.media||'dvd');current.clock.estimate(event.eta_s);f.stage=liveText('盘上的内容正在清掉。','The disc contents are being cleared.');paint();}
       if (event.type === 'erase_result') {f.eraseResult=event;if(event.result!=='completed'){f.burnStarted=false;f.realPhase='burn';}}
       if (event.type === 'burn_speed') {
-        if(f.realPhase!=='burning')current.clock.clear();
+        if(f.realPhase!=='burning'){current.clock.clear();current.fraction=null;}
         f.lastBurnSpeed = event.actual_speed_x ?? event.selected_speed_x ?? f.lastBurnSpeed;
         f.realPhase='burning';f.jobWord='burn';$("job-name").textContent=stepWords('burn');f.burnStarted=true;f.stage=null;paint();paintJob();
       }
       if (event.type === "burn_result") { f.burnCheck = event; if(event.result==='completed')f.burnStarted=false; }
       if (event.type === "cancelled" && event.by==='user') f.cancelledByUser=event;
-      if (event.type === "verify_progress" && !current.verifying) {current.verifying=true;closeBurnStop();paint();paintJob();}
-      if (event.type === "started") {current.id = event.job;paint();paintJob();}
+      if (event.type === "verify_progress" && !current.verifying) {current.verifying=true;current.clock.clear();closeBurnStop($("job-cancel"));paint();paintJob();}
+      if (event.type === "started") {
+        current.id = event.job;
+        if (action === "calibrate" && f.fromWork && !following) api.rememberCalibrationWork?.(event.job);
+        paint();paintJob();
+      }
       if (event.type === "step") {
         current.clock.clear();
-        closeBurnStop();current.verifying=false;
-        f.realPhase = STEP_PHASE[event.name] ?? f.realPhase; f.stage = null; current.p = 0; f.head = null;
+        closeBurnStop($("job-cancel"));current.verifying=false;
+        f.realPhase = STEP_PHASE[event.name] ?? f.realPhase; f.stage = null; current.p = 0; current.fraction = null; f.head = null;
+        api.jobProgress(0, f.detected?.media || f.item?.row || "dvd");
         current.clock.estimate(stepEta(event.name, f));
         if (event.name === "geo") { f.points = []; f.tape = []; }
         sfx.step(event.index ?? 0);
@@ -2504,24 +2920,36 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       if (event.type === "disc" && event.present) {
         f.detected = { ...f.detected, ...event, mid: event.mid || f.detected?.mid };
         f.blankSectors ??= event.capacity_sectors;
+        if (action === "calibrate" && f.realPhase === "checking" && drive) {
+          checkedDisc = true;
+          const {type, job, time, ...disc} = event;
+          api.updateDriveDisc?.(drive, {...disc, tray: "ready"});
+        }
         paint();
       }
       if (event.type === "log") flog.log(event.text, event.level, event.ansi);
       if (event.type === "progress") flog.progress(event.fraction, event.stage, event.eta_s);
       if (event.type === "ask") { f.ask = event; paint(); }
       if (event.type === "answer") { f.ask = null; paint(); }
-      if (event.type === "stopped") f.error = liveText('提前停止：', 'Stopped early: ') + event.reason;
+      if (event.type === "stopped") f.error = event.reason;
       if (event.type === "progress" && action !== "info") {
         current.p = Math.max(0, Math.min(1, event.fraction || 0)); f.plateP = current.p;
+        // where the head is: the core's radius when it gives one; a burn writes inside out at constant linear
+        // velocity (the plate's radiusAt); a geometry read is at its last measured point
+        current.r = Number.isFinite(event.radius_mm) ? event.radius_mm : f.realPhase === "burning" ? radiusAt(current.p)
+          : (action === "geo" || f.realPhase === "geo") && Number.isFinite(f.head) ? f.head : current.r;
         current.fraction = Number.isFinite(event.fraction) ? current.p : null;
         if (action === "random" && isCal()) imageRing?.progress(current.fraction);
         if (f.realPhase === "burning") {
           const done = current.p >= 0.999 && (f.burnP ?? 0) < 0.999;
           f.burnP = current.p;                                          // how far the burn got (a stop shows it)
-          if (done) queueMicrotask(() => { paint(); paintJob(); });     // written: the page says the drive is finishing
+          if (done) {
+            current.clock.clear();
+            queueMicrotask(() => { paint(); paintJob(); });             // written: the page says the drive is finishing
+          }
         }
-        f.stage = event.stage; api.jobProgress(current.p, f.detected?.media || f.item?.row || "dvd");
-        current.clock.estimate(event.eta_s);
+        f.stage = event.stage; api.jobProgress(current.p, f.detected?.media || f.item?.row || "dvd", current.r ?? null);
+        if (f.realPhase !== "burning" || burnPart() === "write") current.clock.estimate(event.eta_s);
         if (action === "geo" || f.realPhase === "geo") {
           if (isCal() && !st) {
             const ticks = Math.ceil(current.p * 120);
@@ -2546,14 +2974,19 @@ async function realJob(action, args = {}, extra = {}, following = null) {
     if (action === "calibrate" && result?.ok) f.resultJob = { id:current.id };
     return result;
   } catch (error) {
-    if (error.status === 422 && (why || lastLine)) error.message = why || lastLine;
+    if (error.status === 422 && (why || lines.length)) error.message = why || jobFailureText(lines);
     if (burnGate) error.burnGate = burnGate;
     throw error;
-  } finally { if (flow === f) {endJob(); f.ask = null; showInterior(false);} }
+  } finally {
+    // The in-job report updated the footer. Refresh the server's drive cache once the job releases the drive.
+    if (checkedDisc) await api.readDisc?.(drive).catch(() => {});
+    if (flow === f) {endJob(); f.ask = null; showInterior(false);}
+  }
 }
 async function inspectDisc() {
   if (!api.selectedDrive()) await api.syncState?.();          // plugged in since the page opened?
   if (!api.selectedDrive()) throw new Error(liveText('没找到光驱。接好光驱，等电脑认出它，再点“重新检测”。', 'No drive found. Connect the drive, wait for the computer to see it, then press Check again.'));
+  await api.findDiscDrive?.();                                // several drives: the one holding a disc
   const want = flow.item.row || flow.detected?.media || "dvd";
   const expectedMid = flow.detected?.mid || flow.item.mid || flow.item.readMid;
   const result = await realJob("info");
@@ -2587,11 +3020,25 @@ async function retryMeasurement(speed = null) {
   paint();
 }
 
+// A measurement disc that was written but whose sample did not read back: read the same sample again
+// (burner.reread). When it reads now the burn counts and measuring goes on; otherwise the card shows this read.
+const rereadableBurn = () => !flow.cancelledByUser && flow.burnCheck?.rereadable === true && !!flow.iso;
+async function rereadDisc() {
+  const f = flow, before = f.burnCheck;
+  try { await realJob("reread", { iso: f.iso }); }
+  catch (error) { if (flow === f && f.burnCheck === before) throw error; }
+  if (flow !== f) return;
+  if (f.burnCheck?.result !== "completed") { paint(); return; }
+  f.burnFailureGate = null; f.burnInterrupted = false; f.burnStarted = false; f.cancelledByUser = null;
+  f.eraseRequested = false; f.detected = { ...f.detected, blank: false }; f.measureConfirmed = true; f.realPhase = "prepare";
+  await realNext();
+}
 async function realNext() {
   if (flow.job || flow.curvePending) return;
   flow.error = null;
   try {
     const phase = flow.realPhase;
+    if (rereadableBurn()) { await rereadDisc(); return; }
     if(phase==='burnStopped'&&keepDiscForReview(flow.burnFailureGate)){
       flow.burnFailureGate=null;flow.burnCheck=null;flow.burnInterrupted=false;flow.burnStarted=false;
       flow.burnInspection=null;flow.burnRetry=true;flow.burnSpeed=undefined;
@@ -2622,8 +3069,8 @@ async function realNext() {
     else if (phase === "capacityBlank") {
       const {disc} = await inspectDisc();
       if (disc.blank !== true) throw new Error(liveText('请放入一张同批次的空白盘，再检测。', 'Insert a blank from the same batch, then check again.'));
-      const sectors = disc.capacity_sectors ?? disc.sectors;
-      if (!manualCapacity(sectors)) throw new Error(liveText('没读到空白盘容量。请重新检测，或返回手动输入。', 'Could not read the blank disc capacity. Check again, or go back to enter it by hand.'));
+      const sectors = discCapacity(disc);
+      if (!sectors) throw new Error(liveText('没读到空白盘容量。请重新检测，或返回手动输入。', 'Could not read the blank disc capacity. Check again, or go back to enter it by hand.'));
       flow.blankSectors = sectors;
       flow.realPhase = "capacityWritten";
     } else if (phase === "capacityWritten") {
@@ -2654,7 +3101,7 @@ async function realNext() {
         flow.realPhase='discRejected';paint();return;
       }
       if(result.disc.blank===true)flow.requireBlank=false;
-      if (result.disc.blank === true) flow.blankSectors = result.disc.capacity_sectors ?? result.disc.sectors;
+      if (result.disc.blank === true) flow.blankSectors = discCapacity(result.disc);
     } else if (phase === "prepare") {
       if (flow.starterChoice && flow.detected.blank === true) {
         const selected = await realJob('starter', {source:flow.starterChoice});
@@ -2684,16 +3131,9 @@ async function realNext() {
       await burnCheckDisc(); return;
     } else if (phase === "review") {
       if ($("left-input")?.reportValidity?.() === false) return;
-      const recovery = recoveryAction(flow);
-      if (recovery.id === 'coverage') {
-        flow.coverageNotice = null;
-        flow.repairingCoverage = true;
-        try { await realCalibrate({resume:flow.geo.path}); }
-        catch (error) {
-          flow.realPhase = 'review';
-          flow.coverageNotice = api.backend.errorText(error, api.lang());
-        } finally { flow.repairingCoverage = false; }
-      } else if (recovery.id === 'drive') {
+      const recovery = reviewAction();
+      if (recovery.id === 'coverage' || recovery.id === 'skip') await retryCoverage(recovery.bands);
+      else if (recovery.id === 'drive') {
         flow.geo = null; flow.timing = null; flow.preset = null;
         flow.realPhase = "inspect";
       } else if (recovery.id === 'blank') {
@@ -2702,29 +3142,49 @@ async function realNext() {
         flow.realPhase = "inspect";
         await realNext();
       } else if (recovery.id === 'measure') await retryMeasurement();
-      else if (flow.detected.media === "cd" && !flow.photoSkipped) enterPhoto();
+      else if (flow.detected.media === "cd" && !cdTargetSupported() && !flow.photoSkipped) enterPhoto();
       else await realSave();
     } else if (phase === "photo") {
       if (flow.savedBurn && !flow.savedBurn.confirmed) {
-        if (flow.savedBurn.record && flow.photoDiscId?.trim()) {
+        if ((flow.savedBurn.record || flow.savedBurn.manualForm && manualBurnReady(flow.savedBurn)) && flow.photoDiscId?.trim()) {
           flow.photoDiscId = flow.photoDiscId.trim();
           flow.savedBurn.confirmed = true;
+          if (flow.savedBurn.listing?.starter) openStarterPhotos(flow, flow.savedBurn.listing.starter, flow.savedBurn.record);
           paint();
         }
         return;
       }
       if (photoUI?.status === 'unavailable') { if (flow.detected.media === 'cd') await realSave(); else photoReview(); }
       // A server-readable photo (e.g. HEIC) may have no preview in this browser.
+      else if (photoStopped(photoUI)) { if (photoStopped(photoUI).retake) retakePhotos(photoUI); else readRestOfPhotos(photoUI); return; }
       else if (photoUI?.page?.state().activePhoto < 0) await usePhotoResult(photoUI);
       else await photoUI?.page?.use();
     }
     else if (phase === "saved") {
       if (checkDiscOffered()) { await burnCheckDisc(); return; }
+      if (flow.savedBatch || (returnTo && flow.fromWork)) { continueWithBatch(); return; }
       savedDone(); return;
     }
+    if (!flow) return;                         // a starter's accepted photos already handed the page back
     if(flow.realPhase==='burn'&&!cdHere()&&!flow.burnInspection)await refreshBurnInspection();
     paint();
   } catch(error) { realError(error); }
+}
+const reviewAction = () => recoveryAction(flow, {skipSupported:hasCapability('geo-skip-bands')});
+
+async function retryCoverage(bands) {
+  if (flow.job) return;
+  flow.coverageNotice = null;
+  flow.repairingCoverage = !bands;
+  try {
+    await realCalibrate(bands ? {skip_unreadable:true, avoid_mm:bands.map(([a, b]) => `${a}-${b}`)} : {resume:flow.geo.path});
+  } catch (error) {
+    flow.realPhase = 'review';
+    flow.coverageNotice = error;
+  } finally {
+    flow.repairingCoverage = false;
+    paint();
+  }
 }
 // The rest is the core's (`discprobe calibrate`, one job): with an image it burns it first, then checks the
 // disc, measures the rotation and the geometry and writes the preset. The page only follows the job's steps,
@@ -2744,14 +3204,17 @@ async function realCalibrate(args = {}, extra = {}) {
     else bands.push([a, b]);
   }
   flow.burnCheck = null;
-  try { result = await realJob("calibrate", { mid: flow.detected?.mid || undefined, ...args, speed: "4x", avoid_mm: args.resume ? [] : bands.map(([a, b]) => `${a}-${b}`), preset, sectors: args.sectors ?? flow.blankSectors ?? undefined }, extra); }
+  const sectors = args.sectors ?? flow.blankSectors ?? undefined;
+  const avoid_mm = args.skip_unreadable ? args.avoid_mm : args.resume ? [] : bands.map(([a, b]) => `${a}-${b}`);
+  try { result = await realJob("calibrate", {mid:flow.detected?.mid || undefined, ...args, speed:"4x", avoid_mm,
+    preset:args.skip_unreadable && !sectors ? undefined : preset, sectors}, extra); }
   catch (error) {
     if (error.burnGate || (args.resume && !error.result?.geo?.measurement?.span_mm)) throw error;
     if (flow.burnCheck?.result === "failed" && flow.burnCheck.reason)
       throw Object.assign(new Error(flow.burnCheck.reason), {failure:true});
     if (!error.result?.timing && !error.result?.geo) {
       // the core said why it stopped: in words, with the next step (a half-written disc is not used again)
-      if (error.result?.reason) throw Object.assign(new Error(stopText(error.result.reason)),
+      if (error.result?.reason) throw Object.assign(new Error(error.result.reason),
         { failure: /the burn did not finish/.test(error.result.reason) && ["failed", "cancelled"].includes(flow.burnCheck?.result) });
       throw error;
     }
@@ -2760,6 +3223,7 @@ async function realCalibrate(args = {}, extra = {}) {
   flow.error = null;
   finishCalibrate(result);
 }
+// Why the measurement stopped, in the page's words (the result page's reason line; W10 dropped it by mistake).
 const stopText = (reason) => stopReason(reason, {burnStarted: ["failed", "cancelled"].includes(flow?.burnCheck?.result)})[api.lang()];
 // The person went to place the picture meanwhile: a note on whatever page is open, with the way back.
 function callBack() {
@@ -2777,7 +3241,7 @@ function callBack() {
   n.querySelector("button").onclick = () => { n.hidden = true; start(api, { keep: true }); };
 }
 function finishCalibrate(result) {
-  if (!result?.ok && !result?.geo && !result?.timing) throw new Error(result?.reason ? stopText(result.reason) : liveText('标定没有完成。', 'The calibration did not finish.'));
+  if (!result?.ok && !result?.geo && !result?.timing) throw new Error(result?.reason || liveText('标定没有完成。', 'The calibration did not finish.'));
   flow.timing = flow.repairingCoverage ? result.timing ?? flow.timing : result.timing;
   flow.geo = result.geo; flow.preset = result.preset;
   flow.calibratedOk = result.ok;
@@ -2823,37 +3287,62 @@ async function realBurn() {
   flow.realPhase = "burning"; flow.burnP = 0; flow.stage = checkingText(api.lang()); paint();
   const {args,burn_token}=await confirmBurn(api.backend,measurementBurnRequest(flow),confirmed,api.lang());
   flow.stage = null;
-  if(confirmed)flow.blankSectors=flow.burnInspection?.disc?.capacity_sectors || undefined;
+  if (confirmed) flow.blankSectors = discCapacity(flow.burnInspection?.disc) ?? flow.blankSectors;
   await realCalibrate(args, {burn_token});
 }
 async function realSave() {
   if (flow.calibratedOk === false) throw new Error(liveText(
     '标定未通过。请完成测量后再保存预设。', 'Calibration did not pass. Complete the measurement before saving a preset.'));
+  const fromPhotos = flow.realPhase === 'photo';
   flow.realPhase = "saving";
   const output = `presets/calibration-${Date.now()}.json`;
-  const sectors = flow.blankSectors ?? flow.detected.capacity_sectors;
+  // the same sources needsBlankCapacity() accepts, then a count typed on the photo page
+  const sectors = flow.blankSectors || flow.detected.capacity_sectors || flow.catalogueSectors || manualCapacity(flow.manualSectors);
   // Recheck a CD even when a preset already exists: its registered drive may
   // differ from the one now selected, including when the photo step was skipped.
   const needsExport = !flow.preset || !!flow.photoResult || !!flow.photoManual || flow.detected.media === 'cd';
-  if (needsExport && (!Number.isInteger(sectors) || sectors <= 0)) throw new Error(liveText('空白盘容量未知。请用 calibrate --sectors 指定容量。', 'Blank capacity is unknown. Run calibrate with --sectors.'));
+  if (needsExport && (!Number.isInteger(sectors) || sectors <= 0)) {
+    flow.capacityNeeded = fromPhotos;     // the photo page then shows a field for it
+    throw new Error(flow.capacityNeeded
+      ? liveText('保存预设要知道这批空白盘的容量，但页面没找到。请在下面填空白盘扇区数，再点“采用结果”。',
+        'Saving the preset needs the blank disc capacity for this batch, and the page could not find it. Enter the blank disc sector count below, then press Use the result again.')
+      : liveText('保存预设要知道这批空白盘的容量，但页面没找到。请从头检测一张同批空白盘。',
+        'Saving the preset needs the blank disc capacity for this batch, and the page could not find it. Check a blank disc from this batch from the start.'));
+  }
   // Only send a path to the stored reader record. Browser-supplied L/verdicts
   // cannot bypass the exporter's provenance gate, including a stale photo run.
   const manual = flow.photoManual;
   const photoPath = manual ? flow.geo.path : flow.photoResult?.path || (flow.photoResult ? flow.geo.path : null);
   const photoFile = manual ? 'photo-manual.json' : 'photo.json';
-  const result = needsExport ? await realJob("disexport", {geo:flow.geo.path, sectors, output,
-    reading_drive:api.selectedDrive(), ...(photoPath ? {photo:`${photoPath.replace(/[\\/]+$/, '')}/${photoFile}`} : {})}) : { path: flow.preset };
+  // made but not yet linked to its batch (the library write failed): saving again links that same file
+  const source = JSON.stringify([flow.geo.path, photoPath, photoFile, sectors]);
+  const pending = flow.unlinkedPreset?.source === source ? flow.unlinkedPreset.result : null;
+  const result = pending ?? (needsExport ? await realJob("disexport", {geo:flow.geo.path, sectors, output,
+    reading_drive:api.selectedDrive(), ...(photoPath ? {photo:`${photoPath.replace(/[\\/]+$/, '')}/${photoFile}`} : {})}) : { path: flow.preset });
   if (!result?.path) throw new Error("No preset was saved.");
   if (manual && (!result.photo_shift?.written || result.photo_shift.provenance_sha256 !== manual.provenance_sha256)) {
     throw new Error(liveText('预设没能采用刚保存的人工值。请检查光驱与测量是否对应，再保存一次。',
       'The preset could not use the manual value just saved. Check the drive and measurement, then save again.'));
   }
+  flow.unlinkedPreset = {source, result};
   const state = await api.backend.state();
-  const entry = state.catalogue[flow.detected.media].find(x => x.geo === flow.geo.path);
-  if (!entry) throw new Error("The calibration is not in the saved catalogue.");
+  // the batch this measurement belongs to: by its shown measurement, else the batch the page was opened for (a
+  // batch resumed from the library may show another of its measurements); the server checks the geo is its own
+  const rows = state.catalogue[flow.detected.media], opened = flow.savedBatch?.id ?? flow.item?.id;
+  const entry = rows.find(x => x.geo === flow.geo.path) ?? (opened && rows.find(x => x.id === opened && !x.starter && !x.imported));
+  if (!entry) throw new Error(liveText('预设文件已生成，但没找到它所属的盘库批次。请再点一次保存。',
+    'The preset file is made, but its batch was not found in the library. Save again.'));
   // the name the form showed (the maker code, else the disc kind) unless one was typed; never the folder name
-  const saved = await api.backend.request("/api/catalogue", {id:entry.id, name:flow.realName?.trim() || flow.detected?.mid || entry.name, preset:result.path,
-    ...(flow.left == null ? {} : {left:flow.left})});
+  let saved;
+  try {
+    saved = await api.backend.request("/api/catalogue", {id:entry.id, name:flow.realName?.trim()
+      || (flow.detected.media === 'cd' && flow.photoOnly ? entry.name : flow.detected?.mid) || entry.name, preset:result.path,
+      geo:flow.geo.path, ...(flow.left == null ? {} : {left:flow.left})});
+  } catch (error) {
+    throw new Error(liveText(`预设文件已生成，但没能记进盘库（${error?.message || error}）。再点一次保存，会用同一份文件重试。`,
+      `The preset file is made but could not be recorded in the library (${error?.message || error}). Save again to retry with the same file.`));
+  }
+  flow.unlinkedPreset = null;
   flow.savedPhotoShift = saved.photo_shift || result.photo_shift || {written:false, reason:'no_photo'};
   await api.syncState?.();
   flow.savedBatch = api.catalogue?.(flow.detected.media)?.find(x => x.id === entry.id) ?? entry;

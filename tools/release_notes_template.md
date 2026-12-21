@@ -1,20 +1,20 @@
-# disc-probe [VERSION] / 三个软件包 · Three packages
+# disc-probe [VERSION]
 
-Tag: `v[VERSION]` · GitHub pre-release · Commit: `[COMMIT]` · Date: `[DATE]`
+Tag: `v[VERSION]` · Commit: `[COMMIT]` · Date: `[DATE]`
 
 ## 中文
 
-这是同一个预发布版本下的三个独立软件包。公开版本为 `[VERSION]`（例如 `1.0.0.0-alpha`）；Python wheel / sdist 使用 `[PEP440_VERSION]`（例如 `1.0.0.0a0`）。以下可选包是否提供，以本次附件和 `manifest.json` 中的状态为准。
+同一个发布里有几个独立的软件包。公开版本为 `[VERSION]`；Python wheel / sdist 使用 `[PEP440_VERSION]`（预发布版两者写法不同，例如 `1.0.0.0-alpha` 和 `1.0.0.0a0`）。以下可选包是否提供，以本次附件和 `manifest.json` 中的状态为准。
 
-### Disc Probe — alpha
+### Disc Probe
 
 - **是什么 / 给谁用：** 光盘几何测量与图案制作工具，面向需要核心程序、命令行或图形界面的用户。
 - **免安装下载。** 只用 Windows x86_64 选 `disc-probe-[VERSION]-win64.zip`（[PROBE_WIN64_BYTES] 字节）。只用 Linux x86_64 选 `disc-probe-[VERSION]-linux-x86_64.zip`（[PROBE_LINUX_BYTES] 字节）。两种平台都用或不确定时选 `disc-probe-[VERSION]-full.zip`（[PROBE_FULL_BYTES] 字节）。
 - 已有 Python 的用户可选 `disc-probe-[VERSION]-core.zip` 或 `disc_probe-[PEP440_VERSION]-py3-none-any.whl`。源码为 `disc_probe-[PEP440_VERSION].tar.gz`。
 - **启动。** 解压所选免安装包到可写目录，Windows 双击 `Start (Windows).bat`，Linux 运行 `bash start-linux.sh`。core 版按包内说明准备 Python 和依赖。wheel 使用 `python -m pip install ./disc_probe-[PEP440_VERSION]-py3-none-any.whl`，然后运行 `disc-probe --help`。离线安装 wheel 需自行预备依赖。
 - **查看和停止：** 用包内 Python 运行 `-m discprobe webui status` 查看当前服务，运行 `-m discprobe webui stop` 停止服务。
-- **Linux 实盘测试。** linux-x86_64 和 full 包都提供一键启动。Linux 下读取、刻录实盘和从网页发起刻录都未实测。欢迎有光驱的 Linux 用户试用读盘、刻录并反馈。所需设备权限和刻录工具见 `INSTALL-linux.md`。
-- **状态 / 已知限制：** alpha；兼容性与光驱、介质相关。本次适用平台与已知问题为 `[SUPPORTED_PLATFORMS_AND_KNOWN_LIMITS]`。软件包检查不代表真实光驱、刻录或测量精度已经验证。
+- **Linux 实盘测试。** linux-x86_64 和 full 包都提供一键启动。我们自己的 Linux 机器没有光驱；已有用户在 Linux 上测盘并刻图成功，见 README 的实践报告表。所需设备权限和刻录工具见 `INSTALL-linux.md`。
+- **状态 / 已知限制：** 兼容性与光驱、介质相关。本次适用平台与已知问题为 `[SUPPORTED_PLATFORMS_AND_KNOWN_LIMITS]`。软件包检查不代表真实光驱、刻录或测量精度已经验证。
 - **校验。** 在统一 `SHA256SUMS.txt` 中按文件名核对大小与 SHA-256。
 
 ### Disc Lab — 开发者工具
@@ -25,7 +25,7 @@ Tag: `v[VERSION]` · GitHub pre-release · Commit: `[COMMIT]` · Date: `[DATE]`
 - **状态 / 已知限制：** 开发者工具，接口和用法可能变化。与发布核心配套的自动测试结果 `[LAB_TEST_COUNTS]`；用途、依赖和限制以包内文档及 `[LAB_KNOWN_LIMITS]` 为准。
 - **校验：** 使用统一 `SHA256SUMS.txt`；大小 `[LAB_BYTES]`，SHA-256 `[LAB_SHA256]`。
 
-### Disc Neo — 预览数据
+### Disc Neo — 预览数据（本次没带就删掉这一节）
 
 - **是什么 / 给谁用：** 独立的 atlas、纹理卡与来源说明，面向数据检查、可视化和实验用户。本包数据为模型预测，非实拍（**predicted, not photographed**）。
 - **下载：** `disc-neo-[VERSION]-preview.zip`。仅在发布时提供合格暂存目录才生成；本次状态 `[NEO_STATUS]`，文件数 `[NEO_FILE_COUNT]`。
@@ -47,17 +47,17 @@ PowerShell：`Get-FileHash ./[DOWNLOADED_ASSET] -Algorithm SHA256`，与 `SHA256
 
 ## English
 
-One GitHub pre-release contains three separate packages. The public version is `[VERSION]` (for example, `1.0.0.0-alpha`); Python wheel / sdist metadata uses `[PEP440_VERSION]` (for example, `1.0.0.0a0`). Optional package availability follows the attached files and the statuses in `manifest.json`.
+One release contains several separate packages. The public version is `[VERSION]`; Python wheel / sdist metadata uses `[PEP440_VERSION]` (pre-releases spell the two differently, for example `1.0.0.0-alpha` and `1.0.0.0a0`). Optional package availability follows the attached files and the statuses in `manifest.json`.
 
-### Disc Probe — alpha
+### Disc Probe
 
 - **What / audience:** Optical-disc geometry measurement and image-design software for users of the core, CLI or GUI.
 - **Portable downloads.** Choose `disc-probe-[VERSION]-win64.zip` ([PROBE_WIN64_BYTES] bytes) for Windows x86_64 or `disc-probe-[VERSION]-linux-x86_64.zip` ([PROBE_LINUX_BYTES] bytes) for Linux x86_64. Choose `disc-probe-[VERSION]-full.zip` ([PROBE_FULL_BYTES] bytes) if you use both platforms or are unsure.
 - For an existing Python setup, use `disc-probe-[VERSION]-core.zip` or `disc_probe-[PEP440_VERSION]-py3-none-any.whl`. The source archive is `disc_probe-[PEP440_VERSION].tar.gz`.
 - **Start.** Extract your portable package to a writable directory. On Windows, double-click `Start (Windows).bat`. On Linux, run `bash start-linux.sh`. For core, prepare Python and dependencies using the included instructions. For the wheel, run `python -m pip install ./disc_probe-[PEP440_VERSION]-py3-none-any.whl`, then `disc-probe --help`. Offline wheel installation requires locally prepared dependencies.
 - **Check or stop the service:** Run `-m discprobe webui status` or `-m discprobe webui stop` with the bundled Python.
-- **Linux hardware testing.** The linux-x86_64 and full ZIPs include the Linux launcher. Reading and burning real discs on Linux, including starting a burn from the web UI, await hardware testing. Linux users with an optical drive are invited to try reading and burning and share their results. See `INSTALL-linux.md` for drive permissions and burning tools.
-- **Status / limits:** Alpha. Compatibility depends on drives and media. Supported platforms and known issues: `[SUPPORTED_PLATFORMS_AND_KNOWN_LIMITS]`. Package checks do not establish real-drive, burn or measurement accuracy results.
+- **Linux hardware testing.** The linux-x86_64 and full ZIPs include the Linux launcher. Our own Linux machines have no optical drive; users have measured and burned discs on Linux, see the table of reports in the README. See `INSTALL-linux.md` for drive permissions and burning tools.
+- **Status / limits:** Compatibility depends on drives and media. Supported platforms and known issues: `[SUPPORTED_PLATFORMS_AND_KNOWN_LIMITS]`. Package checks do not establish real-drive, burn or measurement accuracy results.
 - **Checksums.** Find the selected asset's size and SHA-256 in the shared `SHA256SUMS.txt`.
 
 ### Disc Lab — developer tool
@@ -68,7 +68,7 @@ One GitHub pre-release contains three separate packages. The public version is `
 - **Status / limits:** Developer tool; interfaces and usage may change. Tests against the matching core: `[LAB_TEST_COUNTS]`. See package documentation and `[LAB_KNOWN_LIMITS]` for scope and requirements.
 - **Checksums:** Shared `SHA256SUMS.txt`. Size `[LAB_BYTES]`; SHA-256 `[LAB_SHA256]`.
 
-### Disc Neo — preview data
+### Disc Neo — preview data (delete this section when it is not attached)
 
 - **What / audience:** A separate atlas, texture cards and provenance bundle for data inspection, visualization and experiments. **Predicted, not photographed.**
 - **Download:** `disc-neo-[VERSION]-preview.zip`, present only when a valid staged folder is supplied. This release: `[NEO_STATUS]`; files `[NEO_FILE_COUNT]`.

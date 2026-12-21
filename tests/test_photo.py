@@ -92,8 +92,8 @@ def test_burn_event_records_selected_path_without_drive_access(tmp_path):
 
 @pytest.fixture
 def tmp_path():
-    # Keep all test writes inside the checkout, including in restricted Windows sessions.
-    with tempfile.TemporaryDirectory(prefix="photo-test-", dir=ROOT) as directory:
+    # Allow the shared test scratch directory, with a checkout fallback for restricted sessions.
+    with tempfile.TemporaryDirectory(prefix="photo-test-", dir=os.environ.get("DISCPROBE_TEST_TMP") or ROOT) as directory:
         yield Path(directory)
 
 
@@ -178,6 +178,46 @@ def test_upload_list_serve_roundtrip_and_local_phone_link(tmp_path):
         assert request(s, "GET", "/api/photos/geo-test/..%2Fsummary.json")[0] == 404
 
 
+def test_upload_removed_before_it_arrives_is_refused_over_http(tmp_path):
+    with serving(tmp_path) as s:
+        key = "d" * 32
+        code, done = json_request(s, "POST", "/api/photo-delete", json.dumps(dict(run="geo-test", uploads=[key])).encode(),
+                                  {"Content-Type": "application/json"})
+        assert code == 200 and done["cancelled"] == [key]
+        headers = {"Content-Type": "image/png", "X-Filename": "late.png", "X-Photo-Upload": key}
+        code, refused = json_request(s, "POST", "/api/photos?run=geo-test", png(), headers)
+        assert code == 410 and refused["code"] == "photo_removed"
+        assert photos_of(json_request(s, "GET", "/api/photos?run=geo-test")[1]) == []
+        code, row = json_request(s, "POST", "/api/photos?run=geo-test", png(), dict(headers, **{"X-Photo-Upload": "e" * 32}))
+        assert code == 200 and set(row) == {"id", "name", "url", "time"}
+        assert json_request(s, "POST", "/api/photos?run=geo-test", png(130), dict(headers, **{"X-Photo-Upload": "bad"}))[0] == 400
+
+
+def test_local_page_with_launch_token_is_not_a_phone(tmp_path):
+    """Novice walk #10: the local page sends its launch link's token; photos must treat it as the computer."""
+    with serving(tmp_path) as s:
+        launch = {"X-Discprobe-Token": s.lifecycle_token}
+        code, listing = json_request(s, "GET", "/api/photos?run=geo-test", headers=launch)
+        assert code == 200 and photos_of(listing) == []
+        headers = {"Content-Type": "image/png", "X-Filename": "desk.png", **launch}
+        code, row = json_request(s, "POST", "/api/photos?run=geo-test", png(), headers)
+        assert code == 200 and row["name"] == "desk.png"
+        assert request(s, "GET", "/api/photos?run=geo-test&token=" + s.lifecycle_token)[0] == 200
+        # anything else is still checked as a phone's photo token
+        assert request(s, "GET", "/api/photos?run=geo-test", headers={"X-Discprobe-Token": "wrong"})[0] == 403
+
+
+def test_old_phone_link_shows_words_not_json(tmp_path):
+    """Phone walk: scanning an expired or wrong QR link opened raw 403 JSON on the phone."""
+    with serving(tmp_path, lan=True) as s:
+        code, body, headers = request(s, "GET", "/phone/wrong")
+        assert code == 403 and headers["Content-Type"].startswith("text/html")
+        assert "这个拍照链接已失效".encode() in body and b"Show the QR code again" in body
+        assert "Content-Security-Policy" in headers
+        # the photo API itself still answers in JSON
+        assert request(s, "GET", "/api/photos?run=geo-test", headers={"X-Photo-Token": "wrong"})[2]["Content-Type"].startswith("application/json")
+
+
 def test_phone_tokens_are_scoped_and_do_not_grant_main_session(tmp_path):
     with serving(tmp_path, lan=True) as s, patch.object(photo, "lan_ips", return_value=["192.168.1.10"]):
         session = {"X-Discprobe-Token": s.token}
@@ -199,6 +239,9 @@ def test_phone_tokens_are_scoped_and_do_not_grant_main_session(tmp_path):
         assert json_request(s, "GET", "/api/photos?run=geo-test", headers=auth)[1]["photos"] == [listed(row)]
         assert request(s, "GET", "/home/guidance.mjs", headers=auth)[0] == 200
         assert request(s, "GET", "/home/photowords.mjs", headers=auth)[0] == 200
+        for name in ("guide-art.mjs", "guide-art.css", *(f"guide/shoot_{k}_{t}.webp" for k in ("flat", "tilted") for t in ("paper", "dark"))):
+            assert request(s, "GET", "/home/" + name, headers=auth)[0] == 200
+        assert request(s, "GET", "/home/guide.css", headers=auth)[0] == 403
         assert request(s, "GET", "/fonts/Archivo-VF-latin.woff2")[0] == 200
         assert request(s, "GET", "/fonts/MonaSans-VF.ttf")[0] == 403
         assert request(s, "GET", "/home/", headers=auth)[0] == 403
@@ -313,31 +356,39 @@ def test_photo_command_nondisc_result_and_events(tmp_path):
     result = json.loads((folder / "photo.json").read_text(encoding="utf-8"))
     assert result["verdict"] == "unsure" and result["offset_mm"] is None and result["L_frames"] is None
     assert result["per_photo"][0]["reason"] and result["photos"][0]["status"] == "no_rim"
+    for row in (result["per_photo"][0], result["photos"][0]):
+        assert row["geometry_locked"] is False and row["reject_stage"] == "geometry"
     assert result["source_geo"]["identity"] == dict(drive="test path")
     rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
     assert any(r["type"] == "progress" and r["stage"] == "reading photo 1/1" for r in rows)
     assert any(r["type"] == "result" and r["verdict"] == "unsure" for r in rows)
 
 
-def test_photo_web_job_result_and_validation(tmp_path):
+def test_b15_photo_web_job_result_and_validation(tmp_path):
     pytest.importorskip("cv2")
     with serving(tmp_path) as s:
         row = upload(s)[1]
         payload = dict(action="photo", args=dict(run="geo-test", media="dvd", photos=[row["id"]], rings_mm=None,
-                                               burner="TEST:", burn_path="IMAPI", burn_mode="2048-byte data sectors"))
+                                               burner="--help", burn_path="-IMAPI", burn_mode="-DAO", disc_id="-7"))
         code, started = json_request(s, "POST", "/api/run", json.dumps(payload), {"Content-Type": "application/json"})
         assert code == 200
         job = s.backend.get_job(started["job"])
+        assert "--disc-id=-7" in job.argv
         assert job.finished.wait(45)
         assert job.exit == 0 and job.media == "dvd" and job.result["verdict"] == "unsure"
         assert set(job.result) == {"verdict", "per_photo", "rings_mm", "offset_mm", "L_frames", "confidence", "path", "provisional_mm",
-                                   "group", "adoption", "application", "seconds", "outliers"}
+                                   "group", "adoption", "application", "seconds", "outliers", "phi"}
+        # the pages ask for phi(r) too (photo --phi-correction); a photo without a disc gives no curve
+        assert "--phi-correction" in job.argv and job.result["phi"]["status"] == "no_curve"
+        assert job.result["phi"]["correction"] is False
         assert job.result["adoption"]["state"] == "none" and job.result["seconds"] >= 0
         assert job.result["outliers"] == []
         assert job.result["per_photo"][0]["id"] == row["id"]
         assert job.result["per_photo"][0]["status"] == "no_rim"
+        assert job.result["per_photo"][0]["reject_stage"] == "geometry"
         record = json.loads((tmp_path / "results/geo-test/photo.json").read_text(encoding="utf-8"))
-        assert record["burn_path"] == dict(burner="TEST:", path="IMAPI", mode="2048-byte data sectors")
+        assert record["disc_id"] == "-7"
+        assert record["burn_path"] == dict(burner="--help", path="-IMAPI", mode="-DAO")
         listing = json_request(s, "GET", "/api/photos?run=geo-test")[1]
         assert listing["verdict"] == "unsure" and listing["read_photos"] == [row["id"]]
         assert listing["analysis"]["state"] == "done" and listing["analysis"]["photos"] == [row["id"]]
@@ -347,9 +398,31 @@ def test_photo_web_job_result_and_validation(tmp_path):
         assert any(e["type"] == "result" and e.get("step") == "photo" for e in job.history)
         for change in (dict(run="geo-other"), dict(photos=["../x"]), dict(photos=[]), dict(photos=[row["id"], row["id"]]),
                        dict(media="bd"), dict(rings_mm=[30, 29]), dict(rings_mm=[27, float("nan")]),
-                       dict(burner="--help"), dict(burn_mode=[]), dict(burn_path="bad\npath")):
+                       dict(burner="x" * 501), dict(burn_mode=[]), dict(burn_path="bad\npath")):
             with pytest.raises(webui.APIError):
                 s.backend.start(dict(action="photo", args={**payload["args"], **change}))
+
+
+def test_photo_job_stop_after_and_list_unread_photos(tmp_path):
+    pytest.importorskip("cv2")
+    with serving(tmp_path) as s:
+        first = upload(s, grey=100)[1]["id"]
+        last = upload(s, grey=120)[1]["id"]
+        args = dict(run="geo-test", media="dvd", photos=[first, last], stop_after=1)
+        payload = dict(action="photo", args=args, cores=1)
+        headers = {"Content-Type": "application/json"}
+        for value in (-1, 101, True, 1.0, "1", None):
+            code, _ = json_request(s, "POST", "/api/run", json.dumps({**payload, "args": {**args, "stop_after": value}}), headers)
+            assert code == 400
+        code, started = json_request(s, "POST", "/api/run", json.dumps(payload), headers)
+        assert code == 200
+        job = s.backend.get_job(started["job"])
+        assert job.finished.wait(45) and job.exit == 0
+        assert job.result["stopped_early"] == dict(read=1, left=1, statuses={"no_rim": 1})
+        listing = json_request(s, "GET", "/api/photos?run=geo-test")[1]
+        assert listing["read_photos"] == [first]
+        assert [row["status"] for row in listing["photos"]] == ["no_rim", "not_read"]
+        assert listing["photos"][-1]["reason_zh"] == job.result["per_photo"][-1]["reason_zh"]
 
 
 def test_provisional_value_is_not_published(tmp_path):
@@ -361,6 +434,21 @@ def test_provisional_value_is_not_published(tmp_path):
         result = photo.analyze(folder, "cd", [("one", image)])
     assert result["verdict"] == "unsure" and result["offset_mm"] is None and result["L_frames"] is None
     assert result["provisional_mm"] == 1.2
+
+
+@pytest.mark.parametrize("status,ring_locked,rms,locked,stage", [
+    ("too_few_votes", False, .166, False, "geometry"),
+    ("too_few_votes", True, .145, False, "geometry"),
+    ("poor_angle_coverage", True, .040, True, "visibility"),
+    ("poor_radius_coverage", True, .040, True, "visibility"),
+    ("too_few_votes", True, .040, True, "votes"),
+    ("unstable_L", True, .040, True, "consistency"),
+    ("ok", True, .040, True, None),
+    ("ok", False, .146, False, None),
+])
+def test_photo_diagnostics(status, ring_locked, rms, locked, stage):
+    reading = dict(status=status, ring_locked=ring_locked, ring_rms_mm=rms)
+    assert photo.photo_diagnostics(reading) == dict(geometry_locked=locked, reject_stage=stage)
 
 
 def test_duplicate_image_cannot_be_two_independent_photos(tmp_path):

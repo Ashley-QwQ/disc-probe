@@ -2,12 +2,75 @@
 
 各命令的原理、参数、输出和自检结果。项目介绍和快速开始见 [README](../README.md)，实验记录见 [KNOWLEDGE.md](KNOWLEDGE.md)。
 
-打开网页大厅时，Windows 完整包双击 `Start (Windows).bat`，Linux 完整包运行 `./start-linux.sh` 或 `bash start-linux.sh`。
+打开桌面大厅时，Windows 便携包双击 `Start (Windows).bat`，Linux 便携包运行 `./start-linux.sh` 或 `bash start-linux.sh`。只在本机离线设计可运行 `python -m discprobe webui --local-only --no-drives`，按终端打印的地址打开。用完在大厅点「退出」，也可以从同一个工作区运行 `python -m discprobe webui stop`。
+
+源码或安装版运行 `python -m discprobe app`。关窗后，服务继续完成测量和刻录；在同一工作区再次启动即可回来，也可以运行 `python -m discprobe webui status` 取得浏览器地址。原生窗口不可用时会说明原因并打开默认浏览器。
+
+Windows 便携包随附 Python 窗口依赖，系统需要 WebView2 Runtime 和 .NET Framework 4.6.2 或更新。普通用户可直接启动，光驱访问沿用 SPTI 被拒绝后改走 IMAPI 的机制。
+
+macOS 从源码运行，在仓库目录执行：
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install . pywebview==6.2.1
+python -m discprobe app --local-only
+```
+
+macOS 通过 PyObjC 使用 WKWebView，可以编辑、出图和看结果。Mac 暂不支持接光驱，测量和刻录请在 Windows 或 Linux 上进行。[Linux 安装说明](../INSTALL-linux.md)列出了 GTK 依赖。
+
+## 更新到新版本
+
+把新便携包解压到一个新文件夹，关闭旧版本，再在运行 disc-probe 的电脑上打开新大厅。
+新工作区没有已保存的数据，而且旁边找到了旧文件夹时，点「从旧版本导入作品、预设和测量记录」。
+选一个旧文件夹，或手填路径，再点「预览导入」。确认文件、冲突和所需空间后，点「导入」。
+
+也可以关闭两个版本的网页服务，在新程序文件夹打开终端预览并导入。省略 `--from` 可以列出附近的候选文件夹。
+
+```powershell
+python -m discprobe import-data --from "旧版程序文件夹路径" --dry-run
+python -m discprobe import-data --from "旧版程序文件夹路径"
+```
+
+导入会保留旧文件夹。相同文件会跳过，内容不同的同名文件会另存一份。
+盘库资料按条目合并，同一键已有条目时以新文件夹里的为准。
+一个 ISO 可能占好几 GB。要一起拷贝 `iso` 文件夹，在终端命令里加 `--include-iso`。
+
+要手动搬数据，先关闭两个版本，然后把旧文件夹的 `works`（含 `.trash`）、`presets`、
+`results` 三个文件夹拷到新文件夹。遇到内容不同的同名文件，保留两份。
+对 `presets/catalogue.json`，把新文件中缺少的盘片条目补进去。旧版根目录如果还有
+`catalogue.json`，它保存自订盘名、剩余张数和预设关联，也可以拷过来。新版已有同名目录文件时，
+按条目合并。以前生成的刻录镜像可以另拷 `iso` 文件夹。
+
+## 盘片库与历史作品
+
+在存放 `presets`、`results` 和 `works` 的工作区运行。加 `--json` 可供脚本读取。
+
+```text
+disc-probe library list
+disc-probe library show BATCH_ID
+disc-probe library delete BATCH_ID --keep-works
+disc-probe library trash
+disc-probe library restore TRASH_ID
+disc-probe works delete WORK_ID
+disc-probe works list --trash
+disc-probe works restore WORK_ID
+```
+
+删除批次会把标定记录和该批次独有的预设移到 `results/.trash`。需要一起删除关联作品时，改用 `--with-works`，恢复批次时会一起恢复作品。`works delete` 将单件作品移到 `works/.trash`。命令行的两种删除都支持 `--permanent`，删除后无法恢复。网页上确认删除后，仍可点「撤销」。
+
+## 新闻传真机与社区提示
+
+在大厅点「新闻传真机」，程序会尝试获取报纸，失败时显示上次的报纸或自带样张。点「关于这台传真机」可改「数据源地址」，用「用默认」恢复默认来源。传真机只下载。命令行用 `news` 查看摘要，可用重复的 `--source URL` 指定 HTTPS 来源。数据来源和缓存见[传真机说明](fax-news.md)。
+
+社区提示也可用 `community --media dvd --mid RITEKF1` 按盘种和 MID 查找。资料来自社区报告或 DiscImageStudio 内置预设，适合作为标定起点。查阅不会导入，需明确使用 `community --import ID`。用 `--include-failed` 可以一起查看失败报告。
+
+圈码印在盘心孔外的窄环上，从数据面看是镜像的。DVD 上的字很淡，可以在盘下垫一张黑纸，从侧面打光，慢慢转盘，直到看清。先加 `--list-ring-codes` 看这个 MID 已知的圈码前段和对应的记录数，再用 `--ring-code "DR5F6O-PW104"` 查找，填到列表所示的前段即可。遇到易混的字，照盘上的字确认后再查。圈码只对上一部分时，先核对盘上的字，再用 `geo` 短测确认后才使用参数。看不清或没有圈码就跳过，仍可按 MID 查找。同一 MID 的盘，几何也可能完全不同。
 
 ## 安全
 
-- 只发送读类命令。`discprobe/scsi.py` 里有一份白名单，白名单之外的操作码在到达设备前就被拒绝，任何写入、封盘、格式化命令都发不出去。self-test 会验证 WRITE、CLOSE TRACK、FORMAT UNIT 确实被拒。
-- 唯一会改变驱动器状态的命令是 `SET CD SPEED`（调转速），而且只在你传 `--speed` 或 `--cav` 时才发送。
+- 测量的 SCSI 路径只放行允许的命令，包括调整读取速度。`selftest` 会验证 WRITE、CLOSE TRACK、FORMAT UNIT 等命令在这条路径上被拒绝。
+- 刻录、擦除和带刻录步骤的 `calibrate` 另有写盘路径。用前确认刻录机、盘片和镜像。一次写入的 R 盘无法撤销，擦除 RW 盘会清掉盘上原有内容。
 
 ## 准备
 
@@ -103,7 +166,7 @@ python -m discprobe tutorial
 python -m discprobe guide
 ```
 
-在终端里，步骤会一直列到图片镜像和刻盘，并标出现在到哪一步。程序不负责刻录，看不到你刻没刻，所以最后一步不会打勾。`iso` 文件夹里有了图片镜像后，`guide` 还会讲怎么看盘（不要正对着）和看到不同结果该怎么办。这一段是按现有文档和命令整理的，实际走一遍后可能还要调整。
+在终端里，步骤会一直列到图片镜像和刻盘，并标出现在到哪一步。`guide` 根据已有的测量和镜像文件判断进度，把最后的刻盘留给你确认。`iso` 文件夹里有了图片镜像后，`guide` 还会讲怎么看盘和看到不同结果该怎么办。
 
 `info`、`timing`、`geo`、`random`、`image`、`disexport` 跑完也会打印下一步，`timing`、`geo`、`random`、`image` 还会在前面列出进度（模拟驱动器的结果不算进度）。`timing` 还会给判定：不是 CAV 就换速度，抖动大于约 2° 建议降速，大于约 5° 说明这台光驱很可能不适合（这两个门槛来自实践报告表，不是严格界限）。`geo` 中途停下时，会按停下的原因给建议。`geo` 跑完也会给一句结论，并把角度不确定度（测量范围内的 1σ）换算成 50 mm 半径处的距离。χ²/dof 不超过 2 且不确定度不超过 0.25° 才算好；0.25° 以上是能用但噪声大，0.6° 以上是噪声太大，都会建议换个速度或换光驱。只看 χ²/dof 不够，因为噪声大的光驱误差棒也大，拟合照样好看。这两个门槛来自本仓库的完整测量（干净的运行是 0.10–0.15°，不能用的 3226 rpm CD 是 0.77°）和 `timing` 的抖动门槛的换算，不是严格界限，外部报告大多没有这个数，所以没有用它们验证过。χ²/dof 超过 2 说明偏差比噪声大，它会自动比较恒定轨距和二次轨距：二次模型把 χ²/dof 至少降一半，就让你先写修正文件，后面的命令也带上它；否则说明多半是读取噪声，可以继续。这个比较在关闭光驱之后做，不影响测量。和本节其他提示一样，判定和下一步只在终端里显示，管道和脚本里只有数字。
 
@@ -127,9 +190,9 @@ python -m discprobe results geo
 |---|---|
 | DVD（1x = 1385 kB/s） | `2.4x` = 3324，`4x` = 5540（`geo` 默认），`8x` = 11080 |
 | CD（1x = 176.4 kB/s） | `8x` = 1411（`--media cd` 默认），`16x` = 2822，`24x` = 4234 |
-| 蓝光（1x = 4495 kB/s） | `8x` = 35960，`12x` = 53940。倍速按盘的实际类型换算；目前报告过的蓝光光驱都是恒定线速度，换速度不一定成 CAV；`geo --media bd` 按恒定线速度处理，见下文 |
+| 蓝光（1x = 4495 kB/s） | `8x` = 35960，`12x` = 53940。倍速按盘的实际类型换算；报告过的蓝光光驱多数是恒定线速度（CLV），但速度提高后可能变成恒定转速（CAV）：LG BH10LS30 在 4x（`--speed 17980`）下读 Ritek BD-R 就是 CAV，低速则可能锁在 2x CLV。单位是 kB/s，不是转速。能读成 CAV 就用 CAV，只有它的结果能用来摆图，见下文 |
 
-**`--ranges` 怎么选。**默认的已刻录区 3%–85% 适合大多数盘，一般不用改。它接受 LBA 范围 `a-b,c-d`。`geo` 总在同一个 LBA 附近停下，或者外圈有换速跳变时，把那段排除；想覆盖更大的半径，可以加宽，前提是光驱读得干净。测到外圈不等于外圈就会准：GP65NB60 加宽后测到 58.09 mm，二次修正后只剩 0.092°，用户仍反馈最外圈的径向线略翘。最后一个 LBA 看 `info`。
+**`--ranges` 怎么选。**默认的已刻录区 1%–98%（CD 音轨为 1.25%–99%）适合大多数盘，一般不用改。它接受 LBA 范围 `a-b,c-d`。`geo` 总在同一个 LBA 附近停下，或者外圈有换速跳变时，把那段排除；想覆盖更大的半径，可以加宽，前提是光驱读得干净。测到外圈不等于外圈就会准：GP65NB60 加宽后测到 58.09 mm，二次修正后只剩 0.092°，用户仍反馈最外圈的径向线略翘。最后一个 LBA 看 `info`。
 
 **CD 和 DVD。**步骤相同，每条命令加 `--media cd`，它同时把默认值换成 CD 的。终端里如果盘是 CD、命令却是 DVD 设置，会先问要不要加。托盘开着、光驱里没有盘或认不出盘时，`timing`、`geo`、`info` 都会直接说，管道里也一样。`disexport` 按 `--geo` 的结果决定预设类型，它的 `--media` 只用来核对。
 
@@ -198,13 +261,24 @@ python -m discprobe --lang zh guide
 
 | 环境变量 | 作用 |
 |---|---|
-| `DISCPROBE_PLAIN=1` | 关掉所有提示、进度、动画和中文，和管道相同 |
+| `DISCPROBE_PLAIN=1` | 使用与管道相同的纯文本输出，中文仍可用 `--lang zh` 指定 |
 | `DISCPROBE_LANG=zh` 或 `en` | 在终端里指定语言 |
 | `DISCPROBE_NO_ANIMATION=1` | 和 `--no-animation` 相同：保留颜色和数字，不要动画，也没有小游戏 |
 | `DISCPROBE_UNICODE=1` | 在 UTF-8 终端上手动换成更细的图形；上面列出的终端不用设 |
 | `DISCPROBE_NO_TUTORIAL=1` | 不询问新手教程，`selftest` 也用它 |
 | `NO_COLOR=1` | 只关颜色，动画保留 |
 | `CI=1` | 不要动画 |
+| `DISCPROBE_GEO_REFINE=slope` | `geo` 加密测点改回旧的坡度判据，不用默认的留一法（弯曲盘上更慢），只供对照 |
+| `DISCPROBE_GEO_FREE` | 试验性角度修正。默认 `off` 保持原来的全范围加测。`shadow` 照常测量，在 `summary.json` 的 `geo_free` 里记录误差对比和预计能省的测量次数。`on` 让 DVD 和 CD 先用已有测点修正，在新位置检查，只在需要的地方补测。急弯、读数不够可靠或按角度测量的蓝光盘仍可能需要全范围加测。 |
+| `DISCPROBE_PCAL_READER=v1` 或 `v2` | 选择照片读取器。默认 `v2`（1.0.0 起），它修正下采样的符号；`v1` 保留原来的符号。两版的已存读数均可套用，混合版本的照片须用同一版整批重读 |
+| `DISCPROBE_PHOTO_CACHE=0` | `photo` 每次都从头读每一张照片。默认把每张照片的读数存在这次测量的 `.photo-readings` 文件夹里，再读时只读新加的照片；照片内容、读取器、盘种或参数一变就重读，结果和从头读一样 |
+| `DISCPROBE_PHOTO_THREADS` | `photo` 读照片时最多用几个线程（也可用 `photo --threads N`）。默认是逻辑核数的一半、最多 4 个，双线程的笔记本只用 1 个，桌面和浏览器还有一个核可用；线程多少不改变读数 |
+| `DISCPROBE_WORKERS` | 生成镜像等任务的工作进程数，正整数覆盖自动选择，`1` 在当前进程运行 |
+| `DISCPROBE_HOME` | 指定存放作品等数据的工作区根目录 |
+| `DISCPROBE_TEXLIB` | 可选的只读纹理库目录，可由 `--texlib` 覆盖 |
+| `DISCPROBE_COLOUR_TABLE`、`DISCPROBE_COLOUR_MATERIALS` | 彩色设计使用的色表、材质文件，可由 `--table`、`--materials` 覆盖 |
+| `DISC_PROBE_NO_DRIVES=1` | 网页服务离线设计，效果同 `webui --no-drives` |
+| `DISCPROBE_NEWS_SOURCES` | 传真报纸的 HTTPS 来源，多个地址用空格分隔，`news --source` 优先 |
 
 标准输出不是终端或 `TERM=dumb` 时什么都不画。
 
@@ -253,6 +327,8 @@ INQUIRY、GET CONFIGURATION（当前 profile 和功能列表）、READ DISC INFO
   - 把盘取出、重新放入后再跑一遍，看结果能否重复。
 
 ## 模拟驱动器
+
+可以用 `python -m discprobe info --sim cav`、`python -m discprobe timing --sim cav` 和 `python -m discprobe geo --sim cav` 在没有光驱时练习。结果会标为模拟。用模拟几何生成的镜像只供检查软件流程。
 
 `discprobe/sim.py` 模拟了这些行为：CAV 主轴（带约 2 ppm/s 漂移）或 CLV（每次寻道后重新锁速）、随机寻道时间、带预读的缓存（FUA 可以被设置成无效）、解码延迟、60 µs 主机抖动和 1% 的大离群值。盘片几何故意偏离标称值。self-test 在五种配置下跑完整流程，再与模拟器的真实几何比较：
 
@@ -497,7 +573,10 @@ python -m discprobe geo --drive H:
 ```
 
 - 开始测量前先比较内外圈的转速。如果光驱是 CLV，几秒内就停下并说明原因，不会花很长时间只得到几个没用的点。设置速度可能让一些光驱离开恒定转速，而且要重新放盘才恢复。这时重新放盘，确认 `timing` 显示 CAV，再用 `--speed keep`，它不发设速命令，光驱保持现状。
-- 默认测已刻录区域的 3%–85%，读速固定在 4x（`--speed 5540`）。外圈约 53 mm 以外这台 GH70N 会换转速，所以默认避开。
+- DVD 和数据 CD 默认从已刻录区域的 1%–98% 选点，DVD 优先找可读的随机数据。DVD 默认读速是 4×（5540 kB/s），CD 是 8×（1411 kB/s）。常规测点完成后如仍有空档，可再尝试至多 12 次或 120 秒。加密测点默认用留一法，依次暂时去掉一个测点，检查曲线在该点的预测是否偏离读数。用 `DISCPROBE_GEO_REFINE=slope` 可以对照旧的坡度判据。
+- 保持原测量盘和光驱，网页可点「补测空档」，中断的测量可点「从中断处续测」。命令行用 `geo --drive H: --resume results/geo-run`（CD 加 `--media cd`）。续测先核对已保存的读数，再写入新目录。角度修正未通过检查时，续测会补齐缺失的测点和检查，保留之前的全部检查。DVD 和 CD 的角度测量在每一级保存 `events.csv`、`targets.csv`，中断时的 `partial.json` 记有最后存下的级数。已有至少三级时，可用 `geo --reapply RUN --out NEW` 离线拟合，结果仍会标记为中断。
+- 某段一直读不出来时，网页会在满足条件时列出范围，可点「跳过这几段重测」。命令行可用 `geo --drive H: --skip-mm 40-41` 重测，从头用自动范围选点，`--skip-mm` 可重复。适用于 DVD 和 CD 的角度测量，不能和 `--ranges`、`--rings-layout`、`--ref-lba` 或续测、离线重拟合一起用。只有在跳过段两边都测到足够接近的点时，该段才可能用插值出图。`summary.json` 会分别记下实测和跳过的范围。
+- `geo --json` 把进度和每级读数写成逐行 JSON，供脚本读取。普通日志输出到标准错误。
 - 只想用纹理环盘上的随机数据环：
 
   ```bash
@@ -522,6 +601,8 @@ python -m discprobe geo --drive H:
 
 网页的「彩色图」和 `colour-design` 都适合用轮廓清楚、色块较大的 PNG 或 JPEG。导出 Display P3、Adobe RGB 或 Rec.2020 图片时，保留内嵌的 ICC 配置文件。导入会按该配置文件转换为 sRGB，并显示用到的配置文件名称。带 RGB 矩阵及色调曲线或灰度色调曲线配置的 16 位 PNG 会保留原精度到转换完成。配置文件读不了或不受支持时，会提示并按 sRGB 读取。没有内嵌配置的图片也按 sRGB 读取。详见[彩色 DVD 刻图](colour.zh.md)。
 
+彩色 DVD 按手机、闪光灯位置和拍摄高度选纹理。先用 `colour-design` 出预览，确认后用 `compose` 生成设计数组和纹理列表，再用 `image --design-npy` 和同一顺序的 `--textures` 生成镜像。成品数据面朝上，12 点箭头对准打印的摆放纸。手机用 1× 镜头，平放并打开闪光灯，保持设计时选的高度。自定义手机请用同一组镜头与闪光灯偏移生成摆放纸。命令示例见 [disc-colour](../skills/disc-colour/SKILL.md)。
+
 在编辑器展开「下载模板」，选择 5、10 或 20 µm。压缩包里有透明底稿和按当前批次、机位生成的独立引导图。打开底稿，把引导图原尺寸叠在上方，另建图层作画。导出透明 PNG 前隐藏引导层，保留完整的正方形和原分辨率。绘图软件若清除了 DPI，回编辑器时用「导入模板作品」。
 
 | 格距 | 底稿尺寸 | DPI |
@@ -538,8 +619,19 @@ python -m discprobe template --geo <summary.json> --grid 10 --batch <MID> --out 
 
 计时测得几何以后，可以直接按这套几何生成可刻录的 ISO（Windows 光盘映像刻录机就能刻），不需要拍照描点。作品照片见 [`showcase/`](showcase/README.md)。
 
+**在 DVD 上印盘号。** 先运行 `python -m discprobe stamp-preview --iso pic.iso --number 5-16`。
+命令会检查位置并保存 `pic.stamp-preview.png`，无需打开光驱。默认盘号中心在数据面 6 点、半径 52.25 mm 处，
+字高 2.8 mm，四周留边各 0.5 mm。可用 `--stamp-clock`、`--stamp-radius-mm` 和 `--stamp-height-mm`
+移动位置或调整字高。确认预览中有空位后，在已确认的 `burn` 命令里加 `--stamp-number --disc-number 5-16`
+及相同的位置参数。刻录时按盘号覆盖对应字节，原 ISO 可以继续用来刻其他盘号。
+
+刻录前，`burn` 检查盘片可写性和容量，也会将插入盘的厂商识别码（MID）与作品批次或镜像的测量记录比较。若不同，先换回同批空盘或重新标定。确实要用不同 MID 时才加 `--allow-other-batch`，图案可能错位。旧镜像可以用 `--expected-mid` 提供预期 MID。
+
+**光栅组（DVD）。** 在编辑器按住 Ctrl 选 2–3 个图片图层，点「编组」，把「组效果」设为「光栅」。选择「倾斜方向」，每张图片设一个不同的倾角，范围是 −15° 至 +15°。「在画布上看这一张」可切换编辑时显示的图。一件作品可带一个光栅组，生成镜像前请隐藏或删掉组外图层和填充，并移除随盘文件。命令行使用 `gratingcard`，参数和摆放方法见[光栅卡说明](grating-card.zh.md)。
+
 **刻图（`image`）：**
-- 默认生成网格测试图；`--picture` 用一张灰度图（阈值化），长边对应 `--diameter-mm`（默认 116 mm）并保持比例，不足的地方留白；大图也能用，但比这个尺寸多出的细节会被缩掉；`--design-npy` 用 6000 × 6000、每格 0.02 mm 的设计数组（数据面视角，y 朝上）。
+- `--picture` 把图片平铺在盘面中央，不会卷成环带。用 `--diameter-mm` 调整图片大小。`--r-max` 限制写入范围，图片边缘可能被裁掉。
+- 默认生成网格测试图。`--picture` 把灰度图按阈值分为明暗，保持比例，长边对应 `--diameter-mm`（默认 116 mm）。`--design-npy` 接受覆盖 120 mm 盘面的数组，数据面视角，y 朝上。6000 × 6000、12000 × 12000、24000 × 24000 分别对应 20、10、5 µm。数组尺寸决定格距，若显式给 `--cell-um`，取值须与尺寸一致。
 - 布尔设计用 `--dark`、`--light` 两种纹理（建议 `A5` 和 `92`）。uint8 标签设计配合 `--textures`，按标签顺序给出每种纹理：单字节（`A5`）、按数据帧列定相位的重复序列（`8B00`）、随机数据（`RND`）或随机混合（`MIX:92,4F`）。
 - 例：
   ```bash
@@ -555,12 +647,30 @@ python -m discprobe template --geo <summary.json> --grid 10 --batch <MID> --out 
 
 **观看建议：**彩虹"披萨片"是出厂导槽的衍射。在一块小而亮的光源的镜面方向附近看（光源紧挨着眼睛或相机），图像整盘可见。详见 [`KNOWLEDGE.md`](KNOWLEDGE.md) §10–§10f。
 
+### DVD 起步预设
+
+把新批次的 DVD 空盘放入光驱，用 `python -m discprobe starter --drive H:` 列出来源，再用 `--source ID` 明确选择一条。同一台光驱、同一 MID 的本地标定排在前面。同型号的其他光驱和社区来源仍需在这台光驱和这批盘上验证。网页默认仍选测量盘路线。镜像生成、刻录回读及拍照步骤见 [DVD 起步预设](starter-preset.zh.md)。
+
+### 给检查盘或标靶盘拍照
+
+DVD 在盘库点「刻检查盘 / 拍照校准」。数据 CD 测完后，点「保存测量」，再点「刻标靶盘」生成镜像。取出测量盘，换一张同批空白盘。Windows 上复制刻录页的命令到终端运行，用 IMAPI 写入 Mode 2 Form 1，等命令显示写完后点「标靶盘已刻好，去拍照」。Linux 在刻录页确认空白盘和速度，刻好后点「下一步：拍照」。用记号笔在内圈写盘号，核对「检查盘号」或「标靶盘号」与实物一致。照片修正需要盘号与对应的盘和刻录记录相符。
+
+稍后继续的话，在盘库选这批 CD，再点「拍照校准」。已有标靶盘时，可在这里点「标靶盘已刻好？去拍照」。命令行可用 `python -m discprobe checkdisc --media cd --geo RUN --output iso/cd-target.iso` 生成同样的标靶。它使用实测半径 26.2–57.2 mm 内的七个 PN 环和辐条。数据面的 12 点箭头沿用实刻标靶约 43.5–52.8 mm 的位置，位于可写区内。镜像和同名 `.toc` 使用 Mode 2 Form 1。刻录后用 `photo --media cd --run RUN --photos one.jpg two.jpg three.jpg` 读数，填写实际的 `--disc-id`、`--burner`、`--burn-path` 和 `--burn-mode`。
+
+如果标靶上的图案在一个环带里弯了（块的形状是 `<` 或 `>`，不是一根斜的直条），一个沿轨常数 L 描述不了，照片怎么拍都会被拒。加 `--phi-correction phi.json`，从同一组照片逐个环带读出角度偏差，写成供 `image --correction` 使用的角度修正文件：环带中心之间线性连接，范围以外取端点值。标靶本身用过的修正会加回去：默认是这次 geo 测量的自动修正，刻标靶时用的是别的文件就用 `--phi-base` 指定。照片自己会应用的 L 会先扣掉，不会算两次。不加这个参数时行为不变。
+
+用同一局域网的手机扫码拍照，或点「从电脑添加照片」。拍进整张盘和盘心，避开白色反光，换一张时转动盘，建议先拍三张。读数需要至少两张不同照片，组内至少两张的盘面角度相差 10°。在读得出数的照片里，至少三分之二须有共同的偏移范围，并且只有一组照片数最多。程序会指出应重拍的离群照片。未收齐一致的读数时可补拍，也能点「跳过，就用现在的结果」先保留计时几何。DVD 补拍可先用 `photo --media dvd --run RUN --list-burns` 找到原刻录，再用 `photo --media dvd --run RUN --photos one.jpg two.jpg three.jpg --burn-record ID`。若记录缺盘号或盘号与实物不同，加 `--disc-id` 填实物盘号。
+
 ## CD-R：纹理、计时与刻图
 
 `rings`、`random`、`timing`、`geo`、`image`、`tiles` 和 `gridscan` 支持 `--media cd`，默认仍为 DVD。
 **蓝光（`geo --media bd`）。** 这条路径只用光驱自己的 I/O：不拍照、不扫描、不需要任何外部光学标定；空白 BD-R 没有可计时的地方，先用 `random --media bd` 刻一张测试盘（没刻过的盘 `geo` 会直接拒绝并说明）；一个命令在无人值守下约 2 分钟跑完（25 个区域，实测 1:45–2:07），直接给出绝对内径 r0、轨距与全盘几何。蓝光被驱动以恒定线速度读取，角度梯子量不到东西，`geo --media bd` 改量每个区域转一圈的时间，把 `T²` 对 LBA 拟合：`T² = (2πr0/v)² + (4π·p·L/v²)·LBA`，斜率和截距给两个数，再加一个锚点就得到 r0 与轨距。默认用标准轨距 0.32 µm 当锚点（此时测出线速度），也可以写 `--linear-mm-s` 反过来说“驱动跑在这个线速度”（此时测出轨距）；两者都不给时只写 `r0/v` 与 `p/v²`，并在 `anchor` 里说明。测量前先实测两个区域（0.5 和 0.95）的转速比：周期随半径按 1:1 变长是 CLV，周期不变是 CAV——那时 `geo --media bd` 会自动改用上面的角度梯子（每 32 扇区一次读，量 u = r0/b 与 v = p/b），不用你换命令，两者都不像说明可能跨了 ZCLV 分区，不拟合。`GET PERFORMANCE` type 00h 名义上能判，但这台 UJ272 在 BD-RE 上报 2.36（看着像 CAV），实测却是 CLV，所以以实测为准。单个区域的周期如果 coherence 低于 0.90 就不进拟合（盘刚从别的速度降下来时会出现）。想多加测量点写 `--bd-zones N`；想同时拟合一个固定的每周期延迟写 `--fit-offset`，它会连同误差一起打印，并把最近简并的那部分从内径里挪开；只有这个延迟值得三个 sigma 时才会真的扣掉，否则会说明"数据分不开它和零"并留用原值。结果打印里还有两条自我检查：内径落在第一个测量区域里面多远（`r0` 是拟合的曲率，不是量到的半径），以及按这张盘自己的最后扇区算出的最外圈半径（满层 25 GB 应该落在 58.0 mm 附近）。如果周期是一条台阶而不是一条直线，命令会说出断点在哪里，并拒绝把它装成预设。原理与实测见 [BD CLV 可行性](research/BD_CLV_FEASIBILITY.md)。CD 单扇区为 57624 通道位；实现和时序假设见 [CD 物理模型](CD_PHYSICAL_MODEL.md)。测量和网格盘这部分在 HL-DT-ST GH70N 和 CMC CD-R 上实测过，换光驱或换盘要重新验证。
 
-**一张盘同时测转速和看扭转：`calibdisc`。** 光驱量到的永远只是 `r0²` 与轨距的乘积（`c = π·r0²/(p·S)`），两者严格简并：轨距差 3 ppm 等于内径差 0.04 µm，而拟合给内径的 1σ 是 16 µm，差四百倍——所以最后这几个 ppm 计时读不出来，它属于**模具常数**（同一品牌同一批号的盘由同一块母盘压出来，轨距在批次内极稳定），一次读数就能锁死这个型号。不必为此多花一张盘，也不要把它拆成"先测几何、再刻图画"两步：`geo` 只要求扇区格式合法可读，对 2048 字节里装的是什么毫无感知，所以"测转速"和"看线条"可以落在同一张盘上。
+**先争取 CAV。** CLV 的结果给得出半径，给不出能摆图的角度：一张 BD-R 上，只用内半圈或只用外半圈的区域拟合，整盘转角就差了 100 多圈，而 R² 是 0.999995。所以测到 CLV 时，先把 `--speed` 提到 17980（4x）或光驱报告的最高速度再试；变成 CAV 后 `geo` 会自动改用角度梯子，那份结果才适合导出去刻图。怎么都是 CLV 的话，这种盘用 DiscImageStudio 的粗标、边界、精标来校准。
+
+**一张盘同时测转速和看扭转：`calibdisc`。** 这一节只适用于预设已经准到一圈以内的情况（CAV 结果，或已实刻验证过的预设）。只凭 CLV 结果时，线会绕成看不见的螺线，读不出末端，不要用。
+
+光驱量到的永远只是 `r0²` 与轨距的乘积（`c = π·r0²/(p·S)`），两者严格简并：轨距差 3 ppm 等于内径差 0.04 µm，而拟合给内径的 1σ 是 16 µm，差四百倍——所以最后这几个 ppm 计时读不出来，它属于**模具常数**（同一品牌同一批号的盘由同一块母盘压出来，轨距在批次内极稳定），一次读数就能锁死这个型号。不必为此多花一张盘，也不要把它拆成"先测几何、再刻图画"两步：`geo` 只要求扇区格式合法可读，对 2048 字节里装的是什么毫无感知，所以"测转速"和"看线条"可以落在同一张盘上。
 
 `calibdisc --output iso/bd-calib.iso` 写的就是这张盘：默认满层 12 219 392 扇区（25.03 GB），用标称的 `r0 = 24.04 mm`、`p = 0.3200 µm` 排版，画面上是三条同心环（26/40/55 mm，读半径刻度）、一条从 12 点钟指向外缘的粗线（读扭转）、加一条 3 点钟方向的短刻度（告诉你盘是正着看还是反着看）。刻好后插回光驱跑 `geo --drive G: --media bd --bd-zones 25`，同一张盘给出的就是 `c`；拿出来看那条线的外端指到几点钟：1 点钟 = 扭了 30°，4 点钟 ≈ 120°。然后：
 
@@ -571,6 +681,25 @@ python -m discprobe disexport --geo results/geo-G-... --sectors 12219392 --twist
 杠杆不是圈数，而是二次的：画面按标称模型放在固定半径上，轨距偏 ε 后同一个扇区落到另一个半径，径向漂移抵掉了大部分角向漂移，展开后只剩 `Δθ = π·ε·(r − r0)²/(p·r)`（弧度）。所以在 24.05–58.02 mm 的盘上，边缘的 126° 相当于 **11.3 ppm**（在 55 mm 处读同一个角度是 12.9 ppm）；126° 并不是 0.35 圈轨距，而是约 1.2 圈。预设里没有轨距字段（引擎由内径、外径、扇区数解一个恒定轨距），而计时测到的只有乘积，所以轨距和 `r0` 必须一起动：`p' = p(1+ε)`、`r0' = r0√(1+ε)`（c 保持不变），连带外径也随之移动——126° 对应内径 **+0.14 µm**、外径 **+0.27 µm**，比预设的书写精度还小，但它正是让图案在 58 mm 处合拢的那一点。命令会把圈数、ppm 和两个半径的位移打印出来。
 
 刻第二张同样的盘确认：角度消失就是闭环了；角度一样大但反了方向，说明符号取错；角度一动不动，说明这些偏差根本不是轨距（而是母盘自己的螺旋就不匀），任何预设都去不掉，就到此为止。表盘上看到短刻度在 9 点钟而不是 3 点钟，说明盘是反着看的，把角度取负。多次刻录时若只在某一圈上读的角度，用 `--twist-at-mm` 指明那个半径。DVD/CD 不走这条路（它们的预设本来就带拟合出来的轨距曲线），命令会直接拒绝。
+
+**蓝光画面的字节位置（12-10 修正）。** 蓝光一个记录单元的 32 个扇区先按列进 LDC 纠错码、再按行写上盘，所以一个扇区的字节撒在约 62 mm 长的轨道上，不是连续的一小段。12-10 之前的 `calibdisc` 按连续一段排，刻出来只剩环，线和刻度会被抹掉；那之前生成的蓝光镜像请重新生成。格式化过、带备用区的盘（BD-RE 常见，容量 12 088 320 扇区左右）LBA 0 在物理扇区 0x120000，扰码跟着变，要加 `--bd-re-spare`；BD-R 和没格式化的 BD-RE 不加。
+
+### 蓝光内圈对比测试
+
+```powershell
+python -m discprobe calibdisc --contrast --output x.iso
+```
+
+如果 LTH BD-R 等蓝光盘刻完看不到图，用这个镜像辨别盘面能否显出深浅，以及内圈几何是否准确。请看数据面。内环全用深色纹理，中环约一半是深色纹理，外环约四分之一。实际深浅取决于盘片和刻录条件。即使角度错了很多圈，圆环也能保持成环。环外有三条直辐条和一条偏在一侧的短刻度。让一条辐条朝 12 点，短刻度在右上方时就是数据面的朝向。
+
+圆环各宽 1.2 mm，间隔 0.6 mm。辐条长 2.2 mm，宽约 1.0 mm。短刻度长 1.0 mm，宽约 0.7 mm。加宽图案是为了在对比较弱时也容易辨认。默认只写数据区最内侧的 8.5 mm，写到离盘心约 32.54 mm（直径约 65.08 mm）。镜像有 2,107,872 个扇区，4,316,921,856 字节（约 4.3 GB）。只算写数据，2x 约 8 分钟，4x 约 4 分钟。刻录准备、实际速度和封盘会影响总耗时。BD-R 能否续写取决于刻录工具。
+
+- **圆环都看不见。** 这种盘或这次刻录不显深浅。先换速度或换盘，再考虑调整几何。
+- **只看见最深的环。** 能显图，但对比弱。画图时用最深的纹理。
+- **圆环清楚、辐条弯或看不见。** 盘能显图，需要调整几何。
+- **圆环清楚、辐条直。** 这段内圈正常，外圈还没验证。
+
+`--preview` 保存图案预览。`--r0-mm` 和 `--pitch-um` 可以指定排版用的几何，默认扇区数会跟着调整。显式给较小的 `--sectors` 可能截掉图案，判断结果时用默认长度。`--contrast` 和 `--split` 只能选一个。
 
 **导出蓝光预设。** DiscImageStudio 的蓝光预设只有三个数：内径、外径、总扇区数；不给轨距系数时它自己解出一个恒定轨距。`disexport --geo <蓝光结果> --sectors <总扇区数>` 写出 `blu-ray-presets.json` 的记录，`--install` 直接装进 `%LOCALAPPDATA%\DiscImageStudio\disc-presets.json` 的 `bluRayPresets` 列表（DiscImageStudio 1.5.0 只读这一处；它代码里那个独立的 `blu-ray-presets.json` 没有任何调用者）。预设默认留出 2 MiB 不用（`--usable-sectors` 可改），因为刻录机要在盘内写 lead-out，填满会变成“超刻”。如果目标是没有备用区的满层 BD-R（12 219 392 扇区），加 `--pullback-isa0`：格式化盘在内圈留了 131 072 个扇区的备用区，这部分要算在扇区 0 之前，否则整幅图案会外移 0.6 mm。三个轨距系数留空：它们是相对形状系数，写 0.32 会被读成“外缘轨距是 p0 的 1.32 倍”。这台 UJ272 读一张 12 088 320 扇区的 BD-RE 得到内径 24.66 mm、外径 58.02 mm，与 DiscImageStudio 自带 BD-25 的 58.0232 mm 差 3 µm——这张盘比满层少 1.1% 的扇区，扇区 0 因此比 24.0 mm 更靠外，命令会把这一点说明出来。 恒角速度的蓝光（压盘 BD-ROM 这类）量的是角度梯子，结果里的 `dis_equivalent` 已经带了内径与轨距，同一条命令照样写出预设，数字来自 `u = r0/b`、`v = p/b`，不再拟合第二次。预设的 id 默认 `discprobe-bd-re`（恒角速度那条路是 `discprobe-bd`），显示名称默认 `BD-RE (drive-timing calibration)`（恒角速度是 `Blu-ray (drive-timing calibration)`），`--id` / `--name` 可以改；不加 `--install` 时文件名也按 `--name` 取，因为 DiscImageStudio 导入时拿文件名当预设名，导入前改文件名就换了名字。
 
@@ -673,33 +802,22 @@ CD `tiles` 的编号参考改用 `0D`/`AA`，`tilescan` 和 `tilephoto` 复用�
 运行 `python -m discprobe selftest` 可验证扰码、CIRC 正逆映射、独立反向重建、破坏检出、模拟梯子、合成扫描及参考 EFM 的 3T–11T / DSV 一致性。软件验收数据在 [`evidence/cd-support/`](../evidence/cd-support/selftest-final.txt) 和 [`evidence/cd-support-20261104/`](../evidence/cd-support-20261104/validation.json)。实测结果见 [`KNOWLEDGE.md`](KNOWLEDGE.md) §12。
 
 
-`python -m discprobe simulate --picture my_picture.png --sheet sheet.png` makes a CPU prediction of the data-side view at several rotations. It is a model, not a photo: brightness and contrast are uncertain, and grooves and camera effects are missing. It accepts single-byte DVD textures; use `--output` for one view.
+`python -m discprobe simulate --picture my_picture.png --sheet sheet.png` 用 CPU 模拟数据面在几个转角下的外观。模型支持单字节 DVD 纹理，亮度和对比度有误差，未模拟导槽和相机效果。只看一个角度可用 `--output`。
 
 
-### DVD ????????
+### DVD 读取完成偏移
 
-`geo` ?? INQUIRY ????????? `presets/drives.json`??????????
-GH70N NYA2 ? 0?GUE0N T.02 ? 16????? #33 ??????????
-??????? 0??????????? `--completion-sectors N` ??????
-????????? ECC ??????????????????????????
+`geo` 按 INQUIRY 报告的厂商、型号和固件版本精确匹配 `presets/drives.json`，并打印用到的条目。GH70N NYA2 用 0（实刻网格验证），GUE0N T.02 用 16（issue #33 的扫描和修正后实刻）。GT32N 1.00 也用 16，依据是同一张 TDK DVD-R 的六张检查盘照片，尚未用偏移 16 重刻确认。未知光驱约定用 0。可用 `--completion-sectors N` 覆盖，正值表示读完时已过所在 ECC 块末端。
 
-???????????????????
+以下命令可离线执行：
 
 ```powershell
 python -m discprobe geo --reapply results/geo-run --completion-sectors 16 --out results/geo-run-offset16
 python -m discprobe disexport --geo results/geo-run --completion-sectors 16 --sectors 2297888 --output offset16-preset.json
 ```
 
-`geo --reapply` ????????`--out` ??????????????????????? summary ???
-???????????????????????????????????????????
-???????????????????? SHA-256?????????????? 16 ???????
+`geo --reapply` 写到新目录，保留输入。未给偏移时先查光驱登记表，再用保存的值。输出会说明是重放原始事件后重新拟合、用已保存的测点重拟合，还是仅用已有参数换算，并保存输入的 SHA-256。偏移是绝对值，连续应用两次 16 仍是 16。
 
-?????? `summary.json` ? `fit.completion_sectors`??????? 0??????????????????
-?????? summary?????????????????`calibrate --preset` ????????????
-`calibrate` ????? API ?? `completion_sectors` ????CD ????????/??????
-`tools/geo_polyfit.py` ?????????????????????????
+非零值保存在 `summary.json` 的 `fit.completion_sectors`，省略该字段表示 0。导出预设默认用保存的值，无需查询当前光驱。`calibrate` 和网页任务 API 也接受覆盖值。`tools/geo_polyfit.py` 保留此偏移，不合并采用不同偏移的结果。CD 有独立的字节和帧选项。
 
-??????????????? 0 ? 16????? `u` ?????? ECC ??????
-????????????????????????????????????????
-?????? MCC 02RG20 ??? 2,297,888 ??????? 2,295,104 ??????
-???[issue #33](https://github.com/Ashley-QwQ/disc-probe/issues/33)?
+只比较各处读取的相对相位，无法区分固定偏移是 0 还是 16，因为改变拟合参数 `u` 就能完全吸收该偏移，包括跨 ECC 块的读取。未知光驱需要独立的扫描、实刻检查或物理位置参考。MCC 02RG20 的空盘容量是 2,297,888 扇区，报告中的 2,295,104 是镜像长度。见 [issue #33](https://github.com/Ashley-QwQ/disc-probe/issues/33)。

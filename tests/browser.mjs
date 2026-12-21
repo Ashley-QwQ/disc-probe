@@ -6,7 +6,10 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const windows = process.platform === 'win32';
-const localShell = 'D:/20261001film/tools/browsers/chrome-headless-shell/win64-154.0.8037.57/chrome-headless-shell-win64/chrome-headless-shell.exe';
+// This machine's headless shell. The folder moved once (D:/20261001film → D:/studio) and the tests quietly fell
+// back to Edge, which loads modules differently under load; keep both and say so when neither is there.
+const shellTail = 'browsers/chrome-headless-shell/win64-154.0.8037.57/chrome-headless-shell-win64/chrome-headless-shell.exe';
+const localShells = ['D:/studio/kit/' + shellTail, 'D:/20261001film/tools/' + shellTail];
 const edgeExe = 'msedge.exe';
 const launches = new WeakMap();
 
@@ -29,7 +32,11 @@ export function selectBrowser({legacy = [], explicit, edgeOnly = false, optional
     if (!executable && !optional) throw Error(`Browser executable not found: ${requested}`);
   } else if (windows) {
     // A nonempty override replaces the machine default, so fallback can be exercised explicitly.
-    if (!edgeOnly) executable = findExecutable(env.DP_HEADLESS_SHELL || localShell);
+    if (!edgeOnly) {
+      executable = env.DP_HEADLESS_SHELL ? findExecutable(env.DP_HEADLESS_SHELL)
+        : localShells.map(findExecutable).find(Boolean);
+      if (!executable && !env.DP_HEADLESS_SHELL) console.warn('chrome-headless-shell not found; falling back to Edge. Set DP_HEADLESS_SHELL.');
+    }
     executable ??= [env['ProgramFiles(x86)'], env.ProgramFiles, env.LOCALAPPDATA]
       .filter(Boolean).map(dir => join(dir, 'Microsoft', 'Edge', 'Application', edgeExe))
       .map(findExecutable).find(Boolean) ?? findExecutable(edgeExe);
@@ -100,6 +107,22 @@ export function launchBrowser(browser, profile, args, {headless, disableGpu, ...
 
 export function devToolsPortFile(child) {
   return join(launches.get(child).profile, 'DevToolsActivePort');
+}
+
+// The browser writes DevToolsActivePort after creating it; reading it too early gives EBUSY on Windows
+// or a half-written file. Wait for a whole port line.
+export async function devToolsPort(child, timeoutMs = 15000) {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const port = readFileSync(devToolsPortFile(child), 'utf8').split(/\r?\n/)[0];
+      if (/^\d+$/.test(port)) return port;
+    } catch (error) {
+      if (!['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+    }
+    if (Date.now() > end) throw Error('Browser did not report its DevTools port');
+    await delay(100);
+  }
 }
 
 export function runBrowser(browser, profile, args, {disableGpu, ...options} = {}) {

@@ -196,6 +196,9 @@ try {
   assert.deepEqual(calls.find(r=>r.path==='/api/presets' && r.body)?.body,
     {operation:'export', path:`${cdPath}/summary.json`, name:'Imported CD renamed', sectors:359849});
   await click('#next');
+  await until(`document.querySelector('#next-text').textContent==='Burn the target disc' && document.querySelector('#cal-cd-photo')`);
+  assert.match(await evaluate(`document.querySelector('#cal').textContent`), /another blank from the same batch/);
+  await click('#cal-cd-photo');
   await until(`document.documentElement.classList.contains('cal-photo') && document.querySelector('.pc-paper')`);
   assert.ok(calls.some(({path,query})=>path==='/api/photos' && query.run==='geo-H-20261104-140801'));
   await click('#back');
@@ -207,6 +210,12 @@ try {
   await click('.shelf-batch[data-index="1"]');
   assert.equal(await evaluate(`document.querySelector('#next-text').textContent`),'Next: open a work');
   assert.match(await evaluate(`document.querySelector('#why').textContent`), /Ready to design and burn/);
+  // A CD whose photos were already used can still have them taken again.
+  assert.equal(await evaluate(`document.querySelector('#library-check-photo').textContent`), 'Retake target photos / burn another');
+  await click('#library-check-photo');
+  await until(`document.querySelector('#cal-cd-photo')`);
+  await click('#back');
+  await until(`!document.documentElement.dataset.mode && document.documentElement.dataset.navigation==='ready' && document.documentElement.dataset.home==='library' && document.querySelector('#next-text').textContent==='Next: open a work'`);
   await click('#next');
   await until(`document.documentElement.dataset.mode==='design'`);
 
@@ -219,6 +228,27 @@ try {
   await click('.kind[data-col="bd"]');
   assert.equal(await evaluate(`document.querySelector('#batch-list').hidden && !document.querySelector('#library-calibrate').hidden`),true);
   assert.equal(await evaluate(`document.querySelector('#batch-position').textContent`),'0 batches');
+
+  // The header: the wordmark in the middle while there is room, never under the tools, in both languages.
+  for (const width of [1110, 1280, 1920]) {
+    await navigate(width,'reduce');
+    for (const lang of ['en','zh']) for (const quit of [false,true]) {
+      const head = await evaluate(`(async()=>{
+        if(document.documentElement.lang.slice(0,2)!=='${lang}')document.getElementById('lang').click();
+        document.getElementById('quit-control').hidden=${!quit};
+        await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const r=s=>document.querySelector(s).getBoundingClientRect(),mark=r('#wordmark'),tools=r('.tools');
+        const lines=[...document.querySelectorAll('.tools .btn, .tools .kind')].filter(b=>b.getClientRects().length).map(b=>b.getBoundingClientRect().height);
+        return {lang:document.documentElement.lang,back:r('#back').right,left:mark.left,right:mark.right,tools:tools.left,height:Math.max(...lines),row:r('.top').height,width:innerWidth};
+      })()`);
+      const said = JSON.stringify({width, quit, ...head});
+      assert.ok(head.lang.startsWith(lang),said);
+      assert.ok(head.back + 16 <= head.left && head.right + 16 <= head.tools,said);
+      assert.ok(head.height <= head.row + 1,said);
+      if (width === 1920) assert.ok(Math.abs((head.left + head.right - head.width) / 2) < 2,said);
+    }
+    await evaluate(`document.documentElement.lang.startsWith('en')||document.getElementById('lang').click()`);
+  }
 
   await navigate(390,'reduce');
   assert.equal(await evaluate(`document.documentElement.scrollWidth`),390);

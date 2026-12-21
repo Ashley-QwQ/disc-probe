@@ -91,14 +91,25 @@ def test_group_choice_and_bd_positions(um, side, dvd_group, bd_group):
     np.testing.assert_allclose(offsets, (np.arange(2048 // bd_group) + .5) * bits / (2048 // bd_group))
     if um < 20:
         assert bits / 2048 * bd_group * .0745 < um / 2
+    # A Blu-ray byte is drawn where the LDC interleave records it (tests/test_bd_ldc.py checks the layout);
+    # its sample is the middle of its run of physical bytes, so only bytes within that run of a row edge may
+    # take the neighbouring row.
     lba, count = 100003, 3
-    n = np.arange(lba, lba + count)[:, None] * bits + offsets
-    r = .0000745 * np.sqrt((24 / .0000745)**2 + (.00032 / .0000745) * n / math.pi)
-    th = -calib.theta(n, 24 / .0000745, .00032 / .0000745)
-    iy = np.floor((60 - r * np.sin(th)) / (um / 1000)).astype(int)
-    expected = np.repeat(np.where(iy // 2 % 2, 0xA5, 0xB9), bd_group, axis=1)
+    lbas = np.arange(lba, lba + count)
+    frame, column = I.bd_layout()
+    n = (lbas[:, None] // 32) * I.BD_RUB_BITS + I._bd_frame_bits(frame[lbas % 32], column[lbas % 32])
+    half = I.bd_group_columns(design) * 12.5
+
+    def row(n):
+        r = .0000745 * np.sqrt((24 / .0000745)**2 + (.00032 / .0000745) * n / math.pi)
+        th = -calib.theta(n, 24 / .0000745, .00032 / .0000745)
+        return np.floor((60 - r * np.sin(th)) / (um / 1000)).astype(int)
+    iy = row(n)
+    clear = (row(n - half) == iy) & (row(n + half) == iy)
+    expected = np.where(iy // 2 % 2, 0xA5, 0xB9)
     actual = I._sector_q(design, ["B9", "A5"], 24 / .0000745, .00032 / .0000745, .0000745, lba, count, None, "bd")
-    np.testing.assert_array_equal(actual, expected)
+    assert clear.mean() > .5
+    np.testing.assert_array_equal(actual[clear], expected[clear])
 
 
 def test_offsets_validate_and_preserve_legacy():

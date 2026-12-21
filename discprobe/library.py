@@ -87,7 +87,9 @@ class Library:
         if not entry:
             raise works.WorkError('disc batch not found', 404)
         references = inventory[ident]
-        if deleting and (entry['s'] == 'measuring' or any(path and str(self.root / path) in occupied for path in references)):
+        if deleting and (entry['s'] == 'measuring' or any(
+                path and (str((self.root / path).resolve()) in occupied or str(self.root / path) in occupied)
+                for path in references)):
             raise measurement_jobs.MeasurementRunning()
         shared = set().union(*(paths for key, paths in inventory.items() if key != ident))
         retained = sorted(references & shared)
@@ -194,8 +196,13 @@ class Library:
             folder.mkdir(parents=True)
             manifest = dict(plan, metadata=old, replacement=hidden,
                             moved_works=[w['id'] for w in plan['works']] if with_works else [])
-            works.atomic(folder / 'batch.json', works.encoded(manifest))
-            self._transition(folder, manifest)
+            try:
+                works.atomic(folder / 'batch.json', works.encoded(manifest))
+                self._transition(folder, manifest)
+            except BaseException:
+                if not (folder / 'pending').exists() and not (folder / 'deleted').exists():
+                    shutil.rmtree(folder, ignore_errors=True)
+                raise
             if permanent:
                 _tree(folder)
                 shutil.rmtree(folder)

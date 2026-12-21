@@ -2729,9 +2729,12 @@ def _editor(c) -> None:
             advice = guide.after_edit("pic.design.json", "cd")
             c.check("--media cd" in advice[1] and "--design pic.design.json" in advice[1], "edit says how to make the image")
             try:
-                cli.cmd_image(Namespace(geo="x", media="dvd", design="a.json", picture="b.png", design_npy=None, along_track_frames=0))
+                # `latest` is resolved after this refusal; a missing --geo file would be refused first, and at a
+                # terminal that refusal exits 1 with its words on stderr (Calm Soul, 2026-11-28)
+                cli.cmd_image(Namespace(geo="latest", media="dvd", design="a.json", picture="b.png", design_npy=None, along_track_frames=0))
+                c.check(False, "image refuses --design with --picture")
             except SystemExit as err:
-                c.check("one of them" in str(err.code) or "no such" in str(err.code), "image refuses --design with --picture")
+                c.check("one of them" in str(err.code), "image refuses --design with --picture")
             try:
                 i18n.use("zh")
                 e = opened()

@@ -21,15 +21,22 @@ IMAPI2 reports a CHECK CONDITION as the success code S_IMAPI_COMMAND_HAS_SENSE_D
 (0x00AA0200) with the sense bytes in the caller's buffer; that becomes a ScsiResult with
 status 0x02. A failing HRESULT means the command never ran and raises OSError, as a
 failing DeviceIoControl does in spti.py.
+
+imapi2.dll sends the command with a synchronous DeviceIoControl on the calling thread. If
+the driver never finishes it, io_watchdog cancels it with CancelSynchronousIo on that
+thread, as spti.py does; the call path itself is unchanged.
 """
 
 from __future__ import annotations
 
 import ctypes
+import errno
 import string
+import threading
 import time
 from ctypes import wintypes
 
+from . import io_watchdog
 from .scsi import DATA_IN, DATA_NONE, DATA_OUT, ScsiResult, check_allowed, parse_sense
 
 BUFFER_BYTES = 128 * 1024
@@ -271,19 +278,33 @@ def _recorders() -> tuple[list[tuple[str, list[str], _Dispatch]], list[str]]:
     finally:
         master.release()
     out, errors = [], []
-    for uid in ids:
-        rec = _create(CLSID_MSFT_DISC_RECORDER2)
-        try:
-            v = rec.call("InitializeDiscRecorder", uid)
-            _oleaut32.VariantClear(ctypes.byref(v))
-            out.append((uid, rec.get_str_array("VolumePathNames"), rec))
-        except OSError as e:
-            errors.append(e.strerror or str(e))
-            rec.release()
+    try:
+        for uid in ids:
+            rec = _create(CLSID_MSFT_DISC_RECORDER2)
+            try:
+                v = rec.call("InitializeDiscRecorder", uid)
+                _oleaut32.VariantClear(ctypes.byref(v))
+                out.append((uid, rec.get_str_array("VolumePathNames"), rec))
+            except OSError as e:
+                errors.append(e.strerror or str(e))
+                rec.release()
+    except BaseException:
+        for _, _, rec in out:
+            try:
+                rec.release()
+            except Exception:
+                pass
+        raise
     return out, errors
 
 
+_get_native_id = threading.get_native_id
+_monotonic = time.monotonic
+
+
 class ImapiDevice:
+    _watch = io_watchdog.UNWATCHED       # for devices built without __init__ (tests)
+
     def label_session_state(self):
         """Read-only MMC NWA query over the non-admin IMAPI transport."""
         from .labelsession import disc_state
@@ -294,6 +315,10 @@ class ImapiDevice:
         if len(letter) != 1 or letter not in string.ascii_uppercase:
             raise ValueError(f"expected a drive letter such as E:, got {drive!r}")
         self.name = f"{letter}:"
+        self._thread_id = threading.get_ident()
+        self._io_lock = threading.RLock()
+        self._close_event = threading.Event()
+        self._closed = False
         self._com = _com_init()
         self._rec = self._ex = self._buf = None
         self._locked = self._mcn_off = False
@@ -338,29 +363,72 @@ class ImapiDevice:
         self._cdb = (ctypes.c_ubyte * 16)()
         self._sense = (ctypes.c_ubyte * SENSE_BYTES)()
         self._fetched = ctypes.c_ulong()
+        self._watch = io_watchdog.CommandWatch()  # the handle is imapi2.dll's: cancel by thread
+        io_watchdog.watchdog.register(self._watch)
 
     def execute(self, cdb: bytes, data_len: int = 0, direction: int = DATA_IN,
                 timeout_s: int = 30) -> ScsiResult:
-        check_allowed(cdb)
+        with self._io_lock:
+            on_thread = threading.get_ident() == getattr(self, "_thread_id", None)
+            if self._close_event.is_set():
+                if on_thread:
+                    self._close_locked()
+                raise OSError(errno.EBADF, "device is closed")
+            try:
+                return self._execute_locked(cdb, data_len, direction, timeout_s)
+            finally:
+                if self._close_event.is_set() and on_thread:
+                    self._close_locked()
+
+    def _execute_locked(self, cdb: bytes, data_len: int, direction: int,
+                        timeout_s: int) -> ScsiResult:
+        if not self._ex or not self._buf or self._closed:
+            raise OSError(errno.EBADF, "device is closed")
+        if not 1 <= len(cdb) <= 16:
+            raise ValueError(f"CDB length {len(cdb)} is outside 1..16")
+        if data_len < 0:
+            raise ValueError("transfer length must not be negative")
+        name = check_allowed(cdb)
         if direction == DATA_OUT:
             raise PermissionError("data-out commands are not used by this probe")
         if data_len > BUFFER_BYTES:
             raise ValueError(f"transfer of {data_len} bytes exceeds the {BUFFER_BYTES}-byte buffer")
-        if not 1 <= len(cdb) <= 16:
-            raise ValueError(f"CDB length {len(cdb)} is outside 1..16")
+        timeout_s = max(1, int(timeout_s))
+        if 0 < data_len <= 4096 and direction != DATA_NONE:
+            ctypes.memset(self._buf, 0, data_len)
         ctypes.memmove(self._cdb, cdb, len(cdb))
         ctypes.memset(self._sense, 0, SENSE_BYTES)
         self._fetched.value = 0
-        if data_len and direction != DATA_NONE:
-            t0 = time.perf_counter_ns()
-            hr = self._get_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s,
-                                self._buf, data_len, ctypes.byref(self._fetched))
-            t1 = time.perf_counter_ns()
-        else:
-            t0 = time.perf_counter_ns()
-            hr = self._no_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s)
-            t1 = time.perf_counter_ns()
+        watch = self._watch
+        try:
+            # Arm the watchdog: attribute stores only, before t0. `deadline` goes last.
+            watch.tid = _get_native_id()
+            watch.name = name
+            watch.timeout_s = timeout_s
+            watch.fired = watch.stuck = False
+            watch.deadline = _monotonic() + timeout_s + io_watchdog.GRACE_S
+            if data_len and direction != DATA_NONE:
+                t0 = time.perf_counter_ns()
+                hr = self._get_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s,
+                                    self._buf, data_len, ctypes.byref(self._fetched))
+                t1 = time.perf_counter_ns()
+            else:
+                t0 = time.perf_counter_ns()
+                hr = self._no_data(self._ex, self._cdb, len(cdb), self._sense, timeout_s)
+                t1 = time.perf_counter_ns()
+        finally:
+            watch.deadline = 0.0
+        if hr < 0 and watch.fired:
+            raise io_watchdog.CommandTimeout(name, timeout_s)
         if hr < 0:
+            u_hr = hr & 0xFFFFFFFF
+            if u_hr in (0x80070079, 0x800705B4, 0xC0AA020D):
+                raise TimeoutError(f"IDiscRecorder2Ex command 0x{cdb[0]:02X} timed out: {_hex(hr)}")
+            if (u_hr & 0xFFFF0000) == 0x80070000:
+                win_err = u_hr & 0xFFFF
+                # errno carries the Win32 code itself, as the errno == 5 (access denied) checks expect;
+                # the four-argument form would let Windows remap it (5 -> EACCES 13).
+                raise OSError(win_err, f"IDiscRecorder2Ex command 0x{cdb[0]:02X} failed: {_hex(hr)}")
             raise OSError(hr, f"IDiscRecorder2Ex command 0x{cdb[0]:02X} failed: {_hex(hr)}")
         has_sense = hr == S_IMAPI_COMMAND_HAS_SENSE_DATA
         n = min(self._fetched.value, data_len) if data_len else 0
@@ -369,6 +437,30 @@ class ImapiDevice:
         return ScsiResult(CHECK_CONDITION if has_sense else 0, data, sense, t0, t1)
 
     def close(self) -> None:
+        on_thread = threading.get_ident() == getattr(self, "_thread_id", None)
+        if on_thread:
+            with self._io_lock:
+                self._close_locked()
+            return
+        # COM apartment, exclusive access and the transfer buffer all belong to
+        # the creating thread. If an I/O is in flight there, ask it to finish the
+        # cleanup as soon as the command returns. An idle device has no safe
+        # moment for this thread to release COM objects, so refuse the misuse
+        # here instead of silently leaking the recorder and the buffer.
+        if self._io_lock.acquire(blocking=False):
+            self._io_lock.release()
+            raise RuntimeError(
+                "ImapiDevice must be closed on the thread that opened it while it is idle; "
+                "closing it from another thread would leave COM and the transfer buffer allocated.")
+        self._close_event.set()
+
+    def _close_locked(self) -> None:
+        """Release every device resource; only the creating thread may call this."""
+        if self._closed:
+            return
+        self._closed = True
+        io_watchdog.watchdog.unregister(self._watch)
+        self._close_event.clear()
         rec = self._rec
         if rec is not None and rec.ptr:
             for name, flag in (("EnableMcn", self._mcn_off), ("ReleaseExclusiveAccess", self._locked)):
@@ -399,6 +491,8 @@ class ImapiDevice:
         self.close()
 
     def __del__(self):
+        if threading.get_ident() != getattr(self, "_thread_id", None):
+            return  # only the creating thread may release the COM objects
         try:
             self.close()
         except Exception:

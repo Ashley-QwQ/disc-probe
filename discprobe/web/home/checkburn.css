@@ -13,4 +13,4 @@
   margin-top: 8px;
 }
 .ab-report .ab-learn { color: inherit; text-underline-offset: .2em; }
-.ab-report .ab-learn:hover { color: var(--copper); }
+.ab-report .ab-learn:hover { color: var(--copper-text); }

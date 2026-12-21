@@ -15,7 +15,7 @@ const metadata = JSON.parse(readFileSync(new URL('presetio/desk/desk.json', home
 const screenshotDir = resolve(process.env.PRESETIO_SHOTS_DIR || '.impeccable/review'); mkdirSync(screenshotDir, {recursive: true});
 const fixture = join(dir, 'sheet.html');
 const html = `<!doctype html><html data-home="library" data-motion="off" data-lang="en"><meta charset="utf-8"><base href="${home.href}">
-<style>${style}</style><link rel="stylesheet" href="${new URL('presetio.css', home)}">
+<style>${style}</style><link rel="stylesheet" href="./kit/style-tokens.css"><link rel="stylesheet" href="${new URL('presetio.css', home)}">
 <body><button id="entry">预设导入导出 / Presets</button><pre id="result" hidden>PENDING</pre>
 <script type="module">
 import {init,open} from '${new URL('presetio.js', home)}';
@@ -135,15 +135,15 @@ try {
       root.dataset.motion='on';await flush();choose('export');
       let animations=sheet.getAnimations({subtree:true});check(animations.length>=6,'motion uses WAAPI');
       const animationFor=el=>animations.find(a=>a.effect.target===el);
-      near(animationFor(part('bag')).effect.getTiming().duration,360,'tray flight: 360 ms out');
+      near(animationFor(part('bag')).effect.getTiming().duration,240,'tray flight: 240 ms out');
       near(animationFor(part('bag')).effect.getTiming().delay,0,'tray lifts as the lever moves');
-      near(animationFor(part('doc_envelope')).effect.getTiming().delay,360,'document waits until the tray paper is out');
-      near(animationFor(part('doc_envelope')).effect.getTiming().duration,440,'document flight: 440 ms in (800 ms in all)');
-      near(animationFor($('#presetio-export')).effect.getTiming().delay,720,'content waits for landing');
+      near(animationFor(part('doc_envelope')).effect.getTiming().delay,240,'document waits until the tray paper is out');
+      near(animationFor(part('doc_envelope')).effect.getTiming().duration,360,'document flight: 360 ms in (one 600 ms scene in all)');
+      near(animationFor($('#presetio-export')).effect.getTiming().delay,440,'content waits for landing');
       near(animationFor($('#presetio-export')).effect.getTiming().duration,160,'content fade duration');
       check(animationFor($('[data-art=doc_envelope_shadow]')).effect.getKeyframes()[0].transform.includes('-26px'),'shadow lifted in flight');
       check(animationFor(part('bag')).effect.getKeyframes()[1].transform.includes('scale(1.06)'),'the tray paper lifts (grows) before it flies');
-      for(const a of animations){a.pause();a.currentTime=300}
+      for(const a of animations){a.pause();a.currentTime=200}
       check(y(part('bag'))>0,'tray moves before document');check(y(part('doc_envelope'))>1300,'document still waiting below the frame');
       check(Number(getComputedStyle($('[data-led=export]')).opacity)>0,'LED fades after knob arrives');
       let finished=0;for(const a of animations){const native=a.finish.bind(a);a.finish=()=>{finished++;native()}}
@@ -153,8 +153,10 @@ try {
       animations=sheet.getAnimations({subtree:true});
       const outgoing=animations.find(a=>a.effect.target===part('doc_envelope'));
       const incoming=animations.find(a=>a.effect.target===part('doc_paper'));
-      check(outgoing&&incoming&&incoming.effect.getTiming().delay>outgoing.effect.getTiming().delay+outgoing.effect.getTiming().duration,'cross-mode routes through idle');
-      near(animations.find(a=>a.effect.target===part('bag')).effect.getTiming().delay,420,'the document leaves before the bag returns');
+      check(outgoing&&incoming&&incoming.effect.getTiming().delay>=outgoing.effect.getTiming().delay+outgoing.effect.getTiming().duration,'cross-mode: the new document comes in once the old one is out');
+      near(animations.find(a=>a.effect.target===part('bag')).effect.getTiming().delay,240,'the document leaves before the bag returns');
+      // the put-back and the take-out share one timeline: the whole switch is one scene (design review 18)
+      check(Math.max(...animations.map(a=>{const t=a.effect.getTiming();return t.delay+t.duration;}))<=650,'the switch fits one scene');
       check(outgoing.effect.getKeyframes()[1].transform.includes('scale(1.06)'),'the leaving document lifts first');
       check(animations.find(a=>a.effect.target===part('bag')).effect.getKeyframes().at(-1).transform.includes('scale(1)'),'the returning bag lands back at rest');
       for(const a of animations)a.finish();await flush();endState('import');
@@ -190,7 +192,8 @@ try {
       const authored=[];
       while(walker.nextNode()){
         const node=walker.currentNode, parent=node.parentElement;
-        if(parent.closest('[inert], [data-filename], [data-rows] strong, [data-presets] option')||
+        // .dp-error-detail span: the core's own words, kept as they are under Details (kit/errors.mjs)
+        if(parent.closest('[inert], [data-filename], [data-rows] strong, [data-presets] option, .dp-error-detail > span')||
           !(parent.closest('select')||parent).getClientRects().length)continue;
         authored.push(node.textContent);
       }
@@ -257,7 +260,10 @@ try {
     check(calls.some(p=>p?.operation==='export'&&p.install===true),'install delegates to the API');
     failExport=true;$('[data-install]').click();await waitFor(()=>$('.presetio-status').dataset.error==='true'&&!$('[data-install]').disabled,'export failure recovers controls');
     changeLanguage('zh');
-    check($('.presetio-status').textContent.includes('预设操作失败。')&&!$('.presetio-status').textContent.includes('Mock export failed'),'failure follows language');
+    // kit/errors.mjs: the sentence follows the language; the core's own words stay under Details only
+    {const shown=$('.presetio-status').cloneNode(true);shown.querySelectorAll('.dp-error-detail > span').forEach(e=>e.remove());
+      check(/[㐀-鿿]/.test(shown.textContent)&&!shown.textContent.includes('Mock export failed')&&
+        $('.presetio-status .dp-error-detail')?.textContent.includes('Mock export failed'),'failure follows language');}
     changeLanguage('en');
     check($('.presetio-status').textContent.includes('Mock export failed'),'English failure keeps the reason');
     failExport=false;

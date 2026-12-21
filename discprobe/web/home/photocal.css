@@ -1,3 +1,4 @@
+@import url("guide-art.css");
 /* Standalone surface: all theme colours come from the host's tokens. */
 .pc-page { position: relative; width: 100%; height: 100%; min-height: 620px; color: var(--ink); background: var(--paper); font: 400 16px/1.5 var(--font); isolation: isolate; }
 .pc-page *, .pc-page *::before, .pc-page *::after, .pc-embedded-paper * { box-sizing: border-box; }
@@ -13,7 +14,7 @@
 .pc-page h1 { font-size: 28px; line-height: 1.28; font-weight: 800; font-stretch: 118%; text-wrap: balance; }
 .pc-page h2 { font-size: 16px; line-height: 1.5; font-weight: 800; }
 .pc-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.pc-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 4px; background: transparent; box-shadow: var(--glass-desk, none); line-height: 1.25; }
+.pc-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); border-radius: var(--radius); background: transparent; box-shadow: var(--glass-desk, none); line-height: 1.25; }
 .pc-button:hover:not(:disabled) { background: var(--paper-2); }
 .pc-button:active:not(:disabled) { transform: translateY(1px); }
 .pc-button.pc-primary, .pc-button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
@@ -26,16 +27,16 @@
 .pc-steps { position: absolute; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1.8fr .8fr 1fr 1fr; width: min(550px,46vw); margin: 0; padding: 0; list-style: none; gap: 4px; font-size: 14px; font-weight: 600; }
 .pc-steps li { position: relative; padding: 0 0 9px; border-bottom: 3px solid var(--ink); white-space: nowrap; }
 .pc-steps li[aria-current] { border-color: var(--copper); }
-.pc-steps small { position: absolute; top: 100%; margin-top: 5px; left: 0; font-size: 12px; font-weight: 400; color: var(--copper); }
+.pc-steps small { position: absolute; top: 100%; margin-top: 5px; left: 0; font-size: 12px; font-weight: 400; color: var(--copper-text); }
 .pc-content { position: absolute; top: calc(var(--edge) + var(--row) + 16px); bottom: calc(var(--foot) + 16px); left: var(--edge); right: var(--edge); display: grid; grid-template-columns: minmax(0,1fr) minmax(340px,30%); gap: 24px; }
-.pc-viewport { position: relative; min-width: 0; overflow: hidden; border-radius: 4px; background: var(--paper-2); touch-action: none; }
+.pc-viewport { position: relative; min-width: 0; overflow: hidden; border-radius: var(--radius); background: var(--paper-2); touch-action: none; }
 .pc-page:not(.pc-has-photo) .pc-viewport { background: transparent; border: 1px dashed var(--ink-2); }
 .pc-image { position: absolute; top: 0; left: 0; max-width: none; user-select: none; pointer-events: none; }
 .pc-enhanced { filter: contrast(1.65); }
 .pc-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
 .pc-page:not(.pc-has-photo) :is(.pc-overlay,.pc-toolbar,.pc-focus-button,.pc-after,.pc-photo-name) { display: none; }
 .pc-has-photo :is(.pc-empty,.pc-before,.pc-range,.pc-range-key,.pc-skip) { display: none; }
-.pc-float { background: var(--paper); color: var(--ink); border-radius: 8px; box-shadow: var(--glass-desk, none); }
+.pc-float { background: var(--paper); color: var(--ink); border-radius: var(--radius); box-shadow: var(--glass-desk, none); }
 .pc-photo-name { position: absolute; left: 16px; top: 16px; max-width: calc(100% - 160px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 9px 12px; font: 13px/18px var(--mono); }
 .pc-focus-button { position: absolute; right: 16px; top: 16px; border: 0; }
 .pc-toolbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; white-space: nowrap; }
@@ -82,15 +83,13 @@
 .pc-advanced-why { font-size: 13px; color: var(--ink-2); margin: 0 0 12px; }
 .pc-button.pc-skip:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, var(--cal-paper, var(--paper))); }
 .pc-wide { width: 100%; }
-.pc-empty { height: 100%; padding: 36px 40px 28px; display: flex; flex-direction: column; gap: 24px; }
-.pc-empty-columns { display: grid; grid-template-columns: minmax(180px, .9fr) minmax(240px, 1.2fr); grid-template-areas: "phone shoot"; gap: 36px; flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
+.pc-empty { height: 100%; padding: 36px 40px 28px; display: flex; flex-direction: column; gap: 24px; container: pc-empty / size; }
+.pc-empty-columns { display: grid; grid-template-columns: minmax(180px, .9fr) minmax(240px, 1.2fr); grid-template-areas: "phone shoot"; gap: 36px; flex: 1; min-height: 0; overflow-y: auto; }
 .pc-phone-empty { grid-area: phone; }
 .pc-shoot { grid-area: shoot; }
 .pc-phone-offline { margin: 0 0 12px !important; }
 .pc-text-button { background: transparent; border: 0; padding: 8px 0; min-height: 44px; text-align: left; text-decoration: underline; text-underline-offset: 4px; }
-.pc-shoot-diagram { display: block; width: 100%; height: auto; margin: 12px 0; overflow: visible; }
-.pc-shoot-diagram text { fill: var(--ink-2); font: 12px var(--font); }
-.pc-structure { fill: none; stroke: var(--ink); stroke-opacity: .7; stroke-width: 1; }
+.pc-shoot-diagram { max-width: 520px; margin: 12px 0; font-size: 14px; }
 .pc-detail { fill: none; stroke: var(--ink); stroke-opacity: .4; stroke-width: .75; stroke-dasharray: 3 3; }
 .pc-shoot ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.65; }
 .pc-drop { display: flex; gap: 20px; align-items: center; justify-content: space-between; padding-top: 20px; border-top: 1px dashed var(--rule-strong); }
@@ -101,14 +100,57 @@
 .pc-phone-empty .pc-phone-block { flex-direction: column; }
 .pc-phone-block a { display: block; overflow-wrap: anywhere; margin-top: 8px; font: 12px/1.5 var(--mono); }
 .pc-phone-block ol { padding-left: 20px; font-size: 14px; line-height: 1.8; }
-.pc-qr { display: block; width: 104px; height: 104px; flex: none; padding: 8px; background: white; color-scheme: light; border-radius: 4px; }
-.pc-phone-empty .pc-qr { width: min(224px,100%); height: auto; aspect-ratio: 1; }
+.pc-qr { display: block; width: 104px; height: 104px; flex: none; padding: 8px; background: white; color-scheme: light; border-radius: var(--radius); }
+.pc-phone-empty .pc-qr { width: min(240px,100%,42cqh); height: auto; aspect-ratio: 1; }
+.pc-phone-block a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; align-content: center; }
+.pc-phone-empty .pc-phone-block > div { width: 100%; flex: none; }
+.pc-phone-note { margin-top: 6px; font-size: 14px; line-height: 1.5; }
+/* One screen, no scrolling: the code to scan comes first at every width; the two pictures take the height that is left. */
+.pc-shoot { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.pc-shoot > :is(h2,ul) { flex: none; }
+.pc-shoot .pc-shoot-diagram { flex: 1 1 0; min-height: 60px; max-height: 250px; margin: 12px 0 0; grid-template-rows: minmax(0,1fr); }
+.pc-shoot .pc-shoot-diagram figure { display: flex; flex-direction: column; min-height: 0; }
+.pc-shoot .pc-shoot-diagram svg { flex: 1; min-height: 0; width: 100%; height: auto; }
+@container pc-empty (width < 590px) {
+  .pc-empty-columns { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); grid-template-areas: "phone" "shoot"; gap: 14px; }
+  .pc-phone-empty .pc-phone-block { flex-direction: row; }
+  .pc-phone-empty .pc-phone-block > div { width: auto; flex: 1; }
+  .pc-phone-empty .pc-qr { width: min(150px,44%); }
+  .pc-shoot ul { margin-top: 4px; line-height: 1.5; }
+}
+@container pc-empty (width < 590px) and (height < 500px) {
+  .pc-phone-empty .pc-qr { width: 128px; }
+}
+@container pc-empty (width < 590px) and (height < 455px) {
+  .pc-shoot .pc-shoot-diagram { display: none; }
+}
+@container pc-empty (height < 470px) {
+  .pc-drop { padding-top: 12px; margin-top: -10px; }
+}
+@container pc-empty (height < 400px) {
+  .pc-shoot .pc-shoot-diagram { display: none; }
+}
+@container pc-empty (height < 340px) {
+  .pc-drop { padding-top: 8px; }
+  .pc-shoot ul { line-height: 1.5; }
+  .pc-empty-columns:has(.pc-phone-block) { grid-template-columns: minmax(0,1fr); grid-template-areas: "phone"; }
+  .pc-phone-empty .pc-phone-block { flex-direction: row; }
+  .pc-phone-empty .pc-phone-block > div { width: auto; flex: 1; }
+  .pc-phone-empty .pc-qr { width: min(150px,62cqh); }
+}
+/* No room for both: the phone shows the same tips next to its Take photo button. */
+@container pc-empty (height < 340px) or ((width < 590px) and (height < 420px)) {
+  .pc-empty-columns:has(.pc-phone-block) .pc-shoot { display: none; }
+}
 .pc-section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.pc-read-choices { max-block-size: 14em; overflow: auto; }
+.pc-read-choices label { display: block; overflow-wrap: anywhere; }
+.pc-read-choices input { accent-color: var(--ink); }
 .pc-photo-count { color: var(--ink-2); font: 13px var(--mono); }
-.pc-strip { display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; padding: 4px; margin: -4px; scrollbar-width: thin; }
+.pc-strip { position: relative; display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; padding: 4px; margin: -4px; scrollbar-width: thin; }
 .pc-thumb { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; background: none; border: 0; width: 76px; padding: 0; flex: none; text-align: left; font-size: 13px !important; }
 .pc-thumb-frame { position: relative; display: block; }
-.pc-thumb img { display: block; width: 76px; height: 58px; object-fit: cover; border-radius: 4px; }
+.pc-thumb img { display: block; width: 76px; height: 58px; object-fit: cover; border-radius: var(--radius); }
 .pc-thumb[aria-pressed="true"] img { outline: 2px solid var(--ink); outline-offset: 2px; }
 .pc-thumb-label { max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .pc-thumb[aria-pressed="true"] .pc-thumb-label { color: var(--ink); font-weight: 600; }
@@ -124,10 +166,20 @@
 .pc-photo-note:empty { display: none; }
 .pc-photo-note[data-stage="ok"] { color: #2f7d4b; }
 .pc-thumb-add { height: 58px; width: 76px; border: 1px dashed var(--ink-2); box-shadow: none; }
+/* remove: a small round button on the photo's top-left corner (the status badge has the top-right) */
+.pc-thumb-wrap { position: relative; display: block; flex: none; }
+.pc-thumb-remove { position: absolute; left: -4px; top: -4px; z-index: 1; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; font: 700 14px/1 var(--font); color: var(--ink); background: var(--paper);
+  box-shadow: 0 0 0 1px var(--ink-2); cursor: pointer; }
+.pc-thumb-remove:hover:not(:disabled), .pc-thumb-remove:focus-visible { color: var(--paper); background: var(--ink); }
+.pc-photo-tools { display: flex; align-items: baseline; gap: 14px; }
+.pc-strip-clear { min-height: 0; padding: 0; font-size: 13px !important; color: var(--ink-2); }
+.pc-strip-clear:hover:not(:disabled), .pc-strip-clear:focus-visible { color: var(--ink); }
+.pc-strip-clear[data-armed] { color: var(--copper, #a5622c); }   /* the second press removes: say it in the warning colour */
 .pc-add-section > .pc-button { margin-top: 12px; }
 .pc-add-section .pc-phone-offline { color: var(--ink-2); font-size: 14px; }
 .pc-add-section .pc-text-button { display: none; }
-.pc-stamp { font-size: 14px; font-weight: 700; padding: 2px 8px; border: 1.5px solid var(--ink); border-radius: 4px; transform: rotate(-2deg); white-space: nowrap; }
+.pc-stamp { font-size: 14px; font-weight: 700; padding: 2px 8px; border: 1.5px solid var(--ink); border-radius: var(--radius); transform: rotate(-2deg); white-space: nowrap; }
 .pc-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pc-summary dt { color: var(--ink-2); font-size: 14px; }
 .pc-summary dd { margin: 3px 0 0; font: 16px/1.5 var(--mono); }
@@ -138,25 +190,25 @@
 .pc-radius-editor summary { cursor: pointer; min-height: 44px; align-content: center; }
 .pc-radius-editor p { color: var(--ink-2); font-size: 14px; }
 .pc-radius-editor label { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
-.pc-radius-editor input { min-height: 44px; width: 88px; margin-left: auto; padding: 4px 8px; border: 1px solid var(--rule-strong); border-radius: 4px; background: var(--paper); font: 14px var(--mono); caret-color: var(--ink); }
+.pc-radius-editor input { min-height: 44px; width: 88px; margin-left: auto; padding: 4px 8px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--paper); font: 14px var(--mono); caret-color: var(--ink); }
 .pc-footer { position: absolute; left: var(--edge); right: var(--edge); bottom: var(--edge); height: var(--row); display: flex; align-items: center; gap: 20px; }
 .pc-local { margin-right: auto !important; color: var(--ink-2); font-size: 14px; filter: var(--glass-desk-drop, none); }
 .pc-next { min-height: var(--row); padding: 0 24px; font-size: 19px; font-weight: 800; font-stretch: 118%; }
 .pc-next .pc-icon { order: 2; }
-.pc-next-why { color: var(--copper); font-size: 15px; }
-.pc-message { position: absolute; z-index: 8; left: var(--edge); bottom: calc(var(--foot) + 24px); max-width: min(580px,60%); padding: 12px 16px; border-radius: 8px; background: var(--paper); box-shadow: var(--glass-desk, none); color: var(--copper); pointer-events: none; }
+.pc-next-why { color: var(--copper-text); font-size: 15px; }
+.pc-message { position: absolute; z-index: 8; left: var(--edge); bottom: calc(var(--foot) + 24px); max-width: min(580px,60%); padding: 12px 16px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--glass-desk, none); color: var(--copper-text); pointer-events: none; }
 .pc-message:empty { display: none; }
 .pc-shortcuts, .pc-minimap, .pc-focus-readout { display: none; }
 .pc-loupe { position: absolute; z-index: 5; pointer-events: none; aspect-ratio: 1; border-radius: 50%; filter: var(--glass-desk-drop, none); }
 .pc-loupe canvas { width: 100%; height: 100%; display: block; border: 1.5px solid var(--ink); outline: 1px solid var(--paper); border-radius: 50%; }
-.pc-loupe > span { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); padding: 1px 6px; background: var(--paper); color: var(--ink); border-radius: 4px; font: 12px var(--mono); }
+.pc-loupe > span { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); padding: 1px 6px; background: var(--paper); color: var(--ink); border-radius: var(--radius); font: 12px var(--mono); }
 .pc-is-focus { position: fixed; inset: 0; z-index: 1000; min-height: 0; }
 .pc-is-focus > :is(.pc-header,.pc-footer,.pc-message), .pc-is-focus .pc-paper { display: none; }
 .pc-is-focus .pc-content { inset: 0; display: block; }
 .pc-is-focus .pc-viewport { width: 100%; height: 100%; border-radius: 0; }
 .pc-is-focus :is(.pc-toolbar,.pc-photo-name,.pc-focus-button) { display: none; }
 .pc-is-focus .pc-shortcuts { display: flex; position: absolute; z-index: 3; left: 50%; top: 20px; transform: translateX(-50%); min-height: 40px; align-items: center; gap: 14px; padding: 0 8px 0 16px; font-size: 15px; white-space: nowrap; }
-.pc-shortcuts kbd { padding: 1px 5px; border: 1px solid var(--rule-strong); border-radius: 4px; font: inherit; font-size: 12px; }
+.pc-shortcuts kbd { padding: 1px 5px; border: 1px solid var(--rule-strong); border-radius: var(--radius); font: inherit; font-size: 12px; }
 .pc-shortcuts .pc-button { min-height: 44px; border: 0; box-shadow: none; padding: 0 8px; }
 .pc-is-focus .pc-minimap { display: flex; position: absolute; left: 20px; bottom: 20px; padding: 8px 12px 8px 8px; gap: 12px; align-items: center; border: 0; }
 .pc-minimap output { font: 13px var(--mono); }
@@ -168,11 +220,6 @@
   .pc-content { grid-template-columns: minmax(0,1fr) 340px; gap: 20px; }
   .pc-paper { padding: 24px; }
   .pc-empty { padding: 28px 24px; }
-  .pc-empty-columns { grid-template-columns: 1fr; grid-template-areas: "shoot" "phone"; gap: 24px; }
-  .pc-phone-empty .pc-phone-block { flex-direction: row; }
-  .pc-phone-empty .pc-qr { width: 140px; }
-  .pc-shoot-diagram { max-height: 180px; }
-  .pc-drop { align-items: flex-start; flex-direction: column; gap: 12px; }
   .pc-toolbar { max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; }
   .pc-toolbar .pc-button { padding: 0 6px; font-size: 14px; }
   .pc-toolbar .pc-icon-only { width: 36px; }
@@ -186,26 +233,38 @@
 /* Embedded in calibration: the host owns the paper, ruler and fixed-corner buttons. */
 .cal-photo-host { position: fixed; z-index: 2; left: var(--edge); top: calc(var(--edge) + var(--row) + 16px); bottom: calc(var(--foot) + 16px); right: calc(var(--edge) + min(600px, 40vw) + 40px); }
 .pc-embedded { min-height: 0; background: transparent; }
+/* English in a narrow window puts the step ruler on a row of its own: start below it. */
+@media (min-width: 901px) {
+  :root.cal-photo:has(.cal-ruler[data-row2]:not([hidden])) .cal-photo-host { top: calc(var(--edge) + 2 * var(--row) + 12px); }
+}
 .pc-embedded > :is(.pc-header,.pc-footer) { display: none; }
 .pc-embedded:not(.pc-is-focus) .pc-content { inset: 0; display: block; }
 .pc-embedded .pc-viewport { height: 100%; }
 .pc-embedded .pc-message { left: 16px; bottom: 72px; max-width: calc(100% - 32px); }
 .pc-embedded .pc-empty { padding: 24px; }
-.pc-embedded .pc-shoot-diagram { max-height: 220px; }
-.pc-embedded .pc-phone-empty .pc-phone-block { flex-direction: row; }
-.pc-embedded .pc-phone-empty .pc-qr { width: 128px; }
 .pc-embedded-paper .pc-paper { padding: 0; border-image: none; box-shadow: none; overflow: visible; }
 .pc-embedded-paper h1 { font-size: 28px; line-height: 1.28; }
 .pc-embedded-paper h2 { font-size: 16px; }
 .pc-embedded-paper:not(.pc-has-photo) .pc-after, .pc-embedded-paper.pc-has-photo :is(.pc-before,.pc-range,.pc-range-key,.pc-skip) { display: none; }
 .pc-embedded-paper button { cursor: pointer; }
+/* Until a photo is here the sheet holds only what matters now, so it fits beside the code without scrolling. */
+.pc-embedded-paper:not(.pc-has-photo) .pc-status > :is(.pc-privacy-option,.pc-cores) { display: none; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-status { margin-bottom: 14px; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-burn-used { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 6px 0; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-burn-used p { margin: 0; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-range { margin-top: 8px; }
+.pc-embedded-paper:not(.pc-has-photo) .pc-skip { margin-top: 12px; }
+@media (max-height: 800px) {
+  .pc-embedded-paper:not(.pc-has-photo) h1 { font-size: 22px; }
+  .pc-embedded-paper:not(.pc-has-photo) .pc-status-head { font-size: 18px !important; }
+  .pc-embedded-paper:not(.pc-has-photo) .pc-burn-used { font-size: 14px; }
+}
 .pc-embedded-paper .pc-wide { margin-top: 16px; }
 .pc-photo-focus :is(#cal,.top,.bar,#cal-ruler) { visibility: hidden; }
 .pc-photo-focus .cal-photo-host { z-index: 1000; }
 @media (max-width: 900px) {
   .cal-photo-host { right: var(--edge); bottom: auto; height: 40vh; }
-  .pc-embedded .pc-empty { overflow-y: auto; }
-  .pc-embedded .pc-empty-columns { flex: none; overflow: visible; }
+  .pc-embedded .pc-empty { padding: 14px 20px 12px; }
 }
 .pc-automatic:not(.pc-manual-open,.pc-aligning) :is(.pc-toolbar,.pc-focus-button) { display: none; }
 .pc-automatic:not(.pc-manual-open,.pc-aligning,.pc-recognized) .pc-overlay { display: none; }
@@ -232,18 +291,17 @@
 .pc-manual > summary, .pc-phone-help > summary { min-height: 44px; align-content: center; cursor: pointer; }
 .pc-phone-block > div { min-width: 0; flex: 1; }
 .pc-address { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 14px; }
-.pc-address select { width: 100%; min-width: 44px; min-height: 44px; padding: 8px; font: inherit; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
+.pc-address select { width: 100%; min-width: 44px; min-height: 44px; padding: 8px; font: inherit; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); }
 .pc-phone-help { margin-top: 12px; font-size: 14px; overflow-wrap: anywhere; }
 .pc-phone-block a { min-height: 44px; min-width: 44px; }
 @media (max-width: 900px) {
-  .pc-phone-block, .pc-embedded .pc-phone-empty .pc-phone-block { flex-wrap: wrap; }
-  .pc-phone-block > div { flex-basis: 180px; }
-  .pc-embedded .pc-phone-empty .pc-qr { max-width: 100%; }
+  .pc-phone-small .pc-phone-block { flex-wrap: wrap; }
+  .pc-phone-small .pc-phone-block > div { flex-basis: 180px; }
 }
 .cal-stamp[data-adoption] dd { white-space: pre-line; }
 .pc-disc-id { display: grid; gap: 6px; margin: 16px 0 4px; }
 .pc-disc-id span { font-weight: 600; }
-.pc-disc-id input { font: inherit; color: var(--ink); background: transparent; min-height: 44px; max-width: 16em; padding: 8px 10px; border: 1px solid var(--rule-strong); border-radius: 4px; }
+.pc-disc-id input { font: inherit; color: var(--ink); background: transparent; min-height: 44px; max-width: 16em; padding: 8px 10px; border: 1px solid var(--rule-strong); border-radius: var(--radius); }
 .pc-disc-id input:focus-visible { outline: 2px solid var(--copper, var(--ink)); outline-offset: 2px; }
 .pc-disc-id small { color: var(--ink-2); font-size: 13px; line-height: 1.45; }
 .cal-stamp[data-adoption="refused"] b, .cal-stamp[data-adoption="split"] b { color: var(--warn, var(--ink)); }
@@ -255,23 +313,23 @@
 .pc-recognized-line { fill: none; stroke: #4dff8f; stroke-width: 1.6; stroke-linejoin: round; }
 /* the photo's own label: shaped like the page's buttons (4px corners, a hairline edge), neutral ink on paper.
    A read photo gets a green tick; one to retake gets an amber rule and mark, never a coloured fill. */
-.pc-photo-name { border-radius: 4px; border: 1px solid var(--rule-strong); box-shadow: none; }
+.pc-photo-name { border-radius: var(--radius); border: 1px solid var(--rule-strong); box-shadow: none; }
 .pc-photo-name[data-state="ok"]::before { content: "✓"; display: inline-block; width: 1.2em; margin-right: 6px; text-align: center; font-weight: 700; color: var(--good, #2f9e5b); }
 .pc-photo-name:is([data-state="retake"],[data-state="failed"],[data-state="outlier"]) { border-left: 3px solid var(--warn, #c07a1c); padding-left: 10px; }
 .pc-photo-name:is([data-state="retake"],[data-state="failed"],[data-state="outlier"])::before { content: "!"; display: inline-block; width: 1.2em; margin-right: 6px; text-align: center; font-weight: 700; color: var(--warn, #c07a1c); }
-/* At night the photo page's paper panel is still lit paper. The .cal block already swaps the ink; the surfaces the
-   controls paint with (buttons, the address select, links) must swap too, or they come out night-dark on paper. */
+/* At night the photo page's paper panel is a dark sheet. The surfaces its controls paint with (buttons, the address
+   select, links) take the sheet's colours too, or they come out in the ground's darker tone. */
 :root[data-theme="dark"] .pc-paper {
-  --paper: var(--lit-paper); --paper-2: color-mix(in srgb, var(--lit-ink) 7%, var(--lit-paper));
-  --rule-strong: color-mix(in srgb, var(--lit-ink) 45%, transparent);
-  --input: var(--lit-paper); --raised: var(--lit-paper); --panel: var(--lit-paper);
-  --text: var(--lit-ink); --text-secondary: var(--lit-ink-2); --text-faint: var(--lit-ink-3);
-  --line: color-mix(in srgb, var(--lit-ink) 22%, transparent); --line-control: color-mix(in srgb, var(--lit-ink) 55%, transparent);
-  --primary: var(--lit-copper); --focus: var(--lit-copper);
-  color-scheme: light;
+  --paper: var(--sheet); --paper-2: color-mix(in srgb, var(--sheet-ink) 7%, var(--sheet));
+  --ink: var(--sheet-ink); --ink-3: var(--sheet-ink-3); --ink-3-text: var(--sheet-ink-3);
+  --rule: var(--sheet-rule); --rule-strong: var(--sheet-rule-strong);
+  --input: var(--sheet); --raised: var(--sheet); --panel: var(--sheet);
+  --text: var(--sheet-ink); --text-secondary: var(--sheet-ink-2); --text-faint: var(--sheet-ink-3);
+  --line: var(--sheet-rule); --line-control: var(--sheet-rule-strong);
+  --primary: var(--copper); --focus: var(--copper);
 }
-.pc-paper :is(select, input:not([type="range"])) { background: var(--paper); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: 4px; }
-.pc-paper a { color: var(--copper); }
+.pc-paper :is(select, input:not([type="range"])) { background: var(--paper); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
+.pc-paper a { color: var(--copper-text); }
 
 /* ---- the photo step, read at a glance: a headline, the strip, the phone, the disc number; the rest under "More" */
 .pc-has-photo .pc-why { display: none; }
@@ -312,6 +370,7 @@
 .pc-read-bar { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ink); transition: width 2s linear; }
 .pc-read-text { font: 13px var(--mono); color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) { .pc-read-bar { transition: none; } }
+:root[data-away] .pc-read-bar { transition: none; }   /* index.html: back from the background, at the current value */
 
 /* nothing on the photo casts the desk's glass shadow: over a photo it reads as a smudge */
 .pc-page .pc-float, .pc-page .pc-toolbar .pc-button { box-shadow: none; }

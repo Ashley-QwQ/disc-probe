@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="trial.css">
+<link rel="stylesheet" href="home/kit/kit.css">
 <style>
   .sheet { display: grid; gap: var(--s-8); max-width: 1080px; }
   .sheet section { display: grid; gap: var(--s-4); padding-bottom: var(--s-8); border-bottom: 1px solid var(--line); }
@@ -22,6 +23,9 @@
   .bars { display: grid; gap: var(--s-4); max-width: 640px; }
   .bars .progress { grid-template-columns: 6.5em minmax(80px, 1fr) 3em; }
   .page-title { margin: 0; font-size: var(--fs-page); font-weight: 600; }
+  /* the product slider (home/kit/slideconfirm.js) drawn with this sheet's tokens */
+  .slide-sample { max-width: 360px; --paper: var(--panel); --paper-2: var(--input); --ink: var(--text); --ink-2: var(--text-secondary);
+    --rule-strong: var(--line-control); --copper: var(--primary); --copper-text: var(--primary); }
   @media (max-width: 900px) { .matrix { grid-template-columns: 64px repeat(7, 88px); overflow-x: auto; } }
 </style>
 </head>
@@ -158,13 +162,13 @@
         </div>
       </section>
 
-      <section aria-labelledby="h-hold">
-        <h2 id="h-hold">按住确认刻录</h2>
+      <section aria-labelledby="h-slide">
+        <h2 id="h-slide">滑动确认刻录</h2>
         <div class="row">
-          <button class="hold" id="hold" type="button"><div class="hold-ring"></div><span>刻录<small id="hold-hint">按住 1 秒</small></span></button>
+          <div class="col slide-sample"><div id="slide-burn"></div></div>
           <div class="col">
             <p class="data">Verbatim DVD-R · 2,295,104 扇区 · 4x</p>
-            <p class="secondary" style="margin:0">松手就取消。键盘：按住空格。</p>
+            <p class="secondary" style="margin:0">没拖到头就松手，滑块弹回，不算确认。勾选“光驱里是空白盘”之前滑块是灰的。停止刻录用同一个滑块。</p>
           </div>
         </div>
       </section>
@@ -200,7 +204,8 @@
 </div>
 
 <script type="module">
-  import { setProgress, ghostInput, holdToConfirm, R_INNER, R_OUTER } from "./ui.js";
+  import { setProgress, ghostInput, R_INNER, R_OUTER } from "./ui.js";
+  import { slideConfirm } from "./home/kit/slideconfirm.js";
   for (const sel of document.querySelectorAll("select[data-attr]")) {
     sel.value = document.documentElement.getAttribute(sel.dataset.attr) ?? "";
     sel.addEventListener("change", () => document.documentElement.setAttribute(sel.dataset.attr, sel.value));
@@ -211,10 +216,10 @@
   setProgress(document.getElementById("bar-photo"), 0.6, null);
   ghostInput(document.getElementById("disc-name"), document.getElementById("disc-ghost"),
     ["Verbatim DVD-R 16x (MCC 004)", "Verbatim CD-R 52x (Azo)", "TDK DVD-R 16x"]);
-  const hint = document.getElementById("hold-hint");
-  const hold = holdToConfirm(document.getElementById("hold"), {
-    label: "按住 1 秒开始刻录",
-    onConfirm() { hint.textContent = "已确认"; setTimeout(() => { hold.reset(); hint.textContent = "按住 1 秒"; }, 1500); },
+  // as on the burn page (kit/nextconfirm.js): drag to the end, or hold Space, Enter, Right or End for a second
+  const slide = slideConfirm(document.getElementById("slide-burn"), {
+    lang: "zh", holdPress: true, label: "滑动确认刻录",
+    done() { setTimeout(() => slide.reset(), 1500); },
   });
   // the dock: a live disc job, head moving outwards
   const live = document.getElementById("bar-live"), time = document.getElementById("live-time");

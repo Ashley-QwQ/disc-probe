@@ -185,7 +185,8 @@ def candidates(G, good, T_hp, radii, limit_mm=45.0, k=4, family_deg=3.0):
 
 # ---------------------------------------------------------------- 3. seeded read
 
-def seeded_read(G, T_hp, radii, zones, L0, c0, *, peak_z, runner_up_ratio, ring_locked, design_name="pn_burn"):
+def seeded_read(G, T_hp, radii, zones, L0, c0, *, peak_z, runner_up_ratio, ring_locked, design_name="pn_burn",
+                good=None):
     """read_photo after its L scan, unchanged, started from (L0, c0). The verdict is pcal.verdict."""
     res = {"design": design_name, "ring_locked": bool(ring_locked), "peak_z": float(peak_z),
            "runner_up_ratio": float(runner_up_ratio), "L_scan_mm": float(L0), "c_scan_rad": float(c0)}
@@ -193,7 +194,7 @@ def seeded_read(G, T_hp, radii, zones, L0, c0, *, peak_z, runner_up_ratio, ring_
     for it in range(3):
         V = None
         for nsec in (12, 6):
-            v = pcal.votes(G, T_hp, radii, zones, c0, L0, nsec=nsec, half_win_deg=(4.0, 2.0, 1.0)[it])
+            v = pcal.votes(G, T_hp, radii, zones, c0, L0, nsec=nsec, half_win_deg=(4.0, 2.0, 1.0)[it], good=good)
             V = np.array([x for x in v if x[3] >= 3.5 and not x[4]], float).reshape(-1, 5)
             if len(V) >= 12:
                 break

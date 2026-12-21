@@ -10,14 +10,14 @@
 <style>
   /* Values follow the design reference "手机端：扫码后" (390 x 844): 24 px gutters, 26/34 title, 76 px shutter. */
   @font-face { font-family: "Archivo"; src: url(/fonts/Archivo-VF-latin.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-  :root { color-scheme: light; --paper: #ebe7e0; --paper-2: #e4dfd7; --chip: #fbf9f3; --ink: #1a1a18; --muted: #625d55; --faint: #8a847a; --rule: #cfc8bc;
-    --rule-strong: #a9a297; --copper: #a8693c; --good: #3f7d55; --warn: #9a6a14; --ease: cubic-bezier(.2, .8, .2, 1);
+  :root { color-scheme: light; --paper: #ebe7e0; --paper-2: #e4dfd7; --chip: #fbf9f3; --ink: #1a1a18; --muted: #625d55; --faint: #8a847a; --faint-text: #65615a; --rule: #cfc8bc;
+    --rule-strong: #a9a297; --copper: #a8693c; --good: #3f7d55; --warn: #9a6a14; --warn-text: #83590f;   /* words: 4.5:1 on paper; the plain values stay for rings and rules */ --ease: cubic-bezier(.2, .8, .2, 1);
     --dvd-disc: linear-gradient(180deg, #7262c6, #8d58b7, #a150a1, #b04985, #ba4765);
     --font: Archivo, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
     background: var(--paper); color: var(--ink); font: 16px/1.5 var(--font); }
   @media (prefers-color-scheme: dark) {
-    :root { color-scheme: dark; --paper: #0a1114; --paper-2: #121a1e; --chip: #eef0ee; --ink: #eef0ee; --muted: #a6b0b3; --faint: #7b868a; --rule: #202d33;
-      --rule-strong: #3a4a51; --copper: #e0ab5c; --good: #8fca9a; --warn: #e2b866;
+    :root { color-scheme: dark; --paper: #0a1114; --paper-2: #121a1e; --chip: #eef0ee; --ink: #eef0ee; --muted: #a6b0b3; --faint: #7b868a; --faint-text: #7b868a; --rule: #202d33;
+      --rule-strong: #3a4a51; --copper: #e0ab5c; --good: #8fca9a; --warn: #e2b866; --warn-text: #e2b866;
       --dvd-disc: linear-gradient(180deg, #a79aff, #c58ff3, #dc86db, #ee81bc, #f87f9a); }
   }
   * { box-sizing: border-box; }
@@ -37,11 +37,11 @@
   .link { display: flex; align-items: center; gap: 8px; font-size: 15px; text-align: right; }
   .link::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; transition: background-color 200ms var(--ease); }
   .link[data-state="wait"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
-  .link[data-state="bad"] { color: var(--warn); }
+  .link[data-state="bad"] { color: var(--warn-text); }
   .link[data-state="bad"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
   h1 { margin: 16px 0 0; font-size: 26px; line-height: 34px; font-weight: 800; font-stretch: 118%; text-wrap: balance; }
   .lede { margin: 4px 0 0; color: var(--muted); }
-  .run { margin: 4px 0 0; color: var(--faint); font-size: 14px; overflow-wrap: anywhere; }
+  .run { margin: 4px 0 0; color: var(--faint-text); font-size: 14px; overflow-wrap: anywhere; }
   .run code { font: 13px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; }
   /* a problem the person can fix: a thin line on the left, then the fix */
   .banner { border-left: 3px solid var(--warn); padding: 8px 0 8px 12px; margin: 16px 0 0; }
@@ -70,7 +70,11 @@
     .finder .hub { width: min(22cqw, 24cqh); }
   }
   .finder .chip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px;
-    background: var(--chip); color: #1a1a18; font-size: 15px; white-space: nowrap; }
+    width: max-content; max-width: calc(100% - 24px); text-align: center; background: var(--chip); color: #1a1a18; font-size: 15px; }
+  main[data-transferring] .finder { height: clamp(120px, calc(100vh - 530px), min(400px, 46vh)); min-height: 0; }
+  @media (orientation: portrait) {
+    main[data-transferring] .finder :is(.guide, .disc, .hub) { top: 42%; }
+  }
   /* one hand: album, shutter, what the shutter does. It stays at the bottom while the list scrolls. */
   .controls { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 28px;
     margin: 0 -24px; padding: 20px 24px max(16px, env(safe-area-inset-bottom)); background: var(--paper); }
@@ -92,31 +96,33 @@
   #overall[hidden] { display: none; }
   #overall b { font-size: 20px; line-height: 28px; display: block; }
   #overall[data-state="adopted"] b { color: var(--good); }
-  #overall[data-state="provisional"] b, #overall[data-state="disagree"] b, #overall[data-state="refused"] b, #overall[data-state="split"] b { color: var(--warn); }
+  #overall[data-state="provisional"] b, #overall[data-state="disagree"] b, #overall[data-state="refused"] b, #overall[data-state="split"] b { color: var(--warn-text); }
   #overall .sub { display: block; color: var(--muted); margin-top: 4px; }
   details.tips { border-top: 1px solid var(--rule); margin-top: 16px; }
   details.tips summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
   details.tips ol { margin: 0 0 12px; padding-left: 22px; }
   details.tips li { margin: 6px 0; }
-  .diagram { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto 8px; color: var(--ink); }
-  .diagram .thin { stroke: var(--faint); }
-  .diagram text { fill: var(--muted); font-size: 12px; font-family: inherit; }
+  #diagram { --ink-2: var(--muted); --copper: #a8693c; max-width: 460px; margin: 0 auto 12px; font-size: 15px; }
+  @media (prefers-color-scheme: dark) { #diagram { --copper: #e0ab5c; } }
   /* photos, newest first */
   .photos-head { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 16px; }
   .photos-head h2 { margin: 0; font-size: 18px; }
   .photos-head span { color: var(--muted); font-size: 15px; }
-  #sent { list-style: none; padding: 0; margin: 4px 0 0; display: grid; }
-  #sent li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); transition: background-color 200ms var(--ease); }
+  .photo-list { list-style: none; padding: 0; margin: 4px 0 0; display: grid; }
+  #transfers { margin: 0 0 8px; }
+  #transfers:empty { display: none; }
+  .photo-list li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); transition: background-color 200ms var(--ease); }
+  #transfers li:last-child { border-bottom: 0; }
   #sent li.fresh { background: var(--paper-2); }
-  #sent li > :not(.thumb) { grid-column: 2; min-width: 0; }
-  #sent .thumb { grid-column: 1; grid-row: 1 / span 4; width: 64px; height: 64px; border-radius: 2px; object-fit: cover; background: #37332f; display: block; }
-  #sent .name { font-size: 13px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #sent .act { font-weight: 700; }
+  .photo-list li > :not(.thumb) { grid-column: 2; min-width: 0; }
+  .photo-list .thumb { grid-column: 1; grid-row: 1 / span 4; width: 64px; height: 64px; border-radius: 2px; object-fit: cover; background: #37332f; display: block; }
+  .photo-list .name { font-size: 13px; color: var(--faint-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .photo-list .act { font-weight: 700; }
   #sent [data-stage="ok"] .act { color: var(--good); }
-  #sent [data-stage="retake"] .act, #sent [data-stage="failed"] .act, #sent [data-stage="outlier"] .act, #sent [data-stage="error"] .act { color: var(--warn); }
-  #sent .why { margin: 0; font-size: 15px; }
+  #sent [data-stage="retake"] .act, #sent [data-stage="failed"] .act, #sent [data-stage="outlier"] .act, #transfers [data-stage="error"] .act { color: var(--warn-text); }
+  .photo-list .why { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
   #sent .when { margin: 0; font-size: 13px; color: var(--muted); }
-  #sent .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .photo-list .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   progress { width: 100%; height: 6px; accent-color: var(--copper); }
   .empty { color: var(--muted); margin: 8px 0 0; }
   button { min-height: 44px; min-width: 44px; padding: 8px 14px; font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--ink); border-radius: 4px; cursor: pointer; transition: background-color 150ms var(--ease); }
@@ -127,9 +133,19 @@
   ::selection { background: var(--ink); color: var(--paper); }
   footer { margin-top: 14px; color: var(--muted); font-size: 14px; line-height: 20px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
-  @media (max-height: 500px) and (min-width: 600px) { main { max-width: 720px; } .finder { height: 60vh; } }
+  @media (max-height: 700px) and (orientation: portrait) {
+    .finder { height: min(46vh, max(145px, calc(100vh - 365px))); min-height: 0; }
+  }
+  @media (max-height: 500px) {
+    .finder { height: clamp(108px, calc(100vh - 277px), 240px); min-height: 0; }
+  }
+  @media (max-height: 500px) and (min-width: 600px) {
+    main { max-width: 720px; }
+    .finder .chip { left: auto; right: 14px; bottom: 50%; transform: translateY(50%); max-width: calc(50% - 100px); }
+  }
 </style>
 <link rel="stylesheet" href="/fonts/titles.css">
+<link rel="stylesheet" href="/home/guide-art.css">
 
 <main>
   <div class="top"><span class="mark" role="img" aria-label="DP"><span class="wm-d"><svg viewBox="0 0 715 1000" focusable="false"><defs><linearGradient id="pm-grad" gradientUnits="userSpaceOnUse" x1="0" y1="135.9" x2="0" y2="844.6"><stop offset="0" class="wm-g0"/><stop offset="0.25" class="wm-g1"/><stop offset="0.5" class="wm-g2"/><stop offset="0.75" class="wm-g3"/><stop offset="1" class="wm-g4"/></linearGradient><clipPath id="pm-slot"><rect x="200" y="0" width="572" height="1000"/></clipPath></defs><g clip-path="url(#pm-slot)"><path class="o-disc" fill="url(#pm-grad)" fill-rule="evenodd" d="M19.7 490.25a354.3 354.3 0 1 0 708.6 0a354.3 354.3 0 1 0 -708.6 0ZM232.3 490.25a141.7 141.7 0 1 0 283.4 0a141.7 141.7 0 1 0 -283.4 0Z"/></g><rect class="wm-stem" x="84.5" y="146.5" width="203.6" height="687.5"/></svg></span>P</span><span class="link" id="link" data-state="wait" role="status"></span></div>
@@ -144,37 +160,32 @@
     <label class="pick shutter"><input id="camera" type="file" accept="image/*" capture="environment"></label>
     <span class="shutter-label" id="shutter-text" aria-hidden="true"></span>
   </div>
+  <ul class="photo-list" id="transfers" aria-live="polite"></ul>
   <section id="overall" role="status" aria-live="polite" data-state="none"><b></b><span class="sub"></span></section>
   <details class="tips" id="tips" open>
     <summary id="tips-title"></summary>
-    <svg class="diagram" viewBox="0 0 360 150" role="img" id="diagram">
-      <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-        <path class="thin" d="M10 18h340M10 136h340"/>
-        <path d="M40 18v10M28 28h24l-4 8H32z"/>
-        <path class="thin" d="M40 40l14 14M40 40l0 18M40 40l-14 14" stroke-dasharray="3 4"/>
-        <rect x="118" y="56" width="14" height="26" rx="2"/>
-        <path class="thin" d="M134 66 L238 92M134 72 L300 112" stroke-dasharray="2 5"/>
-        <path d="M232 120 L306 94" stroke-width="3"/>
-        <path class="thin" d="M232 120h80M290 120a22 22 0 0 0-3-14"/>
-      </g>
-      <text x="14" y="76" id="d-lamp"></text><text x="102" y="102" id="d-phone"></text><text x="222" y="146" id="d-disc"></text>
-    </svg>
+    <div id="diagram"></div>
     <ol id="tip-list"></ol>
   </details>
   <div class="photos-head"><h2 id="photos-title"></h2><span id="count"></span></div>
   <p class="empty" id="empty"></p>
-  <ul id="sent" aria-live="polite"></ul>
+  <ul class="photo-list" id="sent" aria-live="polite"></ul>
   <footer id="foot"></footer>
 </main>
 <script type="application/json" id="config">__PHOTO_CONFIG__</script>
 <script type="module">
-  import { photoStage, adoptionWords, deskWords, shootingTips, seconds } from '/home/photowords.mjs';
+  import { photoStage, adoptionWords, applicationWords, deskWords, shootingTips, seconds } from '/home/photowords.mjs';
+  import { shootPair } from '/home/guide-art.mjs';
   'use strict';
   const config = JSON.parse(document.getElementById('config').textContent);
   const $ = id => document.getElementById(id);
   const inputs = [...document.querySelectorAll('.pick input')];
   const endpoint = '/api/photos?run=' + encodeURIComponent(config.run);
   // One language, the phone's own: Chinese when it is set to Chinese, English otherwise.
+  // the pictures' files are chosen by the same attribute as on the computer's pages
+  const dark = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+  const theme = () => { document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light'; };
+  if (dark) { theme(); dark.addEventListener('change', theme); }
   const lang = /^zh/i.test(navigator.language || 'zh') ? 'zh' : 'en';
   if (document.documentElement) document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   const w = p => (p && (p[lang] || p.zh)) || '';
@@ -182,19 +193,19 @@
   const line = w;
   const say = (id, zh, en) => { const node = $(id); if (node) node.textContent = lang === 'zh' ? zh : en; };
   say('title', '拍标靶盘', 'Photograph the target disc');
+  document.title = $('title').textContent + ' · disc-probe';
   say('lede', '拍完自动发到电脑上的网页。', 'Each photo goes straight to the page on your computer.');
   say('chip', '把整张盘放进圈里', 'Fit the whole disc in the circle');
   say('gallery-text', '相册', 'Photos');
   say('shutter-text', '拍照并发送', 'Take and send');
   say('tips-title', '这样拍', 'How to shoot');
-  say('d-lamp', '吸顶灯在身后', 'Lamp behind you'); say('d-phone', '手机开闪光灯', 'Phone, flash on'); say('d-disc', '盘朝你转 20–30°', 'Disc tilted 20–30°');
+  $('diagram').innerHTML = shootPair(lang);
   say('photos-title', '照片', 'Photos');
   say('empty', '还没有照片。拍第一张吧。', 'No photos yet. Take the first one.');
   say('foot', '照片只发到你的电脑，不经过互联网。能不能用，要等电脑收到后读完才知道，不是拍照时当场判断的。拍完可以直接关掉这一页。',
     'Photos go only to your computer, never over the Internet. Whether one is usable is known after the computer reads it, not while you shoot. You can close this page when you are done.');
   $('camera').setAttribute('aria-label', lang === 'zh' ? '拍照并发送' : 'Take and send a photo');
   $('gallery').setAttribute('aria-label', lang === 'zh' ? '从相册选' : 'Choose from photos');
-  $('diagram')?.setAttribute('aria-label', lang === 'zh' ? '吸顶灯在身后，手机开闪光灯拍整张盘，盘朝你倾斜 20 到 30 度' : 'Ceiling lamp behind you, phone with the flash on takes the whole disc, disc tilted 20–30° towards you');
   $('run').append(lang === 'zh' ? '这些照片只算到这次标定：' : 'These photos count only for this run: ', Object.assign(document.createElement('code'), {textContent: config.run}));
   for (const tip of shootingTips) $('tip-list').append(both(tip, 'li'));
   // This browser's sends, across reloads. The listing has every phone's photos; this page shows them all.
@@ -204,7 +215,7 @@
   try { mine = new Set(JSON.parse(sessionStorage.getItem(storageKey) || '[]')); } catch { mine = new Set(); }
   if (mine.size) $('tips').open = false;
   const remember = () => { try { sessionStorage.setItem(storageKey, JSON.stringify([...mine])); } catch { /* private mode */ } };
-  const thumbs = new Map();
+  const photoRows = new Map();
   let listing = {photos: []}, pending = [], blocked = null, link = 'ok', polling = false, failures = 0, timer, lastSig = '', freshId = null;
 
   // ---- problems the person can recover from -------------------------------------------------------
@@ -221,7 +232,10 @@
     gone: {words: {zh: '这次标定在电脑上找不到了（被删除或换了文件夹）。', en: 'This calibration is no longer on the computer (deleted or moved).'},
       steps: [{zh: '在电脑上重新打开标定，扫新的二维码。', en: 'Open the calibration on the computer again and scan the new code.'}]},
   };
+  let shownProblem;
   function showProblem(kind) {
+    if (kind === shownProblem) return;
+    shownProblem = kind;
     const box = $('problem');
     if (!kind) { box.hidden = true; box.replaceChildren(); return; }
     const p = PROBLEMS[kind];
@@ -253,11 +267,13 @@
   let leaving = false;
   async function poll() {
     clearTimeout(timer);
-    if (polling || leaving || document.hidden) return;
+    if (polling || leaving || document.hidden || blocked) return;
     polling = true;
     try {
-      listing = await getJSON(endpoint);
-      failures = 0; blocked = null; link = 'ok'; connected = true;
+      const next = await getJSON(endpoint);
+      if (blocked) return;
+      listing = next;
+      failures = 0; link = 'ok'; connected = true;
       render();
     } catch (error) {
       failures++;
@@ -282,16 +298,19 @@
   const LINK = {ok: ['已连上你的电脑', 'Connected to your computer'], offline: ['手机没联网', 'Phone is offline'],
     unreachable: ['连不上电脑', 'Cannot reach the computer'], expired: ['链接已失效', 'Link expired'], gone: ['标定已不在', 'Calibration gone']};
   let connected = false;
+  function updateText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
   function render() {
     showProblem(link === 'ok' ? null : link);
     const state = $('link');
     if (state) {
       const words = link === 'ok' ? (connected ? LINK.ok : ['正在连接电脑…', 'Connecting…']) : LINK[link];
       state.dataset.state = link === 'ok' ? (connected ? 'ok' : 'wait') : 'bad';
-      state.textContent = lang === 'zh' ? words[0] : words[1];
+      updateText(state, lang === 'zh' ? words[0] : words[1]);
     }
     const count = $('count');
-    if (count) count.textContent = (listing.photos || []).length ? (lang === 'zh' ? `电脑已收到 ${listing.photos.length} 张` : `${listing.photos.length} on the computer`) : '';
+    if (count) updateText(count, listing.photos?.length ? (lang === 'zh' ? `电脑已收到 ${listing.photos.length} 张` : `${listing.photos.length} on the computer`) : '');
     for (const input of inputs) { input.disabled = !!blocked; input.closest('.pick').classList.toggle('disabled', !!blocked); }
     const photos = listing.photos || [];
     const adoption = adoptionWords(listing.adoption || {}, photos);
@@ -301,59 +320,110 @@
     if (listing.disc_id && disc.dataset.value !== listing.disc_id) { disc.dataset.value = listing.disc_id; disc.textContent = (lang === 'zh' ? '标靶盘：' : 'Target disc: ') + listing.disc_id; }
     const overall = $('overall');
     overall.dataset.state = adoption.state;
-    overall.hidden = !!blocked;
-    const sub = desk.state !== 'open' ? desk.words : adoption.body;
+    overall.hidden = !!blocked || (!photos.length && pending.length > 0);
+    let sub = desk.state !== 'open' ? desk.words : adoption.body;
+    if (desk.state === 'open' && adoption.state === 'adopted' && listing.application?.written && listing.application.completion_blocks) {
+      const timing = applicationWords(listing.application, listing.media).words;
+      sub = {zh: sub.zh + timing.zh, en: sub.en + ' ' + timing.en};
+    }
     const sig = JSON.stringify([adoption.title, sub, link]);
     if (sig !== lastSig) { lastSig = sig; const detail = both(sub, 'span'); detail.className = 'sub'; overall.replaceChildren(both(adoption.title, 'b'), detail); }
-    const list = $('sent'), items = [];
-    for (const p of pending) items.push(pendingItem(p));
-    for (const photo of [...photos].reverse()) items.push(photoItem(photo));
-    list.replaceChildren(...items);
-    $('empty').hidden = items.length > 0;
+    const sent = $('sent'), rows = [...photos].reverse().map(photoItem);
+    if (rows.length !== sent.children.length || rows.some((row, i) => row !== sent.children[i])) {
+      sent.replaceChildren(...rows);
+      const ids = new Set(photos.map(p => p.id));
+      for (const id of photoRows.keys()) if (!ids.has(id)) photoRows.delete(id);
+    }
+    $('empty').hidden = photos.length > 0 || pending.length > 0;
+    renderTransfers();
   }
   function photoItem(photo) {
-    const s = photoStage(photo, listing), li = document.createElement('li');
-    li.dataset.stage = s.stage; li.dataset.id = photo.id;
-    if (photo.id === freshId) li.classList.add('fresh');
-    // One image element per photo for the page's life: polls redraw the words, never reload the picture.
-    let img = thumbs.get(photo.id);
-    if (!img) {
-      img = document.createElement('img'); img.className = 'thumb'; img.alt = '';
+    const s = photoStage(photo, listing);
+    // Keep the thumbnail and the focused retake button in place across polls.
+    let item = photoRows.get(photo.id);
+    if (!item) {
+      const li = document.createElement('li'), img = document.createElement('img');
+      li.dataset.id = photo.id;
+      img.className = 'thumb'; img.alt = '';
       img.src = photo.url + '?token=' + encodeURIComponent(config.token);
       img.addEventListener('error', () => { img.style.visibility = 'hidden'; }, {once: true});
-      thumbs.set(photo.id, img);
+      item = {li, img};
+      photoRows.set(photo.id, item);
     }
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = (mine.has(photo.id) ? '' : lang === 'zh' ? '另一台设备 · ' : 'Another device · ') + photo.name;
-    li.append(img, name, both(s.act, 'span'), both(s.why, 'p'));
-    li.children[2].className = 'act'; li.children[3].className = 'why';
-    if (s.when.zh) { const w = document.createElement('p'); w.className = 'when'; w.textContent = line(s.when); li.append(w); }
-    if (s.stage === 'retake' || s.stage === 'failed' || s.stage === 'outlier') {
-      const row = document.createElement('div'); row.className = 'row';
-      const retake = document.createElement('button'); retake.type = 'button'; retake.textContent = lang === 'zh' ? '重拍' : 'Retake'; retake.disabled = !!blocked;
-      retake.onclick = () => $('camera').click(); row.append(retake); li.append(row);
+    const {li, img} = item;
+    if (li.dataset.stage !== s.stage || !!item.when !== !!s.when.zh) {
+      li.dataset.stage = s.stage;
+      item.name = document.createElement('span'); item.name.className = 'name';
+      item.act = document.createElement('span'); item.act.className = 'act';
+      item.why = document.createElement('p'); item.why.className = 'why';
+      li.replaceChildren(img, item.name, item.act, item.why);
+      item.when = item.retake = null;
+      if (s.when.zh) { item.when = document.createElement('p'); item.when.className = 'when'; li.append(item.when); }
+      if (s.stage === 'retake' || s.stage === 'failed' || s.stage === 'outlier') {
+        const row = document.createElement('div'); row.className = 'row';
+        const retake = item.retake = document.createElement('button'); retake.type = 'button'; retake.textContent = lang === 'zh' ? '重拍' : 'Retake';
+        retake.onclick = () => $('camera').click(); row.append(retake); li.append(row);
+      }
     }
+    li.classList.toggle('fresh', photo.id === freshId);
+    const name = (mine.has(photo.id) ? '' : lang === 'zh' ? '另一台设备 · ' : 'Another device · ') + photo.name;
+    updateText(item.name, name);
+    updateText(item.act, line(s.act));
+    updateText(item.why, line(s.why));
+    if (item.when) updateText(item.when, line(s.when));
+    if (item.retake && item.retake.disabled !== !!blocked) item.retake.disabled = !!blocked;
     return li;
   }
+  let transfersVisible = false;
+  const transferOrder = {failed: 0, uploading: 1, duplicate: 2, preparing: 3};
+  function renderTransfers() {
+    if (!transfersVisible && !pending.length) return;
+    const list = $('transfers');
+    const rows = [...pending].sort((a, b) => transferOrder[a.state] - transferOrder[b.state]).map(pendingItem);
+    if (rows.length !== list.children.length || rows.some((row, i) => row !== list.children[i])) {
+      list.replaceChildren(...rows);
+    }
+    transfersVisible = rows.length > 0;
+    list.closest('main').toggleAttribute('data-transferring', transfersVisible);
+  }
   function pendingItem(p) {
-    const li = document.createElement('li'); li.dataset.stage = p.state === 'failed' ? 'error' : p.state;
+    const stage = p.state === 'failed' ? 'error' : p.state;
+    if (p.row?.dataset.stage === stage) {
+      if (p.state === 'uploading') updateUpload(p);
+      if (p.state === 'failed') p.row.querySelector('button').disabled = !!blocked;
+      return p.row;
+    }
+    const li = document.createElement('li'); li.dataset.stage = stage;
+    p.row = li;
     const img = document.createElement('img'); img.className = 'thumb'; img.alt = ''; if (p.preview) img.src = p.preview;
     const name = document.createElement('span'); name.className = 'name'; name.textContent = p.name;
     const words = {
       preparing: [{zh: '准备中', en: 'Preparing'}, {zh: '正在把照片转成 JPEG。', en: 'Converting the photo to JPEG.'}],
-      uploading: [{zh: '上传中', en: 'Uploading'}, {zh: `已发送 ${Math.round(p.progress * 100)}%${p.started ? '，用时 ' + seconds((Date.now() - p.started) / 1000).zh : ''}。`, en: `${Math.round(p.progress * 100)}% sent${p.started ? ', ' + seconds((Date.now() - p.started) / 1000).en : ''}.`}],
+      uploading: [{zh: '上传中', en: 'Uploading'}, null],
       failed: [{zh: '没发出去', en: 'Not sent'}, p.error],
       duplicate: [{zh: '已经发过', en: 'Already sent'}, {zh: '这张和之前发的一模一样，不用再发。转一下盘，拍一张新的。', en: 'This is identical to one already sent. Turn the disc and take a new one.'}],
     }[p.state];
     li.append(img, name, both(words[0], 'span'), both(words[1], 'p'));
     li.children[2].className = 'act'; li.children[3].className = 'why';
-    if (p.state === 'uploading') { const bar = document.createElement('progress'); bar.max = 1; bar.value = p.progress; bar.setAttribute('aria-label', lang === 'zh' ? '上传进度' : 'Upload progress'); bar.style.gridColumn = '2'; li.append(bar); }
+    if (p.state === 'uploading') {
+      const bar = document.createElement('progress'); bar.max = 1;
+      bar.setAttribute('aria-label', lang === 'zh' ? '上传进度' : 'Upload progress'); li.append(bar);
+      updateUpload(p);
+    }
     if (p.state === 'failed' || p.state === 'duplicate') {
       const row = document.createElement('div'); row.className = 'row';
-      if (p.state === 'failed') { const again = document.createElement('button'); again.type = 'button'; again.textContent = lang === 'zh' ? '重新发送' : 'Send again'; again.disabled = !!blocked || busy; again.onclick = () => send([p]); row.append(again); }
+      if (p.state === 'failed') { const again = document.createElement('button'); again.type = 'button'; again.textContent = lang === 'zh' ? '重新发送' : 'Send again'; again.disabled = !!blocked; again.onclick = () => enqueue([p]); row.append(again); }
       const drop = document.createElement('button'); drop.type = 'button'; drop.textContent = lang === 'zh' ? (p.state === 'failed' ? '不发了' : '知道了') : (p.state === 'failed' ? 'Discard' : 'OK');
       drop.onclick = () => { forget(p); render(); }; row.append(drop); li.append(row);
     }
     return li;
+  }
+  function updateUpload(p) {
+    const elapsed = seconds((Date.now() - p.started) / 1000), percent = Math.round(p.progress * 100);
+    const why = p.row.querySelector('.why');
+    const text = lang === 'zh' ? `已发送 ${percent}%，用时 ${elapsed.zh}。` : `${percent}% sent, ${elapsed.en}.`;
+    if (why.textContent !== text) why.textContent = text;
+    p.row.querySelector('progress').value = p.progress;
   }
   function forget(p) { pending = pending.filter(x => x !== p); if (p.preview) URL.revokeObjectURL(p.preview); }
 
@@ -408,7 +478,7 @@
       xhr.setRequestHeader('Content-Type', p.type);
       xhr.setRequestHeader('X-Filename', encodeURIComponent(p.name));
       xhr.timeout = 120000;
-      xhr.upload.onprogress = e => { if (e.lengthComputable) { p.progress = e.loaded / e.total; render(); } };
+      xhr.upload.onprogress = e => { if (e.lengthComputable && e.total > 0) { p.progress = e.loaded / e.total; renderTransfers(); } };
       xhr.onload = () => {
         let data = {}; try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
         if (xhr.status >= 200 && xhr.status < 300) resolve(data);
@@ -426,13 +496,31 @@
     if (error.status === 403) return {zh: '链接已失效。在电脑上重新扫码后再发。', en: 'The link has expired. Scan the computer’s code again, then send.'};
     return {zh: '电脑没收下这张：' + error.message, en: 'The computer did not accept it: ' + error.message};
   }
+  const queue = [];
   let busy = false;
-  async function send(items) {
+  function enqueue(items) {
+    if (blocked) return;
+    for (const p of items) p.state = 'preparing';
+    queue.push(...items);
+    render();
+    void send();
+  }
+  async function send() {
     if (busy) return;
     busy = true;
     try {
-      for (const p of items) {
-        if (p.state === 'duplicate') continue;
+      while (queue.length && !blocked) {
+        const p = queue.shift();
+        if (p.file) {
+          Object.assign(p, await jpegPhoto(p.file));
+          delete p.file;
+          try { p.preview = URL.createObjectURL(p.body); } catch { /* no preview */ }
+        }
+        if (blocked || !['image/jpeg', 'image/png', 'image/heic', 'image/webp'].includes(p.type)) {
+          p.state = 'failed'; p.error = blocked ? PROBLEMS[blocked].words : sendError({status: 415});
+          render();
+          continue;
+        }
         p.state = 'uploading'; p.progress = 0; p.started = Date.now(); render();
         try {
           const uploaded = await upload(p);
@@ -446,29 +534,26 @@
           render();
         }
       }
-    } finally { busy = false; render(); }
+    } finally {
+      if (blocked) for (const p of queue.splice(0)) { p.state = 'failed'; p.error = PROBLEMS[blocked].words; }
+      busy = false; render();
+    }
   }
-  for (const input of inputs) input.addEventListener('change', async () => {
+  for (const input of inputs) input.addEventListener('change', () => {
     const files = [...input.files]; input.value = '';
     if (!files.length || blocked) return;
-    const batch = files.map(file => ({name: file.name || 'photo.jpg', state: 'preparing', progress: 0}));
-    pending.unshift(...batch.slice().reverse()); render();
-    for (const [i, file] of files.entries()) {
-      const prepared = await jpegPhoto(file), p = batch[i];
-      Object.assign(p, prepared);
-      try { p.preview = URL.createObjectURL(prepared.body); } catch { /* no preview */ }
-      if (!['image/jpeg', 'image/png', 'image/heic', 'image/webp'].includes(p.type)) { p.state = 'failed'; p.error = sendError({status: 415}); }
-    }
-    render();
-    await send(batch.filter(p => p.state === 'preparing'));
+    const batch = files.map(file => ({name: file.name || 'photo.jpg', file}));
+    pending.unshift(...batch.slice().reverse());
+    enqueue(batch);
   });
   let uploadTimer;
   function syncUploadTimer() {
     clearInterval(uploadTimer);
-    if (!document.hidden) uploadTimer = setInterval(() => { if (pending.some(p => p.state === 'uploading')) render(); }, 1000);
+    if (!document.hidden) uploadTimer = setInterval(() => { if (pending.some(p => p.state === 'uploading')) renderTransfers(); }, 1000);
   }
   document.addEventListener('visibilitychange', syncUploadTimer);
   syncUploadTimer();
+  render();
   poll();
 </script>
 </html>

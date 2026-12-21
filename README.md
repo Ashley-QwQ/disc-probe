@@ -7,10 +7,10 @@
 <img src="docs/showcase/banner_light.png" width="100%" alt="disc-probe">
 </picture>
 
-<h3>让普通光驱自己测出一张盘的螺旋几何，再把图片刻到 DVD-R 或 CD-R 的数据面上。整个过程不用拍照描点。</h3>
+<h3>让普通光驱自己测出一张盘的螺旋几何，再把图片刻到 DVD 或 CD 的数据面上。测盘不用拍照，校准照片由程序读，不用手工描点。</h3>
 
 [![最新版本](https://img.shields.io/github/v/release/Ashley-QwQ/disc-probe?style=flat-square&color=a8693c&label=%E7%89%88%E6%9C%AC)](https://github.com/Ashley-QwQ/disc-probe/releases/latest)
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat-square)
 ![运行平台](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20Linux-0078d6?style=flat-square)
 ![光盘](https://img.shields.io/badge/%E5%85%89%E7%9B%98-DVD%C2%B1R%20%7C%20CD--R-7262c6?style=flat-square)
 [![许可证](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
@@ -21,7 +21,9 @@
 
 ---
 
-测量只靠光驱的读取时间。从 1.0.0.0-alpha 起还有一个本地网页：测盘、设计、出图，到用手机拍照核对，都能在页面里一步步走完，见[网页](#网页)。
+下载并解压后，双击启动文件就能打开图形界面，测盘、画图、拍照校准和刻录都在里面一步步做完，见[图形界面](#图形界面)。不想装东西就用[免安装包](https://github.com/Ashley-QwQ/disc-probe/releases/latest)；命令行也能做全部步骤。
+
+测盘只靠光驱的读取时间。DVD 测完就能刻图，再刻一张检查盘用手机拍几张，可以核对和修正偏差。CD 有一个计时测不到的量，需要刻一张标靶盘来拍。
 
 大厅传真机会联网，从 [GitHub Raw](https://raw.githubusercontent.com/Ashley-QwQ/disc-probe/main/news/news.json) 或 [jsDelivr](https://cdn.jsdelivr.net/gh/Ashley-QwQ/disc-probe@main/news/news.json) 只下载报纸和附件、不上传；命令行也可用 `python -m discprobe news`，见[数据来源](docs/fax-news.md)。
 
@@ -75,21 +77,25 @@ disc-probe 让光驱来量。盘匀速转动时，一个扇区读完的时刻，
 
 这套测量只发读取类命令。测完可以直接生成 ISO，也可以导出 [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio) 预设。
 
-## 网页
+<a name="网页"></a>
 
-从 1.0.0.0-alpha 起，大多数步骤可以在本地网页里做，不用记命令。
+## 图形界面
 
-- **打开**：解压所选免安装包。Windows 双击 `Start (Windows).bat`，Linux 运行 `bash start-linux.sh`。两个平台都使用包内的 Python 和依赖。使用源码时，在仓库目录运行 `python -m discprobe webui --open`。服务会打印带令牌的地址，Linux 无图形桌面时可使用该地址。首选端口为 8765，被占用时自动换到空闲端口。
-- **查看和停止**：`python -m discprobe webui status` 查看服务和光驱持锁状态，可加 `--json`。在大厅点“退出”，或运行 `python -m discprobe webui stop`。有任务时会提示正在进行的任务，`stop --force` 仅在没有光驱写入时允许。关掉启动服务的黑色窗口也会停止服务。
+界面是一个在你电脑上运行的本地网页，不用记命令。
+
+- **打开**：解压所选免安装包。Windows 双击 `Start (Windows).bat`，Linux 运行 `bash start-linux.sh`。服务使用包内的 Python 和依赖。启动器优先打开原生窗口；Linux 的 GTK 安装方法见 [Linux 安装说明](INSTALL-linux.md)。从源码运行 `python -m discprobe app`。原生窗口不可用时会打开浏览器，也可直接运行 `python -m discprobe webui --open`。服务会打印带令牌的地址，Linux 无图形桌面时可使用该地址。首选端口为 8765，被占用时自动换到空闲端口。
+- **查看和停止**：`python -m discprobe webui status` 查看服务和光驱持锁状态，可加 `--json`。在大厅点“退出”，或运行 `python -m discprobe webui stop`。有任务时会提示正在进行的任务，`stop --force` 仅在没有光驱写入时允许。关闭原生窗口后任务继续，再次启动即可回来。前台运行 `webui` 时，关掉它的终端会停止该服务。
 - **启动选项**：`--local-only` 把服务限制在本机，`--no-drives` 或 `DISC_PROBE_NO_DRIVES=1` 用于离线设计。再次启动时如果参数不同，命令会打印已有实例的地址并提示先用 `webui stop`。
-- **新手引导**：大厅里点"看新手引导"。它按你已经做过的步骤，告诉你下一步做什么。
+- **新手引导**：大厅里点"看看怎么刻"。它说明前三张盘各做什么，并标出你做到了哪一张。
 - **设计**：导入图片，摆放位置，分图层，调明暗，先看看刻出来大概是什么样。作品存在本机的作品库里，关掉网页也不会丢。
-- **用手机拍照核对（DVD）**：先刻一张检查盘，用同一个局域网里的手机扫码，拍好的照片直接传到电脑上。程序会说明哪张照片不能用、为什么，比如没拍全整张盘、光线不对。几张照片读出的结果互相一致，才会拿来修正出图。
+- **拍照校准**：DVD 刻检查盘，数据 CD 刻标靶盘。用同一个局域网的手机扫码，或从电脑添加照片。每张之间转动盘片，程序会指出需要重拍的照片。拍照、盘号和采用条件见[手册](docs/MANUAL.md#给检查盘或标靶盘拍照)。
+- **光栅组**：在 DVD 编辑器里给两到三张图片编组，设好各自的倾角，成品随盘面倾斜切换图案。见[光栅卡说明](docs/grating-card.zh.md)。
+- **新闻传真机**：打开后获取报纸，也能查阅社区标定提示。见[手册](docs/MANUAL.md#新闻传真机与社区提示)。
 - **和 DiscImageStudio 互通**：可以导入、导出它的预设，继续用它设计和刻录。
 
-这是 alpha 版。检查盘的图案目前只按 RITEKF1 DVD-R 选过；哪些手机、系统和流程实际测过，见这一版的发布说明。灯下视图里的颜色和特效只是预览，不代表刻出来的颜色。
+检查盘的图案是按 RITEKF1 DVD-R 选的；一批 MCC 03RG20 的检查盘也用手机读出来了，其他盘还没有确认。哪些手机、系统和流程实际测过，见[发布说明](https://github.com/Ashley-QwQ/disc-probe/releases/latest)。灯下视图里的颜色和特效只是预览，不代表刻出来的颜色。
 
-同一个发布版里还有两个独立的包。**Disc Lab** 是虚拟光驱练习台，没有光驱也能把全流程模拟走一遍。**Disc Neo** 是纹理和色卡的预览数据，解压后双击 `index.html` 就能离线浏览；里面的颜色是模型预测，不是实拍。
+同一个发布版里还有一个独立的包 **Disc Lab**，是虚拟光驱练习台，没有光驱也能把全流程模拟走一遍。
 
 ## 快速开始
 
@@ -99,16 +105,16 @@ disc-probe 让光驱来量。盘匀速转动时，一个扇区读完的时刻，
 
 要准备同一批的空盘。最少要几张：DVD 2 张（测量、刻图），CD 3 张（测量、标定、刻图），这是一次就刻对的情况。网页按 3 张来安排：测量盘、检查盘（拍照看偏了多少）、成品；误差大时第 4 张才是成品。3 张是目标，不是保证。照片拍坏了只要重拍，不用重刻。测量盘刻好后不能再刻图，但可以留着，同一批的盘以后不用再刻一张。另外需要 Windows 或 Linux 和一台能刻录的光驱。使用源码、core 包或通用 wheel 时，需另外准备 Python 3.11 或更新版本。macOS 见[实践报告表](#有实践报告的光驱)下方的移植版本。下面以 DVD 为例，CD 见后面的 [CD 路线](#cd-路线)。
 
-也可以不用 git，到 [Releases](https://github.com/Ashley-QwQ/disc-probe/releases) 下载打包好的版本（1.0.0.0-alpha 是预发布版，不显示为 Latest）：
+也可以不用 git，到 [Releases](https://github.com/Ashley-QwQ/disc-probe/releases) 下载打包好的版本，选标着 Latest 的那一个：
 
-- **免安装包**：只用 Windows x86_64 选 `disc-probe-<版本>-win64.zip`（<!-- size:win64 -->约 120 MB<!-- /size -->），只用 Linux x86_64 选 `disc-probe-<版本>-linux-x86_64.zip`（<!-- size:linux-x86_64 -->约 165 MB<!-- /size -->），两个平台都用或不确定时选 `disc-probe-<版本>-full.zip`（<!-- size:full -->约 270 MB<!-- /size -->）。包内自带所选平台的 Python 3.13 和依赖。Linux 需要 glibc 2.28 或更新。
+- **免安装包**：只用 Windows x86_64 选 `disc-probe-<版本>-win64.zip`（<!-- size:win64 -->约 145 MB<!-- /size -->），只用 Linux x86_64 选 `disc-probe-<版本>-linux-x86_64.zip`（<!-- size:linux-x86_64 -->约 190 MB<!-- /size -->），两个平台都用或不确定时选 `disc-probe-<版本>-full.zip`（<!-- size:full -->约 295 MB<!-- /size -->）。包内自带所选平台的 Python 3.13 和依赖。Linux 需要 glibc 2.28 或更新。
 - `core`：只有 disc-probe，要你已经装好 Python。解压后在文件夹里运行 `python -m pip install -r requirements.txt`，再运行下面的 `selftest`。
 
 Windows 上用管理员身份打开终端，安装依赖，并用模拟驱动器确认环境正常。不方便用管理员身份时，在读盘的命令后加 `--transport imapi`：它经 Windows 自带的 IMAPI2 刻录接口（`IDiscRecorder2Ex`）发同样的命令，普通用户即可；默认的 `auto` 在 SPTI 被拒时会自动改用它。
 
 Linux 上经 `SG_IO` 直接给 `/dev/sr0` 发命令，不需要额外的包，`--drive` 写 `/dev/sr0`（或 `sr0`）。用户要能读写这个设备，通常加入 `cdrom` 组即可。盘被自动挂载也能测，不用先卸载；`/dev/sr0` 被别的程序独占时，程序会改用对应的 `/dev/sgN`。`timing` 和 `geo` 会尝试实时调度（`SCHED_FIFO`），这需要 root 或 `CAP_SYS_NICE`，做不到就退回普通优先级。`--transport` 只在 Windows 上有意义。
 
-本次 Linux 验证使用的机器没有光驱。实盘读取、刻录以及网页发起的刻录均未实测。若程序回退到 `/dev/sgN`，用户也需要读写该设备的权限。
+我们自己的 Linux 机器没有光驱，没测过实盘，也没从界面里刻过盘。已有用户在 Linux 上测盘并刻图成功，见[实践报告表](#有实践报告的光驱)。若程序回退到 `/dev/sgN`，用户也需要读写该设备的权限。
 
 ```bash
 git clone https://github.com/Ashley-QwQ/disc-probe
@@ -166,7 +172,7 @@ python -m discprobe info --drive H:      # Linux: --drive /dev/sr0
 python -m discprobe random --output iso/random.iso
 ```
 
-**刻录不可撤销。** DVD+R、DVD-R、CD-R 刻了就不能擦除，只有 RW 盘能擦。程序不负责刻录，也拦不住刻错盘，所以生成镜像后会闪一行红字提醒。
+**刻录不可撤销。** DVD+R、DVD-R、CD-R 刻了就不能擦除，只有 RW 盘能擦。可用网页或 `burn` 刻 DVD 镜像，也可以用系统的刻录工具。开始前核对盘片、刻录机和文件。
 
 ### 第 3 步：看这台光驱能不能用
 
@@ -178,7 +184,7 @@ python -m discprobe timing --drive H:      # Linux: --drive /dev/sr0
 
 ### 第 4 步：测几何
 
-约 5 分钟。DVD 测 22 级，终端的进度行会显示走到第几级。
+约 5 到 30 分钟，盘的轨距不均匀时要多测一些点，会久一些。DVD 测 22 级，终端的进度行会显示走到第几级。
 
 ```bash
 python -m discprobe geo --drive H:
@@ -188,7 +194,7 @@ python -m discprobe geo --drive H:
 
 有些盘的轨距会缓慢变化。比如 RITEKF1 恒定轨距就够，`CMC MAG. AM3` 和一种 RITEK DVD+RW 则要二次修正（残差从 0.38°、0.61° 降到约 0.08°）。
 
-残差偏大时，`geo` 跑完会自动比较这两种模型，不用再测盘。二次模型明显更好，它就让你先写修正文件，并把 `--correction` 写进后面的命令，照着复制就行。否则它会告诉你多半是读取噪声，可以继续。写修正文件的命令是这样的：
+如果残差显示轨距在变，`geo` 默认会加测，保存角度修正，再用其他半径的读数检查。通过后，生成镜像和导出预设都会自动用上。检查没通过时，如果程序给出 `geo --resume` 命令，就用原盘和原光驱继续。没有自动修正、残差又偏大时，`geo` 会比较恒定和二次轨距模型，或提示你运行比较命令。二次模型明显更好时，再像这样另写修正文件。
 
 ```bash
 python tools/geo_polyfit.py results/geo-H-... --write-correction correction.json --order quadratic
@@ -196,7 +202,7 @@ python tools/geo_polyfit.py results/geo-H-... --write-correction correction.json
 
 ### 第 5 步：生成图片 ISO，刻到同一批的空盘上
 
-`--geo latest` 用最近一次完整的真实测量，会打印选中的是哪一次；也可以填结果文件夹或 `summary.json` 的路径。有修正文件的话再加 `--correction correction.json`。图片长边铺满 116 mm（可用 `--diameter-mm` 改）并保持比例，不足的地方留白。图片放在当前文件夹，或者写完整路径（有空格要加引号）。生成后程序会抽查扇区，和设计逐字节核对。
+`--geo latest` 用最近一次可用的真实测量，会打印选中的是哪一次；也可以填结果文件夹或 `summary.json` 的路径。另写了二次修正文件才加 `--correction correction.json`。图片长边铺满 116 mm（可用 `--diameter-mm` 改）并保持比例，不足的地方留白。图片放在当前文件夹，或者写完整路径（有空格要加引号）。生成后程序会抽查扇区，和设计逐字节核对。
 
 想先调整图片的位置、大小和角度，可以运行 `python -m discprobe edit my_picture.png`，在终端里用方向键摆放，保存后把下面的 `--picture my_picture.png` 换成 `--design my_picture.design.json`。
 
@@ -206,7 +212,7 @@ python -m discprobe image --geo latest --picture my_picture.png --output iso/pic
 
 在终端里，它结束时会画一张盘面缩略图，并提醒几乎全黑或全白、内容落在可绘制区域之外或盘中间、分辨率过低这类情况。这些只是提醒，不会阻止生成，判断的门槛也还没用真盘校准。刻之前先看预览图。刻完运行 `guide`，它会讲怎么看盘，以及看到不同结果该怎么办。
 
-想继续用 DiscImageStudio 的话，可以导出预设。`--sectors` 填你这张盘的扇区数（对空白盘运行 `info` 会打印，DiscImageStudio 里也填这个数；填多了可能封盘失败），半径范围填 `geo` 实际测到的范围，有修正文件的话同样加 `--correction correction.json`。`geo` 跑完打印的命令已经填好这些值。程序会打印和测量结果的转换误差，先看一眼再刻。加上 `--install` 会把预设直接加进 DiscImageStudio 的用户预设文件（`%LOCALAPPDATA%\DiscImageStudio\disc-presets.json`），重启 DiscImageStudio 后就能在预设列表里选到：写之前先备份成 `disc-presets.json.<日期>-<时间>.bak`，每次都是新名字，所以最早那份备份始终是安装任何预设之前的文件。文件里的注释和尾逗号能读，但写回时会去掉；模拟盘的结果、中途停下的结果和噪声太大的结果会被拒绝。它不写的字段会原样保留，但值已经不适用时（比如 `usableSectors` 大于这次的扇区数）会删掉并提示，否则 DiscImageStudio 会因为这一个字段整个文件都读不了。预设的 id 和显示名默认是 `discprobe-cd`、`discprobe-dvd-r` 和 `CD (drive-timing calibration)`、`DVD-R (drive-timing calibration)` 这类，用 `--id`、`--name` 换成自己的：id 相同就是更新那一条（值不同要加 `--replace`），id 与内置预设相同时用户预设会盖过那条内置预设。不加 `--install` 则只生成 JSON，需要手动填：新建工程，填内外半径、扇区数和一二三次项：
+想继续用 DiscImageStudio 的话，可以导出预设。`--sectors` 填你这张盘的扇区数（对空白盘运行 `info` 会打印，DiscImageStudio 里也填这个数；填多了可能封盘失败），半径范围填 `geo` 实际测到的范围，另写了二次修正文件才加 `--correction correction.json`。`geo` 跑完打印的命令已经填好这些值。程序会打印和测量结果的转换误差，先看一眼再刻。加上 `--install` 会把预设直接加进 DiscImageStudio 的用户预设文件（`%LOCALAPPDATA%\DiscImageStudio\disc-presets.json`），重启 DiscImageStudio 后就能在预设列表里选到：写之前先备份成 `disc-presets.json.<日期>-<时间>.bak`，每次都是新名字，所以最早那份备份始终是安装任何预设之前的文件。文件里的注释和尾逗号能读，但写回时会去掉；模拟盘的结果、中途停下的结果和噪声太大的结果会被拒绝。它不写的字段会原样保留，但值已经不适用时（比如 `usableSectors` 大于这次的扇区数）会删掉并提示，否则 DiscImageStudio 会因为这一个字段整个文件都读不了。预设的 id 和显示名默认是 `discprobe-cd`、`discprobe-dvd-r` 和 `CD (drive-timing calibration)`、`DVD-R (drive-timing calibration)` 这类，用 `--id`、`--name` 换成自己的：id 相同就是更新那一条（值不同要加 `--replace`），id 与内置预设相同时用户预设会盖过那条内置预设。不加 `--install` 则只生成 JSON，需要手动填：新建工程，填内外半径、扇区数和一二三次项：
 
 ```bash
 python -m discprobe disexport --geo latest --sectors 你的扇区数 --r-min 25.8 --r-max 54.5 --output dis_preset.json
@@ -230,7 +236,7 @@ python -m discprobe disexport --geo latest --sectors 你的扇区数 --r-min 25.
 
 ### CD 路线
 
-CD 还有一个计时测不到的常数，所以要多刻一张标定盘。下面是推荐的做法：测完导出预设，交给 [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio) 精细标定。网格盘、纹理环等其他做法见[使用手册](docs/MANUAL.md#cd-r纹理计时与刻图)。
+数据 CD 还有一个计时测不到的沿轨常数，所以要多刻一张标靶盘。网页可直接[拍照校准](docs/MANUAL.md#给检查盘或标靶盘拍照)。下面演示另一条路线，测完导出预设，交给 [DiscImageStudio](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio) 精细标定。网格盘、纹理环等做法见[使用手册](docs/MANUAL.md#cd-r纹理计时与刻图)。
 
 1. 刻测量盘，用第 1 张空盘。在 GH70N 上 8x 约 11 分钟。刻完托盘会弹出，`-Reload` 只是再把它收回来，不会提前打开托盘；超薄光驱要自己推回去。
 
@@ -242,9 +248,9 @@ CD 还有一个计时测不到的常数，所以要多刻一张标定盘。下�
    powershell -ExecutionPolicy Bypass -File tools/burn_imapi.ps1 -Drive H: -Iso iso/cd-random.iso -Speed 8 -Burn -Reload
    ```
 
-   Linux 上，`random`、`image`、`tiles`、`rings` 加 `--media cd` 时会在 ISO 旁边多写一个 cdrdao 的 toc 文件（如 `iso/cd-random.toc`），用 `cdrdao write --device /dev/sr0 iso/cd-random.toc` 刻录。toc 按 ISO 生成时的扇区格式刻，默认是 Mode 2 Form 1，和 IMAPI2 一样。测量盘和图案盘都这样刻。`xorriso` 和不加参数的 `cdrecord` 写的是 Mode 1，图案纹理会变成噪声（`xorriso` 根本写不了 Mode 2 Form 1）。cdrdao 加 Mode 2 Form 1 toc 由 FanJZSS 在 Windows 上用实盘验证过，Linux 上还没有验证。
+   Linux 上，`random`、`image`、`tiles`、`rings` 加 `--media cd` 时会在 ISO 旁边多写一个 cdrdao 的 toc 文件（如 `iso/cd-random.toc`），用 `cdrdao write --device /dev/sr0 iso/cd-random.toc` 刻录。toc 按 ISO 生成时的扇区格式刻，默认是 Mode 2 Form 1，和 IMAPI2 一样。测量盘和图案盘都这样刻。`xorriso` 和不加参数的 `cdrecord` 写的是 Mode 1，图案纹理会变成噪声（`xorriso` 根本写不了 Mode 2 Form 1）。cdrdao 加 Mode 2 Form 1 toc 由 FanJZSS 在 Windows 上、nikolavel04 在 Linux（Lite-On iHAS122，测量盘和图案盘）上用实盘验证过。用过的 CD-RW 要先 `wodim blank=fast`，否则 cdrdao 会报 `Cannot set write parameters mode page`；桌面会自动挂载刻好的盘，擦盘或刻录前先 `udisksctl unmount -b /dev/sr0`。
 
-2. 测量，`timing` 约 1 到 3 分钟，`geo` 约 5 分钟，共 36 级。`timing` 说不是 CAV 时，按它的提示换速度，`geo` 也用同一个速度。`timing` 跑完打印的 `geo` 命令更短，用默认的测量范围，也能用；这里写全是为了测到更大的半径。
+2. 测量，`timing` 约 1 到 3 分钟，`geo` 约 5 到 30 分钟，通常按 36 级安排，轨距不均匀的盘更久。`timing` 说不是 CAV 时，按它的提示换速度，`geo` 也用同一个速度。`timing` 跑完打印的 `geo` 命令更短，用默认的测量范围，也能用；这里写全是为了测到更大的半径。
 
    ```bash
    python -m discprobe timing --media cd --drive H: --speed 1411
@@ -325,6 +331,10 @@ CD 还有一个计时测不到的常数，所以要多刻一张标定盘。下�
 | ASUS SDRW-08D2S-U | Verbatim CD-R | 用 `--speed 4234`；预设不做精细标定，最低速刻图，轮廓和原图一致 | moodyos，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-19424471) |
 | ASUS SDRW-08D2S-U（B911，Linux） | Verbatim DVD+R | `geo` 加网格扫描修正后导出预设，刻图成功 | NO-ob，[disc-probe #6](https://github.com/Ashley-QwQ/disc-probe/issues/6) |
 | Sony Optiarc AD-7201S | Memorex CD-R | `geo` 后再用 DIS 图像法精修才出图（之前试约 15 张未成） | pugod124，[disc-probe #2](https://github.com/Ashley-QwQ/disc-probe/issues/2) |
+| HL-DT-ST BD-RE BU40N（1.05，Linux） | Verbatim DVD+R（`MCC/004/0`） | 用 `--speed 5540`，加二次轨距修正。预设直接填进 DIS，不做精细标定，十字线第一次就刻对：600 dpi 扫描量得四臂弯曲 −1.9° 到 +0.5°；照片也刻出来了 | AmmarkoV，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-19864687) |
+| LG BH10LS30 | Ritek BD-R 12x；Ritek DVD+R 16x | 4x CAV 测量。DIS 精细标定图要用 4x 刻（8x 时 DIS 刻录失败），标定线和直线对得上（用户反馈，无量化图像误差）。RayInk 生成的镜像 8x 也能刻，多半是 DIS 跟不上 8x | LTVA1，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-20157099) |
+| hp DVDWBD TS-LB23L（0600，USB） | RITEKF1 DVD-R | `geo` 用 `--speed 5540`，残差 0.084° rms。用预设刻了网格盘和成品图，径向线目测基本直（用户反馈，无量化图像误差） | Baizinico，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-20264365) |
+| Lite-On iHAS122（ZL0C，Linux） | Maxell DVD-R（`CMC MAG. AM3`）；Verbatim DVD+RW（`MKM/A02/0`）；Maxell CD-RW | DVD 用 `--speed 11080`，CD 用 `--speed 2822`（这台光驱的 8x 是 CLV）。AM3 不做精细标定就刻对了；DVD+RW 外圈线条略呈波浪，经拍照修正角度后变好；CD-RW 用 cdrdao 刻出了图（用户反馈，无量化图像误差） | nikolavel04，[disc-probe #67](https://github.com/Ashley-QwQ/disc-probe/issues/67) |
 
 <details>
 <summary>展开：能测、但刻图结果不完整或还没有报告的光驱，以及目前不建议用的组合</summary>
@@ -348,7 +358,7 @@ CD 还有一个计时测不到的常数，所以要多刻一张标定盘。下�
 | 光驱 | 盘 | 结论 | 来源 |
 |---|---|---|---|
 | ASUS BW-16D1H-U | RITEK ARITA DVD-R；BD-R | `geo` 能跑完，但结果不建议用来刻图：27–54 mm 有约 9.5° 峰峰的偏差 | bczhc，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107) |
-| HL-DT-ST SP80NB80 | DVD-R（`CMC MAG. AM3`） | 噪声太大，`geo` 在第二级停下，降速也不降 | Sliicy，[disc-probe #1](https://github.com/Ashley-QwQ/disc-probe/issues/1) |
+| HL-DT-ST SP80NB80 | DVD-R（`CMC MAG. AM3`） | 噪声太大，`geo` 在第二级停下，降速也不降。这是这台光驱的问题：同款盘在 GP90NB70、GP57EB40、iHAS122 上都测得正常 | Sliicy，[disc-probe #1](https://github.com/Ashley-QwQ/disc-probe/issues/1) |
 | HL-DT-ST BD-RE WH14NS40（1.02） | DVD-R（Verbatim AZO 95101 2201-203） | 重新放盘后是 CAV，约 9280 rpm，`timing` 正常。设置 `--speed` 会变成 CLV，要重新放盘才恢复，所以 `geo` 要加 `--speed keep`：这样 22 个点全部测完，覆盖 25.7–54.2 mm，rms 0.29°，加螺距修正后 0.14°。这组参数还没刻过盘。用别人的参数刻图成功（1 张，用户反馈） | sanitysama，[#171](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/issues/171#issuecomment-6711804614) |
 | MATSHITA UJ8B1（用户标注 ThinkPlus GP90NS60） | 铼德 DVD+RW（`RITEK/004/48`） | `--speed 3324 --sectors 16` 把抖动从约 307 µs（`--speed 5540`）降到约 82 µs，但 29–33 mm 两次都有 5–10° 的局部跳动，`geo` 在那里停下。跳过这段后只覆盖 34–54 mm，rms 1.54°。后来同样的参数跑完了 25.6–54.4 mm，rms 0.54°，chi2/dof 4.2，加二次修正后约 1.5（[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-19454690)） | Doctor-shengru，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-19444762) |
 | HP HLDS GUD0N | DVD-R（`CMC MAG. AM3`） | `geo` 能跑完，但 rms 3.7°，单点偏差最大约 8°，结果不可信 | Sliicy，[disc-probe #1](https://github.com/Ashley-QwQ/disc-probe/issues/1) |
@@ -386,6 +396,10 @@ CD 还有一个计时测不到的常数，所以要多刻一张标定盘。下�
 | HL-DT-ST GHB0N（JE01） | SATA / Linux（bczhc 的移植版） | Banana 蓝色 DVD-R GSD-B-401（MID `MCC 03RG20`，内圈 `111102-S1`），随机数据 | `fua` | CAV，2361 rpm（`--speed 5540`） | 0.54–0.56°（38–39 µs） | `geo` 跑通，恒定轨距 rms 0.176°，chi2/dof 0.90。和 Lakida0 用先锋 DVR-S21 测的同 MID、同内圈编码的盘相差约 0.05° rms（峰峰 0.17°）。用户看到细微曲折后手调参数，刻出的径向线更直（目测）；手调结果和 `geo` 相差约 0.08° rms，小于测量不确定度 | dhao2001，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-19438546) |
 | HL-DT-ST GU70N（LS20） | USB 转 SATA，外加 12V 供电 / Windows 11 | 换过标签的 Ritek DVD+R（MID `RITEK/F16/1`，内圈 `VR5F16-01294`），随机数据 | `fua` | CAV，约 2293 rpm（不加 `--speed` 和默认 `geo` 相同） | 0.58–0.85°（42–62 µs） | `geo` 22 级跑通，25.7–54.3 mm，rms 0.22°，chi2/dof 1.15，不确定度 0.16°。预设导入 DIS 后刻图成功，DIS 用 4x | LTVA1，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-19461627) |
 | TSSTcorp CDDVDW SN-208FB（CH00） | Windows，接口未报告 | 铼德 e 时代 DVD-R（MID `RITEKF1`，PW104），用另一台光驱写的随机数据 | `fua` | CAV，约 2351 rpm（`--speed 5540`） | 0.48–0.58° | `geo` 22 级跑通，rms 0.097°，chi2/dof 0.27；请求 8x 时 0.129°、0.49，两次相差约 0.03° rms。和本仓库 GH70N 的 Ritek F1 相差约 0.05° rms（峰峰 0.17°）。同一种盘刻普通数据多次成功，最高 8x（用户反馈），但刻图案失败：RITEKF1 用 DIS 流式和 ISO 刻了四张，约 0.3 MB 处失败；RiDATA 4x 约 284 MiB、另一种 DVD 4x 约 270 MB 处失败（`0xC0AA0301`）。其中 RiDATA 和那种 DVD 在先锋上能刻 | Lakida0，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-19435910) |
+| HL-DT-ST BD-RE BU40N（1.05） | Linux，SG_IO（不用 root） | Verbatim 4.7 GB 16x DVD+R（MID `MCC/004/0`，2295104 扇区） | 未报告 | CAV，2380 rpm（`--speed 5540`）；默认速度噪声大 | 约 0.12°（5.5 µs） | `geo` 可读范围 25.64–54.255 mm，恒定轨距 rms 0.329°，chi2/dof 3.14，检查点漂移最多 −0.175°。`tools/geo_polyfit.py` 二次修正（峰峰 1.32°）后 `disexport`，测量范围内和实测最多差 0.004°，外推到 24–58 mm 最多差 1.24°。预设直接用 DIS 1.6.0 Linux CLI 出图，growisofs 默认速度（约 5–8x）刻：十字线扫描四臂弯曲 −0.9°、+0.4°、+0.5°、−1.9°，没有约 116° 的一个 ECC 块扭转；照片也对。之前按教科书值（24/58 mm、恒定轨距）刻的盘看不出图 | AmmarkoV，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-19864687) |
+| LG BH10LS30 | Windows，接口未报告 | Ritek BD-R 12x；Ritek DVD+R 16x | 未报告 | CAV（4x） | 未报告 | BD-R 上 `geo` 和 `disexport` 跑通，用预设在 DIS 刻精细标定图：8x 时 DIS 刻录失败（盘没写坏），同一张盘 4x 刻成，标定线和直线对得上（用户反馈，无量化图像误差）。`--split` 测量镜像和 RayInk 生成的镜像 8x 都能刻。DVD+R 4x CAV 标定精度相同 | LTVA1，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-20157099) |
+| hp DVDWBD TS-LB23L（0600） | USB / Windows 11 | RITEKF1 DVD-R，4x IMAPI 刻的随机数据（2295104 扇区） | `plain`（普通读和 FUA 都约两圈，FUA 没有收益） | CAV：默认约 3600 rpm，`--speed 5540` 约 2380 rpm。光驱自报 `pure_cav=false`，实测内外周期比 1.00002–1.0049 | 相位 0.12–0.41°（8–23 µs）；区间周期 3.8–8.9°，被偶发 144–185 ms 的慢读拉高 | `geo` 25 级，24.49–57.71 mm，三次轨距 rms 0.084°，chi2/dof 0.20，不确定度 0.121°，轨距几乎恒定；检查点复读漂移不超过 0.047°。预设（2297888 扇区）刻了网格盘和成品图，目视径向线基本直。区间周期抖动大，但相位和 `geo` 都正常，不能只凭它判光驱不能用 | Baizinico，[#107](https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio/discussions/107#discussioncomment-20264365) |
+| Lite-On iHAS122（ZL0C） | Linux Lite 7.6（内核 6.8） | Verbatim DVD+RW（`MKM/A02/0`）；Maxell DVD-R（`CMC MAG. AM3`）；Maxell CD-RW（ATIP 97:10:00） | 未报告 | DVD：`--speed 11080`（约 4750 rpm）和 22160 是 CAV，更低的档是 CLV。CD-RW：1411（8x）是 CLV，2822（3438 rpm）和 4234 是 CAV | DVD+RW 0.6–0.7°；AM3 0.35–0.8°；CD-RW 0.25–0.76° | `geo` 都用 CAV 档：DVD+RW 24.49–57.56 mm，rms 0.47°，chi2/dof 5.8，轨距修正后 0.10°；AM3 24.49–57.47 mm，rms 0.53°，chi2/dof 6.6，修正后 0.19°；CD-RW 25.68–57.61 mm，rms 0.45°，修正后 0.18°，但 38.98–39.57 和 49.38–49.85 mm 两条带每次都测不到（两张盘、各种速度、重新生成随机数据都一样），插值跨过后图上看不出。DVD 用 growisofs、CD 用 cdrdao（Mode 2 Form 1 toc）刻 | nikolavel04，[disc-probe #67](https://github.com/Ashley-QwQ/disc-probe/issues/67) |
 
 </details>
 
@@ -404,10 +418,10 @@ Linux 支持最初由 bczhc 移植（[bczhc/disc-probe](https://github.com/bczhc
 - 引导控制台：`python -m discprobe menu` 打开全屏步骤界面，不带参数运行 `python -m discprobe` 也是它。打开时先播放和 `guide` 一样的光盘动画，命令运行时的进度动画和等待小游戏也没有改动。上下键选步骤，Enter 看详情，`r` 运行，`e` 改命令行，`c` 复制，`:` 搜索全部命令，`?` 看按键；图片步骤是一个表单，可以把图片拖进窗口，Tab 补全路径。它只用 Python 自带的功能，没有新依赖；终端不支持按键时退回编号菜单，管道和 `DISCPROBE_PLAIN=1` 下只打印文字步骤。
 - 下一步跑什么：`guide` 列出做过的步骤并打印下一条命令，不碰光驱。不带参数运行 `python -m discprobe` 会打开引导控制台（`menu`）；在管道和脚本里仍是原来的提示输出。有了图片镜像后，它还会讲怎么看盘和看到不同结果该怎么办。`info`、`timing`、`geo`、`random`、`image`、`disexport` 跑完也会打印下一步，`timing`、`geo`、`random`、`image` 还会在前面列出进度。`timing` 还会给判定：不是 CAV 就换速度，抖动大于约 2° 建议换个速度，大于约 5° 说明这台光驱很可能不适合（这两个门槛来自实践报告表，不是严格界限）。
 - 盘符：`list` 列出光驱。在终端里可以不写 `--drive`，只有一台就直接用，有多台就问你。
-- 结果路径：`--geo` 还接受结果文件夹、`latest` 和 `pick`（手动选）。`results --pick` 按盘和光驱分组，再按精度或日期排序。`latest` 会跳过模拟驱动器的结果和中途停下的结果。现在的结果会标明自己提前停止了；之前版本留下的结果只能按少于 8 级或 χ²/dof 超过 25 判断，8 级以上中途停下的分辨不出来。`results geo` 列出做过的测量，`results geo --latest` 只打印一行路径，方便写脚本。
+- 结果路径：`--geo` 还接受结果文件夹、`latest` 和 `pick`（手动选）。`results --pick` 按盘和光驱分组，再按精度或日期排序。`latest` 会跳过模拟驱动器的结果和中途停下的结果。如果更新的测量没做完角度修正或没通过检查，`--geo latest` 会停下来，提示你重测或指定结果文件夹。现在的结果会标明自己提前停止了；之前版本留下的结果只能按少于 8 级或 χ²/dof 超过 25 判断，8 级以上中途停下的分辨不出来。`results geo` 列出做过的测量，`results geo --latest` 只打印一行路径，方便写脚本。
 - `--sectors` 有三个意思：`timing`、`geo` 里是每次读几个扇区，`16` 读一个完整的 DVD ECC 块；`random` 里是刻多少；`disexport` 里是盘的容量，DiscImageStudio 里也填同一个数。`info` 会打印建议值和来源，以空白盘上的为准。
 - `--speed` 可以写 kB/s，也可以写倍速，如 `4x`（按 `--media` 的 1x 换算）。DVD：`2.4x` = 3324，`4x` = 5540（`geo` 默认），`8x` = 11080。CD：`8x` = 1411（默认），`16x` = 2822，`24x` = 4234。低速通常噪声更小，但不是每台光驱都会换档，要看 `timing` 打印的转速。
-- `--ranges` 接受扇区范围 `a-b,c-d`，默认的已刻录区 3–85% 适合大多数盘。`geo` 总在同一处停下，或者外圈有换速跳变时，把那段排除。最后一个扇区看 `info`。
+- `--ranges` 接受扇区范围 `a-b,c-d`，默认的已刻录区 1–98% 适合大多数盘。`geo` 总在同一处停下，或者外圈有换速跳变时，把那段排除。最后一个扇区看 `info`。
 - CD 和 DVD：步骤相同，每条命令加 `--media cd`。终端里如果盘是 CD、命令却是 DVD 设置，会先问要不要加；托盘是空的也会直接说。
 - 中途出事：测量时开仓、盘被取出或换过，`timing` 和 `geo` 会立刻停下并说明原因，退出码 1。已测的部分会保留并标明提前停止，`--geo latest` 不会用它。写镜像被中断时，没写完的文件会被删除；如果是关窗口这种来不及清理的情况，`guide` 也不会把它当成写好了。
 - Tab 补全：`python -m discprobe completion install` 支持 PowerShell、bash 和 zsh。它在主目录写一个脚本，并在 shell 的启动文件里加一行，`completion uninstall` 会把两者都删掉。当前窗口要新开或运行它打印的那一行才生效。在 PowerShell 上，`discprobe` 这一行按 Tab 会弹出列表，其他命令的 Tab 不变。按 Tab 不启动 Python，所以更新后要再装一次。
@@ -443,21 +457,22 @@ Windows Terminal、Ghostty、WezTerm、kitty 和 Claude 桌面应用的终端会
 
 我们自己刻图只在 GH70N 上做过，其他光驱的结果来自计时对比和少数用户的刻盘。
 
-CD 的沿轨道常数要靠网格盘来定，206 帧只对 GH70N 加 IMAPI 刻录、READ(12) 读取这条路径成立。CMC CD-R 在约 33 mm 处还有约 0.4° 的落差，可能是刻录时的接缝，正在核对。
+数据 CD 的沿轨偏移可以拍标靶盘来测，也可以用网格盘测。206 帧只对 GH70N 加 IMAPI 刻录、READ(12) 读取这条路径成立。CMC CD-R 在约 33 mm 处还有约 0.4° 的落差，可能是刻录时的接缝，正在核对。
 
-`geo` 对 DVD 和 CD 走角度梯子；蓝光被驱动以恒定线速度读取，用 `geo --media bd --bd-zones 25` 改量转一圈的时间，再用 `disexport` 写成 DiscImageStudio 的蓝光预设。
+`geo` 对 DVD 和 CD 走角度梯子；蓝光常被光驱以恒定线速度（CLV）读取，`geo --media bd --bd-zones 25` 会改量转一圈的时间。这样只能得到半径，角度可能差 100 圈以上，不能直接刻图；先把 `--speed` 提到 17980（4x）试试，读成恒定转速（CAV）后再用 `disexport` 写成 DiscImageStudio 的蓝光预设。
 
 **蓝光这条路线是实验性的：它给的是螺旋的「形状」，不是「尺度」。** 计时能把曲率、容量、线速度测准，但轨距仍是 0.3200 µm 的先验，内径又挂着一个拟合看不见的计时偏置（1.43 µm/µs），所以最后那个比例必须靠一张校准盘从盘上定下来，**不能直接拿计时预设去刻图案**。实测过一次：同一张 BD-R，计时预设与 burn-verified 预设的半径在盘缘只差 4 µm，角度却差 106 圈，刻出来是十几条臂的螺旋。局限、三条判据与实测表见[使用手册](docs/MANUAL.md)与 [`docs/research/BD_CLV_GEOMETRY_SOLVER.md`](docs/research/BD_CLV_GEOMETRY_SOLVER.md)。
 
 ## 安全
 
-光驱部分只发送读类命令。[`discprobe/scsi.py`](discprobe/scsi.py) 里有一份白名单，白名单之外的操作码在到达设备前就被拒绝，self-test 会验证 WRITE、CLOSE TRACK、FORMAT UNIT 确实被拒。唯一会改变驱动器状态的命令是 `SET CD SPEED`，只在你传 `--speed` 或 `--cav` 时才发送。程序本身不刻录：Windows 上由系统自带的刻录功能完成，只有 [`tools/burn_imapi.ps1`](tools/burn_imapi.ps1) 加 `-Burn` 时才会写盘；Linux 上由你自己运行的刻录工具完成。
+测量路径只放行 [SCSI 白名单](discprobe/scsi.py) 中的命令，包括调整读取速度。刻录和擦除有独立的写盘路径。运行 `burn` 需要明确给出 `--yes-write`，网页上需先确认刻录。Linux 所需刻录工具见[安装说明](INSTALL-linux.md)。
 
 ## 文档
 
 | 文档 | 内容 |
 |---|---|
 | [自动标定图解与推导](docs/AUTO_CALIBRATION_EXPLAINED.md) | 从读取时间到盘面角度：周期、整圈消歧、几何拟合与选点，以及数学证明的条件和实盘证据 |
+| [两阶段标定原理](docs/algorithm/zh/overview.md) | 怎么用读取计时测螺旋、用照片校准偏移，以及哪些修正会用在成品上 |
 | [使用手册](docs/MANUAL.md) | 每个命令的原理、参数、输出和自检结果，包括辐条盘、纹理环盘、多假设标定盘和 CD |
 | [知识汇总](docs/KNOWLEDGE.md) | 方法原理、硬件实测、踩过的坑和结论 |
 | [CD 物理模型](docs/CD_PHYSICAL_MODEL.md) | CD 的实现和时序假设 |
@@ -486,6 +501,8 @@ CD 的沿轨道常数要靠网格盘来定，206 帧只对 GH70N 加 IMAPI 刻�
 ## 许可
 
 Copyright (C) 2026 Ashley-QwQ
+
+可选的 DVD 灯下布景改写自 Discratcher 的盘面渲染器，Copyright (C) 2026 Yigu Wang，按 GPL-3.0-or-later 发布。来源和改写范围见 [NOTICE](NOTICE)。
 
 本程序是自由软件：你可以按照自由软件基金会发布的 GNU 通用公共许可证（第 3 版，或任何更新的版本）重新发布和修改它。发布本程序是希望它有用，但不提供任何担保，包括适销性或特定用途适用性的隐含担保。详见 [LICENSE](LICENSE)。SPDX：`GPL-3.0-or-later`。
 

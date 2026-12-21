@@ -43,12 +43,19 @@ def clean(value, root):
     text = re.sub(r'[A-Za-z]:[\\/][^\r\n"\'<>]*', '<outside-run>', text)
     return re.sub(r'(?<![\w:>])/(?=[^\s])[^\r\n"\'<>;,]*', '<outside-run>', text)
 
+USER_STOP = 'stopped with Ctrl+C'
+
 
 def advice(reason):
     from .mmc import NO_DISC, NOT_RECOGNISED, TRAY_OPEN, LOADING
+    if reason == USER_STOP:
+        return ('You stopped this run; what it measured is kept in its folder. Run the same command again '
+                'when you are ready. No new burn is needed for this stop.')
     if any(words in reason for words in (NO_DISC, TRAY_OPEN, NOT_RECOGNISED, LOADING)):
         return ('Put the disc in and close the tray, or wait until it has finished loading, '
                 'then run the same command again. No new burn is needed for this stop.')
+    if 'Add --media cd' in reason:
+        return 'Keep this disc in the drive and run the command again with the disc type named above. No new burn is needed.'
     text = reason.lower()
     if 'cache' in text or 'host' in text or 'fake' in text:
         return ('Reuse this disc. Compare FUA or cache eviction with timing; a host timer period is not CLV. '

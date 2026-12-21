@@ -62,7 +62,7 @@ function draw(input, { zh, head = null, unread = false, sectors = null }) {
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" class="chart calchart" viewBox="0 0 560 220" width="100%" role="img" aria-label="${description}">
 <style>
 svg.chart.calchart { display: block; height: auto; color: var(--ink); }
-svg.chart.calchart text { fill: var(--ink-3); font-size: 12px; }
+svg.chart.calchart text { fill: var(--ink-3-text); font-size: 12px; }
 svg.chart.calchart .cc-number, svg.chart.calchart .cc-unit { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 svg.chart.calchart .cc-axis, svg.chart.calchart .cc-fit, svg.chart.calchart .cc-head { stroke: var(--ink); stroke-width: 1; stroke-opacity: .7; fill: none; }
 svg.chart.calchart .cc-tick, svg.chart.calchart .cc-error, svg.chart.calchart .cc-hatch { stroke: var(--ink); stroke-width: .75; stroke-opacity: .4; fill: none; }

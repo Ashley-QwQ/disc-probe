@@ -1,0 +1,7 @@
+disc-probe
+
+The optional DVD lamp stages in discprobe/web/home/design/lamp-stage.mjs
+contain portions adapted from Discratcher, Copyright (C) 2026 Yigu Wang,
+GPL-3.0-or-later. The source is src/discRenderer.ts at revision c1227b8.
+The Canvas 2D adaptation draws the substrate, mirror band and exposed grooves
+outside the work's predicted colours. See LICENSE.

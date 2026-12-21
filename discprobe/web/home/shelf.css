@@ -30,7 +30,7 @@
   max-height: min(26vh, 232px);
   overflow-y: auto;
   border: 1px solid var(--rule-strong);
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 .shelf-list li + li { border-top: 1px solid var(--rule); }
 .shelf-batch {
@@ -77,11 +77,11 @@
   overflow-wrap: anywhere;
 }
 .batch-copy .mid, .batch-source { margin: 8px 0 0; font: 14px/1.5 var(--mono); color: var(--ink-2); }
-.batch-copy .in-drive { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; color: var(--copper); }
+.batch-copy .in-drive { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; color: var(--copper-text); }
 .batch-copy .rule { height: 1px; background: var(--rule-strong); margin: 14px 0 12px; }
 .batch-copy .status { display: flex; align-items: start; gap: 8px; font-weight: 700; font-size: 18px; line-height: 1.35; }
 .batch-copy .status .icon { flex: none; }
-.batch-copy .status:is([data-s="narrow"], [data-s="incomplete"], [data-s="photo"]) { color: var(--copper); }
+.batch-copy .status:is([data-s="narrow"], [data-s="incomplete"], [data-s="photo"]) { color: var(--copper-text); }
 .batch-copy .why { margin: 6px 0 0 28px; color: var(--ink-2); font-size: 16px; text-wrap: pretty; }
 .library-more { margin-top: 16px; }
 .library-more summary { color: var(--ink-2); cursor: pointer; width: fit-content; }
@@ -95,7 +95,7 @@
 .library-actions .btn:disabled { opacity: .48; cursor: default; background: transparent; }
 .library-actions:has(> :not([hidden], :empty)), .library-actions:has(> button:not([hidden])) { margin-top: 12px; }
 .batch-rename { margin-top: 12px; }
-.batch-rename input { display: block; width: 100%; padding: 8px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 4px; }
+.batch-rename input { display: block; width: 100%; padding: 8px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
 #library-feedback { margin: 0; color: var(--ink-2); }
 .shelf-main [hidden] { display: none; }
 
@@ -129,6 +129,8 @@
 }
 
 @media (max-width: 620px) {
+  :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > .back { flex: none; gap: 4px;
+    padding-inline: 8px; margin-left: -8px; white-space: nowrap; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools { margin-right: 0; gap: 0; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools #library { display: none; }
   :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .tools .btn-icon { width: 38px; }

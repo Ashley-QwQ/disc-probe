@@ -1,91 +1,55 @@
 {
  "format": "dp-fax-news",
  "version": 1,
- "date": "2026-11-22",
+ "date": "2026-12-21",
  "release": {
-  "version": "1.0.0.0-alpha",
-  "date": "2026-11-22",
+  "version": "1.0.1",
+  "date": "2026-12-21",
   "headline": {
-   "zh": "首个公开测试版今天发布",
-   "en": "The first public test build is out today"
+   "zh": "1.0.1：第一个带图形界面的正式版",
+   "en": "1.0.1: the first full release with a graphical interface"
   },
   "summary": {
-   "zh": "量盘、作画、刻录一条路走通；彩色图可以直接刻，手机拍照校准已经用真手机测通。Windows 和 Linux 都有免安装包。",
-   "en": "Measure, draw and burn in one path; a colour picture can go straight onto a disc, and photo calibration with a phone has been tried on a real phone. Portable packages for Windows and Linux."
+   "zh": "不用再敲命令。解压后双击就能打开，测盘、画图、拍照校准、刻录都在界面里一步步做完。上一个正式版 0.1.2.1 只有命令行。这一版读照片和生成镜像也快了很多，新手引导重写过。彩色只在 RITEK F1 DVD-R 配 GH70N 上实刻验证过，灯下视图的颜色只供预览。",
+   "en": "No more typing commands. Unpack, double-click, and measure, draw, calibrate with photos and burn step by step in the interface. The last full release, 0.1.2.1, only had a command line. Reading photos and making burn images are also much faster, and the start guide is new. Colour has only been verified on RITEK F1 DVD-R with a GH70N. Colours in the lamp view are previews."
   },
-  "url": "https://github.com/Ashley-QwQ/disc-probe/releases/tag/v1.0.0.0-alpha"
+  "url": "https://github.com/Ashley-QwQ/disc-probe/releases/latest"
  },
  "changelog": [
   {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-22",
+   "version": "1.0.1",
+   "date": "2026-12-21",
    "title": {
-    "zh": "彩色图直接刻",
-    "en": "A colour picture, straight onto a disc"
+    "zh": "读照片、生成镜像快多了",
+    "en": "Photos and burn images take far less time"
    },
    "story": {
-    "zh": "本报讯　导入一张彩色图，选好手机型号和拍摄高度，程序逐格挑纹理，先给预测图看，点头才出镜像。新作品默认在 12 点放一个方向箭头，拍照时对准纸上的箭头。实盘通常没有预测图鲜艳。",
-    "en": "Our correspondent reports: import a colour picture, choose your phone and shooting height, and the program picks a texture for each cell, shows a predicted image first, and makes the ISO only when you agree. New works get a direction arrow at 12 o'clock to line up with the sheet. Real discs usually look less vivid than the preview."
+    "zh": "在我们的电脑上，读三张校准照片从 34 秒降到 13 秒，生成 CD 标靶盘的镜像从 82 秒降到 19 秒。读照片用几个核可以自己选。连着两张读不出来就会先停下，告诉你该怎么重拍。用光驱测盘要多久没有变，那是盘在转的时间。",
+    "en": "On our computer, reading three calibration photos went from 34 to 13 seconds, and making the CD target-disc image from 82 to 19. You can choose how many cores photo reading uses. After two photos it cannot read, it stops and tells you how to retake them. Measuring a disc takes as long as before: that is the disc turning."
    }
   },
   {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-22",
+   "version": "1.0.1",
+   "date": "2026-12-21",
    "title": {
-    "zh": "手机拍照校准，真手机测通",
-    "en": "Photo calibration with a phone, tried on a real one"
+    "zh": "前三张盘各做什么，一屏看完",
+    "en": "What your first three discs are for, on one screen"
    },
    "story": {
-    "zh": "本报讯　扫码就能用手机拍照直传电脑。打开闪光灯（设成“开”），背对吸顶灯，盘朝自己转 20–30°。读不出时可以手动套圈、认箭头。检查盘要刻完接着拍，隔开补拍的用不上。",
-    "en": "Scan the code and the phone sends its photos straight to the computer. Flash on (set to On), back to the ceiling light, disc turned 20–30° towards you. If reading fails, fit the circle and point out the arrow by hand. Photograph a check disc right after burning it; photos taken later are not used."
+    "zh": "新手引导重写了：第一张测量，第二张是检查盘，拍照看偏了多少，第三张刻成品。页面会标出你做到了哪一张，拍照怎么拿盘也有对错对照图。各页的啰嗦说明删掉了一大批。",
+    "en": "The start guide is rewritten. Disc one is for measuring, disc two is a check disc you photograph to see how far off it is, and disc three is your picture. It marks how far you have got, and shows right and wrong ways to hold the disc for a photo. A lot of wordy help text is gone from every page."
    }
   },
   {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-22",
+   "version": "1.0.1",
+   "date": "2026-12-21",
    "title": {
-    "zh": "盘库能删能找回，Linux 一键启动",
-    "en": "A library you can tidy, and one-click start on Linux"
+    "zh": "弯得厉害的盘，照片也能帮上忙",
+    "en": "Photos can now help with a badly bent spiral"
    },
    "story": {
-    "zh": "本报讯　批次和作品可以删，先进回收站，还能找回来。Linux 也有了一键启动的免安装包，自带 Python；Linux 上读盘刻盘还没在真光驱上测过，欢迎来信。",
-    "en": "Batches and works can be deleted; they go to a recycle bin first and can be restored. Linux gets a portable package with its own Python and a one-click start; reading and burning on Linux are not yet tried on a real drive, and letters are welcome."
-   }
-  },
-  {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-17",
-   "title": {
-    "zh": "编辑器：颜色单独一页",
-    "en": "Editor: colour gets its own page"
-   },
-   "story": {
-    "zh": "本报讯　影调和颜色分成两页。选好手机和拍摄高度后，色板铺满整栏，当前颜色和“填充”按钮一直停在顶上，翻到哪里都能点。左边的长说明收进了“说明”里，要看再点开。",
-    "en": "Our correspondent reports: tone and colour now sit on two pages. Once the phone and height are chosen, the swatches fill the column, and the current colour and the Fill button stay at the top however far you scroll. The long notes on the left fold away under About."
-   }
-  },
-  {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-16",
-   "title": {
-    "zh": "选盘时，社区测过的会提一句",
-    "en": "Choosing a disc: a word if the community measured it"
-   },
-   "story": {
-    "zh": "本报讯　这批盘要是有人在 DIS 社区测过，选盘那一步会提示来源和测量范围。这只是提示：不是 DP 测的，这批盘还要自己确认。",
-    "en": "If someone in the DIS community has measured this batch, the disc step says so, with the source and the measured range. It is a hint only: not measured by DP, and your batch still needs confirming."
-   }
-  },
-  {
-   "version": "1.0.0.0-alpha",
-   "date": "2026-11-15",
-   "title": {
-    "zh": "一张盘，图和文件一起刻",
-    "en": "One disc, a picture and files together"
-   },
-   "story": {
-    "zh": "本报讯　DVD 上画图用不到的地方，现在可以放文件，任何电脑都能直接读。可擦写盘也能先擦掉再重刻；刻到一半想停，要滑动确认，倒数三秒才放行。",
-    "en": "On a DVD, the space the picture does not use can now hold files that any computer reads. A rewritable disc can be erased and burned again, and stopping a burn halfway takes a slide and a three-second countdown."
+    "zh": "有的盘图案会在一圈里拐弯，重拍多少次都读不过。现在程序会直接说是这种情况，还能从照片里读出弯曲，做成修正给你选用。读不出的照片可以单独删掉，加新照片时不用全部重读。",
+    "en": "On some discs the pattern bends inside a ring, and no amount of retaking helps. The program now says so, reads the bend from your photos and offers a correction you can choose to use. You can remove single photos, and adding new ones no longer means reading them all again."
    }
   }
  ],
@@ -247,8 +211,8 @@
    "en": "This fax only receives. It says it is a good listener."
   },
   {
-   "zh": "刻坏的盘也有用：可以当杯垫，还能顺便看彩虹。",
-   "en": "A failed burn still has uses: a coaster with a rainbow."
+   "zh": "光驱说它今天一张盘也没读。托盘说，你倒是先让我关上啊。",
+   "en": "The drive said it hadn’t read a single disc all day. The tray said you could start by closing me."
   }
  ],
  "coming": [
@@ -258,8 +222,8 @@
     "en": "Colour that holds in your hand"
    },
    "note": {
-    "zh": "色板换成新纹理库，优先选斜一点也不变色的纹理。",
-    "en": "The palette moves to the new texture library, preferring textures that keep their colour when tilted."
+    "zh": "继续用试刻筛选纹理，看看哪些颜色斜着拿也能看清。",
+    "en": "Keep testing textures on disc to see which colours stay visible when you tilt it."
    }
   },
   {

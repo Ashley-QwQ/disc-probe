@@ -411,7 +411,7 @@ def test_image_work_cli_completion(store, tmp_path, monkeypatch, capsys):
     ident = store.new("出图")["id"]
     iso = tmp_path / "中文 ISO.iso"
     fit = dict(u=180000, v=5.5, bit_nm_assumed=133.3)
-    monkeypatch.setattr(cli, "_geo_fit", lambda *a: fit)
+    monkeypatch.setattr(cli, "_geo_fit", lambda *a, **kw: fit)
     for name in ("_require_fit_media", "_refuse_audio_fit", "_warn_other_run", "_image_ready"):
         monkeypatch.setattr(cli, name, lambda *a: None)
     monkeypatch.setattr(imagedisc, "grid_design", lambda **kw: np.zeros((32, 32), bool))
@@ -455,7 +455,7 @@ def test_burn_work_success_failure_and_web_argv(store, tmp_path, monkeypatch):
     assert len(store.show(ident)["discs"]) == 1
     payload = dict(action="burn", drive="TEST:", work=ident, args=dict(iso="iso/mock.iso", disc_code="锦鲤 1"))
     argv, drive = webui.command(payload, tmp_path.resolve(), [dict(id="TEST:")])
-    assert argv[argv.index("--work") + 1] == ident and argv[argv.index("--disc-code") + 1] == "锦鲤 1"
+    assert argv[argv.index("--work") + 1] == ident and "--disc-code=锦鲤 1" in argv
     with pytest.raises(webui.APIError):
         webui.command({**payload, "work": "../escape"}, tmp_path.resolve(), [dict(id="TEST:")])
     assert "works" in api.version_payload()["capabilities"]
@@ -596,3 +596,13 @@ def test_list_skips_a_folder_left_without_work_json(store):
     orphan = store.root / "w-20261119-000045-0b0c"
     (orphan / "assets").mkdir(parents=True)
     assert [w["id"] for w in store.list()] == [made["id"]]
+
+
+def test_streamed_burn_links_without_an_iso(store, tmp_path):
+    """A synth image burned from its stream plan has no ISO; the record takes the plan's hash."""
+    work = store.new("流式", raw=raw_design())
+    iso = tmp_path / "SYNTH-X.iso"
+    (tmp_path / "SYNTH-X.iso.stream.json").write_text(json.dumps({"stream_sha256": "ab" * 32}), encoding="utf-8")
+    store.link(work["id"], iso, kind="burn", drive="TEST:", speed=8, disc_code="5-18")
+    record = store.show(work["id"])["discs"][-1]
+    assert record["iso_sha256"] == "ab" * 32 and record["streamed"] is True and not iso.exists()

@@ -1,6 +1,8 @@
 /* Original CSS. Interaction studies after ObsidianUI flip-text / text-stream,
    status-bars and active-sessions, MIT; see LICENSE.obsidianui.txt.
    Rewamp is a behaviour reference only; no Rewamp CSS is used. */
+@import url("./style-tokens.css");
+
 .kit-status, .kit-devices, .kit-slide, .kit-ring-button {
   color: var(--ink);
   font-family: var(--font);
@@ -45,7 +47,7 @@
 .kit-device-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font-weight: 600; }
 .kit-device-current, .kit-device-meta { color: var(--ink-2); font-size: .875rem; font-weight: 400; }
 .kit-device-meta { margin: 4px 0 0; }
-.kit-device-error { margin: 6px 0 0; color: var(--copper); font-weight: 600; }
+.kit-device-error { margin: 6px 0 0; color: var(--copper-text, var(--copper)); font-weight: 600; }
 .kit-device-empty { margin: 8px 0; color: var(--ink-2); }
 .kit-text-button, .kit-ring-button, .kit-preview button {
   font: inherit; color: var(--ink); min-height: 44px; border-radius: 4px;
@@ -130,3 +132,6 @@
   .kit-preview-theme + .kit-preview-theme { border-left: 0; border-top: 1px solid var(--rule-strong); }
   .kit-preview-theme, .kit-preview-header { padding: 24px 20px; }
 }
+.dp-error-detail > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-error-toast].on { pointer-events: auto; max-height: 45vh; overflow: auto; }
+[data-error-toast] a { color: inherit; }

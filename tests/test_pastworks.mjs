@@ -48,7 +48,9 @@ assert.ok(speed(.9) < speed(.75), 'braking slows the fall');
 assert.ok(Math.abs(speed(2 / 3 - h) - speed(2 / 3 + h)) < .001, 'velocity continuous at brake');
 assert.ok(speed(0) < .0001 && speed(1) < .0001, 'starts and ends at rest');
 const first = transitionTiming(0), second = transitionTiming(1);
-assert.deepEqual(first, { push: 400, fall: 1000, brake: 500, total: 1900 });
+// one scene rhythm for every visit, the first included (design review 18: scenes stay within 650 ms)
+assert.deepEqual(first, { push: 120, fall: 320, brake: 160, total: 600 });
+assert.ok(first.total >= 300 && first.total <= 650, 'past works open within the scene budget');
 assert.deepEqual(second, { push: 120, fall: 320, brake: 160, total: 600 });
 assert.deepEqual(transitionTiming(200), second);
 assert.equal(transitionTiming(0, true).total, 0);

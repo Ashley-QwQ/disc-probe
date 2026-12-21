@@ -880,6 +880,7 @@ def geo_status(ladder, dev: ProgressDevice):
     Retry/settle reads consume time but do not advance completed work.
     """
     rate = _Rate()
+    shown = [0.0]
 
     def status():
         rungs = len(ladder.targets)
@@ -898,8 +899,14 @@ def geo_status(ladder, dev: ProgressDevice):
             stage = f"rung {min(rungs + 1, ladder.max_targets)}/{ladder.max_targets}"
         if ladder.progress_finished:
             return 1.0, "geometry complete", 0.0
-        # A final measurement still has to be accepted, fitted and checked.
-        return min(done / total, 0.999), stage, rate.left(done, total)
+        # A final measurement still has to be accepted, fitted and checked. A later round of dense probes adds
+        # its reads to the total when it is planned; the bar then waits rather than moving back.
+        shown[0] = max(shown[0], min(done / total, 0.999))
+        left = rate.left(done, total)
+        deadline = getattr(ladder, 'correction_deadline', None)
+        if deadline is not None and left is not None:
+            left = min(left, max(0., deadline - time.monotonic()))
+        return shown[0], stage, left
     def location():
         lba = getattr(dev, "event_lba", None)
         if lba is None:
@@ -990,8 +997,13 @@ def _whole_or_gone(path: str):
         _remove(marker)
 
 
+def stage(label: str, fraction: float) -> None:
+    """Announce a named milestone on the optional job event stream."""
+    event("progress", stage=label, fraction=fraction)
+
+
 @contextlib.contextmanager
-def writing(path: str, sectors: int, *, writer_owns_output=False):
+def writing(path: str, sectors: int, *, writer_owns_output=False, progress_span=None):
     """`log` for the ISO writers. At a terminal their percentage lines become a progress line.
 
     The writers report only every 10 or 20 %, so between reports the bar follows the file's real
@@ -999,13 +1011,13 @@ def writing(path: str, sectors: int, *, writer_owns_output=False):
     """
     with contextlib.nullcontext() if writer_owns_output else _whole_or_gone(path):
         if not term().interactive:
-            yield _report_lines() if os.environ.get("DISCPROBE_EVENTS") else print
+            yield _report_lines(progress_span) if events_enabled() else print
             return
         with _writing_line(path, sectors) as log:
             yield log
 
 
-def _report_lines():
+def _report_lines(progress_span=None):
     """The writers' log for the web UI: each percentage report (asked for every 1 %) is a progress event; the
     printed lines stay as a pipe always had them, one per 20 %."""
     shown = [-1.0]
@@ -1016,7 +1028,8 @@ def _report_lines():
             print(message, flush=True)
             return
         fraction = float(match.group(1)) / 100
-        event("progress", fraction=round(fraction, 4), stage="writing the image")
+        start, end = progress_span or (0., 1.)
+        stage("writing the image", round(start + fraction * (end - start), 4))
         if fraction >= 0.999 or fraction - shown[0] >= 0.2 - 1e-9 or shown[0] < 0:
             shown[0] = fraction
             print(message, flush=True)

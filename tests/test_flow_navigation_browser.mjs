@@ -63,6 +63,8 @@ try {
     localStorage.setItem('dp-lang','zh');localStorage.setItem('dp-motion','off');localStorage.setItem('dp-sound','off');
     const nativeFetch=fetch; window.fetch=(path,...args)=>{
       if(String(path)==='/api/version'&&sessionStorage.getItem('nav-offline'))return Promise.reject(Error('test offline'));
+      const pretend=sessionStorage.getItem('nav-state');
+      if(pretend&&String(path).startsWith('/api/state'))return Promise.resolve(new Response(pretend,{headers:{'content-type':'application/json'}}));
       return nativeFetch(path,...args);
     };`});
   const home='http://127.0.0.1:'+ports.dp+'/home/?mock';
@@ -79,15 +81,25 @@ try {
   await pause(400);
   assert.deepEqual(await evaluate('navErrors'), []);
   await until('!!document.querySelector("#lobby-guide button")');
-  await evaluate('document.querySelector("#lobby-guide button").click()');
+  const key = async (name, modifiers = 0) => {for (const type of ['keyDown','keyUp']) await cdp('Input.dispatchKeyEvent',{type,key:name,code:name,windowsVirtualKeyCode:{Tab:9,Escape:27}[name],modifiers});};
+  const focused = selector => evaluate(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`);
+  // The guide: three discs on one screen, in both languages and themes; the reading links go to the right pages.
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+  await evaluate('document.querySelector("#lobby-guide button").focus();document.querySelector("#lobby-guide button").click()');
+  assert(await focused('#sg-title'));
   for (const lang of ['zh','en']) {
     await evaluate(`if (document.documentElement.dataset.lang !== '${lang}') document.getElementById('lang').click()`);
-    // The newcomer guide (.sg-first) now comes first; the theory page is the next learn link.
-    const theory = `document.querySelector('.sg-learn:not(.sg-first)')`, first = `document.querySelector('.sg-learn.sg-first')`;
+    const theory = `document.querySelector('.sg-more [href*="how-disc-images-work"]')`, first = `document.querySelector('.sg-more [href*="first-colour-disc"]')`;
     await until(`${theory}?.textContent === '${lang === 'zh' ? '光盘怎么变成图' : 'How a disc becomes a picture'}' && ${first}?.textContent === '${lang === 'zh' ? '刻一张你喜欢的角色盘' : 'Burn a disc of a character you love'}'`);
+    await until('!document.querySelector(".startguide [data-act=go]").disabled');
+    assert.deepEqual(await evaluate(`(() => {
+      const scroll = document.querySelector('.sg-scroll');
+      return {steps:document.querySelectorAll('.sg-discs > li').length, pictures:document.querySelectorAll('.sg-discs svg').length,
+        done:document.querySelectorAll('.sg-discs [data-status=done]').length, fits:scroll.scrollHeight <= scroll.clientHeight,
+        small:[...document.querySelectorAll('.startguide :is(h2,h3,p,a,button,span)')].some(n => parseFloat(getComputedStyle(n).fontSize) < 16)};
+    })()`), {steps:3, pictures:4, done:0, fits:true, small:false}, lang);
     for (const theme of ['light','dark']) {
-      await evaluate(`document.documentElement.dataset.theme = '${theme}';
-        ${theory}.scrollIntoView({block:'center',behavior:'instant'})`);
+      await evaluate(`document.documentElement.dataset.theme = '${theme}'`);
       const fetchLink = (node) => evaluate(`(async () => {
         const node = ${node};
         const page = await fetch(node.href);
@@ -102,7 +114,60 @@ try {
       await shot(`learn-start-${theme}-${lang}`);
     }
   }
-  await evaluate(`document.getElementById('lang').click();document.documentElement.dataset.theme='light'`);
+  // ?mock has no progress to read: the page says so, and its one button looks again
+  assert.equal(await evaluate('document.querySelector(".startguide [data-act=go]").dataset.kind'), 'refresh');
+  assert.match(await evaluate('document.querySelector(".sg-stop").textContent'), /can’t load your progress/);
+  // Tab stays inside, Esc closes, and focus goes back to the lobby's line
+  await evaluate('document.querySelector(".startguide [data-act=go]").focus()'); await key('Tab');
+  assert(await focused('.startguide [data-act=close]'));
+  await key('Tab', 8); assert(await focused('.startguide [data-act=go]'));
+  await key('Escape'); assert.equal(await evaluate('document.querySelector(".startguide").hidden'), true);
+  assert(await focused('#lobby-guide button'));
+  // the settings menu opens the same three discs
+  await evaluate('document.getElementById("settings").click();document.querySelector("#set-guide button").click()');
+  await until('document.querySelector(".startguide:not([hidden]) .sg-discs")');
+  await evaluate('document.querySelector("[data-act=trouble]").click()');
+  await until('document.querySelector(".sg-trouble .ga-look") && !document.querySelector(".sg-discs")'); assert(await focused('#sg-title'));
+  await evaluate('document.querySelector("[data-act=steps]").click()'); await until('document.querySelector(".sg-discs")');
+  await key('Escape'); assert(await focused('#settings'));
+  // an error's link goes straight to "no picture" and searches
+  await evaluate(`(() => {const a = document.createElement('a');a.id='nav-trouble';a.href='#sg-trouble-sec';a.dataset.trouble='';
+    a.dataset.query='Zone 0.91 (LBA 2011055): no period found';a.textContent='x';document.body.append(a);a.click();})()`);
+  await until('document.querySelector(".sg-search-results")?.textContent.includes("--speed 4x")');
+  assert.equal(await evaluate('!!document.querySelector("[data-act=steps]")'), false);
+  await key('Escape'); assert(await focused('#nav-trouble')); await evaluate('document.getElementById("nav-trouble").remove()');
+  // a measured batch: disc 1 is ticked, the check disc is next, and the button opens the page that makes it
+  const geo = 'results/geo-X-20261115-120000';
+  await evaluate(`sessionStorage.setItem('nav-state', ${JSON.stringify(JSON.stringify({media:'dvd', drives:[{id:'X:',name:'X:',disc:null}], jobs:[], counter:null, version:'', platform:'win32',
+    steps:[['packages',true],['drive',true],['random_disc',true],['timing',true],['geo',true],['photo_l',false],['picture_iso',false],['burn',false]].map(([id,done]) => ({id, done, ...(id === 'geo' ? {result:geo.replace('/','\\')} : {})})),
+    catalogue:{dvd:[{id:'b1',row:'dvd',name:'RITEKF1',mid:'RITEKF1',s:'good',geo,drive_id:'X:',history:[]}],cd:[],bd:[]}}))})`);
+  await open(home.replace('?mock', ''), '!!document.querySelector("#lobby-guide button")');
+  assert.equal(await evaluate('!!document.querySelector("#lobby-guide span")'), false);            // "First time here?" is said once
+  await evaluate('document.querySelector("#lobby-guide button").click()');
+  await until('document.querySelector(".startguide [data-act=go]")?.dataset.kind === "check"');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".sg-discs > li")].map(li => li.dataset.status)'), ['done','now','']);
+  await shot('guide-measured');
+  await evaluate('document.querySelector(".startguide [data-act=go]").click()');
+  await until('document.documentElement.dataset.mode==="cal" && /刻检查盘|Burn the check disc/.test(document.getElementById("next-text").textContent)');
+  await shot('guide-check-disc');
+  const lobbyAgain = 'location.hash==="#/lobby" && !document.documentElement.dataset.mode && !!document.querySelector(".lobby")?.getClientRects().length';
+  await evaluate('document.getElementById("back").click()'); await until(lobbyAgain);
+  // nothing measured yet: the button opens the measurement, not the new-work form
+  await evaluate(`(() => {const s = JSON.parse(sessionStorage.getItem('nav-state'));s.catalogue.dvd=[];
+    for (const step of s.steps) step.done = ['packages','drive'].includes(step.id);sessionStorage.setItem('nav-state',JSON.stringify(s));})()`);
+  await reload(); await until('!!document.querySelector("#lobby-guide button")');
+  await evaluate('document.querySelector("#lobby-guide button").click()');
+  await until('document.querySelector(".startguide [data-act=go]")?.dataset.kind === "measure"');
+  await evaluate('document.querySelector(".startguide [data-act=go]").click()');
+  await until('document.documentElement.dataset.mode==="cal" && /检测光盘|Check/.test(document.getElementById("next-text").textContent)');
+  await shot('guide-measure-disc');
+  await evaluate('document.getElementById("back").click()'); await until(lobbyAgain);
+  await evaluate('sessionStorage.clear()');
+  await open(home, '!!document.querySelector("#lobby-guide button") && location.hash==="#/lobby" && !document.documentElement.dataset.mode');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await evaluate('document.querySelector("#lobby-guide button").click()');
+  await until('document.querySelector("[data-act=trouble]")'); await evaluate('document.querySelector("[data-act=trouble]").click()');
+  await evaluate(`if (document.documentElement.dataset.lang !== 'zh') document.getElementById('lang').click();document.documentElement.dataset.theme='light'`);
   await evaluate(`(() => {
     const form = document.querySelector('#sg-search');
     form.elements.query.value = 'Zone 0.91 (LBA 2011055): no period found';
@@ -223,6 +288,10 @@ try {
       assert.equal(await evaluate("document.querySelectorAll('main > details').length"), 4);
       assert.deepEqual(await evaluate('navErrors'), []); assert.deepEqual(await evaluate('navCsp'), []);
       await shot(`learn-document-${theme}-${lang}`);
+      const photo = `document.querySelector('img[width="1750"][height="1400"]')`;
+      assert.equal(await evaluate(`${photo}.hasAttribute('src')`), false);
+      await evaluate(`${photo}.scrollIntoView()`);
+      await until(`${photo}.complete && ${photo}.naturalWidth === 1750`);
     }
   }
   console.log('Flow navigation: retry recovery, CSP, back/forward with form and image state, refresh, deep library link, two themes; screenshots saved.');

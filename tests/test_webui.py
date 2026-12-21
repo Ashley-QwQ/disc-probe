@@ -6,12 +6,15 @@ import io
 import json
 import os
 from pathlib import Path
+import select
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 from types import SimpleNamespace
+import types
 import unittest
 from unittest.mock import patch
 
@@ -213,6 +216,20 @@ time.sleep(60)
         self.addCleanup(b.close)
         return b
 
+    def test_cores_reach_the_job_and_are_checked(self):
+        b = self.backend()
+        seen = []
+        b.runner = lambda argv, **k: (seen.append((argv, k["env"])), webui.Child([sys.executable, "-c", ""], **k))[1]
+        for cores in (0, -1, 2.0, True, "2", (os.cpu_count() or 1) + 1):
+            with self.subTest(cores=cores), self.assertRaises(webui.APIError):
+                b.start(dict(action="random", args={"sectors": 100}, cores=cores))
+        plain = {k: os.environ.get(k) for k in ("DISCPROBE_WORKERS", "DISCPROBE_PHOTO_THREADS")}
+        b.start(dict(action="random", args={"sectors": 100}))
+        b.start(dict(action="random", args={"sectors": 100}, cores=1))
+        self.assertEqual(seen[0][0], seen[1][0])
+        self.assertEqual({k: seen[0][1].get(k) for k in plain}, plain)
+        self.assertEqual({k: seen[1][1].get(k) for k in plain}, dict.fromkeys(plain, "1"))
+
     def test_validation(self):
         b = self.backend()
         invalid = [dict(action="erase"), dict(action="geo", drive="X:"),
@@ -277,6 +294,30 @@ time.sleep(60)
         with self.assertRaises(webui.APIError):
             b.start(dict(payload, burn_token=token))
         self.assertEqual(b.jobs, {})
+
+    def test_linux_info_job_finds_its_report(self):
+        # _outdir tags a Linux drive's folders with its device name (info-sr0-...), not its path
+        out = self.root / "results" / "info-sr0-20261127-170000"
+        report = dict(configuration=dict(status=0, parsed=dict(current_profile=0x11, current_profile_name="DVD-R Sequential")),
+                      track_1=dict(status=0, parsed=dict(blank=True)), inquiry=dict(status=0, parsed=dict(vendor="PIONEER", product="BD-RW BDR-S09")))
+        script = (f"import json, pathlib; p = pathlib.Path({str(out)!r}); p.mkdir(parents=True); "
+                  f"(p / 'info.json').write_text(json.dumps({report!r}))")
+        def runner(argv, **kwargs):
+            return webui.Child([sys.executable, "-c", script], **kwargs)
+        b = webui.Backend(self.root, runner=runner, drive_provider=lambda: [dict(id="/dev/sr0", disc=None)])
+        self.addCleanup(b.close)
+        ident = b.start(dict(action="info", drive="/dev/sr0"))["job"]
+        eventually(lambda: "disc" in (b.jobs[ident].result or {}))
+        disc = b.jobs[ident].result["disc"]
+        self.assertEqual((disc["present"], disc["media"], disc["blank"]), (True, "dvd", True))
+
+    def test_drive_tags_follow_outdir(self):
+        self.assertEqual(webui.guide_drive_tags("E:"), {"E"})
+        self.assertEqual(webui.guide_drive_tags(None), {""})
+        fake_sg = types.SimpleNamespace(_sg_for_sr=lambda path: "/dev/sg3" if path == "/dev/sr0" else None)
+        with patch.object(webui.sys, "platform", "linux"), patch.dict(sys.modules, {"discprobe.sg": fake_sg}):
+            self.assertEqual(webui.guide_drive_tags("/dev/sr0"), {"sr0", "sg3"})
+            self.assertEqual(webui.guide_drive_tags("/dev/sg3"), {"sg3"})
 
     def test_real_fake_child_done(self):
         b = self.backend("print('fake child only')")
@@ -365,8 +406,18 @@ time.sleep(60)
         argv = json.loads(body)["argv"]
         self.assertTrue(argv[argv.index("-File") + 1].endswith("burn_imapi.ps1"))
         self.assertEqual(argv[argv.index("-Speed") + 1], "8")
+        self.assertEqual(argv[argv.index("-ExpectedMedia") + 1], "cd")
+        self.assertNotIn("-ExpectedMid", argv)
         self.assertEqual(Path(argv[argv.index("-Iso") + 1]), (Path(self.root) / "iso" / "cd pic.iso").resolve())
         self.assertIn('"', json.loads(body)["command"])          # the space in the name is quoted
+        summary = Path(self.root) / "summary.json"
+        summary.write_text('{"identity": {"disc": "ATIP 97:26:66"}}', encoding="utf-8")
+        (Path(self.root) / "iso" / "cd pic.image.json").write_text(
+            json.dumps({"geometry_from": str(summary)}), encoding="utf-8")
+        status, body = self.request(server, "GET", "/api/burn-command?drive=H:&media=cd&iso=iso/cd%20pic.iso")
+        self.assertEqual(status, 200)
+        argv = json.loads(body)["argv"]
+        self.assertEqual(argv[argv.index("-ExpectedMid") + 1], "ATIP 97:26:66")
         for bad in ("drive=X:&media=cd&iso=iso/cd%20pic.iso", "drive=H:&media=dvd&iso=iso/cd%20pic.iso",
                     "drive=H:&media=cd&iso=../webui.py", "drive=H:&media=cd&iso=iso/missing.iso"):
             self.assertNotEqual(self.request(server, "GET", "/api/burn-command?" + bad)[0], 200, bad)
@@ -473,6 +524,17 @@ time.sleep(60)
                     self.assertNotIn("Set-Cookie", headers)
         # Cookie authentication also reaches POST routing without starting a job.
         self.assertEqual(self.request(server, "POST", "/api/unknown", {}, headers=cookie)[0], 404)
+
+    def test_lan_community_data_needs_the_session_cookie(self):
+        """The page must send its cookie here: the service asks for a session by default."""
+        server = self.http_server(lan=True)
+        self.assertEqual(self.request(server, "GET", "/api/community")[0], 403)
+        code, body = self.request(server, "GET", "/api/community",
+                                  headers={"Cookie": "discprobe_session=" + server.token})
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(body)["entries"])
+        page = (Path(__file__).resolve().parent.parent / "discprobe/web/home/community.mjs").read_text(encoding="utf-8")
+        self.assertNotRegex(page, r"credentials\s*:\s*['\"]omit")
 
     def test_lan_cookie_authenticates_event_stream(self):
         server = self.http_server(lan=True)
@@ -713,6 +775,90 @@ with open(p, 'a') as f:
         self.assertEqual(self.request(server, "GET", "/api/iso?path=designs/x.npy")[0], 400)
         self.assertEqual(self.request(server, "GET", "/api/iso?path=../x.iso")[0], 400)
 
+    def test_a_refusal_before_the_body_is_read_leaves_nothing_unread(self):
+        # Closing a socket with unread data resets the connection, and Windows then sometimes drops the answer
+        # (about 1 request in 300). So look at the cause, not the rare symptom: what is unread at the close.
+        server = self.http_server()
+        host = f"127.0.0.1:{server.server_port}"
+        unread = []
+        finish = webui.Handler.finish
+
+        def watched(handler):
+            time.sleep(0.1)                        # let the whole body arrive
+            unread.append(len(handler.connection.recv(65536, socket.MSG_PEEK))
+                          if select.select([handler.connection], [], [], 0)[0] else 0)
+            finish(handler)
+
+        with patch.object(webui.Handler, "finish", watched):
+            for method, path, kind, name, want in (
+                    ("POST", "/api/design", "application/json", host, 415),
+                    ("POST", "/api/run", "text/plain", host, 415),
+                    ("POST", "/api/import-data", "text/plain", host, 400),
+                    ("POST", "/api/quit", "application/json", host, 403),
+                    ("PUT", "/api/nothing-here", "application/json", host, 404),
+                    ("POST", "/api/run", "application/json", "elsewhere.example", 403)):
+                with self.subTest(path=path, want=want), \
+                        socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as c:
+                    unread.clear()
+                    # larger than the server's read buffer, so an ignored body stays in the socket
+                    c.sendall((f"{method} {path} HTTP/1.1\r\nHost: {name}\r\nContent-Type: {kind}\r\n"
+                               "Content-Length: 40000\r\n\r\n").encode() + b" " * 40000)
+                    answer = b""
+                    while chunk := c.recv(65536):
+                        answer += chunk
+                    self.assertEqual(int(answer.split()[1]), want, answer[-200:])
+                    self.assertEqual(unread, [0])
+
+    def test_b09_large_texture_list_starts_a_real_image_job(self):
+        import numpy as np
+
+        server = self.http_server()
+        server.backend.runner = webui.Child
+        textures = [f"{i:02X}" * 128 for i in range(128)]
+        fit = dict(model="dis_import", image_compatible=True, media="dvd", u=180000, v=5.5,
+                   bit_nm_assumed=133.3, capacity_sectors=128)
+        (self.root / "geo.json").write_text(json.dumps(dict(fit=fit)), encoding="utf-8")
+        labels = np.zeros((6000, 6000), dtype=np.uint8)
+        labels[2936:3064, 4199:4202] = np.arange(128, dtype=np.uint8)[:, None]
+        np.save(self.root / "design.npy", labels)
+        payload = dict(action="image", args=dict(geo="geo.json", design_npy="design.npy", r_max=25,
+                                                 textures=textures, output="iso/work.iso"))
+
+        status, reply = self.request(server, "POST", "/api/run", payload)
+        self.assertEqual(status, 200, reply)
+        job = server.backend.get_job(json.loads(reply)["job"])
+        self.assertTrue(job.finished.wait(45))
+        self.assertEqual(job.exit, 0, (job.folder / "output.log").read_text(encoding="utf-8", errors="replace"))
+        manifest = job.folder / "textures.json"
+        self.assertIn(f"--textures-file={manifest}", job.argv)
+        self.assertLess(len(subprocess.list2cmdline(job.argv)), 32767)
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["textures"], textures)
+        image = self.root / "iso/work.iso"
+        self.assertEqual(image.stat().st_size, 128 * 2048)
+        spec = json.loads(image.with_suffix(".image.json").read_text(encoding="utf-8"))
+        self.assertEqual(spec["textures"], textures)
+
+    def test_job_start_failure_is_distinct_from_file_io_failure(self):
+        server = self.http_server()
+        payload = dict(action="image", args=dict(geo="latest", textures=["A5"]))
+        with patch.object(Path, "write_text", side_effect=OSError("no space")):
+            status, reply = self.request(server, "POST", "/api/run", payload)
+        self.assertEqual(status, 500)
+        self.assertEqual(json.loads(reply)["code"], "job_io_failed")
+        self.assertIn("no space", json.loads(reply)["detail"])
+        self.assertIn("textures.json", json.loads(reply)["detail"])
+        with patch.object(webui.subprocess, "Popen", side_effect=OSError("cannot create process")):
+            server.backend.runner = webui.Child
+            status, reply = self.request(server, "POST", "/api/run", payload)
+        self.assertEqual(status, 500)
+        self.assertEqual(json.loads(reply)["code"], "job_start_failed")
+        self.assertIn("Could not start the job process", json.loads(reply)["error"])
+        self.assertIn("cannot create process", json.loads(reply)["detail"])
+        logs = list(server.backend.folder.glob("j-*/output.log"))
+        self.assertEqual(len(logs), 1)
+        self.assertIn("Traceback", logs[0].read_text(encoding="utf-8"))
+        self.assertFalse(server.backend.jobs)
+
     def test_lan_every_request_requires_token(self):
         server = self.http_server(lan=True)
         self.assertEqual(server.server_address[0], "0.0.0.0")
@@ -749,7 +895,7 @@ def test_home_refreshes_completed_writes_including_replayed_jobs():
     handler = home[handler_start:home.index('  $("quit").addEventListener', handler_start)]
     assert handler.index("await refreshFinishedDisc(event)") < handler.index("root.dataset.mode")
     script = r'''
-const assert = require('node:assert/strict');
+import assert from 'node:assert/strict';
 (async () => {
   const bar = {dataset: {}, setAttribute() {}}, state = {}, detail = {};
   const elements = {'drivebar': bar, 'drivebar-state': state, 'drivebar-disc': detail};
@@ -809,7 +955,7 @@ const assert = require('node:assert/strict');
   assert.equal(reads - before, 1);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
-    result = subprocess.run([node], input=script, capture_output=True, text=True, encoding="utf-8", timeout=15)
+    result = subprocess.run([node, "--input-type=module"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

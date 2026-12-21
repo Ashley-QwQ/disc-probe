@@ -122,11 +122,8 @@ def _best_id(soft):
     return scored[0][1], scored[0][2], int((soft != 0).sum()), scored[0][0], scored[0][0] - scored[1][0]
 
 
-def read_tiles(rgb: np.ndarray, px_per_mm: float, max_candidates: int = 150) -> list[dict]:
-    """Decoded tiles: id, ring, sector, errors, bits read, bullseye pixels. px_per_mm may be rough (about +-25 %)."""
-    edges, lg = edge_map(rgb)
-    peaks = find_bullseyes(edges, px_per_mm)[:max_candidates]
-    pts = np.array([p[:2] for p in peaks]) if peaks else np.zeros((0, 2))
+def _read_tiles_from(lg: np.ndarray, peaks: list, px_per_mm: float, max_candidates: int = 150) -> list[dict]:
+    pts = np.array([p[:2] for p in peaks[:max_candidates]]) if peaks else np.zeros((0, 2))
     found: dict[int, dict] = {}
     for ring in range(len(bd.RING_EDGES_MM) - 1):
         f = _local_mm(ring)
@@ -164,6 +161,13 @@ def read_tiles(rgb: np.ndarray, px_per_mm: float, max_candidates: int = 150) -> 
                     if old is None or (strong, score) > (old["strong"], old["score"]):
                         found[tid] = rec
     return sorted(found.values(), key=lambda r: r["id"])
+
+
+def read_tiles(rgb: np.ndarray, px_per_mm: float, max_candidates: int = 150) -> list[dict]:
+    """Decoded tiles: id, ring, sector, errors, bits read, bullseye pixels. px_per_mm may be rough (about +-25 %)."""
+    edges, lg = edge_map(rgb)
+    peaks = find_bullseyes(edges, px_per_mm)
+    return _read_tiles_from(lg, peaks, px_per_mm, max_candidates=max_candidates)
 
 
 def fit_homography(src: np.ndarray, dst: np.ndarray) -> np.ndarray:
@@ -207,11 +211,12 @@ def read_guided(lg: np.ndarray, H: np.ndarray) -> list[dict]:
 def read_disc(rgb: np.ndarray, px_per_mm: float, passes: int = 3) -> dict:
     """Strong tiles fix a whole-disc map, the map reads the other tiles, and each pass refits on what was
     read, snapping predicted bullseyes to detected ones within 1 mm."""
-    first = [t for t in read_tiles(rgb, px_per_mm) if t["strong"]]
+    edges, lg = edge_map(rgb)
+    raw_peaks = find_bullseyes(edges, px_per_mm)
+    first = [t for t in _read_tiles_from(lg, raw_peaks, px_per_mm) if t["strong"]]
     if len(first) < 2:
         return {"seed_tiles": len(first), "H": None, "tiles": []}
-    edges, lg = edge_map(rgb)
-    peaks = np.array([p[:2] for p in find_bullseyes(edges, px_per_mm)]).reshape(-1, 2)
+    peaks = np.array([p[:2] for p in raw_peaks]).reshape(-1, 2)
     src, dst = [], []
     for t in first:
         fc = bd.finder_centres(t["ring"], t["sector"])

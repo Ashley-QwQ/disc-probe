@@ -8,9 +8,10 @@ from pathlib import Path
 import re
 import secrets
 
+from .coverage import DVD_CHECK_MM as CHECK_RANGE
+
 FORMAT = 'dp-starter-preset-v1'
 FILE = 'starter.json'
-CHECK_RANGE = (26.2, 57.0)
 REFUSAL = '起步预设未通过检查，请回到测量盘流程。 / The starter preset did not pass its check. Return to the measurement disc.'
 UNVERIFIED = '未验证：跨机器/跨批次没有实测数据。 / Unverified: no measurements across machines or batches.'
 RUN_NAME = re.compile(r'starter-[0-9a-f]{24}')
@@ -181,9 +182,12 @@ def catalogue(root, out):
             continue
         try:
             doc, _ = read(path)
-            if photo_l(path)['written']:
+            decision = photo_l(path)
+            # Burned, but without photos that agree: nothing can be made from it, only its photos taken again.
+            if decision['written'] or burns(root, path)['burns']:
                 yield dict(id='starter:' + path.parent.name, row='dvd', name=doc['mid'], mid=doc['mid'],
-                           s='good', starter=True, drive=doc['drive_identity']['model'],
+                           s='good' if decision['written'] else 'incomplete', starter=True,
+                           **({} if decision['written'] else {'starter_photo': decision['reason']}), drive=doc['drive_identity']['model'],
                            drive_id=doc['drive_identity']['device_id'], geo=path.relative_to(root).as_posix(),
                            capacity_sectors=doc['capacity_sectors'], measured_mm=doc['source']['measured_span_mm'],
                            checked_mm=list(CHECK_RANGE),
@@ -266,6 +270,25 @@ def receipt(path, doc, sha, disc_id):
     return dict(**row, burn_sha256=digest(raw))
 
 
+def burns(root, path):
+    """The check discs burned for this preset, newest first. Their receipts beside it are the evidence."""
+    path = Path(path).resolve()
+    doc, sha = read(path)
+    rows = []
+    for saved in path.parent.glob('SP-*.burn.json'):
+        try:
+            row = receipt(path, doc, sha, saved.name.removesuffix('.burn.json'))
+            stamp = saved.stat().st_mtime
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        rows.append(dict(id=row['burn_sha256'], time=stamp, log_path=str(saved), disc_id=row['disc_id'],
+                         source='starter-receipt', **{k: row['burn_path'][k] for k in ('burner', 'path', 'mode')}))
+    rows.sort(key=lambda row: (row['time'], row['id']), reverse=True)
+    return dict(burns=rows, unavailable=[],
+                starter=dict(path=path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path),
+                             mid=doc['mid'], capacity_sectors=doc['capacity_sectors'], checked_mm=list(CHECK_RANGE)))
+
+
 def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None):
     from . import pcal, photo
     from .calib import SECTOR_BITS
@@ -291,7 +314,7 @@ def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None)
         if (record.get('source_starter') != evidence or record.get('burn_path') != evidence['burn_path']
                 or Path(record['path']).resolve() != path.parent or record.get('media') != 'dvd'):
             return refuse('starter_evidence_mismatch')
-        if record.get('reader_version') != 'v1' or record.get('reader_sha256') != photo.READER_SHA256:
+        if not photo.has_known_reader(record):
             return refuse('unknown_reader')
         shots = [shot for shot in record['photos'] if shot.get('status') == 'ok']
         for shot in shots:
@@ -304,7 +327,7 @@ def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None)
                 return refuse(status)
         agreement = photo.photo_agreement(shots)
         if record['verdict'] != 'ok' or not agreement['written']:
-            reasons = [shot['status'] for shot in record['photos'] if shot['status'] != 'ok']
+            reasons = [shot['status'] for shot in record['photos'] if shot['status'] not in ('ok', 'not_read')]
             shape_failure = next((reason for reason in ('shape_not_1_over_r', 'large_residual') if reason in reasons), None)
             if shape_failure or reasons and not shots:
                 return refuse(shape_failure or reasons[0])
@@ -314,12 +337,13 @@ def photo_decision(path, photo_path, *, device_id=None, media=None, frozen=None)
             return refuse('inconsistent_L')
         provenance = dict(kind='starter_preset', starter=str(path), starter_sha256=sha, source=doc['source'],
                           photo_json=str(reading),
-                          photo_sha256=digest(raw), reader_sha256=photo.READER_SHA256, reader_version='v1',
+                          photo_sha256=digest(raw), reader_sha256=record['reader_sha256'],
+                          reader_version=record['reader_version'],
                           photo_ids=agreement['photo_ids'], input_sha256=agreement['input_sha256'],
                           L_mm=offset, **{k: v for k, v in evidence.items() if k != 'starter_sha256'})
         bits = offset / (doc['fit']['bit_nm_assumed'] * 1e-6)
         decision = dict(written=True, origin='starter-preset', L_mm=offset, channel_bits=bits,
-                        sectors=bits / SECTOR_BITS, reader_version='v1', provenance=provenance,
+                        sectors=bits / SECTOR_BITS, reader_version=record['reader_version'], provenance=provenance,
                         provenance_sha256=photo._provenance_hash(provenance))
         if frozen is not None and decision != frozen:
             return refuse('invalid_saved_photo_L')

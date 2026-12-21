@@ -105,6 +105,10 @@ def test_built_metadata_and_public_payload(tmp_path, monkeypatch, public, canoni
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('', encoding='utf-8')
     (tmp_path / 'discprobe/version.py').write_text('__version__ = "old"\n', encoding='utf-8')
+    # The isolated API reports defaults from both workers. The small wheel
+    # fixture needs their entry points without the image and photo dependencies.
+    for name, function in (('imagedisc', 'workers'), ('photo', 'photo_threads')):
+        (tmp_path / 'discprobe' / f'{name}.py').write_text(f'def {function}():\n    return 1\n', encoding='utf-8')
     load(ROOT / 'tools/release.py').set_version(tmp_path, public)
     assets = tmp_path / 'candidates'
     wheel = assets / backend.build_wheel(assets)
@@ -126,7 +130,9 @@ def test_built_metadata_and_public_payload(tmp_path, monkeypatch, public, canoni
             'print(json.dumps(p))')
     result = subprocess.run([sys.executable, '-I', '-B', '-c', code, str(installed)],
                             cwd=tmp_path, capture_output=True, text=True, check=True)
-    assert json.loads(result.stdout)['core_version'] == public
+    payload = json.loads(result.stdout)
+    assert payload['core_version'] == public
+    assert 'iso-recipes' in payload['capabilities']
     # API versions retain their separate major.minor grammar.
     from discprobe import api
     assert api._VERSION.fullmatch('1.0')
@@ -231,7 +237,10 @@ def test_disc_lab_export_gate(tmp_path, passes):
     logs = tmp_path / 'logs'
     logs.mkdir()
     checks = []
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTEST_DISABLE_PLUGIN_AUTOLOAD='1')
+    # The exported package runs a separate pytest. Its cwd is below the outer
+    # worker's basetemp, which pytest correctly refuses to clear for a nested run.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTEST_DISABLE_PLUGIN_AUTOLOAD='1',
+               PYTEST_ADDOPTS=f'"--basetemp={tmp_path / "lab-pytest"}" --ignore-glob=*b[l]ind*')
     args = (snapshot, candidates, '1.0.0.0-alpha', [sys.executable, '-B'], logs, env, checks)
     if passes:
         result = release.build_disc_lab(*args)
@@ -417,7 +426,7 @@ def test_orchestration_packages_and_gates(rehearsal, tmp_path, with_packages):
         argv += ['--neo', str(neo)]
     release.main(argv)
     expected = ['pack-inputs.log', 'source-build.log', 'sdist-equivalence.log', 'wheel-venv.log', 'wheel-dependencies.log',
-                'wheel-install.log', 'wheel-pip-check.log', 'wheel-verify.log', 'pytest.log',
+                'wheel-install.log', 'wheel-pip-check.log', 'wheel-verify.log', 'speed.log', 'pytest.log',
                 'test_smoke.mjs.log', 'selftest.log', 'winpack-build.log']
     if with_packages:
         expected += ['disc-lab-pytest.log']
@@ -447,7 +456,7 @@ def test_orchestration_packages_and_gates(rehearsal, tmp_path, with_packages):
 
 @pytest.mark.parametrize('failure', ['pack-inputs.log', 'source-build.log', 'sdist-equivalence.log', 'wheel-venv.log',
     'wheel-dependencies.log', 'wheel-install.log', 'wheel-pip-check.log', 'wheel-verify.log',
-    'pytest.log', 'test_smoke.mjs.log', 'selftest.log', 'winpack-build.log', 'disc-lab-pytest.log', 'final-clean'])
+    'speed.log', 'pytest.log', 'test_smoke.mjs.log', 'selftest.log', 'winpack-build.log', 'disc-lab-pytest.log', 'final-clean'])
 def test_failed_gate_never_promotes_assets(rehearsal, failure):
     release, out, argv, state = rehearsal
     state.update(lab=True, failure=failure)

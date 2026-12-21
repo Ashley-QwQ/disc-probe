@@ -1,3 +1,5 @@
+import {loadModule} from "./kit/load-module.mjs";
+import {explain, showError} from './kit/errors.mjs';
 import { hasCapability } from './handshake.mjs';
 import { calibrationLabel, calibrationURL, learnLabel, learnURL } from './learn-link.mjs';
 
@@ -76,7 +78,7 @@ export function burnChecklist(api, workId, burnId, signal) {
       restore.hidden = !live && !error && !!saved;
       controls.hidden = !saved && !error && busy;
       if (busy) status.textContent = L('正在读取检查结果……', 'Reading checks…');
-      else if (error) status.textContent = L('没有完成，请重试。', 'Could not complete the check. Please retry.') + ` ${error.message}`;
+      else if (error) showError(status,explain(error,api.lang()),api.lang());
       else if (live) status.textContent = L('以下是当前光驱里的盘。', 'These checks describe the disc currently in the drive.');
       else if (saved) status.textContent = L('以下来自这次刻录保存的记录。', 'These checks come from the saved burn record.');
       else status.textContent = '';
@@ -97,7 +99,7 @@ export function burnChecklist(api, workId, burnId, signal) {
         if (item.link?.id === 'start-guide-light') {
           const guide = el('button', words(item.link.label));
           guide.type = 'button';
-          guide.onclick = async () => (await import('./guide.js')).open(guide);
+          guide.onclick = async () => (await loadModule('./guide.js', import.meta.url)).openTrouble(guide);
           detail.append(el('br'), guide);
         }
         checks.append(label, detail);

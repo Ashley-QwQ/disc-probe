@@ -34,9 +34,11 @@ window.testHandshake=async path=>({ok:true,json:async()=>path==='/gui.json'?${JS
 const animate=Element.prototype.animate;
 Element.prototype.animate=function(frames,options){
   const a=animate.call(this,frames,options);
-  if(window.scrub && [560,760,1300,1000,420,1900,600].includes(options?.duration)) {a.pause();a.currentTime=0;}
+  if(window.scrub && [520,600,1300,1000,420].includes(options?.duration)) {a.pause();a.currentTime=0;}
   flights.push({el:this,a,frames,options});return a;
 };
+// the camera pan between the drive's pages: one scene (scene-time.mjs SCENE_IN), on the pan's own ease
+window.isPan=f=>f.options?.duration===600&&f.options?.easing==='cubic-bezier(.65, 0, .35, 1)';
 window.finishFlights=()=>flights.filter(f=>f.a.playState!=='idle').forEach(f=>f.a.finish());
 const nativeRAF=window.requestAnimationFrame.bind(window),nativeCancelRAF=window.cancelAnimationFrame.bind(window);
 window.rafQueue=new Map();let rafId=0;
@@ -93,7 +95,7 @@ async function calibrate() {
     document.querySelector('.np-batch').dispatchEvent(new Event('input'));
     setMotion('on');flights=[];document.querySelector('.np-cal-go').click();
     dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));`);
-  await until('flights.some(f=>f.el.classList.contains("np")&&f.options.duration===760)','pan ready');
+  await until('flights.some(f=>f.el.classList.contains("np")&&isPan(f))','pan ready');
 }
 try {
   browser=launchBrowser(edge, join(dir,'profile'), ['--mute-audio','--no-sandbox','--remote-debugging-port=0','about:blank'],{disableGpu: true, windowsHide:true,stdio:'ignore'});
@@ -116,7 +118,7 @@ try {
   // 18: keep the previous page's words until the push/pan reaches its destination.
   const lobbyNext=await evaluate('return document.getElementById("next-text").textContent');
   await newWork(true);
-  for (const t of [0,380,759]) {
+  for (const t of [0,170,339]) {     // the top view's part of the 620 ms flight: 90 ms cross-fade, 250 ms settle
     await evaluate(`flights.filter(f=>f.el.classList.contains('np')).forEach(f=>f.a.currentTime=${t});`);
     assert.equal(await evaluate('return document.getElementById("next-text").textContent'),lobbyNext,'18: lobby label until push arrives at '+t);
   }
@@ -125,8 +127,8 @@ try {
   assert.notEqual(planNext,lobbyNext,'18: new work label changes at arrival');
   await evaluate(`document.querySelector('.np-batch').value='Label test';document.querySelector('.np-batch').dispatchEvent(new Event('input'));
     flights=[];document.querySelector('.np-cal-go').click();dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));`);
-  await until('flights.some(f=>f.options.duration===760)','18: pan ready');
-  await evaluate('flights.filter(f=>f.options.duration===760).forEach(f=>f.a.currentTime=379);');
+  await until('flights.some(f=>isPan(f))','18: pan ready');
+  await evaluate('flights.filter(f=>isPan(f)).forEach(f=>f.a.currentTime=299);');
   assert.equal(await evaluate('return document.getElementById("next-text").textContent'),planNext,'18: plan label halfway through pan');
   await evaluate('finishFlights();');await until('flights.some(f=>f.options.duration===1300)','18: calibration arrived');
   assert.notEqual(await evaluate('return document.getElementById("next-text").textContent'),planNext,'18: calibration label at arrival');
@@ -188,7 +190,7 @@ try {
       motionTest.api.selectedDrive=()=> 'FAKE';
       document.querySelector('.np-batch').value='Reverse load test';document.querySelector('.np-batch').dispatchEvent(new Event('input'));
       setMotion('on');flights=[];document.querySelector('.np-cal-go').click();dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));`);
-    await until('flights.some(f=>f.options.duration===760)','22: live pan');await evaluate('finishFlights();');
+    await until('flights.some(f=>isPan(f))','22: live pan');await evaluate('finishFlights();');
     await until('flights.some(f=>f.options.duration===1300)','22: live card');await evaluate('finishFlights();');
     await until('!document.querySelector(".np").classList.contains("filing")','22: live settled');
     await evaluate('document.getElementById("next").click();');
@@ -212,7 +214,7 @@ try {
       await evaluate('tickRAF(1080);window.reverseStart=spriteState();');
       await evaluate('await load.pose(anchor,0);window.expectedStart=spriteState();');
       assert.deepEqual(await evaluate('return reverseStart'),await evaluate('return expectedStart'),'22: reverse lands on forward frame zero');
-      await evaluate('finishFlights();');await until('flights.some(f=>f.options.duration===760)','22: return pan after reverse');
+      await evaluate('finishFlights();');await until('flights.some(f=>isPan(f))','22: return pan after reverse');
       await evaluate('finishFlights();');await until('document.documentElement.dataset.mode==="newplan"','22: reverse return');
       await evaluate('document.body.click();');
     }
@@ -242,7 +244,8 @@ try {
   // 2, 7: halfway opacity and exact-frame reversal; the second Esc cannot add or restart anything.
   await newWork(true);
   await evaluate(`window.push=flights.filter(f=>f.el.id==='lobby-art'||f.el.classList.contains('lobby-greet')||f.el.classList.contains('np'));
-    push.forEach(f=>{f.a.pause();f.a.currentTime=f.options.duration/2;});
+    // the top view's cross-fade is the first 90 ms of its 340 (newplan.js FLY_FADE): sample inside it
+    push.forEach(f=>{f.a.pause();f.a.currentTime=f.el.classList.contains('np')?45:f.options.duration/2;});
     window.before={transform:getComputedStyle(document.querySelector('.np')).transform,opacity:getComputedStyle(document.querySelector('.np')).opacity,
       origin:document.getElementById('lobby-art').style.transformOrigin,count:flights.length};`);
   await check('+before.opacity>.3 && +before.opacity<.9','7: opacity halfway through push has a real fade');
@@ -264,7 +267,7 @@ try {
   // 1: Back owns the running pan; all later card/ruler steps must stay cancelled.
   for (const key of ['button','escape']) {
     await open();await calibrate();
-    await evaluate(`window.pan=flights.filter(f=>f.options.duration===760);pan.forEach(f=>{f.a.pause();f.a.currentTime=380;});
+    await evaluate(`window.pan=flights.filter(f=>isPan(f));pan.forEach(f=>{f.a.pause();f.a.currentTime=300;});
       window.panBefore=pan.map(f=>getComputedStyle(f.el).transform+'|'+getComputedStyle(f.el).translate);
       ${key==='button'?'document.getElementById("back").click();':'esc();'}window.panAfter=pan.map(f=>getComputedStyle(f.el).transform+'|'+getComputedStyle(f.el).translate);await Promise.all(pan.map(f=>f.a.ready));pan.forEach(f=>f.a.pause());`);
     assert.deepEqual(await evaluate('return pan.map((f,i)=>({rate:f.a.playbackRate,before:panBefore[i],after:panAfter[i]}))'),
@@ -282,7 +285,7 @@ try {
   assert.deepEqual(await evaluate('return {count:flights.filter(f=>[1000,1300].includes(f.options.duration)).length,parts:parts.map(p=>p.isConnected),rates:card.map(f=>f.a.playbackRate)}'),
     {count:3,parts:[true,true],rates:[-1,-1,-1]},'6: same single envelope reverses during extraction');
   await evaluate('finishFlights();');
-  await until('flights.filter(f=>f.options.duration===760).length>3','return pan ready');
+  await until('flights.filter(f=>isPan(f)).length>3','return pan ready');
   await evaluate('finishFlights();');await until('document.documentElement.dataset.mode==="newplan"','card return complete');
   await check('parts.every(p=>!p.isConnected) && document.getElementById("cal").hidden','6: reversed envelope cleaned up');
 
@@ -374,7 +377,7 @@ try {
     await until('flights.some(f=>f.options.duration===1000)','12: card return ready');
     if(leg!=='card') {
       await evaluate('finishFlights();');
-      await until('flights.some(f=>f.options.duration===760)','12: camera return ready');
+      await until('flights.some(f=>isPan(f))','12: camera return ready');
     }
     if(leg==='sheet') {
       await evaluate('finishFlights();');
@@ -391,7 +394,7 @@ try {
   await until('flights.some(f=>f.options.duration===1300)','13: calibration card');
   await evaluate('finishFlights();');await until('!document.querySelector(".np").classList.contains("filing")','13: settled');
   await evaluate('flights=[];esc();');await until('flights.some(f=>f.options.duration===1000)','13: tuck');
-  await evaluate('finishFlights();');await until('flights.some(f=>f.options.duration===760)','13: pan');
+  await evaluate('finishFlights();');await until('flights.some(f=>isPan(f))','13: pan');
   await evaluate('finishFlights();');await until('document.documentElement.dataset.mode==="newplan"','13: extraction');
   await evaluate(`window.extraction=document.querySelector('.np').getAnimations({subtree:true});extraction.forEach(a=>a.pause());`);
   for(const t of [150,300,500,650,759]) {
@@ -408,7 +411,7 @@ try {
   await open();await until('!!document.querySelector(".presetio")','presets ready');
   await evaluate(`setMotion('on');flights=[];window.presets=await import('./presetio.js');
     presets.open(document.querySelector('.lb-hit[data-target="fax"]'));`);
-  await check('flights.some(f=>f.el.id==="lobby-art" && f.options.duration===560) && flights.some(f=>f.el.classList.contains("presetio") && f.options.duration===760 && f.frames[0].transform.includes("scale(.18)"))','14: lobby push and tray entrance');
+  await check('flights.some(f=>f.el.id==="lobby-art" && f.options.duration===600) && flights.some(f=>f.el.classList.contains("presetio") && f.options.duration===600 && f.frames[0].transform.includes("scale(.18)"))','14: lobby push and tray entrance');
   await evaluate(`window.deskFlight=flights.filter(f=>f.el.id==='lobby-art'||f.el.classList.contains('presetio')||f.el.classList.contains('lobby-greet'));
     deskFlight.forEach(f=>{f.a.pause();f.a.currentTime=f.options.duration/2;});window.deskBefore=getComputedStyle(document.querySelector('.presetio')).transform;
     document.querySelector('.presetio [data-close]').click();window.deskAfter=getComputedStyle(document.querySelector('.presetio')).transform;
