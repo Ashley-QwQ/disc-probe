@@ -1810,6 +1810,11 @@ TEXT = {
         "第 {view} 个视角会裁掉 {percent} 的画面（上限 {limit}）。请在每张渲染图两侧留出透明空白，并加宽画布。",
     "Shifting the views cropped up to {percent} of the picture (view {view}).":
         "平移后，第 {view} 个视角裁掉的画面最多，占 {percent}。",
+    "condition uniform/periodic sectors with an experimental model of DVD/BD drive rejections (default: off)": "用实验性 DVD/BD 光驱拒刻模型对均匀/周期性扇区做调理（默认关闭，需显式开启）",
+    "condition DVD/BD picture sectors with an experimental model of drive DSV/ECC rejections (default: off)": "用实验性光驱 DSV/ECC 拒刻模型对 DVD/BD 图案扇区做调理（默认关闭，需显式开启）",
+    "condition DVD check-disc sectors against drive DSV/ECC rejections (default: off)": "对 DVD 检验盘扇区做 DSV/ECC 抗拒刻调理，防止光驱拒刻（默认关闭，需显式开启）",
+    "--dsv-safe is for DVD check discs.": "--dsv-safe 只用于 DVD 检查盘。",
+    "perturb BD calibration sectors deterministically as an experiment (default: off)": "对蓝光标定盘扇区做确定性字节扰动实验（默认关闭，需显式开启）",
 }
 
 BLOCKS = {

@@ -354,7 +354,7 @@ def run(args):
     job_io.check_space(args.output, job_io.iso_size(total))
     design = build_design()
     meta = dict(check_disc=True, design='pcal round2', geometry_from=str(path.resolve()), experimental=True)
-    extras = {}
+    extras = {'dsv_safe': getattr(args, 'dsv_safe', False)}
     if not trial and (correction := _run_correction(fit, path)):
         extras['correction'], meta['correction'] = correction
     if trial:
@@ -395,6 +395,8 @@ def command(args):
     try:
         if getattr(args, 'bd_spare', None) is not None and args.media != 'bd':
             raise ValueError('--bd-re-spare and --bd-no-spare are for --media bd.')
+        if getattr(args, 'dsv_safe', False) and args.media != 'dvd':
+            raise ValueError('--dsv-safe is for DVD check discs.')
         if args.media == 'cd':
             run_cd(args)
         elif args.media == 'bd':

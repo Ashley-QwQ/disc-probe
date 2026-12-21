@@ -532,12 +532,18 @@ def _job_chunk(span):
             lo, hi = max(a, low), min(a+n, high)
             if lo < hi:
                 q = _sector_q(j['design'], j['texs'], j['u'], j['v'], j['bit_mm'], lo, hi-lo, j['correction'], j['media'])
+                if j.get('dsv_safe'):
+                    from .conditioning import condition_sectors
+                    q = condition_sectors(q, lo, j['media'])
                 data[lo-a:hi-a] = q ^ _scramble_masks(j['media'], np.arange(lo, hi), j.get('start_psn'))
         return a, n, data.tobytes()
     q = _sector_q(j["design"], j["texs"], j["u"], j["v"], j["bit_mm"], a, n, j["correction"], j["media"])
-    if a < j["lead_lba"]:
-        k = min(n, j["lead_lba"] - a)
+    k = min(n, j["lead_lba"] - a) if a < j["lead_lba"] else 0
+    if k > 0:
         q[:k] = np.random.default_rng(a).integers(0, 256, (k, dvd.SECTOR_BYTES), dtype=np.uint8)
+    if j.get("dsv_safe") and k < n:
+        from .conditioning import condition_sectors
+        q[k:] = condition_sectors(q[k:], a + k, j["media"])
     return a, n, (q ^ _scramble_masks(j["media"], np.arange(a, a + n), j.get("start_psn"))).tobytes()
 
 
@@ -595,7 +601,7 @@ def _write_chunks(path: str, job: dict, spans, first_lba: int):
 def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, total_sectors: int,
               dark: str = "A5", light: str = "B9", log=print, meta: dict | None = None, correction=None,
               textures=None, first_lba: int = 0, lead_lba: int = 0, media: str = "dvd",
-              disc_id=False, disc_id_code=None, file_layout=None, start_psn: int | None = None, iso_time=None) -> str:
+              disc_id=False, disc_id_code=None, file_layout=None, start_psn: int | None = None, iso_time=None, dsv_safe: bool = False) -> str:
     """With first_lba, the file holds only sectors first_lba.. for appending to a disc already written up to
     there; it then has no file system of its own. Sectors below lead_lba hold random data instead of the design:
     a GU70N in a USB case failed to write a picture from the first sector on, yet wrote textures after random data."""
@@ -628,7 +634,7 @@ def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, 
         discid.notice()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     job = {"design": design, "texs": texs, "u": u, "v": v, "bit_mm": bit_nm * 1e-6, "correction": correction,
-           "media": media, "lead_lba": lead_lba}
+           "media": media, "lead_lba": lead_lba, "dsv_safe": bool(dsv_safe)}
     if start_psn is not None:
         job["start_psn"] = start_psn
     if file_layout is not None:
@@ -653,6 +659,10 @@ def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, 
             "total_sectors": total_sectors,
             "first_lba": first_lba, "lead_lba": lead_lba, "textures": texs, "cell_mm": cell_mm(design),
             "group_bytes": group_bytes(design, media), **(meta or {})}
+    # The writer owns this key, and leaves it out when off so default sidecars stay byte for byte as before.
+    spec.pop("dsv_safe", None)
+    if dsv_safe:
+        spec["dsv_safe"] = True
     if media == "bd":
         from . import bd
         spec.update(bd_mapping="ldc-interleave", bd_group_columns=bd_group_columns(design),
@@ -678,11 +688,23 @@ def write_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, 
 def verify_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float, total_sectors: int,
                dark: str = "A5", light: str = "B9", samples: int = 300, seed: int = 3, correction=None,
                textures=None, first_lba: int = 0, lead_lba: int = 0, media: str = "dvd", file_layout=None,
-               start_psn: int | None = None) -> list[str]:
+               start_psn: int | None = None, dsv_safe: bool | None = None) -> list[str]:
     """Descramble random sectors and compare every byte with a recomputation from the design (past lead_lba)."""
     problems = []
     if os.path.getsize(path) != (total_sectors - first_lba) * dvd.SECTOR_BYTES:
         return ["size mismatch"]
+    if dsv_safe is None:
+        spec_path = os.path.splitext(path)[0] + ".image.json"
+        try:
+            with open(spec_path, encoding="utf-8") as sf:
+                document = json.load(sf)
+        except (OSError, ValueError):
+            dsv_safe = False
+        else:
+            value = document.get("dsv_safe", False)
+            if type(value) is not bool:
+                raise ValueError(f"{spec_path}: dsv_safe must be a JSON boolean, not {type(value).__name__}")
+            dsv_safe = value
     texs = _textures(design, dark, light, textures)
     from . import discid
     reserved = set(discid.sectors_for(total_sectors)) if not first_lba and discid.read_image(path) else set()
@@ -695,7 +717,11 @@ def verify_iso(path: str, design: np.ndarray, u: float, v: float, bit_nm: float,
                 continue
             f.seek((int(lba) - first_lba) * dvd.SECTOR_BYTES)
             rec = np.frombuffer(f.read(dvd.SECTOR_BYTES), dtype=np.uint8) ^ _scramble_masks(media, np.array([int(lba)]), start_psn)[0]
-            want = _sector_q(design, texs, u, v, bit_nm * 1e-6, int(lba), 1, correction, media)[0]
+            want = _sector_q(design, texs, u, v, bit_nm * 1e-6, int(lba), 1, correction, media)
+            if dsv_safe:
+                from .conditioning import condition_sectors
+                want = condition_sectors(want, int(lba), media)
+            want = want[0]
             if not np.array_equal(rec, want):
                 problems.append(f"LBA {lba} differs from the design")
     if file_layout is not None:

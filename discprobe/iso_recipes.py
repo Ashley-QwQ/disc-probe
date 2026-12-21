@@ -26,7 +26,7 @@ JOB_DIR = "j-[0-9a-f]*-*"
 KINDS = {"picture", "random", "synth"}
 SPEC_FIELDS = ("media", "u", "v", "bit_nm", "total_sectors", "textures", "dark", "light", "first_lba",
                "lead_lba", "user_offset", "bd_start_psn", "geometry_from", "correction", "photo_l",
-               "target_path", "dictionary_path", "radius_mm", "data_side_angle_deg")
+               "target_path", "dictionary_path", "radius_mm", "data_side_angle_deg", "dsv_safe")
 HASH = re.compile(r"[0-9a-f]{64}")
 MISSING = "A saved image recipe or one of its files is missing or has changed."
 MISSING_BODY = "The ISO file is missing. Rebuild it before reading the disc again."
@@ -411,6 +411,8 @@ def _render(staged, recipe, entry):
     options.update({key: spec[key] for key in ("dark", "light") if key in spec})
     if media == "bd":
         options["start_psn"] = int(spec["bd_start_psn"], 16)
+    if spec.get("dsv_safe"):
+        options["dsv_safe"] = True
     with np.load(entry.parent / PIXELS, allow_pickle=False) as archive:
         writer.write_iso(str(staged), archive["design"], spec["u"], spec["v"], spec["bit_nm"],
                          spec["total_sectors"], textures=spec["textures"], iso_time=when,
