@@ -6,6 +6,9 @@ import { afterBurn, troubleChecks, cdPhoto } from './guidance.mjs';
 import { burnChecklist } from './checkburn.js';
 import { colourShootGuide, mountColourShootStyles } from './design/colour-shoot-guide.mjs';
 import { hasCapability } from './handshake.mjs';
+import { layDesk } from './design/editor-desk.mjs';
+import { drawFinishedDisc } from './design/finished-disc.mjs';
+import { SCENE_IN } from './scene-time.mjs';
 
 const [{worksFor}, {afterChecks, leave: leaveBurn, start: startBurn}] = await Promise.all([
   loadModule('./pastworks/works.mjs', import.meta.url, {quiet: true}),
@@ -27,6 +30,7 @@ const choices = {
   distorted:['歪了或扭了','Skewed or twisted'], gaps:['断开或缺块','Gaps or missing pieces'],
 };
 let api, client, data, page, life, thumbURL, checkPanel, colourSetup, saving=false;
+let picture=null, noPicture=false, turn=0, sweeping=0;       // the disc on the desk: its picture, and where the light is
 const root = document.documentElement;
 const L = (zh,en) => api.lang() === 'en' ? en : zh;
 const words = pair => pair[api.lang() === 'en' ? 'en' : 'zh'];
@@ -51,7 +55,40 @@ export async function fromBurn(homeApi,context) {
   // Load before stepping aside so an I/O error leaves the existing result accessible.
   await c.afterBurn(found.work.id,found.record.burn_id);
   const setup=context.iso.grating_view?{grating:context.iso.grating_view}:context.iso.colourGuide??null;
-  leaveBurn();return open(homeApi,found.work.id,found.record.burn_id,setup);
+  leaveBurn();await open(homeApi,found.work.id,found.record.burn_id,setup);
+  if(data?.record.result==='completed')sweep();      // straight from the drive: the light passes over the new disc once
+}
+// The disc and the wood under it. The disc keeps its place whatever the note beside it shows.
+function paintDisc() {
+  const hero=page?.querySelector('.ab-hero'), canvas=hero?.querySelector('.ab-face');
+  if(!life||!canvas)return;
+  const box=canvas.getBoundingClientRect(), side=Math.min(box.width,box.height);
+  if(!(side>0))return;
+  const dpr=devicePixelRatio||1, s=side/137, w=box.width, h=box.height;      // 120 mm and its whole shadow
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
+  drawFinishedDisc(canvas.getContext('2d'),{w,h,cx:w/2,cy:h/2,s,dpr},{image:picture,media:data.media,turn,dark:root.dataset.theme==='dark'});
+  const desk=page.querySelector('.ab-desk'), cx=box.left+w/2, cy=box.top+h/2;
+  layDesk(desk,{s,cx,cy});desk.style.setProperty('--lit',`${cx}px ${cy}px`);
+}
+// The work's name goes between the mark with its version and the tools, wherever the language puts them (as design.js).
+function placeTitle() {
+  const tools=document.querySelector('header.top .tools');if(!life||!tools)return;
+  const end=Math.max(...['back','wordmark','wm-ver'].map(id=>document.getElementById(id)?.getBoundingClientRect().right??0));
+  const width=root.clientWidth, style=page.style;
+  style.setProperty('--ab-title-left',`${Math.ceil(end)+20}px`);
+  style.setProperty('--ab-title-right',`${width-Math.floor(tools.getBoundingClientRect().left)+12}px`);
+}
+function sweep() {
+  cancelAnimationFrame(sweeping);
+  if(api.reduce||root.dataset.motion==='off'||matchMedia('(prefers-reduced-motion: reduce)').matches){turn=0;paintDisc();return;}
+  const from=performance.now(), signal=life.signal;
+  const step=now=>{
+    if(signal.aborted)return;
+    const t=Math.min(1,(now-from)/SCENE_IN), left=(1-t)**3;
+    turn=-1.5*left;paintDisc();
+    if(t<1)sweeping=requestAnimationFrame(step);
+  };
+  step(from);
 }
 export async function open(homeApi,id,burnId=null,setup=undefined) {
   api=homeApi;client=await worksFor(api);
@@ -75,14 +112,24 @@ export async function open(homeApi,id,burnId=null,setup=undefined) {
   api.$('back').hidden=false;
   api.$('back').addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();leave();api.toLobby?.();},{capture:true,signal});
   api.$('next').addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();if(!saving){leave();api.toLobby?.();}},{capture:true,signal});
-  addEventListener('dp-lang',render,{signal});render();
+  addEventListener('dp-lang',render,{signal});
+  picture=null;noPicture=false;turn=0;render();
+  const watch=new ResizeObserver(()=>{placeTitle();paintDisc();}), theme=new MutationObserver(paintDisc);
+  for(const node of [page,...['back','wordmark','wm-ver'].map(id=>document.getElementById(id))])if(node)watch.observe(node);
+  // the mark slides past Back on the way in, which changes no size
+  Promise.allSettled((document.getElementById('wordmark')?.getAnimations()??[]).map(a=>a.finished)).then(()=>{if(!signal.aborted)placeTitle();});
+  theme.observe(root,{attributes:true,attributeFilter:['data-theme']});
+  signal.addEventListener('abort',()=>{watch.disconnect();theme.disconnect();cancelAnimationFrame(sweeping);},{once:true});
   // A missing legacy snapshot is stated explicitly, never replaced with today's design.
   try {
     if(data.record.preview_available===false)throw Error('no source design');
     const blob=await client.burnThumb(id,data.record.burn_id);
     if(signal.aborted)return;
     thumbURL=URL.createObjectURL(blob);const img=page.querySelector('.ab-disc');img.src=thumbURL;img.hidden=false;
-  } catch {if(!signal.aborted)page.querySelector('.ab-hero').append(el('p','ab-preview-note',L('没有刻录预览。可从作品库打开当前设计。','No burn preview. Open the current design in the library.')));}
+    const face=new Image();face.src=thumbURL;await face.decode();
+    if(signal.aborted)return;
+    picture=face;paintDisc();
+  } catch {if(!signal.aborted){noPicture=true;render();}}
 }
 export function leave() {
   life?.abort();life=null;if(page){page.hidden=true;page.replaceChildren();}
@@ -94,18 +141,22 @@ function render() {
   const r=data.record, choice=r.observation?.choice;
   const guideOpen=page.querySelector('.colour-shoot-guide')?.open;
   page.replaceChildren();
-  const layout=el('div','burn-layout'), hero=el('section','ab-hero'), img=el('img','ab-disc');
+  const desk=el('div','ab-desk'), title=el('div','ab-title'), done=r.result==='completed';
+  desk.setAttribute('aria-hidden','true');
+  title.append(el('b','',done?L('刻好了','Burned'):L('刻录没有完成','Burn not finished')),el('span','',data.name));
+  const layout=el('div','burn-layout'), hero=el('section','ab-hero'), img=el('img','ab-disc'), face=el('canvas','ab-face');
+  face.setAttribute('aria-hidden','true');
   img.alt=L('本次刻录保存的设计预览','Design preview saved with this burn');img.hidden=!thumbURL;if(thumbURL)img.src=thumbURL;
-  hero.append(img);
+  hero.append(face,img);
+  if(noPicture)hero.append(el('p','ab-preview-note',L('没有刻录预览。可从作品库打开当前设计。','No burn preview. Open the current design in the library.')));
   const sheet=el('section','burn-panel ab-sheet');
-  sheet.append(el('h1','',L('结果怎么样？','How did it look?')),el('p','ab-name',data.name));
+  sheet.append(el('h1','',L('结果怎么样？','How did it look?')));
   if(colourSetup)sheet.insertAdjacentHTML('beforeend',colourShootGuide(colourSetup,api.lang(),guideOpen));
   const group=el('div','ab-choices');group.setAttribute('role','group');group.setAttribute('aria-label',L('记录实物结果','Record what you saw'));
   for(const [key,pair] of Object.entries(choices)) {
     const b=button(...pair,()=>observe(key));b.dataset.choice=key;b.setAttribute('aria-pressed',String(choice===key));b.disabled=saving;group.append(b);
   }
   sheet.append(group,el('p','ab-message',''));
-  const troubleshooter=checkPanel();if(troubleshooter)sheet.append(troubleshooter);
   const branch=el('section','ab-branch');branch.setAttribute('aria-live','polite');
   if(choice==='correct')branch.append(el('h2','',L('已存进作品库','Saved in the library')),el('p','',L('同批盘可以复用这次测量。','Reuse this measurement for the same batch.')));
   if(choice==='invisible'){
@@ -138,6 +189,7 @@ function render() {
   if(choice==='gaps')branch.append(el('h2','',L('查看刻录报告','Review the burn report')),el('p','',words(troubleChecks[1].body)),el('p','',words(afterBurn[2])),
     button('打开作品，换速度重新准备刻录','Open the work to prepare another write speed',()=>attempt(edit)));
   if(choice)sheet.append(branch);
+  const troubleshooter=choice==='correct'?null:checkPanel();if(troubleshooter)sheet.append(troubleshooter);
   const report=el('details','ab-report');report.open=['invisible','gaps'].includes(choice);
   report.append(el('summary','',L('刻录报告','Burn report')));
   const checks=el('dl','burn-checks');
@@ -148,8 +200,10 @@ function render() {
   const links=el('div','burn-actions');
   if(r.preview_available)links.append(button('查看本次预览','View this burn’s preview',()=>attempt(preview)));
   links.append(button('打开作品','Open work',()=>attempt(edit)));sheet.append(links);
-  layout.append(hero,sheet);page.append(layout);
-  api.$('back').replaceChildren(L('返回大厅','Back to the lobby'));api.$('next-text').textContent=L('完成，回到大厅','Done: back to the lobby');api.$('next').disabled=saving;api.nextWhy?.('');
+  layout.append(hero,sheet);page.append(desk,title,layout);paintDisc();
+  const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg'), use=document.createElementNS('http://www.w3.org/2000/svg','use');
+  arrow.setAttribute('class','icon');use.setAttribute('href','#i-back');arrow.append(use);
+  api.$('back').replaceChildren(arrow,L('返回大厅','Back to the lobby'));api.$('next-text').textContent=L('完成，回到大厅','Done: back to the lobby');api.$('next').disabled=saving;api.nextWhy?.('');
 }
 async function observe(choice) {
   if(saving)return;saving=true;render();
@@ -159,6 +213,7 @@ async function observe(choice) {
     if(choice==='correct')dispatchEvent(new CustomEvent('dp-after-burn-confirmed',{detail:{workId:data.work_id,burnId:data.record.burn_id}}));
   }catch(e){saving=false;render();message(explain(e,api.lang()));return;}
   saving=false;render();
+  if(choice==='correct')sweep();
 }
 async function edit() {
   const work=await client.get(data.work_id), text=await client.design(data.work_id);

@@ -59,7 +59,8 @@ function grooves({flash, camera}, [inner, outer], dataRings) {
 
 // Call after the normal lamp frame. Mask the entire artwork, including a device-pixel
 // guard for antialiasing at each elliptical boundary. Units inside the clip are mm.
-export function drawLampStage(g, {w, h, cx, cy, s, dpr, squash = 1}, pose, artwork, dataRings, dark) {
+// onDesk: the page has its own desk under the canvas, so the stage lays only the disc's shadow on it.
+export function drawLampStage(g, {w, h, cx, cy, s, dpr, squash = 1}, pose, artwork, dataRings, dark, onDesk = false) {
   if (!lampStage || !artwork || !(s > 0 && squash > 0)) return;
   const studio = lampStage === "studio";
   const [a,b] = artwork, guard = 1.5/(s*dpr*squash);
@@ -80,9 +81,17 @@ export function drawLampStage(g, {w, h, cx, cy, s, dpr, squash = 1}, pose, artwo
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const pool = gradient(g.createRadialGradient(16*dx,16*dy,0,16*dx,16*dy,118),
     [[0, dark ? "#354044" : "#f4f1eb"], [1,ground]]);
-  g.fillStyle = studio ? pool : (dark ? "#101619" : "#302f2d");
-  g.fillRect(left, top, width, height);
-  if (studio) {
+  if (onDesk) {
+    g.clearRect(left, top, width, height);
+    // Same upper-right lamp and 3 mm of height as the design page's disc.
+    const cast = gradient(g.createRadialGradient(-1.7,.9,56,-1.7,.9,66),
+      [[0,`rgba(0,0,0,${dark ? .7 : .34})`], [.5,`rgba(0,0,0,${dark ? .4 : .15})`], [1,"rgba(0,0,0,0)"]]);
+    g.fillStyle = cast; g.fillRect(-70,-70,140,140);
+  } else {
+    g.fillStyle = studio ? pool : (dark ? "#101619" : "#302f2d");
+    g.fillRect(left, top, width, height);
+  }
+  if (studio && !onDesk) {
     const shadow = gradient(g.createRadialGradient(-3*dx,-3*dy,51,-3*dx,-3*dy,64),
       [[0,"rgba(0,0,0,.34)"], [.8,"rgba(0,0,0,.16)"], [1,"rgba(0,0,0,0)"]]);
     g.fillStyle = shadow; g.fillRect(-68,-68,136,136);

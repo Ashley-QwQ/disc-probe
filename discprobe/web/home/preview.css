@@ -10,14 +10,24 @@
    column is a document: its sections stack and scroll, so the cancel button and the check-disc block stay whole. */
 .ws.pv .col-r { display: grid; align-content: start; overflow-y: auto; overflow-x: hidden; }
 .ws.pv .col-r > * { min-width: 0; }
-.ws.pv .cv { left: calc(var(--edge) + 20px); }
+.ws.pv .cv { left: var(--edge); }
+/* the lamp's pool on the desk, round the disc: neutral, the desk's own hue one step up (2026-11-16) */
+.ws.pv .ed-desk::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle at var(--lit, 50% 50%), rgb(255 252 244 / .5) 24vmin, rgb(255 252 244 / .2) 46vmin, transparent 74vmin); }
+:root[data-theme="dark"] .ws.pv .ed-desk::after {
+  background: radial-gradient(circle at var(--lit, 50% 50%), rgb(118 150 160 / .34) 24vmin, rgb(118 150 160 / .13) 46vmin, transparent 74vmin); }
 /* Keep the view switch above the canvas and the caption clear of the zoom control. */
 .ws.pv .viewsw { top: 0; bottom: auto; }
 .ws.pv .zoomr { left: 0; }       /* no tool rail here to stand clear of */
 /* on the bottom line, between the zoom control and its mirror; preview.js arrange keeps the disc above it */
 .ws.pv .cv-note { top: auto; bottom: 6px; left: 50%; right: auto; transform: translateX(-50%); width: max-content;
   max-width: min(calc(100% - 144px), 40em); max-height: none; white-space: normal; text-align: center; pointer-events: none;
-  background: color-mix(in srgb, var(--paper) 90%, transparent); }
+  background: none; }
+/* the view on show is a line under its name, as on the design page; solid ink is only for Next */
+.ws.pv .seg button { border-bottom: 1.5px solid transparent; }
+.ws.pv .seg button[aria-pressed="true"] { background: var(--paper-2); color: var(--ink); border-bottom-color: var(--ink); }
+.ws.pv .seg button:hover:not(:disabled) { color: var(--ink); background: var(--paper-2); }
+.ws.pv .seg button:focus-visible { outline-offset: -3px; }
 /* the checklist before burning: done is a tick in ink, what needs the person a copper dot, not known a ring */
 .pv-list ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .pv-list li { position: relative; padding-left: 18px; line-height: 1.35; }
@@ -32,9 +42,11 @@
 .pv-more p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .pv-err { color: var(--warn-text); }
 .col p.note.pv-warn { color: var(--warn-text); }
-.pv-ctl { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 15px; }
-.pv-ctl input { grid-column: 1 / -1; width: 100%; }
-.pv-ctl output { grid-column: 2; grid-row: 1; }
+/* one line each: name, slider, value. Five of them and the reset fit the column without scrolling. */
+.pv-ctl { display: grid; grid-template-columns: minmax(4em, max-content) minmax(0, 1fr) 4em; gap: 0 12px; align-items: center; font-size: 15px; }
+:root[data-lang="en"] .pv-ctl { grid-template-columns: minmax(6.9em, max-content) minmax(0, 1fr) 4em; }   /* the tracks start on one line */
+.pv-ctl input { width: 100%; }
+.pv-ctl output { text-align: right; white-space: nowrap; }
 
 /* progress: a thin bar, moving while the page is idle (.live) */
 .pv-bar { height: 6px; border-radius: 4px; background: var(--paper-2); overflow: hidden; }
@@ -52,7 +64,6 @@
 
 /* Optical controls share the page's native controls; the prediction owns the dark stage. */
 .pv-looking .col-r { scrollbar-color: var(--rule-strong) var(--paper); }
-.pv-looking .pv-ctl { font-size: 16px; }
 .pv-looking .pv-ctl input { min-height: 28px; }
 .pv-phone { position: absolute; z-index: 3; width: 44px; height: 44px; margin: -22px 0 0 -22px;
   display: grid; place-items: center; border-radius: 50%; border: 1px solid #e5eceb;

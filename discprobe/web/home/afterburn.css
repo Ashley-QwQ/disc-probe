@@ -1,23 +1,48 @@
-/* Reuse the burn page's controls and the preview's disc + right-hand sheet. */
+/* The finished disc lies on the desk, as in the design and preview pages; what is asked of the person is a slip of
+   paper beside it. Buttons, lists and facts come from burn.css. */
 :root[data-mode="afterburn"] :is(.wordmark,.detail,.counter,.gallery){display:none}
 :root[data-mode="afterburn"] .stage{display:none}
 :root[data-mode="afterburn"] .burn-mini,:root.saved-burn-preview .burn-mini{display:none}
-.after-burn{overflow:hidden}
-.after-burn .burn-layout{height:100%;align-items:stretch}
-.after-burn .ab-hero{display:flex;flex-direction:column;justify-content:center;align-self:stretch;text-align:center;min-width:0;min-height:0}
-.ab-disc{display:block;width:min(100%,512px);height:auto;margin:auto}
-.ab-preview-note{color:var(--ink-2);max-width:45ch;margin:16px auto}
-.ab-sheet{background:var(--paper);color:var(--ink);padding:clamp(20px,3vw,40px);max-width:none;min-width:0;overflow:auto;box-shadow:var(--paper-desk)}
-:root[data-theme="dark"] .ab-sheet{--paper:var(--sheet);--paper-2:var(--sheet);--ink:var(--sheet-ink);--ink-3:var(--sheet-ink-3);--ink-3-text:var(--sheet-ink-3);--rule:var(--sheet-rule);--rule-strong:var(--sheet-rule-strong);box-shadow:var(--paper-desk),var(--sheet-edge)}
-.ab-name{color:var(--ink-2);overflow-wrap:anywhere;margin:0 0 24px}
-.ab-choices{display:flex;flex-direction:column;gap:8px}
-.ab-choices button{text-align:left}
-.ab-choices button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-.ab-branch{margin-top:28px}
+.after-burn{z-index:1;overflow:hidden}      /* its desk stays under the bottom line */
+.ab-desk{position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:var(--paper-2)}
+/* the lamp's pool round the disc, the same as .ws.pv .ed-desk::after (preview.css) */
+.ab-desk::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at var(--lit,50% 50%),rgb(255 252 244 / .5) 24vmin,rgb(255 252 244 / .2) 46vmin,transparent 74vmin)}
+:root[data-theme="dark"] .ab-desk::after{background:radial-gradient(circle at var(--lit,50% 50%),rgb(118 150 160 / .34) 24vmin,rgb(118 150 160 / .13) 46vmin,transparent 74vmin)}
+/* on the header's line, where the design and preview pages name the work */
+.ab-title{position:fixed;top:var(--edge);left:var(--ab-title-left,var(--edge));right:var(--ab-title-right,var(--edge));height:var(--row,52px);display:flex;align-items:center;gap:12px;font-size:18px;white-space:nowrap}
+.ab-title b{flex:none;font-weight:700;font-stretch:112%}
+.ab-title span{color:var(--ink-3-text);overflow:hidden;text-overflow:ellipsis}
+
+.after-burn .burn-layout{height:100%;grid-template-columns:minmax(0,1fr) clamp(340px,31vw,460px);gap:20px;align-items:start}
+.after-burn .ab-hero{position:relative;height:100%;min-width:0;min-height:0}
+.ab-face{position:absolute;inset:0;width:100%;height:100%}
+.ab-disc{position:absolute;inset:0;margin:auto;width:100%;height:100%;object-fit:contain;opacity:0}   /* the picture itself, for a reader or a save; .ab-face shows it */
+.ab-preview-note{position:absolute;left:0;right:0;bottom:0;margin:0 auto;width:max-content;max-width:100%;text-align:center;font-size:14px;color:var(--ink-2)}
+.ab-hero:has(.ab-preview-note) .ab-face{height:calc(100% - 32px)}
+
+/* a slip, as long as what is on it; past the bottom line it scrolls */
+.ab-sheet{background:var(--paper);color:var(--ink);padding:20px 24px 12px;max-width:none;min-width:0;max-height:100%;overflow:auto;box-sizing:border-box;box-shadow:var(--paper-desk);scrollbar-color:var(--rule-strong) transparent;scrollbar-width:thin}
+:root[data-theme="dark"] .ab-sheet{--paper:var(--sheet);--paper-2:color-mix(in srgb,var(--sheet-ink) 8%,var(--sheet));--ink:var(--sheet-ink);--ink-2:var(--sheet-ink-2);--ink-3:var(--sheet-ink-3);--ink-3-text:var(--sheet-ink-3);--rule:var(--sheet-rule);--rule-strong:var(--sheet-rule-strong);box-shadow:var(--paper-desk),var(--sheet-edge)}
+.ab-sheet h1{margin-bottom:16px}
+.ab-choices{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:8px;margin-block:16px}
+.ab-sheet .ab-choices button{padding:8px 9px;text-align:left}
+/* chosen: a firm outline and a tick. Solid ink is only for Next. */
+.ab-sheet .ab-choices button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--paper-2);font-weight:650}
+.ab-choices button[aria-pressed="true"]::before{content:"";display:inline-block;width:9px;height:5px;margin:0 5px 4px 0;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.ab-branch{margin:20px 0}
 .ab-branch h2,.ab-measurement h2{font-size:21px;line-height:1.3;margin:0 0 12px}
+.ab-branch p{margin:0 0 12px}
 .ab-branch button{display:block;margin:12px 0}
-.ab-report{margin:24px 0;border-top:1px solid var(--rule)}
+.ab-sheet .colour-shoot-guide{margin:0;border-block:1px solid var(--rule)}
+.ab-report{margin:0;border-top:1px solid var(--rule)}
 .ab-report pre,.ab-measurement pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
-.ab-message:not(:empty){font-weight:600;color:var(--copper-text);margin-top:16px}
-@media(max-width:850px){.after-burn{overflow:auto}.after-burn .burn-layout{height:auto}.ab-disc{max-width:260px}.after-burn .ab-hero{min-height:0}.ab-sheet{padding:20px;overflow:visible}}
+.ab-message{margin:0}
+.ab-message:not(:empty){font-weight:600;color:var(--copper-text);margin-block:16px}
+.ab-sheet > .burn-actions{border-top:1px solid var(--rule);padding-top:12px}
+/* a small window lying down keeps the two side by side, so the four answers are there without scrolling */
+@media(max-width:850px){.after-burn .burn-layout{grid-template-columns:minmax(0,1fr) 340px;gap:12px}.ab-sheet{padding:16px 20px 8px}.ab-sheet h1{margin-bottom:12px}
+  .ab-title{position:static;height:auto;margin-bottom:8px}.ab-title span{min-width:0}
+  .after-burn:not([hidden]){display:flex;flex-direction:column}.after-burn .burn-layout{flex:1;min-height:0;height:auto}}
+@media(max-width:700px),(max-width:850px) and (orientation:portrait){.after-burn:not([hidden]){display:block;overflow:auto}
+  .after-burn .burn-layout{grid-template-columns:minmax(0,1fr)}.after-burn .ab-hero{height:min(300px,56vw)}.ab-sheet{max-height:none;overflow:visible}}
 @media(prefers-reduced-motion:reduce){.after-burn *{animation:none!important;transition:none!important}}

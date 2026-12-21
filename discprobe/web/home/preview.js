@@ -3,6 +3,7 @@ import { observeActivity } from "./kit/shared.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { drawFileGuides } from "./design/disc-files.mjs";
 import { drawLampStage, lampStage } from "./design/lamp-stage.mjs";
+import { layDesk } from "./design/editor-desk.mjs";
 import { olderInUse, skippedRadiiWords } from "./guidance.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { cleanupWords, jobCleanup, remake, remakeWords } from "./iso-recipes.mjs";
@@ -191,7 +192,7 @@ function build() {
   }
   const ws = document.createElement("div");
   ws.className = "ws pv";
-  ws.innerHTML = `<div class="ws-title"><b class="pname"></b><span class="sub"></span></div>` +
+  ws.innerHTML = `<div class="ed-desk" aria-hidden="true"></div><div class="ws-title"><b class="pname"></b><span class="sub"></span></div>` +
     `<aside class="col col-r"></aside>` +
     `<div class="cv"><canvas class="main"></canvas>` +
     `<div class="seg viewsw" role="group">${Object.keys(STR.zh.v).map((k) => `<button type="button" data-v="${k}"></button>`).join("")}</div>` +
@@ -201,7 +202,7 @@ function build() {
     `<button class="zoomr" type="button"></button></div>`;
   document.body.append(ws);
   const q = (s) => ws.querySelector(s);
-  W = { ws, right: q(".col-r"), cv: q(".cv"), canvas: q("canvas.main"), view: q(".viewsw"), note: q(".cv-note"),
+  W = { ws, desk: q(".ed-desk"), right: q(".col-r"), cv: q(".cv"), canvas: q("canvas.main"), view: q(".viewsw"), note: q(".cv-note"),
     empty: q(".empty-c"), sun: q(".pv-sun"), phone: q(".pv-phone"), zoom: q(".zoomr"), pname: q(".pname"), sub: q(".ws-title .sub") };
 }
 
@@ -597,6 +598,9 @@ function draw() {
   const t = T(), g = W.canvas.getContext("2d"), [r0, r1] = RANGE[ctx.media] ?? RANGE.dvd;
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   g.clearRect(0, 0, V.w, V.h);
+  const at = W.cv.getBoundingClientRect(), whole = view === "look";
+  layDesk(W.desk, { s: whole ? fitScale() : V.s, cx: at.left + (whole ? A.cx : V.cx), cy: at.top + (whole ? A.cy : V.cy) });
+  W.desk.style.setProperty("--lit", `${at.left + A.cx}px ${at.top + A.cy}px`);
   const empty = !hasPicture();
   W.empty.hidden = !empty;
   W.empty.querySelector("p").textContent = t.noProject;
@@ -609,7 +613,8 @@ function draw() {
   const fileRings = ctx.project?.fileRegions?.() ?? [];
   const picture = ctx.project?.artworkRange?.();
   if (view === "look") {
-    g.fillStyle = "#000"; g.fillRect(0, 0, V.w, V.h);
+    const onDesk = !!lampStage && ctx.media === "dvd" && !!lampOf();
+    if (!onDesk) { g.fillStyle = "#000"; g.fillRect(0, 0, V.w, V.h); }
     if (ctx.media === "cd") { W.note.textContent = t.cdModel; return; }
     const { cx: ax, cy: ay, side } = A, squash = Math.cos(look.tilt * Math.PI / 180), lamp = lampOf();
     let status;
@@ -623,7 +628,7 @@ function draw() {
       if (image) g.drawImage(image, ax - side / 2, ay - side * squash / 2, side, side * squash);
       if (lampStage && ctx.media === "dvd" && image) {
         drawLampStage(g, {...V, cx: ax, cy: ay, s: side/120, squash}, pose,
-          picture, ctx.project.dataRings?.() ?? [], root.dataset.theme === "dark");
+          picture, ctx.project.dataRings?.() ?? [], root.dataset.theme === "dark", true);
       }
       status = { waiting: image ? "refining" : "loading", refining: "refining", error: "error" }[lampView.phase] ?? "ready";
     } else {
@@ -646,6 +651,13 @@ function draw() {
     return;
   }
   const R = V.s, cx = V.cx, cy = V.cy;
+  // the disc's shadow on the desk: the same lamp, height and penumbra as the design page (editor-desk.mjs)
+  g.save();
+  g.shadowColor = root.dataset.theme === "dark" ? "rgb(10 17 20 / .6)" : "rgb(29 27 24 / .22)";
+  g.shadowBlur = 5 * R * V.dpr; g.shadowOffsetX = -1.68 * R * V.dpr; g.shadowOffsetY = .93 * R * V.dpr;
+  g.fillStyle = css("--face") || "#d6d1c8";
+  g.beginPath(); g.arc(cx, cy, 60 * R, 0, Math.PI * 2); g.fill();
+  g.restore();
   g.save();
   g.translate(cx, cy);
   g.beginPath(); g.arc(0, 0, 60 * R, 0, Math.PI * 2); g.clip();
@@ -668,7 +680,7 @@ function draw() {
   g.fillStyle = css("--face-dim") || css("--dim");     // the disc where nothing is burned (design.css)
   g.beginPath(); g.arc(0, 0, 60 * R, 0, Math.PI * 2); g.arc(0, 0, r1 * R, 0, Math.PI * 2, true); g.fill("evenodd");
   g.beginPath(); g.arc(0, 0, r0 * R, 0, Math.PI * 2); g.fill();
-  g.fillStyle = css("--paper");
+  g.globalCompositeOperation = "destination-out";       // the hole shows the desk
   g.beginPath(); g.arc(0, 0, 7.5 * R, 0, Math.PI * 2); g.fill();
   g.restore();
   g.strokeStyle = css("--rule-strong"); g.lineWidth = 1;
