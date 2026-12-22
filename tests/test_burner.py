@@ -100,6 +100,22 @@ class BurnerTests(unittest.TestCase):
                          [(.5, 2, 2, None)])
         self.assertEqual(event.call_args_list[-1].args, ("burn_result",))
 
+    def test_a_pause_of_the_drive_stays_in_the_log(self):
+        def write(image, speed, cancel, progress):
+            for part in (.2, .4, .4, .4):
+                progress(fraction=part, elapsed_s=1, eta_s=1, stage="writing")
+            raise burner.BurnError("stopped")
+        self.recorder.write.side_effect = write
+        ticks = iter(range(0, 1000, 10))
+        with patch.object(burner.time, "monotonic", lambda: next(ticks)), self.assertRaises(burner.BurnError):
+            self.burn(yes_write=True)
+        rows = [json.loads(line) for line in Path(str(self.iso) + ".burn.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["type"] for r in rows[-2:]], ["burn_trace", "burn_result"])
+        trace, sectors = rows[-2], self.iso.stat().st_size // 2048
+        self.assertEqual([p[1] for p in trace["points"]], [round(.2 * sectors), round(.4 * sectors)])
+        self.assertGreaterEqual(trace["last_move_s_before_end"], 20)
+        self.assertEqual(trace["sectors"], sectors)
+
     def test_durable_speed_log_and_events(self):
         events = self.root / "events.jsonl"
         with patch.dict(os.environ, DISCPROBE_EVENTS=str(events)), patch("sys.stdout", new_callable=io.StringIO) as output:

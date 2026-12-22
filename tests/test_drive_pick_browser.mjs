@@ -120,6 +120,12 @@ try {
   assert.equal(checked(), 'H:');
   assert.match(await ev(`${picker}.selectedOptions[0].textContent`), /^H: · HL-DT-ST DVDRAM GH70N/);
   await shot('burn');
+  // A fast speed says what can happen, next to the list; 8× says nothing.
+  const pickSpeed = v => ev(`(()=>{const s=document.querySelector('#burn-speed');s.value='${v}';s.onchange();const p=document.querySelector('.burn-speed p');return p.hidden?'':p.textContent;})()`);
+  assert.match(await pickSpeed(16), /中途停下.*8×/);
+  assert.equal(await ev('document.scrollingElement.scrollHeight<=innerHeight && document.scrollingElement.scrollWidth<=innerWidth'), true);
+  await shot('burn-fast');
+  assert.equal(await pickSpeed(8), '');
   // the list keeps inside its column: nothing on the page scrolls sideways
   assert.equal(await ev(`(() => { const p = document.querySelector('.burn-page'), f = document.querySelector('.burn-facts');
     return p.scrollWidth <= p.clientWidth && f.scrollWidth <= f.clientWidth && ${picker}.getBoundingClientRect().height >= 36; })()`), true);

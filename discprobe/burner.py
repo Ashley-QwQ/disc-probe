@@ -303,11 +303,11 @@ class WindowsDVD:
             diagnostics = []
             try:
                 for line in process.stdout:
-                    diagnostics.append(line.rstrip())
                     event = parse_progress(line)
-                    if event:
+                    if event:                                # hundreds of lines; the log keeps them as burn_trace
                         progress(**event)
                     else:
+                        diagnostics.append(line.rstrip())
                         try:
                             item = json.loads(line)
                             if item.get("type") == "speed":
@@ -934,6 +934,17 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
     reported = None
     eta = WriteEta()
     logged = [-1]
+    trace = []                                               # [seconds, sectors written], when that number moves
+    def log_trace():
+        """One log line with the whole write: a pause of the drive shows as a gap between two points."""
+        if not trace:
+            return
+        now = time.monotonic() - started
+        still = round(now - trace[-1][0], 1)
+        with log_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(dict(type="burn_trace", time=time.time(), drive=drive, media=media,
+                                         sectors=size // 2048, ended_s=round(now, 1), last_move_s_before_end=still,
+                                         points=trace)) + "\n")
     def progress(**fields):
         nonlocal reported
         if fields.get("stage") == "speed":
@@ -948,6 +959,9 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
                 fields = dict(fields, tool_eta_s=fields.get("eta_s"), eta_s=eta(fields["fraction"]))
             ui.event("progress", **fields)
             if "fraction" in fields:
+                done = round(fields["fraction"] * (size // 2048))
+                if fields.get("stage") != "completed" and (not trace or done != trace[-1][1]):
+                    trace.append([round(time.monotonic() - started, 1), done])
                 step = int(fields["fraction"] * 10 + 1e-9) if fields["fraction"] > 0 else -1
                 if step > logged[0]:                         # the first sector and every tenth after, for reports
                     logged[0] = step
@@ -973,6 +987,7 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
             before_write()
         actual = recorder.write(source, selected, cancel, progress, **options)
     except (BurnError, OSError) as exc:
+        log_trace()
         finish_stream(source, record)
         elapsed = time.monotonic() - started
         message = str(exc)
@@ -986,6 +1001,7 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
     except BaseException:
         finish_stream(source, record)
         raise
+    log_trace()
     stream_report = finish_stream(source, record)
     elapsed = time.monotonic() - started
     record("burn_speed", requested_speed_x=speed, selected_speed_x=selected, actual_speed_x=actual)
