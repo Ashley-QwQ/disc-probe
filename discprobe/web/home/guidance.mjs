@@ -80,6 +80,9 @@ export function photoSaveWords(decision = {}) {
   if (decision.written === true && Number.isFinite(decision.frames)) return pair(
     `已保存照片偏移量（${decision.frames} frames）。与批次无关，换光驱要重拍。仅用于本次测量和刻录方式。`,
     `Photo offset saved (${decision.frames} frames). It applies to this measurement and burn method regardless of batch. Retake photos if you change drives.`);
+  if (decision.written === true && Number.isFinite(decision.L_mm)) return pair(
+    `预设已按照片校正位置（${decision.L_mm} mm）。换光驱要重拍。`,
+    `The photos' position correction is in the preset (${decision.L_mm} mm). Retake photos if you change drives.`);
   if (decision.reason === 'invalid_preset') return pair(
     '预设文件读不出来。请重新保存预设。',
     'The preset file could not be read. Save the preset again.');
@@ -93,11 +96,11 @@ export function photoSaveWords(decision = {}) {
     not_cd: null,
     invalid_photo: pair('照片记录无法读取或不完整。', 'The photo record is unreadable or incomplete.'),
   };
-  // A DVD photo result: DIS presets carry the along-track constant only as CD frames, so the exported preset
-  // has none; disc-probe's own burn files read it from the photos directly. Not a failure.
+  // A DVD preset saved by an older core, which left the photos' correction out of it; disc-probe's own burn
+  // files read it from the photos directly. Not a failure.
   if (decision.reason === 'not_cd') return pair(
-    'DIS 预设只记 CD 的帧数。DP 生成 DVD 刻录文件时直接用照片校正位置。',
-    'DIS presets only store CD frames. DP uses the photos directly to align DVD pictures.');
+    '这份预设里没有照片校正。DP 生成 DVD 刻录文件时直接用照片校正位置。',
+    'This preset leaves out the photo correction. DP uses the photos directly to align DVD pictures.');
   const reason = reasons[decision.reason] || pair('未确认写入。', 'Save unconfirmed.');
   return pair('未保存照片偏移量：' + reason.zh, 'Photo offset not saved: ' + reason.en);
 }

@@ -12,8 +12,10 @@ assert.equal(photoSaveWords({written:false,reason:'different_run'}).zh,
   '未保存照片偏移量：照片对应的是另一次测量。');
 // A DVD photo result (not_cd) is not a refusal: the DIS preset just has no CD frames field (7e1fd20)
 const dvd = photoSaveWords({written:false,reason:'not_cd',frames:0});
-assert.match(dvd.zh, /DIS 预设只记 CD 的帧数/);
-assert.match(dvd.en, /DIS presets only store CD frames/);
+assert.match(dvd.zh, /预设里没有照片校正/);
+assert.match(dvd.en, /leaves out the photo correction/);
+// A DVD preset that has it says so, in millimetres.
+assert.match(photoSaveWords({written: true, L_mm: 1.25}).en, /is in the preset \(1\.25 mm\)/);
 for (const lang of ['zh','en']) assert.doesNotMatch(dvd[lang], /未保存|not saved|L = 0|0 frames/);
 for (const reason of ['different_run','different_drive','unknown_drive','verdict_not_ok','missing_L','no_photo','invalid_photo',undefined]) {
   const words = photoSaveWords({written:false,reason,frames:0});
