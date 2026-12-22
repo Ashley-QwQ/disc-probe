@@ -111,7 +111,7 @@
 
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { background: var(--paper); color: var(--ink); font: 400 16px/1.55 var(--font); overflow: hidden; transition: background-color var(--t) var(--ease), color var(--t) var(--ease); }
+  body { background: var(--paper); color: var(--ink); font: 400 var(--fs-body)/1.55 var(--font); overflow: hidden; transition: background-color var(--t) var(--ease), color var(--t) var(--ease); }
   ::selection { background: #d6cfc3; }
   :root[data-theme="dark"] ::selection { background: #303e44; }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
@@ -250,24 +250,24 @@
   .keys-help[hidden] { display: none; }
   .keys-card { width: min(460px, 100%); max-height: 100%; overflow-y: auto; padding: 22px 24px 18px; background: var(--paper); color: var(--ink);
     border: 1px solid var(--rule-strong); border-radius: 8px; }
-  .keys-card h2 { margin: 0 0 14px; font-size: 22px; font-weight: 800; font-stretch: 112%; }
+  .keys-card h2 { margin: 0 0 14px; font-size: var(--fs-sub); font-weight: 800; font-stretch: 112%; }
   .keys-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; align-items: center; margin: 0; }
   .keys-card dt { display: flex; gap: 4px; }
   .keys-card dd { margin: 0; color: var(--ink-2); }
   .keys-card kbd { min-width: 26px; padding: 2px 7px; border: 1px solid var(--rule-strong); border-bottom-width: 2px; border-radius: 4px;
-    font: 600 13px/1.4 var(--mono); text-align: center; color: var(--ink); }
-  .keys-card p { margin: 16px 0 0; font-size: 14px; color: var(--ink-3-text); }
+    font: 600 var(--fs-data)/1.4 var(--mono); text-align: center; color: var(--ink); }
+  .keys-card p { margin: 16px 0 0; font-size: var(--fs-label); color: var(--ink-3-text); }
   .keys-card .keys-close { margin-top: 14px; }
   .set-row { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
   .set-seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 4px; overflow: hidden; }
-  .set-seg button { min-height: 36px; padding: 0 12px; border: 0; background: none; color: var(--ink-2); font: 600 14px var(--font); cursor: pointer; }
+  .set-seg button { min-height: 36px; padding: 0 12px; border: 0; background: none; color: var(--ink-2); font: 600 var(--fs-label) var(--font); cursor: pointer; }
   .set-seg button + button { border-left: 1px solid var(--rule-strong); }
   .set-seg button[aria-checked="true"] { background: var(--ink); color: var(--paper); }
   .set-seg button:focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }
-  .set-note { display: block; margin-top: 10px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+  .set-note { display: block; margin-top: 10px; font-size: var(--fs-label); color: var(--ink-2); line-height: 1.5; }
   /* cores for photos and burn files: the slider's first stop is automatic */
   .set-cores { margin: 14px 0; padding: 14px 0; border-block: 1px solid var(--rule); }
-  .set-cores output { font-variant-numeric: tabular-nums; font-size: 14px; }
+  .set-cores output { font-variant-numeric: tabular-nums; font-size: var(--fs-label); }
   .set-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 36px; margin: 4px 0 0; background: none; cursor: pointer; }
   .set-range::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(to right, var(--ink) var(--range-pct, 0%), var(--rule-strong) var(--range-pct, 0%)); }
   .set-range::-moz-range-track { height: 2px; background: var(--rule-strong); }
@@ -275,13 +275,13 @@
   .set-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 22px; margin-top: -10px; background: var(--ink); border-radius: 2px; }
   .set-range::-moz-range-thumb { width: 14px; height: 22px; background: var(--ink); border: 0; border-radius: 2px; }
   .set-range:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
-  .set-scale { margin: 0; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .set-scale button, .cores-entry { min-height: 32px; padding: 4px 0; border: 0; background: none; color: var(--ink-2); font: 14px var(--font); text-align: left;
+  .set-scale { margin: 0; display: flex; justify-content: space-between; align-items: center; font-size: var(--fs-label); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .set-scale button, .cores-entry { min-height: 32px; padding: 4px 0; border: 0; background: none; color: var(--ink-2); font: var(--fs-label) var(--font); text-align: left;
     text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
   .set-scale button:hover, .cores-entry:hover { color: var(--ink); }
   :is(.set-scale button, .cores-entry):focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
   .set-cores .set-note { margin-top: 6px; }
-  .pc-paper .cores-entry { min-height: 32px; margin-top: 4px; padding: 4px 0; font-size: 14px; color: var(--ink-2); }
+  .pc-paper .cores-entry { min-height: 32px; margin-top: 4px; padding: 4px 0; font-size: var(--fs-label); color: var(--ink-2); }
   .pc-paper .cores-entry:hover { color: var(--ink); }
   .pv-cores { margin: 4px 0 0; }
   /* the header: one row, one control height, the wordmark and the tools on one centre line; the
@@ -295,7 +295,7 @@
     :root[data-home="library"]:is(:not([data-mode]), [data-mode=""]) .top > .tools { justify-self: end; }
   }
   .tools { display: flex; align-items: center; gap: 4px; margin-right: -14px; }
-  .tools #presetio-entry { position: static; font-size: 16px; padding-inline: 10px; }
+  .tools #presetio-entry { position: static; font-size: var(--fs-body); padding-inline: 10px; }
   #quit:disabled { opacity: .45; cursor: default; }
   :root[data-exited] body > :not(#quit-status) { display: none !important; }
   :root[data-exited] #quit-status { margin: 0; padding: var(--edge); }
@@ -367,7 +367,7 @@
   :root[data-motion="on"][data-mode]:not([data-mode=""]) .wm-ver { transition: opacity 200ms ease-out 420ms; }
 
   .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 18px; font-size: 18px; border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; transition: background-color var(--t) var(--ease); }
+  .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 18px; font-size: var(--fs-body); border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; transition: background-color var(--t) var(--ease); }
   .btn:hover { background: var(--paper-2); }
   .btn:active { transform: translateY(1px); }
 
@@ -375,7 +375,7 @@
   .btn-lang { font-weight: 600; font-stretch: 110%; padding: 0 14px; }
   .btn .icon { width: 24px; height: 24px; }
 
-  .kind { min-height: 52px; padding: 0 18px; font-size: 19px; border: 1px solid transparent; background: none; cursor: pointer; color: var(--ink-3-text); font-weight: 600; font-stretch: 110%; border-radius: 4px; transition: color var(--t) var(--ease), border-color var(--t) var(--ease); }
+  .kind { min-height: 52px; padding: 0 18px; font-size: var(--fs-sub); border: 1px solid transparent; background: none; cursor: pointer; color: var(--ink-3-text); font-weight: 600; font-stretch: 110%; border-radius: 4px; transition: color var(--t) var(--ease), border-color var(--t) var(--ease); }
   .kind:hover { color: var(--ink); }
   .kind[aria-pressed="true"] { color: var(--ink); background: var(--paper-2); }
   .tools .drive-entry { font: inherit; min-height: 0; height: var(--row); padding: 0 12px; color: var(--ink); align-items: center; align-self: center; }
@@ -403,14 +403,14 @@
      trackpad (a keyboard is likely); on touch, Next keeps its chevron and there are no caps. */
   .next-key { display: none; position: relative; margin-right: -4px; }
   .next-key .icon { width: 20px; height: 20px; }
-  .next-key kbd { position: absolute; top: calc(100% + 1px); left: 50%; transform: translateX(-50%); font: 600 10px/1 var(--mono); letter-spacing: .04em; }
+  .next-key kbd { position: absolute; top: calc(100% + 1px); left: 50%; transform: translateX(-50%); font: 600 var(--fs-data)/1 var(--mono); letter-spacing: .04em; }
   .key-cap { display: none; }
   @media (hover: hover) and (pointer: fine) {
     .next .i-chev { display: none; }
     .next-key { display: inline-flex; }
     #back, #lang, #sound, #theme, #settings { position: relative; }
     .key-cap { display: block; position: absolute; left: 50%; top: calc(100% - 6px); transform: translateX(-50%); padding: 0 4px;
-      font: 600 10px/14px var(--mono); letter-spacing: .04em; color: var(--ink-3-text); border: 1px solid var(--rule); border-radius: 4px;
+      font: 600 var(--fs-data)/14px var(--mono); letter-spacing: .04em; color: var(--ink-3-text); border: 1px solid var(--rule); border-radius: 4px;
       pointer-events: none; white-space: nowrap; }
     #back .key-cap { left: 30px; }
     .key-cap, .next-key kbd { opacity: 0; transition: opacity 400ms var(--ease) 150ms; }
@@ -452,7 +452,7 @@
   :root[data-mode="cal"] .gallery { display: none; }
   #sound[aria-pressed="true"] .icon.off, #sound[aria-pressed="false"] .icon.on { display: none; }
   /* a command to copy (a CD burned outside the core): data, so mono; wraps instead of scrolling */
-  .cal .cal-cmd { font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-2);
+  .cal .cal-cmd { font: var(--fs-data)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-2);
     padding: 10px 12px; border-radius: 4px; user-select: all; margin: 8px 0; }
   @media (max-width: 560px) { #sound { display: none; } }   /* no room in the header: the settings menu has it too */
   :root[data-mode="cal"] .layer.ghost, :root[data-mode="cal"] .layer.solid { opacity: .1 !important; }
@@ -472,7 +472,7 @@
   .cal-ruler[data-row2] { top: calc(var(--edge) + var(--row)); }
   .cal-ruler[hidden] { display: none; }
   .cal-ruler .step { min-width: 5.2em; display: grid; grid-template-rows: 1fr auto auto; gap: 4px; }   /* a short step still has room for its name */
-  .cal-ruler .name { align-self: end; font-size: 15px; font-weight: 600; font-stretch: 110%; color: var(--ink-3-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
+  .cal-ruler .name { align-self: end; font-size: var(--fs-label); font-weight: 600; font-stretch: 110%; color: var(--ink-3-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
   .cal-ruler .step[data-s="done"] .name { color: var(--ink-2); }
   .cal-ruler .step[data-s="now"] .name { color: var(--ink); }
   .cal-ruler .tick { width: 12px; height: 12px; fill: none; stroke: var(--ink); stroke-width: 1.6; flex: none; }
@@ -481,7 +481,7 @@
   .cal-ruler .step[data-s="now"] .line { background: color-mix(in srgb, var(--copper) 30%, var(--rule)); }
   .cal-ruler .line i { position: absolute; inset: 0 auto 0 0; background: var(--copper); }
   .cal-ruler .step[data-dashed] .line { height: 0; background: none; border-top: 3px dotted var(--rule-strong); }
-  .cal-ruler .len { font: 12px var(--mono); color: var(--ink-3-text); white-space: nowrap; }
+  .cal-ruler .len { font: var(--fs-data) var(--mono); color: var(--ink-3-text); white-space: nowrap; }
   .cal-ruler .step[data-s="now"] .len { color: var(--copper-text); }
   @media (max-width: 900px) { .cal-ruler { display: none; } }
   /* the calibration stage (calstage.js): the burner from straight above, its shell see-through, the disc in front */
@@ -523,19 +523,19 @@
   .cs-art[data-disc="none"] .cs-disc { opacity: 0; }
   :root[data-theme="dark"] .cs-art .cs-glow { mix-blend-mode: plus-lighter; }
   .cs-label { position: absolute; left: 0; top: 0; translate: 14px -50%; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 4px;
-    background: var(--paper); color: var(--ink); font: 14px var(--mono); white-space: nowrap; }
+    background: var(--paper); color: var(--ink); font: var(--fs-label) var(--mono); white-space: nowrap; }
   .cs-label[hidden] { display: none; }
   .cs-big { position: absolute; left: 0; bottom: 0; margin: 0; display: grid; gap: 2px; }
   .cs-big[hidden] { display: none; }
   .cs-big b { font-size: clamp(48px, 5vw, 84px); font-weight: 800; font-stretch: 120%; line-height: 1; font-variant-numeric: tabular-nums; }
-  .cs-big > span { color: var(--ink-2); font-size: 18px; }
+  .cs-big > span { color: var(--ink-2); font-size: var(--fs-body); }
   .cs-big > span, .cal-next-time { font-variant-numeric: tabular-nums; }
   /* with the stage up, the library scene behind calibration steps back entirely */
   :root[data-mode="cal"].cal-staged .stage, :root[data-mode="cal"].cal-staged .stage * { visibility: hidden !important; }
   :root.cal-staged .floor-log, :root.cal-staged .cal-plate, :root.cal-staged .flyer, :root.cal-staged .warn-sign, :root.cal-staged .drive-led, :root.cal-staged .parcel { display: none !important; }
   /* the measurement record on the paper: the last few readings, as a strip of instrument tape */
-  .cal .cal-tape { margin: 0; font: 14px/1.7 var(--mono); color: var(--ink-2); white-space: pre; overflow: hidden; }
-  .cal .cal-say { margin: 0; font-size: 17px; line-height: 1.6; color: var(--ink); max-width: 34em; }
+  .cal .cal-tape { margin: 0; font: var(--fs-label)/1.7 var(--mono); color: var(--ink-2); white-space: pre; overflow: hidden; }
+  .cal .cal-say { margin: 0; font-size: var(--fs-body); line-height: 1.6; color: var(--ink); max-width: 34em; }
   .cal svg.chart .now { stroke: var(--ink-3); stroke-dasharray: 3 4; stroke-width: 1; }
   .cal svg.chart .axis { stroke: var(--ink-3); stroke-width: 1; }
   .cal svg.chart .still { fill: var(--ink-3-text); font-size: 15px; }
@@ -558,7 +558,7 @@
   .cal .cal-stamp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 18px; align-items: start; padding: 14px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
   .cal .cal-stamp b { grid-row: span 3; padding: 4px 12px; border: 2px solid var(--ink); border-radius: 4px; font-weight: 800; font-stretch: 112%; white-space: nowrap; }
   .cal .cal-stamp dl { display: contents; }
-  .cal .cal-stamp div { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 12px; font-size: 16px; }
+  .cal .cal-stamp div { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 12px; font-size: var(--fs-body); }
   .cal .cal-stamp dt { color: var(--ink-3-text); } .cal .cal-stamp dd { margin: 0; }
   .cal .cal-stamp dd.act { color: var(--copper-text); font-weight: 600; }
   @media (max-width: 560px) {
@@ -566,36 +566,36 @@
     .cal .cal-stamp:not([data-adoption]) b { grid-row: auto; justify-self: start; }
   }
   .cal-callback { position: fixed; z-index: 5; left: 50%; bottom: calc(var(--foot) + 16px); translate: -50% 0; display: flex; gap: 14px; align-items: center;
-    padding: 10px 12px 10px 16px; border: 1px solid var(--copper); border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 17px; }
+    padding: 10px 12px 10px 16px; border: 1px solid var(--copper); border-radius: 8px; background: var(--paper); color: var(--ink); font-size: var(--fs-body); }
   .cal-callback[hidden] { display: none; }
   .cal-callback button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--ink); color: var(--paper); font: inherit; cursor: pointer; }
-  .cal .steps { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 17px; font-weight: 600; font-stretch: 110%; color: var(--ink-3-text); }
+  .cal .steps { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 6px; padding: 0; list-style: none; font-size: var(--fs-body); font-weight: 600; font-stretch: 110%; color: var(--ink-3-text); }
   .cal .steps li[aria-current="step"] { color: var(--ink); }
   .cal .steps li.done { color: var(--ink-2); }
-  .cal h2 { margin: 0; font-weight: 800; font-stretch: 118%; font-size: clamp(32px, 3vw, 52px); line-height: 1.08; text-wrap: balance; }
-  .cal .lede { margin: 0; color: var(--ink-2); font-size: 19px; max-width: 34em; }
+  .cal h2 { margin: 0; font-weight: 800; font-stretch: 118%; font-size: var(--fs-title); line-height: 1.08; text-wrap: balance; }
+  .cal .lede { margin: 0; color: var(--ink-2); font-size: var(--fs-sub); max-width: 34em; }
   /* the other way round a step (burn the measurement image with another program): one quiet line */
-  .cal .cal-budget, .cal .cal-recovery, .cal .cal-details { font-size: 16px; line-height: 1.6; color: var(--ink); }
+  .cal .cal-budget, .cal .cal-recovery, .cal .cal-details { font-size: var(--fs-body); line-height: 1.6; color: var(--ink); }
   .cal .cal-budget ul { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
   .cal .cal-recovery .note p { margin: 0; color: var(--ink); }
   .cal .cal-budget p { margin: 12px 0 0; }
   .cal details summary { cursor: pointer; min-height: 44px; display: list-item; align-content: center; color: var(--ink); }
-  .cal details pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.6 var(--mono); }
+  .cal details pre { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-label)/1.6 var(--mono); }
   .cal .cal-details { border-top: 1px solid var(--rule); }
   .cal .cal-advanced { padding-inline-start: 16px; }
-  .cal .cal-aside { margin: 0; color: var(--ink-3-text); font-size: 15px; font-weight: 400; line-height: 1.6; max-width: 40em; }
-  .cal .cal-aside code { font: 13px var(--mono); color: var(--ink-2); word-break: break-all; }
-  .cal .cal-aside .btn { min-height: 0; padding: 2px 6px; margin-left: -6px; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .cal .cal-aside { margin: 0; color: var(--ink-3-text); font-size: var(--fs-label); font-weight: 400; line-height: 1.6; max-width: 40em; }
+  .cal .cal-aside code { font: var(--fs-data) var(--mono); color: var(--ink-2); word-break: break-all; }
+  .cal .cal-aside .btn { min-height: 0; padding: 2px 6px; margin-left: -6px; font-size: var(--fs-label); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
   .cal .choices { display: grid; gap: 10px; }
   .cal .choice { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 16px 18px; border: 1px solid var(--rule-strong); border-radius: 4px; cursor: pointer; }
   .cal .choice:has(input:checked) { border-color: var(--ink); }
   .cal .choice input { margin: 4px 0 0; accent-color: var(--ink); width: 18px; height: 18px; }
-  .cal .choice b { font-size: 18px; font-weight: 600; }
-  .cal .choice span { grid-column: 2; color: var(--ink-2); font-size: 16px; }
+  .cal .choice b { font-size: var(--fs-body); font-weight: 600; }
+  .cal .choice span { grid-column: 2; color: var(--ink-2); font-size: var(--fs-body); }
   .cal .readout { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 24px; margin: 0; }
-  .cal .readout dt { font-size: 15px; color: var(--ink-3-text); }
-  .cal .readout dd { margin: 2px 0 0; font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .cal .note { display: flex; gap: 10px; align-items: flex-start; font-size: 18px; padding: 12px 14px; margin: 0; border-radius: 4px; }
+  .cal .readout dt { font-size: var(--fs-label); color: var(--ink-3-text); }
+  .cal .readout dd { margin: 2px 0 0; font-size: var(--fs-sub); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cal .note { display: flex; gap: 10px; align-items: flex-start; font-size: var(--fs-body); padding: 12px 14px; margin: 0; border-radius: 4px; }
   .cal .note p { min-width: 0; }
   /* a new warning flashes a pale orange three times, then rests */
   .cal .note.flash { animation: note-flash 520ms ease-in-out 3; }
@@ -603,8 +603,8 @@
   .cal .note .icon { flex: none; width: 24px; height: 24px; margin-top: 2px; }
   .cal .note[data-s="good"] { color: var(--good); } .cal .note[data-s="warn"] { color: var(--warn-text); } .cal .note[data-s="error"] { color: var(--copper-text); font-weight: 700; } .cal .note[data-s="unknown"] { color: var(--unknown); }
   
-  .cal .note p { margin: 0; } .cal .note small { display: block; color: var(--ink-2); font-size: 16px; margin-top: 4px; }
-  .cal .demo { justify-self: start; min-height: 44px; padding: 0 16px; border: 1px dashed var(--rule-strong); border-radius: 4px; background: none; color: var(--ink-2); cursor: pointer; font: inherit; font-size: 15px; }
+  .cal .note p { margin: 0; } .cal .note small { display: block; color: var(--ink-2); font-size: var(--fs-body); margin-top: 4px; }
+  .cal .demo { justify-self: start; min-height: 44px; padding: 0 16px; border: 1px dashed var(--rule-strong); border-radius: 4px; background: none; color: var(--ink-2); cursor: pointer; font: inherit; font-size: var(--fs-label); }
   .cal .demo:hover { color: var(--ink); border-color: var(--ink-3); }
   .cal .chart { width: 100%; height: auto; display: block; }
   .cal .chart .axis { stroke: var(--rule-strong); stroke-width: 1; fill: none; }
@@ -615,14 +615,14 @@
   .cal .chart .pt { fill: var(--ink); } .cal .chart .bar { position: static; display: inline; stroke: var(--ink-3); stroke-width: 1.2; }
   .cal .chart .pt.new { animation: pt-in 300ms var(--ease) both; }
   @keyframes pt-in { from { opacity: 0; transform: translateY(-6px); } }
-  .cal .qr { width: 168px; height: 168px; border: 1px solid var(--rule-strong); display: grid; place-items: center; color: var(--ink-3-text); font-size: 15px; background:
+  .cal .qr { width: 168px; height: 168px; border: 1px solid var(--rule-strong); display: grid; place-items: center; color: var(--ink-3-text); font-size: var(--fs-label); background:
       repeating-linear-gradient(0deg, transparent 0 11px, var(--rule) 11px 12px), repeating-linear-gradient(90deg, transparent 0 11px, var(--rule) 11px 12px); }
   .cal .row { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
-  .cal .name-field { display: grid; gap: 8px; margin-top: 18px; font-size: 17px; color: var(--ink-2); }
-  .cal .name-field :is(input, select) { min-width: 0; min-height: 44px; font: inherit; font-size: 20px; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--rule-strong); padding: 6px 0; caret-color: var(--copper); }
+  .cal .name-field { display: grid; gap: 8px; margin-top: 18px; font-size: var(--fs-body); color: var(--ink-2); }
+  .cal .name-field :is(input, select) { min-width: 0; min-height: 44px; font: inherit; font-size: var(--fs-sub); color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--rule-strong); padding: 6px 0; caret-color: var(--copper); }
   .cal .name-field :is(input, select):focus-visible { outline: none; border-bottom-color: var(--ink); }
-  .cal .count-input { display: flex; align-items: center; gap: 12px; font-size: 18px; }
-  .cal .count-input input { width: 92px; min-height: 52px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 4px; background: transparent; color: var(--ink); font: 600 22px var(--font); font-variant-numeric: tabular-nums; }
+  .cal .count-input { display: flex; align-items: center; gap: 12px; font-size: var(--fs-body); }
+  .cal .count-input input { width: 92px; min-height: 52px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 4px; background: transparent; color: var(--ink); font: 600 var(--fs-sub) var(--font); font-variant-numeric: tabular-nums; }
 
   /* the job in the bar: what runs, how far (rainbow by radius for disc jobs), time left, cancel */
   .job { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto auto; align-items: center; gap: 16px; min-width: 0; }
@@ -723,7 +723,7 @@
      ones fading upwards. */
   .layer.burner .burner-frame { position: absolute; container-type: inline-size; pointer-events: none; }
   .floor-log { position: fixed; z-index: 2; transform-origin: 0 0; transform: matrix(.866, .5, -.866, .5, 0, 0); padding: 14px 18px 12px;
-    font: 600 15px/1.5 var(--mono); letter-spacing: -.01em; color: var(--ink-2); white-space: pre; pointer-events: none;
+    font: 600 var(--fs-label)/1.5 var(--mono); letter-spacing: -.01em; color: var(--ink-2); white-space: pre; pointer-events: none;
     background: radial-gradient(closest-side, color-mix(in srgb, var(--paper) 82%, transparent), color-mix(in srgb, var(--paper) 55%, transparent) 70%, transparent);
     opacity: 0; transition: opacity 500ms var(--ease); }
   /* faint: it balances the drawing in a wide window; the panel on the right is what you read. Hidden when
@@ -778,7 +778,7 @@
   .drive-led.on { animation: led 0.5s steps(2, jump-none) infinite; }
   @keyframes led { 0% { opacity: 1; } 100% { opacity: .1; } }
 
-  .cal .placed { min-height: 52px; padding: 0 24px; border: 1.5px solid var(--ink); border-radius: 4px; background: transparent; color: var(--ink); font: 600 18px var(--font); cursor: pointer; }
+  .cal .placed { min-height: 52px; padding: 0 24px; border: 1.5px solid var(--ink); border-radius: 4px; background: transparent; color: var(--ink); font: 600 var(--fs-body) var(--font); cursor: pointer; }
   .cal .placed:hover { background: var(--paper-2); }
   .cal .choice:has(input:disabled) { opacity: .5; cursor: default; }
 

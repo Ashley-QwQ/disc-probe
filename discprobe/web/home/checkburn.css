@@ -4,7 +4,7 @@
 }
 
 .ab-report[data-capability="checkburn"] h2 {
-  font-size: 21px;
+  font-size: var(--fs-sub);
   line-height: 1.3;
   margin: 0 0 12px;
 }

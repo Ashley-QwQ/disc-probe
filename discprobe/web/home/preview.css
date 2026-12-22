@@ -37,13 +37,13 @@
 
 .pv-file { display: grid; gap: 4px; }
 .pv-file b { font-weight: 650; overflow-wrap: anywhere; }
-.pv-file .mono, .pv-more .mono, .pv-ctl output { font-family: var(--mono); font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.pv-more summary { cursor: pointer; color: var(--ink-2); font-size: 15px; }
+.pv-file .mono, .pv-more .mono, .pv-ctl output { font-family: var(--mono); font-size: var(--fs-label); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pv-more summary { cursor: pointer; color: var(--ink-2); font-size: var(--fs-label); }
 .pv-more p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .pv-err { color: var(--warn-text); }
 .col p.note.pv-warn { color: var(--warn-text); }
 /* one line each: name, slider, value. Five of them and the reset fit the column without scrolling. */
-.pv-ctl { display: grid; grid-template-columns: minmax(4em, max-content) minmax(0, 1fr) 4em; gap: 0 12px; align-items: center; font-size: 15px; }
+.pv-ctl { display: grid; grid-template-columns: minmax(4em, max-content) minmax(0, 1fr) 4em; gap: 0 12px; align-items: center; font-size: var(--fs-label); }
 :root[data-lang="en"] .pv-ctl { grid-template-columns: minmax(6.9em, max-content) minmax(0, 1fr) 4em; }   /* the tracks start on one line */
 .pv-ctl input { width: 100%; }
 .pv-ctl output { text-align: right; white-space: nowrap; }
@@ -80,9 +80,9 @@
   .ws.pv .cv { top: var(--preview-top); left: var(--edge); right: var(--edge); bottom: auto; height: var(--preview-height); }
   .ws.pv .col-r { top: calc(var(--preview-top) + var(--preview-height) + 12px); left: var(--edge); right: var(--edge); width: auto; }
   .ws.pv .viewsw { max-width: 100%; flex-wrap: wrap; }
-  .ws.pv .viewsw button { padding-inline: 8px; font-size: 13px; white-space: normal; }
-  .ws.pv .cv-note { left: auto; right: 0; transform: none; max-width: calc(100% - 68px); margin-bottom: 0; padding: 2px 6px; font-size: 12px; text-align: left; }
-  :root[data-mode="preview"] .next { padding-inline: 12px; font-size: 16px; white-space: normal; text-align: left; }
+  .ws.pv .viewsw button { padding-inline: 8px; font-size: var(--fs-label); white-space: normal; }
+  .ws.pv .cv-note { left: auto; right: 0; transform: none; max-width: calc(100% - 68px); margin-bottom: 0; padding: 2px 6px; font-size: var(--fs-label); text-align: left; }
+  :root[data-mode="preview"] .next { padding-inline: 12px; font-size: var(--fs-body); white-space: normal; text-align: left; }
   :root[data-mode="preview"] .next-why { position: absolute; bottom: 100%; right: 0; max-width: 100%; padding: 2px 8px; background: var(--paper); }
 }
 
@@ -90,7 +90,7 @@
 
 /* Camera controls inherit the preview's native tool vocabulary. */
 .pv-photo-controls { display: grid; gap: 12px; padding-block: 4px 12px; border-bottom: 1px solid var(--rule); }
-.pv-check, .pv-backing { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; }
+.pv-check, .pv-backing { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: var(--fs-body); }
 .pv-check input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--copper); }
 .pv-backing select { min-height: 44px; max-width: 52%; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 4px 8px; }
 .pv-photo-controls :disabled { opacity: .45; cursor: default; }
@@ -108,9 +108,9 @@
 .pv-fold > summary { list-style: none; cursor: pointer; }
 .pv-fold > summary::-webkit-details-marker { display: none; }
 .pv-fold > summary h3 { pointer-events: none; }
-.pv-fold:not([open]) > summary h3 { font-size: 15px; font-weight: 500; color: var(--ink-2); min-height: 28px; }
+.pv-fold:not([open]) > summary h3 { font-size: var(--fs-body); font-weight: 500; color: var(--ink-2); min-height: 28px; }
 .pv-fold:not([open]) > summary h3::after { content: "▸"; margin-left: 6px; color: var(--ink-3-text); }
-.pv-now h3 { font-size: 19px; }
+.pv-now h3 { font-size: var(--fs-sub); }
 .pv-now .pv-gen canvas { width: min(180px, 70%); }
 .pv-now .pv-bar { height: 8px; margin-top: 2px; }
 .pv-prog b { font-weight: 650; color: var(--ink); }

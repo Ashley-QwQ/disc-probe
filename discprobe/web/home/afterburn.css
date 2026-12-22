@@ -9,7 +9,7 @@
 .ab-desk::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at var(--lit,50% 50%),rgb(255 252 244 / .5) 24vmin,rgb(255 252 244 / .2) 46vmin,transparent 74vmin)}
 :root[data-theme="dark"] .ab-desk::after{background:radial-gradient(circle at var(--lit,50% 50%),rgb(118 150 160 / .34) 24vmin,rgb(118 150 160 / .13) 46vmin,transparent 74vmin)}
 /* on the header's line, where the design and preview pages name the work */
-.ab-title{position:fixed;top:var(--edge);left:var(--ab-title-left,var(--edge));right:var(--ab-title-right,var(--edge));height:var(--row,52px);display:flex;align-items:center;gap:12px;font-size:18px;white-space:nowrap}
+.ab-title{position:fixed;top:var(--edge);left:var(--ab-title-left,var(--edge));right:var(--ab-title-right,var(--edge));height:var(--row,52px);display:flex;align-items:center;gap:12px;font-size:var(--fs-sub);white-space:nowrap}
 .ab-title b{flex:none;font-weight:700;font-stretch:112%}
 .ab-title span{color:var(--ink-3-text);overflow:hidden;text-overflow:ellipsis}
 
@@ -17,7 +17,7 @@
 .after-burn .ab-hero{position:relative;height:100%;min-width:0;min-height:0}
 .ab-face{position:absolute;inset:0;width:100%;height:100%}
 .ab-disc{position:absolute;inset:0;margin:auto;width:100%;height:100%;object-fit:contain;opacity:0}   /* the picture itself, for a reader or a save; .ab-face shows it */
-.ab-preview-note{position:absolute;left:0;right:0;bottom:0;margin:0 auto;width:max-content;max-width:100%;text-align:center;font-size:14px;color:var(--ink-2)}
+.ab-preview-note{position:absolute;left:0;right:0;bottom:0;margin:0 auto;width:max-content;max-width:100%;text-align:center;font-size:var(--fs-label);color:var(--ink-2)}
 .ab-hero:has(.ab-preview-note) .ab-face{height:calc(100% - 32px)}
 
 /* a slip, as long as what is on it; past the bottom line it scrolls */
@@ -30,12 +30,12 @@
 .ab-sheet .ab-choices button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--paper-2);font-weight:650}
 .ab-choices button[aria-pressed="true"]::before{content:"";display:inline-block;width:9px;height:5px;margin:0 5px 4px 0;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg)}
 .ab-branch{margin:20px 0}
-.ab-branch h2,.ab-measurement h2{font-size:21px;line-height:1.3;margin:0 0 12px}
+.ab-branch h2,.ab-measurement h2{font-size:var(--fs-sub);line-height:1.3;margin:0 0 12px}
 .ab-branch p{margin:0 0 12px}
 .ab-branch button{display:block;margin:12px 0}
 .ab-sheet .colour-shoot-guide{margin:0;border-block:1px solid var(--rule)}
 .ab-report{margin:0;border-top:1px solid var(--rule)}
-.ab-report pre,.ab-measurement pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.ab-report pre,.ab-measurement pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--fs-label)}
 .ab-message{margin:0}
 .ab-message:not(:empty){font-weight:600;color:var(--copper-text);margin-block:16px}
 .ab-sheet > .burn-actions{border-top:1px solid var(--rule);padding-top:12px}

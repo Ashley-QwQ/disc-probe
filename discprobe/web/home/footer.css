@@ -21,7 +21,7 @@ footer.bar {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 19px;
+  font-size: var(--fs-sub);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -47,7 +47,7 @@ footer.bar {
   background: var(--paper-2);
   color: var(--ink);
   font: inherit;
-  font-size: 17px;
+  font-size: var(--fs-body);
   cursor: pointer;
 }
 
@@ -87,7 +87,7 @@ footer.bar {
   grid-row: 1;
   max-width: min(30em, 40vw);
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: var(--fs-label);
   line-height: 1.3;
   text-align: right;
 }
@@ -111,7 +111,7 @@ footer.bar {
   border: 1px solid var(--rule-strong);
   border-radius: 4px;
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: var(--fs-label);
   line-height: 1.2;
 }
 :root[data-corner-weight="b"] #drivebar {
@@ -144,7 +144,7 @@ footer.bar {
 }
 .drive-reading > :empty { display: none; }
 #drivebar-state { font-weight: 600; }
-#drivebar-disc, #drivebar-geo { font-size: .9em; }
+#drivebar-disc, #drivebar-geo { font-size: var(--fs-label); }
 /* the editor and the preview also name the measurement in use, under the drive's state and disc on one line;
    a phone's card is too narrow for the name */
 #drivebar-geo { display: none; }
@@ -165,7 +165,7 @@ footer.bar {
     max-width: calc((100vw - 2 * var(--edge)) * .56);
     padding-inline: 11px;
     gap: 6px;
-    font-size: 16px;
+    font-size: var(--fs-body);
     line-height: 1.05;
     text-align: left;
     white-space: normal;
@@ -184,6 +184,6 @@ footer.bar {
   }
   .bar:has(.next-confirm) > #next-why { bottom: calc(100% + 8px); }
   .bar .next-confirm:has(.kit-slide-track[data-disabled="true"]) .kit-slide-help { display: none; }
-  #drivebar { gap: 6px; padding-inline: 7px; font-size: 13px; }
+  #drivebar { gap: 6px; padding-inline: 7px; font-size: var(--fs-label); }
   #drivebar .icon { width: 16px; height: 16px; }
 }

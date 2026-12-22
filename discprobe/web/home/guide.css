@@ -3,16 +3,16 @@
    is never under 16 px. The rainbow appears only where light meets the disc, in the figure. */
 .startguide[hidden] { display: none; }
 .startguide { position: fixed; inset: 0; z-index: 80; display: grid; grid-template-rows: auto 1fr auto; color: var(--ink); background: var(--paper);
-  font: 400 16px / 1.6 var(--font); }
+  font: 400 var(--fs-body) / 1.6 var(--font); }
 .startguide *, .startguide *::before, .startguide *::after { box-sizing: border-box; }
 .sg-bar { display: flex; align-items: center; gap: 24px; padding: var(--edge) var(--edge) 0; min-height: calc(var(--edge) + var(--row)); }
-.sg-bar h2 { flex: 1; margin: 0; font: 800 clamp(22px, 3vw, 32px) / 1.2 var(--font); font-stretch: 112%; }
+.sg-bar h2 { flex: 1; margin: 0; font: 800 var(--fs-title) / 1.2 var(--font); font-stretch: 112%; }
 .sg-bar h2:focus { outline: none; }
 .sg-scroll { overflow: auto; overscroll-behavior: contain; padding: 8px var(--edge) 14px; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
-.startguide h3 { margin: 0; font: 800 20px / 1.3 var(--font); font-stretch: 112%; }
-.startguide h4 { margin: 0 0 4px; font: 700 16px / 1.4 var(--font); }
+.startguide h3 { margin: 0; font: 800 var(--fs-sub) / 1.3 var(--font); font-stretch: 112%; }
+.startguide h4 { margin: 0 0 4px; font: 700 var(--fs-body) / 1.4 var(--font); }
 .startguide p { margin: 0; text-wrap: pretty; }
-.sg-btn { min-height: 44px; padding: 8px 16px; font: 600 16px / 1.3 var(--font); color: var(--ink); background: transparent;
+.sg-btn { min-height: 44px; padding: 8px 16px; font: 600 var(--fs-body) / 1.3 var(--font); color: var(--ink); background: transparent;
   border: 1.5px solid var(--rule-strong); border-radius: var(--radius); cursor: pointer; }
 .sg-btn:hover:not(:disabled) { border-color: var(--copper); color: var(--copper-text); }
 .sg-btn:disabled { opacity: .45; cursor: default; }
@@ -35,21 +35,21 @@
 /* the three discs, top to bottom; the last is the picture, and larger */
 .sg-plan { display: grid; grid-template: "lead discs" 1fr "more discs" auto / minmax(250px, 320px) minmax(0, 1fr); gap: 24px clamp(32px, 4.5vw, 100px); min-height: 100%; }
 .sg-lead { grid-area: lead; display: grid; align-content: start; gap: 16px; padding-top: 16px; }
-.sg-why { font-size: 18px; }
+.sg-why { font-size: var(--fs-body); }
 .sg-discs { grid-area: discs; align-self: center; list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .sg-discs li { display: grid; grid-template-columns: clamp(300px, 34vw, 560px) minmax(0, 36em); align-items: center; gap: clamp(24px, 3vw, 44px); }
 .sg-discs .ga { width: 100%; height: clamp(124px, 17.2vh, 210px); }
 .sg-discs .sg-pair .ga { height: clamp(136px, 19vh, 240px); }
 .sg-discs li:last-child .ga { height: clamp(164px, 22.8vh, 290px); }
 .sg-discs h3 { display: flex; align-items: baseline; gap: 12px; }
-.sg-discs li:last-child h3 { font-size: 26px; }
+.sg-discs li:last-child h3 { font-size: var(--fs-sub); }
 .sg-no { font-size: 30px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
 .sg-time { color: var(--ink-2); }
-.sg-mark { margin-left: 4px; font: 600 16px var(--font); color: var(--ink-2); }
+.sg-mark { margin-left: 4px; font: 600 var(--fs-body) var(--font); color: var(--ink-2); }
 .sg-discs li:is([data-status="now"], [data-status="problem"]) :is(.sg-no, .sg-mark) { color: var(--copper-text); }
 .sg-discs li[data-status="problem"] .sg-body { color: var(--copper-text); }
 .sg-more { grid-area: more; display: flex; flex-direction: column; align-items: flex-start; }
-.sg-link { display: inline-block; padding: 5px 0; background: none; border: 0; font: 400 16px / 1.6 var(--font); color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+.sg-link { display: inline-block; padding: 5px 0; background: none; border: 0; font: 400 var(--fs-body) / 1.6 var(--font); color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
 .sg-link:hover:not(:disabled) { color: var(--copper-text); }
 .sg-link:disabled { color: var(--ink-2); text-decoration: none; cursor: default; }
 .sg-miss { color: var(--warn-text); }
@@ -71,14 +71,14 @@
 
 .sg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 24px; padding: 0 var(--edge) var(--edge); min-height: var(--foot); }
 .sg-stop { color: var(--copper-text); font-weight: 600; text-align: right; }
-.sg-foot .sg-primary { flex: none; min-height: var(--row); padding-inline: 24px; font-size: 18px; font-weight: 700; }
+.sg-foot .sg-primary { flex: none; min-height: var(--row); padding-inline: 24px; font-size: var(--fs-sub); font-weight: 700; }
 
 /* the lobby's line under the greeting, and the settings row */
-#lobby-guide { margin-top: .6em; font-size: 16px; color: var(--ink-2); pointer-events: auto; }
+#lobby-guide { margin-top: .6em; font-size: var(--fs-body); color: var(--ink-2); pointer-events: auto; }
 #lobby-guide button { background: none; border: 0; padding: 4px 0; min-block-size: 24px; font: 700 1em var(--font); color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: .25em; }
 #lobby-guide button:hover, #lobby-guide button:focus-visible { color: var(--copper-text); }
 .set-row.set-guide { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.set-row.set-guide button { min-height: 36px; padding: 4px 10px; font: 600 16px var(--font); color: var(--ink); background: transparent; border: 1.5px solid var(--rule-strong); border-radius: var(--radius); cursor: pointer; }
+.set-row.set-guide button { min-height: 36px; padding: 4px 10px; font: 600 var(--fs-body) var(--font); color: var(--ink); background: transparent; border: 1.5px solid var(--rule-strong); border-radius: var(--radius); cursor: pointer; }
 
 @media (max-width: 900px) {
   .sg-plan { grid-template: "lead" auto "discs" auto "more" auto / minmax(0, 1fr); }
@@ -97,6 +97,6 @@
 }
 
 /* calibrate.js: what is not known yet and what to do next, under each phase's title */
-.cal .cal-guide { margin: 0 0 16px; font-size: 16px; line-height: 1.6; color: var(--ink); }
+.cal .cal-guide { margin: 0 0 16px; font-size: var(--fs-body); line-height: 1.6; color: var(--ink); }
 .cal .cal-guide p { margin: 0 0 4px; }
 .cal .cal-guide b { font-weight: 700; }

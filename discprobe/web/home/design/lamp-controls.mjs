@@ -15,15 +15,15 @@ const CSS = `
 .lampctl .lc { display: grid; justify-items: center; gap: 4px; outline: none; touch-action: none; cursor: grab; }
 .lampctl .lc:active { cursor: grabbing; }
 .lampctl .lc:focus-visible svg { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
-.lampctl .lbl { font-size: 12px; color: var(--ink-2); }
-.lampctl output { font: 500 13px/1.2 var(--mono, monospace); font-variant-numeric: tabular-nums; }
+.lampctl .lbl { font-size: var(--fs-label); color: var(--ink-2); }
+.lampctl output { font: 500 var(--fs-data)/1.2 var(--mono, monospace); font-variant-numeric: tabular-nums; }
 .lampctl svg { display: block; overflow: visible; }
 .lampctl .ring { fill: none; stroke: var(--rule-strong); stroke-width: 1.5; }
 .lampctl .tick { stroke: var(--ink-2); stroke-width: 1; opacity: .6; }
 .lampctl .tick.mark { stroke-width: 1.5; opacity: 1; }
 .lampctl .knob { fill: var(--ink); }
 .lampctl .stick { stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
-.lampctl .tl { font: 10px var(--mono, monospace); fill: var(--ink-2); }
+.lampctl .tl { font: var(--fs-data) var(--mono, monospace); fill: var(--ink-2); }
 .lampctl .tl.mark { fill: var(--ink); font-weight: 600; }
 .lampctl .track { stroke: var(--rule-strong); stroke-width: 4; stroke-linecap: round; }
 @media (max-width: 760px) { .lampctl { left: 0; top: auto; bottom: 44px; transform: none; grid-auto-flow: column; gap: 10px; padding: 8px; } }

@@ -6,11 +6,11 @@
 /* the monitor around it: a dark bezel, a thin bar with the title and two controls */
 .term-bezel { position: relative; height: 100%; display: grid; grid-template-rows: auto 1fr; padding: 10px 12px 14px; border-radius: var(--radius);
   background: #1b1c1d; box-shadow: var(--shadow-terminal); }
-.term-bar { display: flex; align-items: center; gap: 16px; padding: 0 4px 8px; color: #b9bcbf; font: 600 13px var(--font); }
+.term-bar { display: flex; align-items: center; gap: 16px; padding: 0 4px 8px; color: #b9bcbf; font: 600 var(--fs-label) var(--font); }
 .term-title { margin-right: auto; }
 .term-real { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .term-real input { accent-color: var(--copper); }
-.term-close { min-height: 30px; padding: 0 10px; border: 1px solid #3a3d40; border-radius: var(--radius); background: none; color: #d8dbde; font: 600 13px var(--font); cursor: pointer; }
+.term-close { min-height: 30px; padding: 0 10px; border: 1px solid #3a3d40; border-radius: var(--radius); background: none; color: #d8dbde; font: 600 var(--fs-label) var(--font); cursor: pointer; }
 .term-close:hover, .term-close:focus-visible { border-color: var(--copper); color: #fff; outline: none; }
 /* the console face */
 .term-screen { position: relative; overflow-y: auto; padding: 12px 14px; border-radius: var(--radius); background: var(--term-bg); color: var(--term-fg);

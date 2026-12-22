@@ -52,7 +52,7 @@
 .shelf-nav :is(.shelf-list, .shelf-add) { width: 100%; }
 .shelf-main .detail { position: static; margin-top: 20px; padding: 0; }
 .shelf-nav .kinds { display: flex; gap: 2px; margin-left: -14px; }
-.shelf-nav .kind { min-height: 44px; color: var(--ink-2); font-size: 16px; }
+.shelf-nav .kind { min-height: 44px; color: var(--ink-2); font-size: var(--fs-body); }
 .shelf-nav .kind[aria-pressed="true"] { border-color: transparent; background: none; color: var(--ink); text-decoration: underline 2px; text-underline-offset: 8px; }
 .shelf-controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px; margin-right: -14px; text-align: center; }
 .shelf-controls .btn { min-height: 44px; width: 44px; }
@@ -86,9 +86,9 @@
 .shelf-batch[aria-current="true"] { box-shadow: inset 3px 0 0 var(--ink); }
 .shelf-batch strong, .batch-source { overflow-wrap: anywhere; }
 .shelf-batch strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.shelf-batch-meta { color: var(--ink-2); font-size: 14px; }
+.shelf-batch-meta { color: var(--ink-2); font-size: var(--fs-label); }
 .shelf-add { margin-top: 8px; }
-.shelf-add .btn, .library-actions .btn { min-height: 44px; padding: 5px 10px; font-size: 16px; line-height: 1.25; border-color: var(--rule-strong); }
+.shelf-add .btn, .library-actions .btn { min-height: 44px; padding: 5px 10px; font-size: var(--fs-body); line-height: 1.25; border-color: var(--rule-strong); }
 .shelf-add .btn .icon { flex: none; }
 
 .batch-copy-stage { position: relative; overflow: clip; }
@@ -100,23 +100,23 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   margin: 0;
-  font-size: clamp(24px, 2vw, 32px);
+  font-size: var(--fs-sub);
   line-height: 1.15;
   font-weight: 800;
   font-stretch: 118%;
   overflow-wrap: anywhere;
 }
-.batch-copy .mid, .batch-source { margin: 8px 0 0; font: 14px/1.5 var(--mono); color: var(--ink-2); }
+.batch-copy .mid, .batch-source { margin: 8px 0 0; font: var(--fs-label)/1.5 var(--mono); color: var(--ink-2); }
 .batch-copy .in-drive { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; color: var(--copper-text); }
 .batch-copy .rule { height: 1px; background: var(--rule-strong); margin: 14px 0 12px; }
-.batch-copy .status { display: flex; align-items: start; gap: 8px; font-weight: 700; font-size: 18px; line-height: 1.35; }
+.batch-copy .status { display: flex; align-items: start; gap: 8px; font-weight: 700; font-size: var(--fs-body); line-height: 1.35; }
 .batch-copy .status .icon { flex: none; }
 .batch-copy .status:is([data-s="narrow"], [data-s="incomplete"], [data-s="photo"]) { color: var(--copper-text); }
-.batch-copy .why { margin: 6px 0 0 28px; color: var(--ink-2); font-size: 16px; text-wrap: pretty; }
+.batch-copy .why { margin: 6px 0 0 28px; color: var(--ink-2); font-size: var(--fs-body); text-wrap: pretty; }
 .library-more { margin-top: 16px; }
 .library-more summary { color: var(--ink-2); cursor: pointer; width: fit-content; }
 .library-more .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin: 12px 0 0; }
-.library-more .facts dt { font-size: 14px; color: var(--ink-2); }
+.library-more .facts dt { font-size: var(--fs-label); color: var(--ink-2); }
 .library-more .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .library-more .batch-sectors { font-family: var(--mono); }
 #batch-history { margin-top: 12px; }

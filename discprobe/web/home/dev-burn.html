@@ -16,7 +16,7 @@ header{position:fixed;left:var(--edge);right:var(--edge);top:20px;display:flex;a
 @media(max-width:600px){header{top:12px;align-items:flex-start;gap:8px}header p{max-width:145px;font-size:16px}.dev-tools{gap:4px;flex-wrap:wrap;justify-content:flex-end}.dev-tools button{padding:6px 10px}.dev-tools select{max-width:140px}footer{padding:12px var(--edge);gap:8px}#next{max-width:64%;padding:8px 12px;font-size:16px}#back{padding:8px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="../fonts/titles.css">
+<link rel="stylesheet" href="kit/style-tokens.css"><link rel="stylesheet" href="../fonts/titles.css">
 </head>
 <body>
 <header><p id="mock-note">交互样稿 · 不会操作光驱</p><div class="dev-tools"><label for="scenario" id="scenario-label" hidden>样稿状态</label><select id="scenario" aria-label="样稿状态"><option value="success">模拟成功</option><option value="failed">模拟失败</option><option value="missing">缺少刻录文件</option><option value="cd">CD · 长文件名</option></select><button id="theme" type="button">切换深色</button><button id="lang" type="button">English</button></div></header>

@@ -4,6 +4,12 @@
   --font-body: "Archivo", system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
   --font-data: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --font-terminal: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  /* Five sizes of type (DESIGN.md, Typography). Data: figures, units, times, keys and corner tags, never a Chinese sentence. */
+  --fs-data: 12px;
+  --fs-label: 14px;
+  --fs-body: 16px;
+  --fs-sub: 20px;
+  --fs-title: clamp(28px, 2.6vw, 40px);
   --shadow-sheet: -14px 18px 40px rgb(40 30 15 / .16);
   --shadow-terminal: 0 24px 60px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .06) inset;
 }

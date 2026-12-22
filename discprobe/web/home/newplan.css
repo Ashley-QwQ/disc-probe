@@ -63,7 +63,7 @@
 }
 .np-head { display: flex; align-items: flex-end; gap: .9em; }
 .np-wm { font-size: 3em; color: var(--ink-f); }
-.np-ver { font: 600 .95em var(--font); letter-spacing: .02em; color: var(--soft-f); padding-bottom: .35em; }
+.np-ver { font: 600 .85em var(--font); letter-spacing: .02em; color: var(--soft-f); padding-bottom: .35em; }
 :root[data-mode="newplan"] .top .wm-ver:not(:empty) { display: none; }
 .np-field { position: relative; display: grid; gap: .45em; margin-top: 1.25em; }
 .np-first { margin-top: 1.5em; }
@@ -72,7 +72,7 @@
 .np-input:focus-within { border-color: var(--ink-f); }
 /* select under the sheet's own ink, in both themes */
 :root[data-theme] .np-sheet ::selection { color: var(--ink-f); background: color-mix(in srgb, var(--ink-f) 18%, transparent); }
-.np-name, .np-batch { flex: 1; min-width: 0; height: 2.7em; border: 0; background: transparent; font: 400 1.12em var(--font); color: var(--ink-f); outline: none; }
+.np-name, .np-batch { flex: 1; min-width: 0; height: 2.7em; border: 0; background: transparent; font: 400 1em var(--font); color: var(--ink-f); outline: none; }
 .np-name::placeholder, .np-batch::placeholder { color: var(--soft-f); }
 .np-tab { font: 600 .7em var(--mono); padding: .3em .6em; border: 1px solid var(--line-f); border-radius: 4px; color: var(--soft-f); }
 .np-batch-control { position: relative; min-width: 0; }
@@ -90,7 +90,7 @@
 .np-matches [role="option"] { display: flex; align-items: center; justify-content: space-between; gap: .7em;
   min-height: 44px; padding: .45em .7em; cursor: pointer; }
 .np-matches [role="option"] span { min-width: 0; overflow-wrap: anywhere; }
-.np-matches small { flex: 0 1 auto; max-inline-size: 55%; color: var(--soft-f); font: .8em var(--font); text-align: end; }
+.np-matches small { flex: 0 1 auto; max-inline-size: 55%; color: var(--soft-f); font: .85em var(--font); text-align: end; }
 .np-matches small span { display: block; }
 .np-matches small .np-mid { font: .94em var(--mono); }
 .np-matches small time { font-variant-numeric: tabular-nums; }
@@ -101,14 +101,14 @@
 .np-own[hidden] { display: none; }
 .np-own button { padding: .25em 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: .3em; cursor: pointer; }
 .np-own button:hover { color: var(--ink-f); }
-.np-help { flex-wrap: wrap; line-height: 1.5; font-size: .9em; color: var(--soft-f); display: flex; gap: 1em; justify-content: space-between; }
+.np-help { flex-wrap: wrap; line-height: 1.5; font-size: .85em; color: var(--soft-f); display: flex; gap: 1em; justify-content: space-between; }
 .np-left { color: var(--left-f); font-weight: 700; }
 /* calibrated or not, under the batch: a quiet date, or a note with the detour */
 .np-cal { line-height: 1.6; font-size: .85em; color: var(--soft-f); }
 .np-cal:not(.ok) { color: var(--ink-f); }
 .np-cal[hidden], .np-cal-go[hidden] { display: none; }
 .np-cal-go { margin-inline: .5em; background: none; border: 0; padding: 0; font: 700 1em var(--font); color: var(--ink-f); cursor: pointer; text-decoration: underline; text-underline-offset: .3em; }
-.np-pack { margin-top: 1.7em; background: none; border: 0; padding: 0; font: 600 1.15em var(--font); color: var(--link-f); cursor: pointer;
+.np-pack { margin-top: 1.7em; background: none; border: 0; padding: 0; font: 600 1em var(--font); color: var(--link-f); cursor: pointer;
   text-decoration: underline; text-underline-offset: .3em; }
 
 /* the disc: half a disc hanging from the sheet's top edge, two rings of keys below it cut from
@@ -127,23 +127,23 @@
 /* the hub ring code, on a slip of paper over the form: known codes to pick, typing one, or "unreadable", all the same
    size (newplan.js paintRing). Paper in both themes, like the sheet. */
 .np-ring { --slip-f: #f7f3ea; --slip-well: #fff; --slip-focus: #8f5628; --ink-f: #24221e; --soft-f: #5d5850; --line-f: #8b8576; box-sizing: border-box; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto;
-  padding: 24px; border: 0; border-radius: 2px; background: var(--slip-f); color: var(--ink-f); font: 400 15px/1.55 var(--font); box-shadow: -14px 8px 30px rgb(0 0 0 / .28); }
+  padding: 24px; border: 0; border-radius: 2px; background: var(--slip-f); color: var(--ink-f); font: 400 var(--fs-body)/1.55 var(--font); box-shadow: -14px 8px 30px rgb(0 0 0 / .28); }
 :root[data-theme="dark"] .np-ring { --slip-f: var(--sheet); --slip-well: rgb(255 255 255 / .07); --slip-focus: var(--copper);
   --ink-f: var(--sheet-ink); --soft-f: var(--sheet-ink-2); --line-f: var(--sheet-rule-strong); box-shadow: -14px 8px 30px rgb(0 0 0 / .5), var(--sheet-edge); }
 .np-ring[open] { display: grid; gap: 14px; }
 .np-ring::backdrop { background: rgb(0 0 0 / .45); }
-.np-ring h2 { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.3; text-wrap: balance; }
+.np-ring h2 { margin: 0; font-size: var(--fs-sub); font-weight: 800; line-height: 1.3; text-wrap: balance; }
 .np-ring p { margin: 0; color: var(--soft-f); }
 .np-ring-set { display: flex; flex-wrap: wrap; gap: 8px; }
 .np-ring-set label { position: relative; min-width: 0; cursor: pointer; }
 .np-ring-set input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .np-ring-set span { display: flex; align-items: center; gap: 8px; min-height: 44px; box-sizing: border-box; padding: 4px 14px; border: 1.5px solid var(--line-f); border-radius: 2px; overflow-wrap: anywhere; }
-.np-ring-set b { font: 600 14px var(--mono); }
-.np-ring-set small { font-size: 13px; color: var(--soft-f); white-space: nowrap; }
+.np-ring-set b { font: 600 var(--fs-label) var(--mono); }
+.np-ring-set small { font-size: var(--fs-label); color: var(--soft-f); white-space: nowrap; }
 .np-ring-set label:hover span { border-color: var(--ink-f); }
 .np-ring-set input:checked + span { border-color: var(--ink-f); background: var(--slip-well); box-shadow: inset 0 0 0 1px var(--ink-f); }
 .np-ring :is(.np-ring-set input:focus-visible + span, button:focus-visible) { outline: 2px solid var(--slip-focus); outline-offset: 2px; }
-.np-ring-own { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1.5px solid var(--line-f); border-radius: 2px; background: var(--slip-well); font: 400 16px var(--mono); color: var(--ink-f); outline: none; }
+.np-ring-own { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1.5px solid var(--line-f); border-radius: 2px; background: var(--slip-well); font: 400 var(--fs-body) var(--mono); color: var(--ink-f); outline: none; }
 .np-ring-own:focus { border-color: var(--ink-f); }
 .np-ring-own[hidden] { display: none; }
 .np-ring-own::placeholder { color: var(--soft-f); opacity: .7; }
@@ -152,7 +152,7 @@
 .np-ring-said span:not(:first-child) { color: var(--soft-f); }
 .np-ring-said a { color: inherit; text-underline-offset: .3em; }
 .np-ring-foot { display: flex; justify-content: flex-end; }
-.np-ring-foot button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 2px; background: var(--ink-f); color: var(--slip-f); font: 700 15px var(--font); cursor: pointer; }
+.np-ring-foot button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 2px; background: var(--ink-f); color: var(--slip-f); font: 700 var(--fs-body) var(--font); cursor: pointer; }
 .np-community a { color: inherit; text-underline-offset: .3em; }
 .np-community a:hover { color: var(--ink-f); }
 .np-dial-svg { display: block; width: 100%; height: auto; overflow: visible; }

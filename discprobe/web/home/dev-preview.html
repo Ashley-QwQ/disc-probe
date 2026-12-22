@@ -9,7 +9,7 @@
 .dev-tools{position:relative;display:flex;align-items:center;gap:10px;margin:16px var(--edge);flex-wrap:wrap}.dev-tools p{margin:0 auto 0 0}.dev-tools label{display:flex;align-items:center;gap:8px}footer{position:fixed;bottom:0;left:0;right:0;background:var(--paper);display:flex;justify-content:space-between;padding:16px var(--edge);z-index:4;border-top:1px solid var(--rule)}#next{min-width:210px;background:var(--ink);color:var(--paper);font-weight:600}#preview-workspace{top:94px}
 :root.idle :not(.live,.live *){animation-play-state:paused!important}@media(max-width:700px){.dev-tools{gap:6px}.dev-tools p{width:100%}.dev-tools button,.dev-tools select{padding:6px 8px}#preview-workspace{top:154px}#next{min-width:160px}footer{padding-top:12px;padding-bottom:12px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style><link rel="stylesheet" href="../fonts/titles.css">
+</style><link rel="stylesheet" href="kit/style-tokens.css"><link rel="stylesheet" href="../fonts/titles.css">
 </head><body><div class="dev-tools"><p id="mock-note">样稿：只用假数据，不生成文件、不连接光驱。</p><button id="language">English</button><button id="theme">切换主题</button><label><span id="scenario-label">状态</span><select id="scenario"><option value="dvd">DVD</option><option value="cd">CD · 待拍照</option><option value="empty">没有工程</option><option value="fail">生成失败</option></select></label></div><footer><button id="back">返回设计</button><button id="next" disabled><span id="next-text">下一步：刻录</span></button></footer><script type="module">
 import {start} from './preview.js';
 const root=document.documentElement,$=id=>document.getElementById(id);let lang='zh';

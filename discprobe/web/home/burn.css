@@ -15,7 +15,7 @@
 :root[data-mode="burn"] #drivebar{visibility:hidden}
 .burn-page{position:fixed;inset:calc(var(--edge) + var(--row, 52px) + 16px) var(--edge) calc(var(--foot, calc(var(--edge) + 52px)) + 16px);z-index:2;overflow:auto;scrollbar-color:var(--rule-strong) var(--paper);scrollbar-width:thin}
 .burn-page[hidden],.burn-page [hidden],.burn-mini[hidden]{display:none!important}
-.burn-page h1{font-size:28px;font-weight:650;font-stretch:112%;line-height:1.2;margin:0 0 24px}
+.burn-page h1{font-size:var(--fs-title);font-weight:650;font-stretch:112%;line-height:1.2;margin:0 0 24px}
 .burn-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(340px, .85fr);gap:clamp(28px,5vw,88px);align-items:start}
 .burn-panel{max-width:560px;padding-bottom:20px}
 .burn-intro{margin:0 0 24px;color:var(--ink-2)}
@@ -34,7 +34,7 @@
 .burn-medium p{white-space:pre-line;overflow-wrap:anywhere}
 :root[data-mode="burn"] #next[hidden]{display:none}
 .burn-result{margin:20px 0 12px}
-.burn-result h2{font-size:21px;line-height:1.3;margin:0 0 8px;font-weight:600}
+.burn-result h2{font-size:var(--fs-sub);line-height:1.3;margin:0 0 8px;font-weight:600}
 .burn-result p{color:var(--ink-2);margin:0}
 .burn-page[data-state="ready"] .burn-result{display:none}
 .burn-page[data-state="ready"]:has(.burn-consent[hidden]) .burn-result{display:block}
@@ -78,7 +78,7 @@
 .burn-toast.on{opacity:1}
 .burn-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @keyframes burn-breathe{50%{opacity:.85}}
-@media(max-width:850px){.burn-page{inset:124px var(--edge) 120px}.burn-layout{grid-template-columns:1fr;gap:16px}.burn-scene{min-height:230px;max-width:520px;width:100%;justify-self:center}.burn-art{max-height:300px}.burn-disc{top:8%;width:140px}.burn-panel{max-width:none}.burn-page h1{font-size:24px;margin-bottom:12px}.burn-primary{min-width:0}.burn-facts{grid-template-columns:90px minmax(0,1fr)}}
+@media(max-width:850px){.burn-page{inset:124px var(--edge) 120px}.burn-layout{grid-template-columns:1fr;gap:16px}.burn-scene{min-height:230px;max-width:520px;width:100%;justify-self:center}.burn-art{max-height:300px}.burn-disc{top:8%;width:140px}.burn-panel{max-width:none}.burn-page h1{font-size:var(--fs-title);margin-bottom:12px}.burn-primary{min-width:0}.burn-facts{grid-template-columns:90px minmax(0,1fr)}}
 @media(max-width:600px){
   :root[data-mode="burn"] #next{width:calc(100vw - 190px);max-width:calc(100vw - 190px);white-space:normal;gap:4px}
   :root[data-mode="burn"] #next .next-key{flex:none}

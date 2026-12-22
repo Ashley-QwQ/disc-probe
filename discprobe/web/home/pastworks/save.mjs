@@ -101,11 +101,11 @@ export function askConflict({ name, lang = "zh", doc = document } = {}) {
     styled = true;
     const css = doc.createElement("style");
     css.textContent = `.pw-conflict{max-width:min(460px,calc(100vw - 32px));padding:22px 24px;border:0;border-radius:8px;
-  background:var(--paper);color:var(--ink);box-shadow:var(--glass-edge),var(--glass-desk);font:16px/1.55 var(--font)}
+  background:var(--paper);color:var(--ink);box-shadow:var(--glass-edge),var(--glass-desk);font:var(--fs-body)/1.55 var(--font)}
 .pw-conflict::backdrop{background:rgb(0 0 0 / .32)}
-.pw-conflict h2{margin:0 0 6px;font-size:20px;font-weight:800;font-stretch:110%}.pw-conflict p{margin:0 0 18px;color:var(--ink-2)}
+.pw-conflict h2{margin:0 0 6px;font-size:var(--fs-sub);font-weight:800;font-stretch:110%}.pw-conflict p{margin:0 0 18px;color:var(--ink-2)}
 .pw-conflict div{display:flex;flex-wrap:wrap;gap:10px}
-.pw-conflict button{min-height:44px;padding:0 16px;border:1px solid var(--rule-strong);border-radius:4px;background:none;color:var(--ink);font:600 15px var(--font);cursor:pointer}
+.pw-conflict button{min-height:44px;padding:0 16px;border:1px solid var(--rule-strong);border-radius:4px;background:none;color:var(--ink);font:600 var(--fs-body) var(--font);cursor:pointer}
 .pw-conflict button:hover{border-color:var(--copper);color:var(--copper-text)}
 .pw-conflict button:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
 .pw-conflict button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
