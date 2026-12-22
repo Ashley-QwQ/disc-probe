@@ -16,7 +16,7 @@ const CROP = [10, 25, 1180, 920];       // what of the 1600 × 1062 canvas is dr
 const rigRect = (api) =>
   [...api.burnerLayer.querySelectorAll(".rig")].find((n) => n.getBoundingClientRect().width > 0)?.getBoundingClientRect();
 
-export function cutaway(api, { mirrored = true, textLeft = () => innerWidth * 0.56 } = {}) {
+export function cutaway(api, { mirrored = true, textLeft = () => innerWidth * 0.56, textTop = () => null } = {}) {
   let inside = null;
   let building, visit = 0, releaseTimer, growTimer;
   const X = (x) => mirrored ? 1 - x / 1600 : x / 1600;     // canvas px across, as a share of the picture
@@ -55,10 +55,13 @@ export function cutaway(api, { mirrored = true, textLeft = () => innerWidth * 0.
   }
   const theme = () => document.documentElement.dataset.theme === "dark" ? "dark" : "paper";
   function load(t) { for (const im of inside.sets[t].querySelectorAll("img[data-src]")) { im.src = im.dataset.src; im.removeAttribute("data-src"); } }
-  // the big place: the left of the window, up to the text column, between the top row and the bar
+  // the big place: the left of the window, up to the text column, between the top row and the bar;
+  // where the text is underneath (a narrow window), the full width above it
   function place() {
     const W = innerWidth, H = innerHeight;
-    const x0 = 12, x1 = Math.min((textLeft() || W * 0.56) - 56, W * 0.6), y0 = 76, y1 = (document.getElementById("next")?.getBoundingClientRect().top ?? H - 80) - 8;   // above the footer row
+    const left = textLeft() || W * 0.56, above = left < W / 3 ? textTop() : null;
+    const x0 = 12, x1 = above ? W - 12 : Math.min(left - 56, W * 0.6), y0 = 76;
+    const y1 = (above || (document.getElementById("next")?.getBoundingClientRect().top ?? H - 80)) - 8;   // above the text or the footer row
     const [cx0, cy, cw, ch] = CROP, cx = mirrored ? cx0 : 1600 - cx0 - cw;
     const k = Math.min((x1 - x0) / cw, (y1 - y0) / ch);
     const L = x0 + (x1 - x0 - cw * k) / 2 - cx * k, T0 = y0 + (y1 - y0 - ch * k) / 2 - cy * k;

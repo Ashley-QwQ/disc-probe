@@ -1684,7 +1684,7 @@ function realPaint() {
     ? `<p class="cal-aside">${liveText('快速擦除约 1 分钟，完全擦除约需 1× 刻满整盘的时间。擦完再重刻。','A quick erase takes about 1 minute, a full erase about as long as writing at 1x. Burning follows erasure.')}</p>`
     : phase === "prepare" ? budgetHTML(flow.detected.media, api.lang()) : "") + html;
   if (flow.ask) {
-    html += `<p role="status">${esc(flow.ask.question)}</p><button id="real-yes">${liveText('继续', 'Continue')}</button><button id="real-no">${liveText('取消这一步', 'Decline')}</button>`;
+    html += `<p role="status">${esc(flow.ask.question)}</p><button id="real-yes" class="placed" type="button">${liveText('继续', 'Continue')}</button><button id="real-no" class="placed" type="button">${liveText('取消这一步', 'Decline')}</button>`;
     disabled = true;
   }
   if (flow.error) {
@@ -1693,14 +1693,14 @@ function realPaint() {
     const notice = ['burn','burning','checking','erasing','burnStopped'].includes(phase)
       ? explainBurnFailure(flow.error,lang,{started:!!flow.burnStarted,readBack:!!flow.burnCheck?.verification})
       : explain(flow.error,lang);
-    html += `<div role="alert">${note("error", [errorHTML(notice,lang), ""])}</div><button id="real-retry">${liveText('重新检测', 'Check again')}</button>`; disabled = true;
+    html += `<div role="alert">${note("error", [errorHTML(notice,lang), ""])}</div><button id="real-retry" class="placed" type="button">${liveText('重新检测', 'Check again')}</button>`; disabled = true;
   }
   const badBurn = burnCheckFailed(flow.burnCheck);
   if (badBurn && !flow.job && !['inspect', 'prepare', 'random', 'burn'].includes(phase)) {
     title = liveText('刻录检查未通过', 'Burn check failed');
     const reason = flow.burnCheck.reason;
     text = readBackText(flow.burnCheck.verification, api.lang()) || liveText('请重新读取这张盘，查看保存的日志，再决定是否重刻。', 'Re-read this disc and inspect the saved logs before another burn.');
-    html = `<button id="real-retry">${liveText('重新检测', 'Check again')}</button>`;
+    html = `<button id="real-retry" class="placed" type="button">${liveText('重新检测', 'Check again')}</button>`;
     if (reason) html += detailHTML(explainBurnFailure(reason,api.lang(),{readBack:true}),api.lang());
     disabled = true;
   }

@@ -799,12 +799,12 @@
   /* without the calibration stage (the sample page, or until the stage has loaded) the lobby's drive stands in for it */
   @media (max-width: 699px), (max-width: 820px) and (orientation: portrait) {
     .cal { left: var(--edge); top: 44vh; width: auto; align-content: start; }
-    :root[data-mode="cal"] .stage { --cal-art: min(210vw, calc((44vh - var(--edge) - var(--row) - 16px) * 3.3)); position: fixed; height: 44vh; inset: 0 0 auto; overflow: clip; }
-    :root[data-mode="cal"] .art { left: calc(50vw - .4 * var(--cal-art)); top: calc(var(--edge) + var(--row) + 16px); width: var(--cal-art); }
+    :root:is([data-mode="cal"], [data-mode="burn"]) .stage { --cal-art: min(210vw, calc((44vh - var(--edge) - var(--row) - 16px) * 3.3)); position: fixed; height: 44vh; inset: 0 0 auto; overflow: clip; }
+    :root:is([data-mode="cal"], [data-mode="burn"]) .art { left: calc(50vw - .4 * var(--cal-art)); top: calc(var(--edge) + var(--row) + 16px); width: var(--cal-art); }
   }
   @media (min-width: 700px) and (max-width: 820px) and (orientation: landscape) {
-    :root[data-mode="cal"] .stage { position: fixed; height: auto; }
-    :root[data-mode="cal"] .art { left: 4vw; top: 41%; width: 108vw; }
+    :root:is([data-mode="cal"], [data-mode="burn"]) .stage { position: fixed; height: auto; }
+    :root:is([data-mode="cal"], [data-mode="burn"]) .art { left: 4vw; top: 41%; width: 108vw; }
   }
 </style>
   <link rel="stylesheet" href="photocal.css">
@@ -1581,6 +1581,11 @@
         // a narrow window has the calibration text under the drive: stand in what the header leaves above it
         const text = $("cal").getBoundingClientRect();
         if (text.width && text.left < innerWidth / 3) [x, y] = [innerWidth / 2, (text.top + document.querySelector(".top").getBoundingClientRect().bottom) / 2];
+      } else if (document.documentElement.dataset.mode === "burn") {
+        // the same above the burn page's text; beside it, far enough left that the drive ends before the text does
+        const page = $("burn-page"), text = page?.querySelector(".burn-panel").getBoundingClientRect();
+        if (text?.width && text.left < innerWidth / 3) [x, y] = [innerWidth / 2, (text.top + page.scrollTop + document.querySelector(".top").getBoundingClientRect().bottom) / 2];
+        else if (text?.width) x = Math.min(x, text.left - innerWidth * 0.24);
       }
       px = (x - box.left) / s - meta.burnerAnchor.x;
       py = (y - box.top) / s - meta.burnerAnchor.y;

@@ -282,6 +282,21 @@ try {
     await until(`${sel('#next-why')}.textContent === '勾选确认后再滑动'`, 'confirmation hint after scrolling');
   });
   await evaluate(`${sel('.burn-page')}.scrollTop = 0; window.scrollTo(0, 0)`);
+  await check('small windows show the speed and the checkbox without scrolling', async () => {
+    for (const [width, height] of [[800, 600], [1024, 768], [1280, 720], [1440, 900]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
+      await until(`innerWidth === ${width} && innerHeight === ${height}`, 'viewport');
+      const seen = await evaluate(`(() => {
+        const page = ${sel('.burn-page')}, view = page.getBoundingClientRect();
+        const rect = s => page.querySelector(s).getBoundingClientRect();
+        const box = rect('.burn-consent'), speed = rect('.burn-speed select');
+        return {top: page.scrollTop, boxIn: box.top >= view.top && box.bottom <= view.bottom + 1,
+          speedIn: speed.height > 0 && speed.top >= view.top && speed.bottom <= box.top + 1};
+      })()`);
+      assert.deepEqual(seen, {top: 0, boxIn: true, speedIn: true}, `${width}x${height}`);
+    }
+    await viewport(390);
+  });
   await evaluate(`document.documentElement.lang = 'en'; dispatchEvent(new Event('dp-lang'))`);
   await capture('10-confirmation-en-390', 390);
   await check('narrow confirmation guidance is also in English', async () => {

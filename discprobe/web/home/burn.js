@@ -84,17 +84,17 @@ function consentHint(t, lang) {
 function build() {
   const css=el('link'); css.rel='stylesheet'; css.href=new URL('./burn.css',import.meta.url); document.head.append(css);
   const page=el('main','burn-page'); page.id='burn-page'; page.hidden=true;
-  page.innerHTML=`<h1></h1><div class="burn-layout"><section class="burn-scene" aria-label=""><div class="burn-art"></div><div class="warn-sign" aria-hidden="true" style="left:50%;top:55%"><div class="flat"><span>!</span></div></div><div class="burn-disc live"><div class="burn-face"></div></div><p class="burn-scene-caption" aria-live="polite"></p></section><section class="burn-panel"><p class="burn-intro"></p><dl class="burn-facts"></dl><div class="burn-speed"><label for="burn-speed"></label><select id="burn-speed"></select></div><p class="burn-warning"></p><label class="burn-consent"><input type="checkbox"><span></span></label><div class="burn-result" role="status"><h2></h2><p></p><details class="burn-numbers" hidden><summary></summary><p></p></details></div><div class="burn-timing"><span></span><span></span></div><div class="burn-actions"><button type="button" data-a="cancel"></button><button type="button" data-a="reread"></button><button type="button" data-a="retry"></button><button type="button" data-a="recheck"></button><button type="button" data-a="photo"></button></div><details class="burn-other"><summary></summary><p class="burn-path" tabindex="0"></p><button type="button" data-a="copy"></button></details></section></div>`;
+  page.innerHTML=`<h1></h1><div class="burn-layout"><section class="burn-scene" aria-label=""><div class="burn-art"></div><div class="warn-sign" aria-hidden="true" style="left:50%;top:55%"><div class="flat"><span>!</span></div></div><div class="burn-disc live"><div class="burn-face"></div></div><p class="burn-scene-caption" aria-live="polite"></p></section><section class="burn-panel"><p class="burn-intro"></p><dl class="burn-facts"></dl><div class="burn-speed"><label for="burn-speed"></label><select id="burn-speed"></select></div><p class="burn-warning"></p><div class="burn-agree"><label class="burn-batch-consent"><input type="checkbox"><span></span></label><label class="burn-consent"><input type="checkbox"><span></span></label></div><div class="burn-result" role="status"><h2></h2><p></p><details class="burn-numbers" hidden><summary></summary><p></p></details></div><div class="burn-timing"><span></span><span></span></div><div class="burn-actions"><button type="button" data-a="cancel"></button><button type="button" data-a="reread"></button><button type="button" data-a="retry"></button><button type="button" data-a="recheck"></button><button type="button" data-a="photo"></button></div><details class="burn-other"><summary></summary><p class="burn-path" tabindex="0"></p><button type="button" data-a="copy"></button></details></section></div>`;
   document.body.append(page);
   page.querySelector('.burn-panel').prepend(page.querySelector('h1'));   // the title heads the right column, as in calibration
   const q=s=>page.querySelector(s), mini=el('button','burn-mini live'); mini.type='button'; mini.hidden=true; const miniRing=ring(); mini.append(miniRing,el('span'));
   const progress=ring(); q('.burn-disc').append(progress);
   const toast=el('div','burn-toast'); toast.setAttribute('role','status'); document.body.append(mini,toast);
   const medium=el('div','burn-medium');
-  medium.innerHTML='<p role="status"></p><label class="burn-batch-consent"><input type="checkbox"><span></span></label><button type="button" class="sbtn"></button><details hidden><summary></summary><p></p></details>';
+  medium.innerHTML='<p role="status"></p><button type="button" class="sbtn"></button><details hidden><summary></summary><p></p></details>';
   q('.burn-facts').after(medium);
-  W={page,q,mini,miniRing,progress,toast,consent:q('.burn-panel > .burn-consent input'),
-    batchConsent:medium.querySelector('input'),medium,select:q('select'),art:q('.burn-art'),next:null};
+  W={page,q,mini,miniRing,progress,toast,agree:q('.burn-agree'),consent:q('.burn-consent input'),
+    batchConsent:q('.burn-batch-consent input'),medium,select:q('select'),art:q('.burn-art'),next:null};
   W.select.onchange=()=>{speed=Number(W.select.value);words();}; W.consent.onchange=()=>{paint();};
   W.batchConsent.onchange=()=>paint();
   medium.querySelector('button').onclick=()=>{ctx.drive.eraseRequired=true;recheckBurn();};
@@ -176,7 +176,7 @@ function paint() {
   profile.hidden=ctx.checking||!rawKind||rawKind===discProfileKind(rawKind);
   profile.querySelector('summary').textContent=lang==='en'?'Details':'详情';
   profile.querySelector('p').textContent=rawKind||'';
-  W.batchConsent.closest('label').hidden=!mismatch||!!blocked;
+  W.batchConsent.closest('label').hidden=W.medium.hidden||!mismatch||!!blocked;
   W.batchConsent.nextElementSibling.textContent=otherBatchConsent(lang);
   const erase=W.medium.querySelector('button');
   erase.hidden=gate?.code!=='recorded_rw'||ctx.checking;
@@ -265,7 +265,7 @@ function paint() {
   // the write has just finished: its answer (the title, then written / closed / read back) is read first, wherever
   // the page had been scrolled to for the confirmation; later answers (the closed disc) only fill their rows
   if(status==='success'&&task&&!task.resultShown){task.resultShown=true;W.page.scrollTop=0;}
-  else W.consent.closest('label').after(q('.burn-result'),checks,advice);
+  else W.agree.after(q('.burn-result'),checks,advice);
   const p=Math.round((task?.progress||0)*100);W.progress.style.setProperty('--progress',`${p}%`);W.miniRing.style.setProperty('--progress',`${p}%`);
   const caption=active?`${p}% · ${t.percent}`:status==='success'?t.done:t[key];q('.burn-scene-caption').textContent=caption;W.mini.lastChild.textContent=active?`${p}%`:t[key];
   q('.burn-disc').setAttribute('role','progressbar');q('.burn-disc').setAttribute('aria-label',t.writing);q('.burn-disc').setAttribute('aria-valuemin','0');q('.burn-disc').setAttribute('aria-valuemax','100');q('.burn-disc').setAttribute('aria-valuenow',String(p));
@@ -279,7 +279,8 @@ function paint() {
   if(ready&&blocked)W.next.hidden=true;
 }
 // the drive scene: the home page's drive flipped, a disc that drops in, the cutaway while it burns
-function sceneOf(){return scene??={cut:cutaway(api,{mirrored:false,textLeft:()=>W.q('.burn-panel').getBoundingClientRect().left}),fly:flyer(api,{mirrored:false})};}
+function sceneOf(){return scene??={cut:cutaway(api,{mirrored:false,textLeft:()=>W.q('.burn-panel').getBoundingClientRect().left,
+  textTop:()=>W.q('.burn-panel').getBoundingClientRect().top+W.page.scrollTop}),fly:flyer(api,{mirrored:false})};}
 function waitForDisc(){api.setTray(true,false,undefined,true);setTimeout(()=>{if(visible&&!task)sceneOf().fly.hover(ctx.item?.name||'');},900);}
 function fillSpeeds(){
   const speeds=[...new Set((ctx.drive?.speeds||[]).filter(x=>Number.isFinite(x)&&x>0))].sort((a,b)=>a-b);
@@ -523,7 +524,7 @@ export function start(homeApi,context) {
   on(W.back,'click',e=>{e.preventDefault();e.stopImmediatePropagation();leave();ctx.back?.();});
   on(window,'resize',paint);
   // The footer's hint depends on the layout breakpoint; repaint when it is crossed even if no resize event reaches us.
-  matchMedia('(max-width: 850px)').addEventListener('change',paint,{signal});
+  matchMedia('(max-width: 699px), (max-width: 850px) and (orientation: portrait)').addEventListener('change',paint,{signal});
   // A hidden tab lets go of the drive (the tray watch holds its read lease); shown again, look once and watch again.
   on(document,'visibilitychange',()=>{
     if(!ctx.preflight||task)return;

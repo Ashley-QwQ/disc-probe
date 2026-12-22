@@ -36,7 +36,7 @@ vm.runInContext(String.raw`
   api={lang:()=> 'en'};
   ctx={media:'dvd', iso:{path:'p.iso',bytes:32768,sectors:16},drive:{id:'fake',speeds:[4,8,16]}};
   W={q, page:node(), select:node(),progress:node(),miniRing:node(),mini:node(), medium:{querySelector:q},
-    consent:{closest:q}, batchConsent:{closest:q,nextElementSibling:node()}};
+    agree:node(), consent:{closest:q}, batchConsent:{closest:q,nextElementSibling:node()}};
   fillSpeeds(); assert.equal(speed,8);
   speed=4; fillSpeeds(); assert.equal(speed,4); // explicit choice survives repaint
   speed=undefined;ctx.media='cd';fillSpeeds();assert.equal(speed,4);

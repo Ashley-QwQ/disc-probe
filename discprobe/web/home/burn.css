@@ -31,6 +31,32 @@
 .burn-consent,.burn-batch-consent{display:flex;align-items:flex-start;gap:12px;min-height:44px;cursor:pointer;padding:12px 0;border-top:1px solid var(--rule)}
 .burn-consent input,.burn-batch-consent input{flex:none;width:20px;height:20px;margin:3px 0;accent-color:var(--copper)}
 .burn-medium{margin:0 0 20px}
+/* the confirmation stays at the foot of the page's visible part, the facts scroll behind it; a phone has no height to spare */
+@media(min-width:700px){
+  .burn-agree{position:sticky;bottom:0;z-index:1;background:var(--paper)}
+  .burn-agree::before{content:"";position:absolute;inset:auto 0 100%;height:12px;background:linear-gradient(transparent,var(--paper));pointer-events:none}
+}
+@media(min-width:700px) and (max-height:960px),(min-width:700px) and (max-width:850px) and (orientation:portrait){
+  #burn-page h1{margin-bottom:8px}
+  #burn-page .burn-intro{margin-bottom:12px}
+  #burn-page .burn-facts{gap:4px 16px;margin-bottom:8px}
+  #burn-page .burn-facts dd.burn-file-details{margin-top:0}
+  #burn-page .burn-facts summary{min-height:28px;padding:2px 0}
+  #burn-page .burn-medium{margin-bottom:8px}
+  #burn-page .burn-medium p{margin:0}
+  #burn-page .burn-speed{padding-top:8px}
+  #burn-page .burn-speed p,#burn-page .burn-warning{margin-block:4px 8px}
+}
+/* lower still: the disc in the drive and the speed come before the facts, so they are seen before the confirmation */
+@media(min-width:700px) and (max-height:800px){
+  #burn-page .burn-panel{display:flex;flex-direction:column}
+  #burn-page .burn-panel>*{order:2}
+  #burn-page .burn-panel>:is(h1,.burn-intro,.burn-medium,.burn-speed){order:1}
+  #burn-page .burn-speed{border-top:0;padding-top:0;margin-bottom:8px}
+  #burn-page .burn-speed select{min-height:36px}
+  #burn-page .burn-speed p:empty{display:none}
+  #burn-page .burn-agree label{min-height:0;padding:8px 0}
+}
 .burn-medium p{white-space:pre-line;overflow-wrap:anywhere}
 :root[data-mode="burn"] #next[hidden]{display:none}
 .burn-result{margin:20px 0 12px}
@@ -78,7 +104,7 @@
 .burn-toast.on{opacity:1}
 .burn-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @keyframes burn-breathe{50%{opacity:.85}}
-@media(max-width:850px){.burn-page{inset:124px var(--edge) 120px}.burn-layout{grid-template-columns:1fr;gap:16px}.burn-scene{min-height:230px;max-width:520px;width:100%;justify-self:center}.burn-art{max-height:300px}.burn-disc{top:8%;width:140px}.burn-panel{max-width:none}.burn-page h1{font-size:var(--fs-title);margin-bottom:12px}.burn-primary{min-width:0}.burn-facts{grid-template-columns:90px minmax(0,1fr)}}
+@media(max-width:699px),(max-width:850px) and (orientation:portrait){.burn-page{inset:124px var(--edge) 120px}.burn-layout{grid-template-columns:1fr;gap:16px}.burn-scene{min-height:230px;max-width:520px;width:100%;justify-self:center}.burn-art{max-height:300px}.burn-disc{top:8%;width:140px}.burn-panel{max-width:none}.burn-page h1{font-size:var(--fs-title);margin-bottom:12px}.burn-primary{min-width:0}.burn-facts{grid-template-columns:90px minmax(0,1fr)}}
 @media(max-width:600px){
   :root[data-mode="burn"] #next{width:calc(100vw - 190px);max-width:calc(100vw - 190px);white-space:normal;gap:4px}
   :root[data-mode="burn"] #next .next-key{flex:none}
