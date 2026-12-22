@@ -223,9 +223,19 @@ try {
   await click('#library-check');
   await until(`document.documentElement.dataset.mode==='burn' && document.querySelector('.burn-panel')`);
   assert.equal(calls.find(r=>r.path==='/api/run')?.body.args.geo,dvd[0].geo);
+  assert.equal('dsv_safe' in calls.find(r=>r.path==='/api/run').body.args,false);
+  await click('#back');
+  await until(`!document.documentElement.dataset.mode && document.querySelector('#next-text').textContent==='Next: open a work'`);
+  // the rings can be broken up from here too; the choice is sent only once ticked
+  assert.equal(await evaluate(`document.querySelector('#library-check-safe input').checked`),false);
+  await click('#library-check-safe input');
+  await click('#library-check');
+  await until(`document.documentElement.dataset.mode==='burn' && document.querySelector('.burn-panel')`);
+  assert.equal(calls.filter(r=>r.path==='/api/run').at(-1).body.args.dsv_safe,true);
   await click('#back');
   await until(`!document.documentElement.dataset.mode && document.querySelector('#next-text').textContent==='Next: open a work'`);
   await click('.kind[data-col="bd"]');
+  assert.equal(await evaluate(`document.querySelector('#library-check-safe').hidden`),true);
   assert.equal(await evaluate(`document.querySelector('#batch-list').hidden && !document.querySelector('#library-calibrate').hidden`),true);
   assert.equal(await evaluate(`document.querySelector('#batch-position').textContent`),'0 batches');
 

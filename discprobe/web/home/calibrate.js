@@ -16,6 +16,7 @@ import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, geometryTime
 import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds, isUnread, stoppedEarly, stopWords } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
+import { ringsArgs, ringsHTML } from "./checksafe.mjs";
 import { cutaway } from "./drive-scene.js";
 import { floorLog } from "./floor-log.js";
 import { stage } from "./calstage.js";
@@ -244,7 +245,7 @@ async function burnCheckDisc() {
   f.checkMaking = -1; f.checkError = null; paint();
   try {
     const output = `iso/${cd ? 'cd-target' : 'check'}-${Date.now()}.iso`;
-    const made = await realJob("checkdisc", { geo, output });
+    const made = await realJob("checkdisc", { geo, output, ...ringsArgs(media) });
     const iso = await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);
     iso.target = true; iso.geo = geo; iso.cleanup = made?.iso_cleanup;
     const burnPage = await loadModule("./burn.js", import.meta.url);
@@ -1665,7 +1666,7 @@ function realPaint() {
         `Burn a check disc (about 7 minutes at 8×). Photograph it to correct alignment. ${photoCountAdvice.en}`)}</p>` +
         (/RITEKF1/i.test(mid) ? "" : `<p class="cal-aside">${liveText('纹理按 RITEKF1 选的。这批盘未试过，照片可能读不出。', 'Textures chosen for RITEKF1. Photos of this untested batch may not read.')}</p>`) +
         (flow.checkError ? note("error", [errorHTML(explain(flow.checkError,api.lang()),api.lang()), ""]) : '') +
-        (flow.checkMaking ? '' : (hasCapability("photo-burn-recovery")
+        (flow.checkMaking ? '' : ringsHTML(api.lang()) + (hasCapability("photo-burn-recovery")
           ? `<button type="button" class="pc-text-button" id="cal-check-photo">${savedBurnWords.entry[api.lang()]}</button>` : '') +
           `<button type="button" class="pc-text-button" id="cal-check-later">${esc(liveText('先不刻，', 'Not now: ') + later)}</button>`);
       button = liveText('刻检查盘', 'Burn the check disc');
@@ -1678,6 +1679,7 @@ function realPaint() {
     text = liveText('这批盘还没确认。请刻一张检查盘，再用手机拍照。', 'This batch is unconfirmed. Burn a check disc and take photos with your phone.');
     button = liveText('刻检查盘', 'Burn the check disc');
     if (flow.checkError) html = note('error', [errorHTML(explain(flow.checkError,api.lang()),api.lang()), '']);
+    if (!flow.checkMaking) html = (html || '') + ringsHTML(api.lang(), flow.detected?.media);
     disabled ||= !!flow.checkMaking;
   }
   if (["prepare", "burn"].includes(phase)) html = (flow.detected.rewritable

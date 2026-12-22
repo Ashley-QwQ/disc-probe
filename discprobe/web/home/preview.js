@@ -5,6 +5,7 @@ import { drawFileGuides } from "./design/disc-files.mjs";
 import { drawLampStage, lampStage } from "./design/lamp-stage.mjs";
 import { olderInUse, skippedRadiiWords } from "./guidance.mjs";
 import { hasCapability } from "./handshake.mjs";
+import { ringsHTML } from "./checksafe.mjs";
 import { cleanupWords, jobCleanup, remake, remakeWords } from "./iso-recipes.mjs";
 import { geometryId, importedPresetWords } from "./batches.mjs";
 import {loadModule} from "./kit/load-module.mjs";
@@ -259,7 +260,7 @@ function buildRight() {
   const checkDiscSec = !mac && !ctx.batchDeferred && ctx.exportCheck && c && c.geo !== "none" && !c.nominal && !busy && s.phase !== "restoring" && checkApplied !== null
     ? `<section class="pv-checkdisc"><h3>${checkApplied ? t.checkDiscDone : t.checkDiscH}</h3>` +
       `<p class="note">${checkApplied ? t.checkDiscApplied : t.checkDiscNote}</p>` +
-      `<button class="sbtn wide" type="button" data-a="checkdisc">${checkApplied ? t.checkDiscAgain : t.checkDiscGo}</button></section>` : "";
+      `<button class="sbtn wide" type="button" data-a="checkdisc">${checkApplied ? t.checkDiscAgain : t.checkDiscGo}</button>${ringsHTML(api.lang())}</section>` : "";
   const pct = s.fraction ? Math.floor(s.fraction * 100) : null;
   const stage = s.composeStartedAt != null ? t.composing
     : (api.lang() === "en" ? s.imageStage : IMAGE_STAGE_ZH.get(s.imageStage)) || s.stage || t.making;

@@ -6,6 +6,7 @@ import { afterBurn, troubleChecks, cdPhoto } from './guidance.mjs';
 import { burnChecklist } from './checkburn.js';
 import { colourShootGuide, mountColourShootStyles } from './design/colour-shoot-guide.mjs';
 import { hasCapability } from './handshake.mjs';
+import { ringsArgs, ringsHTML } from './checksafe.mjs';
 
 const [{worksFor}, {afterChecks, leave: leaveBurn, start: startBurn}] = await Promise.all([
   loadModule('./pastworks/works.mjs', import.meta.url, {quiet: true}),
@@ -122,8 +123,9 @@ function render() {
         const current=data, cal=await loadModule('./calibrate.js', import.meta.url), back=()=>open(api,current.work_id,r.burn_id);
         leave();cal.photographSaved(api,{geo,returnTo:back,burnAgain:back});
       })));
-    if(data.media==='dvd')branch.append(el('p','',L('DVD 用同批空白盘刻检查盘，拍照校正后重新生成作品。','For DVD, burn a check disc on a blank from this batch. Photograph it, then regenerate the work.')),
+    if(data.media==='dvd'){branch.append(el('p','',L('DVD 用同批空白盘刻检查盘，拍照校正后重新生成作品。','For DVD, burn a check disc on a blank from this batch. Photograph it, then regenerate the work.')),
       button('生成检查盘并去刻录','Generate a check disc and review burning',()=>attempt(checkDisc)));
+      branch.insertAdjacentHTML('beforeend',ringsHTML(api.lang()));}
     else branch.append(el('p','',words(cdPhoto)),button('拍照检查位置偏移','Check alignment with photos',()=>attempt(async()=>{
       if(!geo)throw Error(L('这次刻录没有关联测量，先从作品库核对。','No measurement is linked to this burn. Check the work first.'));
       const current=data, cal=await loadModule('./calibrate.js', import.meta.url);
@@ -185,7 +187,7 @@ async function checkDisc() {
   if(!geo)throw Error(L('这次刻录没有关联测量，请先核对作品。','No measurement is linked to this burn. Check the work first.'));
   message(L('正在生成检查盘；还不会刻录。','Generating a check disc; no write has started.'));
   const output=`iso/check-${Date.now()}.iso`;
-  const made=await api.backend.job({action:'checkdisc',media:'dvd',args:{geo,output}});
+  const made=await api.backend.job({action:'checkdisc',media:'dvd',args:{geo,output,...ringsArgs('dvd')}});
   const iso=await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);iso.target=true;iso.geo=geo;iso.cleanup=made?.iso_cleanup;
   const drive={id:r.drive,name:r.drive,speeds:[]};
   const request=(speed,erase)=>({action:'burn',drive:drive.id,media:'dvd',

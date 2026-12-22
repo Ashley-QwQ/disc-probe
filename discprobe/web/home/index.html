@@ -893,6 +893,7 @@
       <button class="btn" id="library-check" type="button" hidden></button>
       <button class="btn" id="library-check-photo" type="button" data-capability="photo-burn-recovery" hidden></button>
     </div>
+    <div id="library-check-safe" hidden></div>
     <details class="library-more" id="library-more" hidden>
       <summary data-i18n="batchMore"></summary>
       <dl class="facts">
@@ -954,6 +955,7 @@
   await handshake();
   import * as backend from "./api.js";
   import { coresEntry, paintCores } from "./cores.mjs";
+  import { paintRings } from "./checksafe.mjs";
   import { flipWatch } from "./kit/flipnum.js";
   import { rainbowGradient, R_INNER, R_OUTER } from "../ui.js";
   import { statusBars } from "./kit/statusbars.js";
@@ -1651,6 +1653,7 @@
     button("library-design", w.design, photo);
     button("library-export", w.export, (photo || usable && item.skipped_mm?.length) && !backend.mock && hasCapability("presets-io"));
     button("library-check", w.check, check);
+    paintRings($("library-check-safe"), check, lang);
     // the way back to the photos, also after they were adopted and a picture was burned: add or retake
     const cdTarget = !backend.mock && col === "cd" && usable && !photo && !!item.geo && hasCapability("cd-photo-target");
     button("library-check-photo", cdTarget ? w.targetAgain : savedBurnWords.again_entry[lang], cdTarget || (check || !!item.starter_photo && !backend.mock) && hasCapability("photo-burn-recovery"));

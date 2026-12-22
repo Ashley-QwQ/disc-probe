@@ -155,6 +155,7 @@ try{
   await evaluate(`document.querySelector('[data-choice="distorted"]').click()`);
   const retake=`Array.from(document.querySelectorAll('.ab-branch button')).find(b=>b.textContent==='重拍检查盘的照片')`;
   await until(`!!${retake}`,'a twisted picture offers the check disc photos again');
+  await check(`document.querySelector('.ab-branch [data-check-safe]')?.checked===false`,'breaking up the check disc rings is offered, unticked');
   await shot('distorted-retake');
   await evaluate(`${retake}.click()`);
   await until(`document.documentElement.dataset.mode==='cal' && document.documentElement.dataset.navigation==='ready' && document.getElementById('cal').textContent.includes('选这张检查盘的刻录记录')`,'retake opens the recorded burns of this measurement');
