@@ -59,11 +59,11 @@ OPTIONS = {
     "geo": {"speed": "speed", "reps": "count", "max_targets": "count", "bd_zones": "count",
             "completion_sectors": "completion_sectors"},
     "random": {"sectors": "sectors", "seed": "seed", "output": "path"},
-    "checkdisc": {"geo": "geo", "output": "path", "sectors": "sectors"},
+    "checkdisc": {"geo": "geo", "output": "path", "sectors": "sectors", "dsv_safe": "flag"},
     "image": {"geo": "geo", "picture": "path", "design": "path", "design_npy": "path", "output": "path",
               "diameter_mm": "diameter", "r_max": "radius", "along_track_frames": "frames",
               "dark": "texture", "light": "texture", "textures": "texture_list",
-              "no_photo_l": "flag", "reading_drive": "device_id",
+              "no_photo_l": "flag", "dsv_safe": "flag", "reading_drive": "device_id",
               "files": "source_folder", "files_at": "files_at", "files_margin": "files_margin", "writable_sectors": "sectors",
               "files_plan_sha256": "files_plan_sha256",
               # the photos' angle correction of this geo run (photo.PHI_FILE): the server names the file

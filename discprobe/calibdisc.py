@@ -152,7 +152,7 @@ def write(path: str, *, sectors: int | None = None, r0_mm: float = NOMINAL_R0_MM
           pitch_um: float = NOMINAL_PITCH_UM, bit_nm: float = 74.5, rings=(26.0, 40.0, 55.0),
           line_deg: float = 90.0, split: bool = False, dark: str = "A5", light: str = "B9",
           log=print, preview: str | None = None, disc_id=False, disc_id_code=None,
-          start_psn: int | None = None, contrast: bool = False) -> dict:
+          start_psn: int | None = None, contrast: bool = False, dsv_safe: bool = False) -> dict:
     """Write the calibration picture as a burnable image and say what it is.
 
     With `preview`, the same picture is also saved as a PNG: a disc image bakes in one scrambling
@@ -209,7 +209,7 @@ def write(path: str, *, sectors: int | None = None, r0_mm: float = NOMINAL_R0_MM
                                    if disc_id or disc_id_code is not None else {})},
                                media="bd", disc_id=disc_id, disc_id_code=disc_id_code,
                                lead_lba=32 if split and (disc_id or disc_id_code is not None) else 0,
-                               start_psn=start_psn)
+                               start_psn=start_psn, dsv_safe=dsv_safe)
     return {"path": os.path.abspath(path), "spec": os.path.abspath(spec), "u": u, "v": v,
             "textures": textures,
             "preview": os.path.abspath(preview) if preview else None,

@@ -733,10 +733,13 @@ def photo_agreement(photos):
                 ok_count=len(use), required_count=required)
 
 
-def photo_shift(geo_summary, photo_path=None, *, device_id=None, dvd_manual=False):
-    """CD frame adapter for DIS; eligibility is decided only by photo_l."""
+def photo_shift(geo_summary, photo_path=None, *, device_id=None, dvd=False):
+    """Photo L for a DIS preset; eligibility is decided only by photo_l.
+
+    A CD decision carries frames. A DVD decision is used only when the caller can apply it
+    (`dvd=True`, as disexport does with shifted_u, the same way image does)."""
     decision = photo_l(geo_summary, photo_path, device_id=device_id)
-    if decision["written"] and "frames" not in decision and not (dvd_manual and decision.get("origin") in ("manual-slider", "manual-cli")):
+    if decision["written"] and "frames" not in decision and not dvd:
         return dict(written=False, reason="not_cd")
     return decision
 

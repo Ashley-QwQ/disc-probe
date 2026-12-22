@@ -271,6 +271,11 @@ job returns `stopped_early` with `read` (new failed readings), `left` (photos
 skipped), and `statuses` (counts by failure status). Run again with the same
 photo IDs and `stop_after` omitted or 0 to read the remaining photos.
 
+API 1.18 adds optional `checkdisc-dsv-safe`. `POST /api/run` action `checkdisc`
+accepts the flag `args.dsv_safe` for a DVD. It breaks up the uniform rings of the
+check disc, as an experiment for drives that stop partway through them. Left out,
+the image is the same as before. The same flag on a CD target is refused.
+
 A catalogue entry's `calibration_issue` also carries `completion_status` and
 `correction_validation` when the newest measurement's angle correction did not
 pass, so a GUI can name that reason beside the measurement still in use.

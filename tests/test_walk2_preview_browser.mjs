@@ -214,6 +214,17 @@ try {
     check(`phi details ${lang}`, await evaluate(`${$('.pv-phi + .pv-more .note')}.textContent`),
       en ? /about 0\.28° rms.*includes the automatic adjustment.*untested.*off by default/ : /约 0\.28° rms.*已含自动修正.*未验证.*默认不用/);
     await evaluate(`${$('.pv [data-a="photophi"]')}.click()`);
+    // the check disc's rings: unticked, nothing is sent; ticked, the job asks for it
+    for (const ticked of [false, true]) {
+      if (ticked) await evaluate(`${$('.pv [data-check-safe]')}.click()`);
+      await until(() => evaluate(`${$('.pv [data-check-safe]')}?.checked === ${ticked}`), 'rings choice shown');
+      await shot(`rings-${ticked}-${lang}`);
+      await evaluate(`window.runBodies = []; ${$('.pv [data-a=checkdisc]')}.click()`);
+      await until(() => evaluate('window.runBodies.length === 1'), 'check disc asked for');
+      assert.deepEqual(await evaluate('[window.runBodies[0].action, window.runBodies[0].args.dsv_safe ?? null]'), ['checkdisc', ticked || null]);
+      await until(() => evaluate(`!!${$('.pv [data-a=checkdisc]')}`), 'check disc stopped');
+    }
+    await evaluate(`${$('.pv [data-check-safe]')}.click()`);
 
     await work('grating');
     await evaluate(`${$('.pv [data-v=design]')}.click()`);

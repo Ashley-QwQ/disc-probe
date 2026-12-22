@@ -46,6 +46,7 @@ class RingLayout:
     total_sectors: int = 0
     kind: str = "dvd-texture-rings"
     version: int = 1
+    dsv_safe: bool = False
 
     def sector_at(self, r_mm: float) -> int:
         sector_mm = DVD_SECTOR_MM * self.bit_nm / 133.3
@@ -95,6 +96,7 @@ class RingLayout:
             from .cdrings import RingLayout as CdRingLayout
             layout = CdRingLayout(**d)
         else:
+            d.setdefault("dsv_safe", False)
             layout = cls(**d)
         if decision is not None:
             layout.photo_l = decision
@@ -142,6 +144,18 @@ def write_iso(path: str, layout: RingLayout, log=print) -> str:
                 if q is None:
                     buf = rng.integers(0, 256, n * dvd.BLOCK_SECTORS * dvd.SECTOR_BYTES, dtype=np.uint8)
                     f.write(buf.tobytes())
+                elif layout.dsv_safe:
+                    from .conditioning import condition_dvd_sectors
+                    lba0 = b * dvd.BLOCK_SECTORS
+                    sectors = n * dvd.BLOCK_SECTORS
+                    lbas = np.arange(lba0, lba0 + sectors)
+                    if isinstance(q, str):
+                        seq = np.frombuffer(bytes.fromhex(q), np.uint8)
+                        raw = np.tile(seq[np.arange(dvd.SECTOR_BYTES) % len(seq)], (sectors, 1))
+                    else:
+                        raw = np.full((sectors, dvd.SECTOR_BYTES), np.uint8(q), dtype=np.uint8)
+                    cond = condition_dvd_sectors(raw, lba0)
+                    f.write((cond ^ dvd.MASKS[((lbas + dvd.DATA_START_PSN) >> 4) & 15]).tobytes())
                 elif isinstance(q,str):
                     seq=np.frombuffer(bytes.fromhex(q),np.uint8)
                     row=seq[np.arange(dvd.SECTOR_BYTES)%len(seq)]
@@ -187,6 +201,16 @@ def verify_iso(path: str, layout: RingLayout, samples_per_ring: int = 12, seed: 
                 if q is None:
                     if np.bincount(rec, minlength=256).max() > 40:
                         problems.append(f"LBA {lba} ({tex}) does not look random")
+                elif layout.dsv_safe:
+                    from .conditioning import condition_dvd_sectors
+                    if isinstance(q, str):
+                        seq = np.frombuffer(bytes.fromhex(q), np.uint8)
+                        want = seq[np.arange(dvd.SECTOR_BYTES) % len(seq)]
+                    else:
+                        want = np.full(dvd.SECTOR_BYTES, np.uint8(q), dtype=np.uint8)
+                    want = condition_dvd_sectors(want[None, :], int(lba))[0]
+                    if not np.array_equal(rec, want):
+                        problems.append(f"LBA {lba} ({tex}) differs after DSV conditioning")
                 elif isinstance(q,str):
                     seq=np.frombuffer(bytes.fromhex(q),np.uint8)
                     if not np.array_equal(rec,seq[np.arange(dvd.SECTOR_BYTES)%len(seq)]):

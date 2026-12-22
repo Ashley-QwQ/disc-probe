@@ -116,6 +116,9 @@ input[type="range"].rng:focus-visible { outline: 2px solid var(--copper); outlin
 .ws:not(.pv) .seg button:focus-visible { outline-offset: -3px; }
 .chk { display: flex; align-items: center; gap: 10px; font-size: 15px; cursor: pointer; }
 .chk input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; }
+.check-safe { align-items: flex-start; margin: 12px 0; line-height: 1.4; }
+.check-safe input { flex: none; margin-top: 2px; }
+.check-safe small { display: block; font-size: 14px; color: var(--ink-2); }
 .ctl-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; }
 details.more > summary { cursor: pointer; font-size: 15px; color: var(--ink-2); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 32px; }
 details.more > summary::-webkit-details-marker { display: none; }

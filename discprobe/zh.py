@@ -1275,6 +1275,8 @@ TEXT = {
     "Added to {b}, the correction the grid was burned with (the sum is one polynomial, within {e} deg)":
         "已叠加到刻网格时用的修正 {b} 上（合成为一个多项式，误差 {e}°以内）",
     "inner {a} mm, outer {b} mm, pitch shape {c}": "内半径 {a} mm，外半径 {b} mm，轨距形状 {c}",
+    "Warning: inside {a}-{b} mm this preset is up to {c} deg off the measured map. A DiscImageStudio preset has three pitch terms and can't follow this disc's bend, so radial lines may come out curved. A picture made with `image` (or burned from the disc-probe window) uses the full map.": "警告：在 {a}-{b} mm 内，这个预设和实测角度最多差 {c}°。DiscImageStudio 预设只有三个轨距系数，跟不上这张盘的弯，径向直线可能刻弯。用 `image` 出图（或在 disc-probe 窗口里刻）会用上完整的修正。",
+    "Photo L {a} mm applied to the inner radius, the same way `image` applies it. It was measured on a disc that disc-probe burned with this drive.": "照片沿轨修正 {a} mm 已算进内半径，和 `image` 出图的做法一样。它是在 disc-probe 用这台光驱刻的盘上测的。",
     "angle difference to the measured map over {a}-{b} mm: max {c} deg, rms {d} deg": "在 {a}-{b} mm 内与实测角度的差：最大 {c}°，rms {d}°",
     "DiscImageStudio {m} preset object in {p} (key 'preset')": "DiscImageStudio 的 {m} 预设已写入 {p}（键名 preset）",
     "This geo result measured an audio track burned by DiscImageStudio, which counts positions from a different origin than the data track written here, so the design would land in the wrong place.":
@@ -1808,6 +1810,11 @@ TEXT = {
         "第 {view} 个视角会裁掉 {percent} 的画面（上限 {limit}）。请在每张渲染图两侧留出透明空白，并加宽画布。",
     "Shifting the views cropped up to {percent} of the picture (view {view}).":
         "平移后，第 {view} 个视角裁掉的画面最多，占 {percent}。",
+    "condition uniform/periodic sectors with an experimental model of DVD/BD drive rejections (default: off)": "用实验性 DVD/BD 光驱拒刻模型对均匀/周期性扇区做调理（默认关闭，需显式开启）",
+    "condition DVD/BD picture sectors with an experimental model of drive DSV/ECC rejections (default: off)": "用实验性光驱 DSV/ECC 拒刻模型对 DVD/BD 图案扇区做调理（默认关闭，需显式开启）",
+    "condition DVD check-disc sectors against drive DSV/ECC rejections (default: off)": "对 DVD 检验盘扇区做 DSV/ECC 抗拒刻调理，防止光驱拒刻（默认关闭，需显式开启）",
+    "--dsv-safe is for DVD check discs.": "--dsv-safe 只用于 DVD 检查盘。",
+    "perturb BD calibration sectors deterministically as an experiment (default: off)": "对蓝光标定盘扇区做确定性字节扰动实验（默认关闭，需显式开启）",
 }
 
 BLOCKS = {

@@ -78,7 +78,8 @@ async function tab({lang = 'en', theme = 'paper', width = 1440, reduce = true} =
 
 const navigationReady = `document.documentElement?.dataset.navigation === 'ready'`;
 const inCal = `document.documentElement?.dataset.mode === 'cal'`;
-const inLobby = `!document.documentElement?.dataset.mode && document.documentElement?.dataset.home === 'lobby'`;
+// The page ignores Back and Next until browser history has caught up with the view on screen.
+const inLobby = `${navigationReady} && !document.documentElement?.dataset.mode && document.documentElement?.dataset.home === 'lobby'`;
 const inLibrary = `!document.documentElement?.dataset.mode && document.documentElement?.dataset.home === 'library'`;
 const inGeometry = `${inCal} && ['Disc layout', '测盘面'].includes(document.querySelector('#job-name')?.textContent)`;
 const reopen = `!document.querySelector('#next').disabled && ['Return to calibration', '回到校准'].includes(document.querySelector('#next-text').textContent)`;
@@ -223,7 +224,7 @@ async function measure(id, cal) {
 
 async function captureIdle() {
   const page = await tab();
-  await page.wait(`${navigationReady} && ${inLobby}`, 'idle launch stays in the lobby');
+  await page.wait(inLobby, 'idle launch stays in the lobby');
   const snapshot = await request('/api/state');
   const labels = [await page.evaluate(`document.querySelector('#next-text').textContent`)];
   await page.click('#library');

@@ -65,8 +65,9 @@ def geometry(root, media, *, check=False):
     return path
 
 
-@pytest.mark.parametrize("action,media", [("image", "dvd"), ("image", "cd"), ("checkdisc", "dvd")])
-def test_real_images_replay_exactly(backend, monkeypatch, action, media):
+@pytest.mark.parametrize("action,media,dsv_safe", [("image", "dvd", False), ("image", "cd", False),
+                                                   ("checkdisc", "dvd", False), ("checkdisc", "dvd", True)])
+def test_real_images_replay_exactly(backend, monkeypatch, action, media, dsv_safe):
     root = backend.root
     geometry(root, media, check=action == "checkdisc")
     work = backend.works.new("Recipe", media)["id"]
@@ -83,8 +84,11 @@ def test_real_images_replay_exactly(backend, monkeypatch, action, media):
             setup=dict(last_lba=127))), encoding="utf-8")
         (root / "correction.json").write_text(json.dumps(dict(
             radius_valid_mm=[26, 58], poly_in_x=[.1, 0.])), encoding="utf-8")
+    if dsv_safe:
+        args["dsv_safe"] = True
     job = ready(backend, action, args, media=media)
     assert job.result["iso_recipe"]["job"] == job.id
+    assert json.loads(image.with_suffix(".image.json").read_text(encoding="utf-8")).get("dsv_safe", False) is dsv_safe
     original = image.read_bytes()
     digest = hashlib.sha256(original).hexdigest()
     assert backend.works.show(work)["discs"][0]["iso_sha256"] == digest

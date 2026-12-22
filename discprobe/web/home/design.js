@@ -27,6 +27,7 @@ import { downloadTemplate, gridArtworkPitch, GRID_PNG_LIMIT, templateDetails, te
 import { MAX_FILLS, fillCount, keptSelections, limitWords, recoverWorkFills } from "./design/work-limits.mjs";
 import { mountFilesStep, occupiedRings, filePictureRange, fileArguments, refreshFiles, drawFileGuides, fileDisplay } from "./design/disc-files.mjs";
 import { hasCapability } from "./handshake.mjs";
+import { ringsArgs } from "./checksafe.mjs";
 import { CELLS, COST, geoChoice, passedOver, measuredRings, burnDocument, checkTextures, experimentalContent, possibleSlots, hasColourPicture, pictureSampling } from "./design/export-rules.mjs";
 import { bwModeLabel } from "./design/editor-materials.mjs";
 import { colourPictureWords } from "./design/editor-rig.mjs";
@@ -2688,7 +2689,7 @@ async function makeCheckFile(onProgress, { signal, plan = S } = {}) {
   const output = `iso/check-${stamp}.iso`;
   onProgress({ stage: t.making, fraction: 0 });
   const run = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(withCores({ action: "checkdisc", media: plan.media, args: { geo: geoPath, output } })) });
+    body: JSON.stringify(withCores({ action: "checkdisc", media: plan.media, args: { geo: geoPath, output, ...ringsArgs(plan.media) } })) });
   const job = await run.json().catch(() => ({}));
   if (!run.ok) throw new Error(job.error ?? t.failed);
   let why = "", lastLine = "";

@@ -394,6 +394,9 @@ def save_preset(args):
     print(f"Preset saved: {args.preset}", flush=True)
     if decision.get("origin") in ("manual-slider", "manual-cli"):
         print(f"Along-track constant written: {decision['L_mm']:g} mm ({decision['origin']})", flush=True)
+    elif decision["written"] and "frames" not in decision:      # a DVD: millimetres, already in the preset
+        print(f"Photo L {decision['L_mm']:g} mm applied to the inner radius, the same way `image` applies it. "
+              "It was measured on a disc that disc-probe burned with this drive.", flush=True)
     else:
         print(f"Along-track constant written: {decision['frames']:g} frames (from photo; independent of disc batch; "
               "rephotograph after changing drives)" if decision["written"] else

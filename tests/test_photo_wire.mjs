@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import * as guidance from '../discprobe/web/home/guidance.mjs';
 import * as photowords from '../discprobe/web/home/photowords.mjs';
 import * as burnStop from '../discprobe/web/home/burn-stop.js';
+import {ringsArgs, ringsHTML} from '../discprobe/web/home/checksafe.mjs';
 import * as jobClock from '../discprobe/web/home/kit/countdown.mjs';
 import * as burnPreflight from '../discprobe/web/home/burn-preflight.js';
 import {detailHTML, errorHTML, explain} from '../discprobe/web/home/kit/errors.mjs';
@@ -56,7 +57,7 @@ function fixture({media='dvd', verdict='narrow_span', missing, failJob, photoVer
       state:async()=>({catalogue:{[media]:[{id:'saved',geo:geo.path,name:'MID'}]}}),
     }};
   let opts;
-  const context = vm.createContext({...guidance,...photowords,...burnStop,...jobClock,...burnPreflight,detailHTML,errorHTML,explain,photoSeconds:photowords.seconds,hasCapability:()=>false,document,location:{search:''},URLSearchParams,console,
+  const context = vm.createContext({...guidance,...photowords,...burnStop,...jobClock,...burnPreflight,ringsArgs,ringsHTML,detailHTML,errorHTML,explain,photoSeconds:photowords.seconds,hasCapability:()=>false,document,location:{search:''},URLSearchParams,console,
     showError:(el,notice,lang)=>{el.innerHTML=errorHTML(notice,lang);},
     showNotice:(el,value,lang)=>{if (value && typeof value==='object') el.innerHTML=errorHTML(value,lang); else el.textContent=value ?? '';},
     flipValue:el=>el.textContent,nextConfirm:(btn,options={})=>{btn.hidden=!!options.active;btn.confirmOptions=options;},ringButton:()=>({progress(){},done(){},destroy(){}}),

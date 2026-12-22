@@ -134,7 +134,7 @@ def export(geo_summary: str, total_sectors: int, correction_path: str | None, ou
     geo_summary = str(run_file(geo_str) if os.path.isdir(geo_str) else summary_path(geo_str))
     if is_record(geo_summary):
         raise ValueError('Use image with the starter preset and its verified check-disc photos.')
-    decision = photo_shift(geo_summary, photo_path, device_id=device_id, dvd_manual=True)
+    decision = photo_shift(geo_summary, photo_path, device_id=device_id, dvd=True)
     # The older disexport parser passes 0 even when no flag was supplied. It is
     # not a measured zero. An accepted photo may, of course, measure exactly 0.
     if photo_path is not None or along_track_frames in (None, 0):
@@ -175,7 +175,9 @@ def export(geo_summary: str, total_sectors: int, correction_path: str | None, ou
             u = math.sqrt(squared)
     elif along_track_frames:
         raise ValueError("--along-track-frames is for CD")
-    elif decision.get("written") and decision.get("origin") in ("manual-slider", "manual-cli"):
+    elif decision.get("written"):
+        # The DVD picture ISO applies accepted photo L this way (image, shifted_u). A preset that left it out
+        # put the whole picture a fixed distance along the track from where disc-probe's own ISO puts it.
         u = shifted_u(geo, decision)
     corr = None
     if correction_path:

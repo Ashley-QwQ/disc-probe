@@ -64,7 +64,7 @@ class HandshakeTests(unittest.TestCase):
     def test_payload_http_and_cli_are_identical(self):
         payload = api.version_payload()
         self.assertEqual(payload['core_version'], __version__)
-        self.assertEqual(payload['api_version'], '1.17')
+        self.assertEqual(payload['api_version'], '1.18')
         self.assertIn('iso-recipes', payload['capabilities'])
         self.assertIn('import-photo-warnings', payload['capabilities'])
         self.assertIn('image-job-recovery', payload['capabilities'])
@@ -101,7 +101,8 @@ class HandshakeTests(unittest.TestCase):
                                         ('colour-input-icc', '1.5'),
                                         ('photo-reject-stage', '1.9'),
                                         ('cd-photo-target', '1.10'),
-                                        ('dvd-photo-completion', '1.12')):
+                                        ('dvd-photo-completion', '1.12'),
+                                        ('checkdisc-dsv-safe', '1.17')):
             with self.subTest(capability=capability):
                 self.assertIn(capability, payload['capabilities'])
                 self.assertIn(capability, self.manifest['optional_capabilities'])
