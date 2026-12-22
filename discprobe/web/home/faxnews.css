@@ -1,5 +1,6 @@
 /* The news fax page (faxnews.js): the fax from above, with room on the desk for its paper. */
-.fx { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: var(--paper);
+.fx { position: fixed; inset: 0; z-index: 1; overflow: hidden;
+  background: radial-gradient(60vw 50vw at 50% 42%, #e2d9ca, #ddd5ca);          /* the desk picture's own light, past its edges */
   --fx-content-top: calc(var(--edge) + var(--row) + 16px); --fx-content-bottom: calc(var(--foot) + 16px);
   --fx-sheet: #f6f4ee; --fx-ink: #24211c; --fx-ink-2: #5d5850; --fx-rule: #c9c2b6; --fx-lcd: #e9ece2; }
 /* the printout is the night's dark paper (index.html --sheet) */
@@ -16,6 +17,8 @@
 .fx-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fx-stage > img { position: absolute; user-select: none; pointer-events: none; }
 .fx-stacked .fx-stage { top: var(--fx-content-top); }
+:root[data-theme="dark"] .fx { background: radial-gradient(44vw 40vw at 50% 42%, #1f2c33, #0c1519); }
+.fx:not(.fx-stacked) .fx-top { mask: linear-gradient(transparent, #000 12%, #000 88%, transparent), linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-composite: intersect; }
 /* Blend the exposed edges of the smaller desk picture into the page. */
 .fx-stacked .fx-top { mask-image: linear-gradient(transparent, black 12%, black 72%, transparent); }
 .fx-handset, .fx-hs-shadow { will-change: transform; }
@@ -36,9 +39,9 @@
 /* ---- the paper sits alongside the output slot, inside the two fixed rows */
 .fx-paper, .fx-notice {
   --fx-sheet-left: calc(var(--fx-body-right) + clamp(20px, 2vw, 44px));
-  --fx-sheet-top: max(var(--fx-content-top), calc(var(--fx-slot-y) - min(35vh, 330px)));
+  --fx-sheet-top: var(--fx-content-top);
   --fx-sheet-height: max(0px, calc(100dvh - var(--fx-sheet-top) - var(--fx-content-bottom)));
-  --fx-sheet-width: min(820px, 58vw);
+  --fx-sheet-width: var(--fx-room, 58vw);
   position: absolute; top: var(--fx-sheet-top); left: var(--fx-sheet-left); max-height: var(--fx-sheet-height);
   width: min(var(--fx-sheet-width), calc(100% - var(--edge) - var(--fx-sheet-left)));
   box-sizing: border-box; overflow: auto; overscroll-behavior: contain; transform-origin: top left;
@@ -131,7 +134,10 @@
 .fx-slip-src { font: 13px/1.4 var(--mono); color: var(--fx-ink-2); overflow-wrap: anywhere; }
 
 /* the first-visit note */
-.fx-notice { --fx-sheet-width: min(520px, 58vw); --fx-sheet-top: var(--fx-content-top); padding-bottom: 26px; }
+/* in the middle of the free desk beside the fax, level with it */
+.fx-notice { --fx-sheet-width: min(560px, var(--fx-room, 58vw)); padding-bottom: 26px; }
+.fx:not(.fx-stacked) .fx-notice { left: calc(var(--fx-sheet-left) + (var(--fx-room) - var(--fx-sheet-width)) / 2);
+  bottom: var(--fx-content-bottom); height: fit-content; margin-block: auto; }
 .fx-notice h2 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 3px double var(--fx-ink); font: 800 28px/1.15 var(--font); font-stretch: 115%; }
 .fx-notice h3 { margin: 14px 0 2px; font: 750 15px/1.3 var(--font); font-stretch: 110%; }
 .fx-notice p { margin: 0; line-height: 1.6; }
@@ -142,6 +148,12 @@
 .fx-src small { color: var(--fx-ink-2); line-height: 1.5; }
 .fx-src-err { color: var(--copper-text) !important; }
 .fx-src-err[hidden] { display: none; }
+
+@media (max-height: 660px) {      /* the dial button stays in view */
+  .fx-notice { padding-block: 16px; }
+  .fx-notice h3 { margin-top: 8px; }
+  .fx-src { margin: 10px 0; }
+}
 
 /* the parcel's slip, over the lobby */
 .fx-parcel { position: fixed; z-index: 5; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 16px;

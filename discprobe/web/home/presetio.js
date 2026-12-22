@@ -5,7 +5,8 @@ import { SCENE_IN, SCENE_OUT } from './scene-time.mjs';
 const STR = {
   zh: {
     close: '关闭', title: '预设 · DiscImageStudio', tabs: '预设', import: '导入', export: '导出',
-    importData: '导入数据', exportData: '导出数据', slider: '导入或导出', idle: '空',
+    importData: '导入数据', exportData: '导出数据', deskTitle: '预设', importNote: '选 DIS 的 JSON，或手动填参数',
+    exportNote: '写进 DIS，或存成文件', slider: '导入或导出', idle: '空',
     importTitle: '导入 DIS 预设', exportTitle: '导出到 DIS', chooseFile: '选择文件',
     drop: '或把 DIS 的 JSON 拖到这里', standalone: '单个预设的盘种', automatic: '自动识别（CD、DVD）',
     bluRay: '蓝光', manual: '手动填写参数', displayName: '名称', media: '盘种',
@@ -26,7 +27,8 @@ const STR = {
   },
   en: {
     close: 'Close', title: 'Presets · DiscImageStudio', tabs: 'Presets', import: 'Import', export: 'Export',
-    importData: 'Import', exportData: 'Export', slider: 'Import or export', idle: 'Idle',
+    importData: 'Import', exportData: 'Export', deskTitle: 'Presets', importNote: 'Choose a DIS JSON or type the parameters',
+    exportNote: 'Write to DIS or save a file', slider: 'Import or export', idle: 'Idle',
     importTitle: 'Import DIS presets', exportTitle: 'Export to DIS', chooseFile: 'Choose file',
     drop: 'or drop a DIS JSON here', standalone: 'Standalone media', automatic: 'Automatic (CD, DVD)',
     bluRay: 'Blu-ray', manual: 'Type the parameters', displayName: 'Name', media: 'Media',
@@ -135,6 +137,8 @@ const desk = {
   width: 2560, height: 1440, knob: [2092, 539.8], travel: 187.2, plateLeft: 1984.7,
   leds: {export: [2022.4, 358.97, 9.9], import: [2022.4, 744.75, 9.9]},
   paper: [1090.05, 220.75, 1791.85, 1219.25], envelope: [1087.15, 595.19, 1794.75, 1366.75],
+  // what has to be in view, top and bottom: the tray's upper edge and the notebook's lower corner
+  top: 64, bottom: 1350, blank: [262, 200, 776, 950],
   // whole pictures (desk.json *_rect_px): the flights scale about their centres and leave the frame by their edges
   items: {sheets: [211.6, 150.4, 826.4, 998.4], bag: [188.2, 266.6, 853.7, 1188.5],
           doc_paper: [1020.5, 152.5, 1861.5, 1287.3], doc_envelope: [1011.8, 108.7, 1870.2, 1812.1]}
@@ -163,7 +167,11 @@ export async function init(entry, fetcher = fetch) {
       <button type="button" role="tab" id="presetio-tab-export" aria-controls="presetio-export" data-tab="-1" data-text="export"></button>
     </div>
     <div class="presetio-stage">
-    ${art('base')}${layer('bag')}${art('upper')}${layer('sheets')}
+    ${art('base')}${layer('bag')}${art('upper')}
+    <div class="presetio-layer" data-layer="sheets">${art('sheets_shadow')}${art('sheets')}
+      <div class="presetio-choices"><p aria-hidden="true" data-text="deskTitle"></p>${[[1, 'import'], [-1, 'export']].map(([way, name]) =>
+        `<button type="button" data-way="${way}"><b data-text="${name}Data"></b><span data-text="${name}Note"></span></button>`).join('')}</div>
+    </div>
     <div class="presetio-writing">
       <button type="button" data-move="-1" data-text="exportData"></button>
       <span class="presetio-tick" aria-hidden="true"></span>
@@ -212,7 +220,8 @@ export async function init(entry, fetcher = fetch) {
   const T = () => STR[language()];
   const rect = (el, [left, top, right, bottom]) => Object.assign(el.style,
     {left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px`});
-  rect(contents.import, desk.paper); rect(contents.export, desk.envelope);
+  const choices = $('.presetio-choices');
+  rect(choices, desk.blank); rect(contents.import, desk.paper); rect(contents.export, desk.envelope);
   rect(knob, [desk.knob[0] - 48, desk.knob[1] - 48, desk.knob[0] + 48, desk.knob[1] + 48]);
   for (const [name, [x, y, radius]] of Object.entries(desk.leds)) {
     rect(leds[name], [x - radius * .65, y - radius * .65, x + radius * .65, y + radius * .65]);
@@ -229,7 +238,7 @@ export async function init(entry, fetcher = fetch) {
     }
   };
 
-  let value = 0, scale = 1, compact = false, playing = [], generation = 0, drag = null, frozen = new Map();
+  let value = 0, scale = 1, above = 0, below = 0, compact = false, playing = [], generation = 0, drag = null, frozen = new Map();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   // The page's own setting decides: index.html resolves "auto" from the system into data-motion, and a person who
   // forced motion on while their system asks for less still gets it (the system flag alone must not win).
@@ -243,6 +252,8 @@ export async function init(entry, fetcher = fetch) {
       const selected = Number(tab.dataset.tab) === value;
       tab.setAttribute('aria-selected', selected); tab.tabIndex = selected ? 0 : -1;
     }
+    for (const choice of choices.querySelectorAll('button')) choice.setAttribute('aria-pressed', Number(choice.dataset.way) === value);
+    choices.inert = value > 0;                    // the sheets have left the tray
   }
   function settle() {
     const active = stateName(value);
@@ -316,7 +327,7 @@ export async function init(entry, fetcher = fetch) {
     // presetio.css), nothing repaints while it moves.
     const OUT = 240, IN = SCENE_IN - 240, KNOB = 180, LIFT = 1.06, H = desk.height;
     const lifted = 'translate(-26px, 34px) scale(1.04)';
-    const exit = (name, up) => up ? -(desk.items[name][3] + 80) : H - desk.items[name][1] + 80;
+    const exit = (name, up) => up ? -(desk.items[name][3] + 80 + above) : H - desk.items[name][1] + 80 + below;
     const origin = name => { const [l, t, r, b] = desk.items[name]; parts[name].style.transformOrigin = `${(l + r) / 2}px ${(t + b) / 2}px`; };
     const shadowOf = name => parts[name].querySelector(`[data-art="${name}_shadow"]`);
     function flyOut(name, up, at) {               // lift, then away
@@ -365,13 +376,16 @@ export async function init(entry, fetcher = fetch) {
   function layout() {
     finish();
     const aspect = innerWidth / innerHeight;
-    scale = Math.max(innerWidth / desk.width, innerHeight / desk.height);
-    // Reserve the right gutter and keep the upper label below the shared toolbar after cropping.
-    const labelTop = (innerHeight - desk.height * scale) / 2 + (desk.leds.export[1] - 32) * scale;
-    const toolbarBottom = document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0;
-    compact = innerWidth < 820 || aspect < 1.5 || aspect > 2.4 || labelTop < toolbarBottom + 8;
+    compact = innerWidth < 820 || aspect < 1.5 || aspect > 2.4;
     sheet.dataset.compact = String(compact);
-    stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    // The picture fills the window, but its things all lie between the toolbar and the lower edge.
+    const head = (document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0) + 12;
+    scale = Math.min(Math.max(innerWidth / desk.width, innerHeight / desk.height),
+      (innerHeight - head - 20) / (desk.bottom - desk.top));
+    const y = head - desk.top * scale;
+    // the flights leave the window, not only the picture
+    above = Math.max(0, y / scale); below = Math.max(0, (innerHeight - y) / scale - desk.height);
+    stage.style.transform = `translate(-50%, ${y}px) scale(${scale})`;
     if (compact && !value) value = 1; // The compact card always opens on a usable tab.
     settle();
   }
@@ -381,8 +395,8 @@ export async function init(entry, fetcher = fetch) {
     if (instant()) finish();
   }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'data-motion']});
 
-  for (const label of sheet.querySelectorAll('[data-move], [data-tab]'))
-    label.addEventListener('click', () => move(Number(label.dataset.move ?? label.dataset.tab)));
+  for (const label of sheet.querySelectorAll('[data-move], [data-tab], [data-way]'))
+    label.addEventListener('click', () => move(Number(label.dataset.move ?? label.dataset.tab ?? label.dataset.way)));
   $('.presetio-tabs').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();

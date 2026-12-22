@@ -15,7 +15,7 @@ const BASE = new URL("./caltop/anim/", import.meta.url);
 const STAGE = new URL("./caltop/", import.meta.url);
 const T = { lift: [0, 300], travel: [140, 650], settle: [520, 760], close: [760, 1080], end: 1080 };
 const DRIVE = ["trayshadow", "shadowbody", "under", "tray", "dshadow", "disc", "overbody", "overclamp", "lid"];
-let meta = null, root = null, world = null, grain = null, els = {}, running = null, playing = false;
+let meta = null, root = null, world = null, grain = null, lamp = null, els = {}, running = null, playing = false;
 let playId = 0, lastMs = T.end;
 let artMode = "desk", artObserver, slideAnimation;
 
@@ -52,6 +52,16 @@ function build() {
   :root[data-theme="dark"] .ld { background: ${meta.desk_far.dark}; }
   .ld[hidden] { display: none; }
   .ld-grain { position: absolute; left: -10%; right: -10%; background-repeat: repeat; background-size: 384px; will-change: transform; }
+  /* before the disc goes in, the lamp of the stage is far up the desk: its near light falls on the waiting disc, and
+     the open tray fades away under the page's header and step ruler. Both go (--ld-wait) as the camera follows the disc. */
+  .ld-lamp, .ld-haze { position: absolute; opacity: var(--ld-wait, 0); }
+  .ld-lamp { left: 0; top: 0; width: 0; height: 0; }
+  .ld-lamp::before { content: ""; position: absolute; left: -46vw; top: -46vw; width: 92vw; height: 92vw;
+    background: radial-gradient(closest-side, rgb(255 244 222 / .62), rgb(255 244 222 / .3) 42%, transparent); }
+  :root[data-theme="dark"] .ld-lamp::before { background: radial-gradient(closest-side, rgb(120 156 168 / .24), rgb(120 156 168 / .1) 45%, transparent); }
+  .ld-haze { inset: 0 0 auto; height: calc(var(--edge) + var(--row) + min(84px, 9vw));
+    background: linear-gradient(${meta.desk_far.paper} 52%, transparent); }
+  :root[data-theme="dark"] .ld-haze { background: linear-gradient(${meta.desk_far.dark} 52%, transparent); }
   .ld-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   .ld-world img, .ld-g { position: absolute; user-select: none; }
   .ld-g { left: 0; top: 0; will-change: transform, opacity; }
@@ -61,6 +71,8 @@ function build() {
   root = document.createElement("div");
   root.className = "ld"; root.hidden = true; root.setAttribute("aria-hidden", "true");
   grain = document.createElement("div"); grain.className = "ld-grain";
+  lamp = document.createElement("div"); lamp.className = "ld-lamp";
+  const haze = document.createElement("div"); haze.className = "ld-haze";
   world = document.createElement("div"); world.className = "ld-world";
   const props = meta.props.map((p) => p.name);
   els.pool = sprite("pool");
@@ -79,12 +91,12 @@ function build() {
   els.lid.style.opacity = meta.stage_opacity.lid;
   els.final = sprite("final"); els.final.hidden = true;
   world.append(els.pool, ...els.propShadows, ...els.props, els.final, ...DRIVE.map((k) => els[k]));
-  root.append(grain, world);
+  root.append(grain, lamp, world, haze);
   document.body.prepend(root);
   artObserver = new MutationObserver(paintTheme);
   artObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 }
-addEventListener("resize", () => { if (root && !root.hidden && lastAnchor) place(lastAnchor, lastCam); });
+addEventListener("resize", () => { if (!root || root.hidden || !lastAnchor) return; if (artMode === "drive") frame(lastAnchor, lastMs); else place(lastAnchor, lastCam); });
 function paintTheme() {
   if (!root) return;
   const v = theme();
@@ -104,15 +116,21 @@ function paintTheme() {
 // the grain moves a little slower than the things on the desk (GRAIN of their speed)
 const GRAIN = 0.85;
 let lastAnchor = null, lastCam = [0, 0];
-function place(anchor, cam = [0, 0]) {
+function place(anchor, cam = [0, 0], zoom = 1) {       // zoom: about the clamped disc's place
   lastAnchor = anchor; lastCam = cam;
   // relative to the root: when the page pans in, the root and the stage move together
-  const r = anchor.getBoundingClientRect(), o = root.getBoundingClientRect(), s = r.width / meta.image_size[0];
-  world.style.transform = `translate(${r.left - o.left}px, ${r.top - o.top}px) scale(${s}) translate(${-cam[0]}px, ${-cam[1]}px)`;
+  const r = anchor.getBoundingClientRect(), o = root.getBoundingClientRect(), k = r.width / meta.image_size[0], s = k * zoom, C = meta.disc.clamped_px;
+  world.style.transform = `translate(${r.left - o.left + C[0] * (k - s)}px, ${r.top - o.top + C[1] * (k - s)}px) scale(${s}) translate(${-cam[0]}px, ${-cam[1]}px)`;
   const travel = Math.abs(meta.disc.start_px[1] - meta.disc.clamped_px[1]) * s;
   grain.style.top = "-64px"; grain.style.bottom = `${-travel - 64}px`;
   grain.style.transform = `translate(${-cam[0] * GRAIN * s}px, ${-cam[1] * GRAIN * s}px)`;
   return s;
+}
+// before the disc goes in: the pen, the disc and the set square side by side in the stage's box
+function waitingZoom(anchor) {
+  const box = anchor.parentElement.getBoundingClientRect(), k = anchor.getBoundingClientRect().width / meta.image_size[0];
+  const wide = meta.sprites.prop_square.box[2] - meta.sprites.prop_pen.box[0];
+  return Math.min(1.5, box.width / (wide * k), .72 * box.height / (2 * meta.disc.radius_px * k)) || 1;
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -134,8 +152,13 @@ function frame(anchor, ms) {
   let pos = mix(d.start_px, d.recess_open_px, ease.inOut(span(ms, T.travel)));
   if (ms >= T.close[0]) pos = mix(recess, add(recess, sub(C, d.recess_closed_px)), t);
   const h = apex * (ms < T.settle[0] ? ease.out(span(ms, T.lift)) : 1 - ease.in(span(ms, T.settle)));
-  const cam = sub(pos, C);
-  place(anchor, cam);
+  // the waiting disc lies halfway up the stage's box (where the drive will be), with its neighbours in the box's width
+  const [, top, , bottom] = meta.sprites.under.box, wait = 1 - ease.inOut(span(ms, [T.travel[0], T.close[1]]));
+  const { prop_pen: pen, prop_square: square } = meta.sprites, zoom = wait ? 1 + (waitingZoom(anchor) - 1) * wait : 1;
+  const cam = add(sub(pos, C), [((pen.box[0] + square.box[2]) / 2 - C[0]) * wait, (C[1] - (top + bottom) / 2) / zoom * wait]);
+  const s = place(anchor, cam, zoom), at = world.getBoundingClientRect(), o = root.getBoundingClientRect();
+  root.style.setProperty("--ld-wait", wait.toFixed(3));
+  lamp.style.transform = `translate(${at.left - o.left + pos[0] * s}px, ${at.top - o.top + pos[1] * s}px)`;
   // the disc: where it is, a touch larger when high, lit by the pool as it comes into it; translucent once inside
   const off = sub(pos, C), k = 1 + 0.1 * h / apex;
   els.disc.style.transform = `translate(${off[0]}px, ${off[1]}px) translate(${C[0]}px, ${C[1]}px) scale(${k}) translate(${-C[0]}px, ${-C[1]}px)`;
@@ -229,14 +252,14 @@ export async function desk(on, anchor) {
   if (!on) {
     ++playId; running?.stop(); slideAnimation?.cancel(); playing = false;
     artObserver?.disconnect(); artObserver = slideAnimation = null;
-    root?.remove(); root = world = grain = lastAnchor = null; els = {};
+    root?.remove(); root = world = grain = lamp = lastAnchor = null; els = {};
     return;
   }
   const id = playId;
   await ready();
   if (id !== playId || playing) return;
   if (!root) build();
-  artMode = "desk"; paintTheme();
+  artMode = "desk"; paintTheme(); root.style.setProperty("--ld-wait", 0);
   root.hidden = false; root.style.transform = ""; els.final.hidden = true; showDrive(false); place(anchor);
 }
 
@@ -252,7 +275,7 @@ export async function slide(dir, anchor, entering = false) {
   const decoded = await final.decode().then(() => true, () => false);
   if (id !== playId || !root) return;
   if (!decoded || theme() !== v) { final.removeAttribute("src"); return; }
-  artMode = "slide"; paintTheme();
+  artMode = "slide"; paintTheme(); root.style.setProperty("--ld-wait", 0);
   root.hidden = false; showDrive(false); els.final.hidden = false;
   for (const e of [...els.props, ...els.propShadows]) e.hidden = true;
   place(anchor);

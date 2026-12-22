@@ -59,7 +59,8 @@ try {
   const sheet=ui.sheet, $=s=>sheet.querySelector(s);
   const knob=$('[role=slider]'), stage=$('.presetio-stage');
   const compact=innerWidth<820||innerWidth/innerHeight<1.5||innerWidth/innerHeight>2.4;
-  const k=Math.max(innerWidth/2560,innerHeight/1440);
+  const head=(document.querySelector('.top')?.getBoundingClientRect().bottom??0)+12;
+  const k=Math.min(Math.max(innerWidth/2560,innerHeight/1440),(innerHeight-head-20)/(1350-64));
   const y=el=>new DOMMatrix(getComputedStyle(el).transform).m42;
   const part=name=>$('[data-layer="'+name+'"]');
   const choose=name=>$(compact?'[data-tab="'+(name==='export'?-1:1)+'"]':'[data-move="'+(name==='export'?-1:1)+'"]').click();
@@ -91,9 +92,10 @@ try {
     check(sheet.dataset.compact===String(compact),'layout breakpoint');
     if(!compact){
       const box=stage.getBoundingClientRect();
-      near(new DOMMatrix(getComputedStyle(stage).transform).a,k,'cover scale');
+      near(new DOMMatrix(getComputedStyle(stage).transform).a,k,'scale: the picture fills the window as far as its things fit');
       near(box.width,2560*k,'scene width');near(box.height,1440*k,'scene height');
-      near(box.x,(innerWidth-box.width)/2,'centred x');near(box.y,(innerHeight-box.height)/2,'centred y');
+      near(box.x,(innerWidth-box.width)/2,'centred x');near(box.y,head-64*k,'the tray starts under the toolbar');
+      check(box.y+1350*k<=innerHeight,'the notebook is in view');
     }
     for(const [mode,rect] of [['import',art.doc_paper_text_rect_px],['export',art.doc_envelope_text_rect_px]]){
       const content=$('#presetio-'+mode);
@@ -115,6 +117,10 @@ try {
   check(getComputedStyle($('[data-import]')).color!==getComputedStyle($('[data-import]')).backgroundColor,'disabled import label stays legible');
   if(params.get('exercise')==='yes'){
     if(!compact){
+      const choice=way=>$('[data-way="'+way+'"]');
+      for(const way of [1,-1]){const b=choice(way).getBoundingClientRect();check(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')===choice(way),'the words on the tray sheet can be clicked');}
+      choice(-1).click();endState('export');check(choice(-1).getAttribute('aria-pressed')==='true','chosen way marked');
+      choice(1).click();endState('import');check($('.presetio-choices').inert,'the sheet that left takes no clicks');key('ArrowUp');endState('idle');
       key('ArrowUp');endState('export');key('ArrowDown');endState('idle');key('ArrowDown');endState('import');
       key('ArrowUp');endState('idle');key('ArrowUp');key('ArrowUp');endState('export');key('ArrowDown');
       // Synthetic pointers cannot own native capture. Verify the capture protocol while

@@ -55,7 +55,7 @@ const STR = {
     joke: "Smile", coming: "Coming later", order: "Order", ordered: "Ordered", shipping: "On its way…", delivered: "Delivered: the parcel is on the lobby desk",
     shipFail: (e) => `Not delivered: ${e}`, reorder: "Order again", size: (k) => `about ${k} KB`,
     foot: (s) => `This paper only downloads; it uploads and counts nothing. Source: ${s}`, redial: "Redial", about: "About this fax",
-    lcd: { idle: "DP DAILY  PRESS START", dial: (n) => `DIAL ${n}`, ring: "RINGING…", ok: "CONNECTED  RECEIVING", print: "PRINTING 1/1", done: (d) => `RECEIVED ${d}`,
+    lcd: { idle: "PRESS START", dial: (n) => `DIAL ${n}`, ring: "RINGING…", ok: "CONNECTED  RECEIVING", print: "PRINTING 1/1", done: (d) => `RECEIVED ${d}`,
            dead: "NO LINE", bad: "NOT A PAPER", missing: (s) => `NO SUCH NUMBER ${s}`, wait: "RECEIVING…" },
     noticeTitle: "This fax",
     noticeDo: "Receiving issues and skins", noticeDoText: "Dial to download the DP Daily. If that fails, you’ll see the last issue or a sample. Skins download separately when ordered.",
@@ -183,6 +183,7 @@ function paintTheme() {
   const t = theme(), base = new URL("./faxnews/", import.meta.url).href;
   F.top.src = `${base}top_${t}.webp`; F.shadow.src = `${base}handset_shadow_${t}.webp`; F.handset.src = `${base}handset_${t}.webp`;
 }
+const ROW = 52;
 // Project the baked body and slot with the stage so the paper follows the fax at any size.
 function place() {
   if (!F || !art) return;
@@ -193,11 +194,17 @@ function place() {
   const stacked = vw <= 760;
   const k = stacked ? Math.min(vw * .72 / (right - left), vh * .27 / (bottom - top))
     : Math.max(vw / w, Math.min(vh / h, vw * .47 / (right - left)));
-  const x = stacked ? vw / 2 - slotX * k : Math.max((vw - w * k) / 2, 12 - left * k);
-  const y = stacked ? -top * k : (vh - h * k) / 2;
+  // the fax starts at the header's left edge and its paper ends at the right one; what is wider than that is centred
+  // (this also runs before the page is shown: index.html's --edge and --row, worked out here)
+  const edge = Math.min(56, Math.max(20, vw * .032)), room = edge + ROW + 16;
+  const gap = Math.min(44, Math.max(20, vw * .02)), body = (right - left) * k;
+  const sheet = Math.min(980, vw - 2 * edge - body - gap), group = body + gap + sheet;
+  const x = stacked ? vw / 2 - slotX * k : (vw - group) / 2 - left * k;
+  const y = stacked ? -top * k : Math.max(room - top * k, (vh - (top + bottom) * k) / 2);
   F.page.classList.toggle("fx-stacked", stacked);
   F.stage.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
   F.page.style.setProperty("--fx-body-right", `${x + right * k}px`);
+  F.page.style.setProperty("--fx-room", `${sheet}px`);
   F.page.style.setProperty("--fx-slot-y", `${y + sy * k}px`);
   F.slot = { x: x + slotX * k, y: y + sy * k, width: (sx1 - sx0) * k * .94 };
   F.focus = [x + art.focus[0] * k, y + art.focus[1] * k];
