@@ -1,10 +1,10 @@
 {
  "format": "dp-fax-news",
  "version": 1,
- "date": "2026-12-21",
+ "date": "2026-12-22",
  "release": {
   "version": "1.0.2",
-  "date": "2026-12-21",
+  "date": "2026-12-22",
   "headline": {
    "zh": "1.0.2：修正导出给 DiscImageStudio 的 DVD 预设",
    "en": "1.0.2: fixes DVD presets exported for DiscImageStudio"
@@ -18,7 +18,7 @@
  "changelog": [
   {
    "version": "1.0.2",
-   "date": "2026-12-21",
+   "date": "2026-12-22",
    "title": {
     "zh": "DIS 预设：照片校正这次真的带上了",
     "en": "DIS presets now carry the photo correction"
@@ -30,14 +30,14 @@
   },
   {
    "version": "1.0.2",
-   "date": "2026-12-21",
+   "date": "2026-12-22",
    "title": {
     "zh": "检查盘总停在同一处？可以试试这个",
     "en": "Check disc always stops at the same place?"
    },
    "story": {
-    "zh": "有的光驱刻检查盘，每次都停在同一圈。可能是检查盘上的纯色圆环太规整，光驱写不下去。生成检查盘的地方多了一个勾选框，可以把圆环稍微打散。它还是试验功能，没有在真盘上验证过，不出问题就不用勾。思路和代码来自 DomeraWind。",
-    "en": "Some drives stop on the same ring every time they burn the check disc. The solid rings may be too regular for them to write. Wherever you make a check disc there is now a checkbox that breaks the rings up a little. It is experimental and has not been tried on a real disc yet, so leave it off unless you need it. The idea and the code are from DomeraWind."
+    "zh": "有的光驱刻检查盘，每次都停在同一圈。可能是检查盘上的纯色圆环太规整，光驱写不下去。生成检查盘的地方多了一个勾选框，可以把圆环稍微打散。它还是试验功能，我们只刻过一张，能刻完、能读回，照片还没验证，不出问题就不用勾。思路和代码来自 DomeraWind。",
+    "en": "Some drives stop on the same ring every time they burn the check disc. The solid rings may be too regular for them to write. Wherever you make a check disc there is now a checkbox that breaks the rings up a little. It is experimental: we have burned one, which finished and read back fine, but have not checked photos of it. Leave it off unless you need it. The idea and the code are from DomeraWind."
    }
   },
   {
