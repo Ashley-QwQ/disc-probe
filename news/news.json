@@ -1,24 +1,48 @@
 {
  "format": "dp-fax-news",
  "version": 1,
- "date": "2026-12-17",
+ "date": "2026-12-21",
  "release": {
-  "version": "1.0.1",
-  "date": "2026-12-17",
+  "version": "1.0.2",
+  "date": "2026-12-21",
   "headline": {
-   "zh": "1.0.1：第一个带图形界面的正式版",
-   "en": "1.0.1: the first full release with a graphical interface"
+   "zh": "1.0.2：修正导出给 DiscImageStudio 的 DVD 预设",
+   "en": "1.0.2: fixes DVD presets exported for DiscImageStudio"
   },
   "summary": {
-   "zh": "不用再敲命令。解压后双击就能打开，测盘、画图、拍照校准、刻录都在界面里一步步做完。上一个正式版 0.1.2.1 只有命令行。这一版读照片和生成镜像也快了很多，新手引导重写过。彩色只在 RITEK F1 DVD-R 配 GH70N 上实刻验证过，灯下视图的颜色只供预览。",
-   "en": "No more typing commands. Unpack, double-click, and measure, draw, calibrate with photos and burn step by step in the interface. The last full release, 0.1.2.1, only had a command line. Reading photos and making burn images are also much faster, and the start guide is new. Colour has only been verified on RITEK F1 DVD-R with a GH70N. Colours in the lamp view are previews."
+   "zh": "拍照校准过的 DVD，以前导出成 DiscImageStudio 预设时漏了照片量出的偏移，图可能会扭歪一点。这一版补上了，请重新导出一次。只用 disc-probe 刻图的不受影响。另外，检查盘总是刻到同一处就停的光驱，多了一个可以试试的选项。",
+   "en": "If you calibrated a DVD with photos and exported a DiscImageStudio preset, the offset your photos measured was left out, so the picture could come out slightly twisted. It is in there now: please export again. Pictures burned with disc-probe itself were not affected. There is also a new option to try if your drive always stops at the same place on the check disc."
   },
   "url": "https://github.com/Ashley-QwQ/disc-probe/releases/latest"
  },
  "changelog": [
   {
+   "version": "1.0.2",
+   "date": "2026-12-21",
+   "title": {
+    "zh": "DIS 预设：照片校正这次真的带上了",
+    "en": "DIS presets now carry the photo correction"
+   },
+   "story": {
+    "zh": "DVD 拍完检查盘再导出 DiscImageStudio 预设，照片量出的位置偏移会一起写进去，和 disc-probe 自己出图的算法一样。有些盘弯得比较复杂，DIS 预设的三个参数描述不了，导出时会提醒你差了多少度。以前导出过的，重新导出一次就好，不用重拍。",
+    "en": "When you export a DiscImageStudio preset after photographing a DVD check disc, the measured offset is now written into it, worked out the same way as for pictures made by disc-probe. Some discs bend in a way the three terms of a DIS preset cannot follow; the export now tells you by how many degrees. Just export again. No new photos needed."
+   }
+  },
+  {
+   "version": "1.0.2",
+   "date": "2026-12-21",
+   "title": {
+    "zh": "检查盘总停在同一处？可以试试这个",
+    "en": "Check disc always stops at the same place?"
+   },
+   "story": {
+    "zh": "有的光驱刻检查盘，每次都停在同一圈。可能是检查盘上的纯色圆环太规整，光驱写不下去。生成检查盘的地方多了一个勾选框，可以把圆环稍微打散。它还是试验功能，没有在真盘上验证过，不出问题就不用勾。思路和代码来自 DomeraWind。",
+    "en": "Some drives stop on the same ring every time they burn the check disc. The solid rings may be too regular for them to write. Wherever you make a check disc there is now a checkbox that breaks the rings up a little. It is experimental and has not been tried on a real disc yet, so leave it off unless you need it. The idea and the code are from DomeraWind."
+   }
+  },
+  {
    "version": "1.0.1",
-   "date": "2026-12-17",
+   "date": "2026-12-21",
    "title": {
     "zh": "读照片、生成镜像快多了",
     "en": "Photos and burn images take far less time"
@@ -30,7 +54,7 @@
   },
   {
    "version": "1.0.1",
-   "date": "2026-12-17",
+   "date": "2026-12-21",
    "title": {
     "zh": "前三张盘各做什么，一屏看完",
     "en": "What your first three discs are for, on one screen"
@@ -38,18 +62,6 @@
    "story": {
     "zh": "新手引导重写了：第一张测量，第二张是检查盘，拍照看偏了多少，第三张刻成品。页面会标出你做到了哪一张，拍照怎么拿盘也有对错对照图。各页的啰嗦说明删掉了一大批。",
     "en": "The start guide is rewritten. Disc one is for measuring, disc two is a check disc you photograph to see how far off it is, and disc three is your picture. It marks how far you have got, and shows right and wrong ways to hold the disc for a photo. A lot of wordy help text is gone from every page."
-   }
-  },
-  {
-   "version": "1.0.1",
-   "date": "2026-12-17",
-   "title": {
-    "zh": "弯得厉害的盘，照片也能帮上忙",
-    "en": "Photos can now help with a badly bent spiral"
-   },
-   "story": {
-    "zh": "有的盘图案会在一圈里拐弯，重拍多少次都读不过。现在程序会直接说是这种情况，还能从照片里读出弯曲，做成修正给你选用。读不出的照片可以单独删掉，加新照片时不用全部重读。",
-    "en": "On some discs the pattern bends inside a ring, and no amount of retaking helps. The program now says so, reads the bend from your photos and offers a correction you can choose to use. You can remove single photos, and adding new ones no longer means reading them all again."
    }
   }
  ],
