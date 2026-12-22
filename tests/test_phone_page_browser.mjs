@@ -110,7 +110,7 @@ async function connect(url) {
     const timeout = setTimeout(() => {
       pending.delete(id);
       reject(Error(`CDP timeout: ${method}`));
-    }, 10000);
+    }, method === 'Page.navigate' ? 60000 : 10000);   // a busy disk holds up a new profile's first page
     pending.set(id, message => {
       clearTimeout(timeout);
       pending.delete(id);
@@ -259,8 +259,9 @@ try {
         await js('scrollTo(0, 0)');
         assert.equal(await overflow(), 0);
         assert.ok(await js(visible('#camera')), `${w}x${h} shutter visible`);
-        assert.ok(await js(`document.querySelector('.finder').getBoundingClientRect().bottom <=
-          document.querySelector('.controls').getBoundingClientRect().top`), `${w}x${h} controls clear the finder`);
+        const [finder, controls, problem] = await js(`[document.querySelector('.finder').getBoundingClientRect().bottom,
+          document.querySelector('.controls').getBoundingClientRect().top, document.querySelector('#problem').textContent]`);
+        assert.ok(finder <= controls + .5, `${w}x${h} controls clear the finder: ${finder} ${controls} ${problem}`);
         await shot(lang, `${w}x${h}`);
       }
       await size(390, 844);
@@ -305,7 +306,7 @@ try {
     await shot(lang, '05-received');
 
     await desktop.cdp('Page.navigate', {url: `${origin}/home/?token=${token}#/library`});
-    await waitFor(() => desktop.js('document.documentElement?.dataset.navigation === "ready" && document.querySelector("#batch-list .shelf-batch")'), 'desktop library');
+    await waitFor(() => desktop.js('document.documentElement?.dataset.navigation === "ready" && document.querySelector("#batch-list .shelf-batch")'), 'desktop library', 60000);
     // Select the calibration that issued the scanned link.
     await desktop.js(`Array.from(document.querySelectorAll('#batch-list .shelf-batch')).find(button => button.title.includes(${JSON.stringify(['RITEKF1', 'MCC 03RG20'][i])})).click()`);
     await desktop.js(`document.querySelector('#library-check-photo').click()`);

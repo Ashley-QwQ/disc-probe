@@ -135,7 +135,7 @@ class Element {
     const set=new Set();this.classList={add:c=>set.add(c),remove:c=>set.delete(c),toggle:(c,on)=>on?set.add(c):set.delete(c),contains:c=>set.has(c)};}
   append(...nodes){this.children.push(...nodes);}replaceChildren(...nodes){this.children=nodes;}
   addEventListener(name,fn){this.events[name]=fn;}setAttribute(k,v){this[k]=v;}click(){this.clicked=true;}
-  closest(){return this.parent||new Element('label');}
+  closest(){return this.parent||new Element('label');}toggleAttribute(k,on){this[k]=!!on;}
   get innerText(){return [this.textContent,...this.children.map(c=>typeof c==='string'?c:c.innerText)].join(' ');}
 }
 const ids=['config','link','title','lede','chip','gallery-text','shutter-text','tips-title','diagram','photos-title','count','foot',
@@ -206,8 +206,13 @@ const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
   // The run moved on: the old link never joins the new run.
   state.answer.body={...state.answer.body,desk_elsewhere:true};await context.poll();
   assert.match(nodes.overall.innerText,/另一次标定/);
-  // Server not reachable: a fix list and a retry; uploads stay possible once it is back.
+  // One missed reply changes nothing on the page; the second is a lost connection.
+  const listed=state.answer;
   state.answer={status:0};await context.poll();
+  assert.equal(nodes.problem.hidden,true,'one missed reply');assert.equal(nodes.link.dataset.state,'ok');
+  state.answer=listed;await context.poll();
+  // Server not reachable: a fix list and a retry; uploads stay possible once it is back.
+  state.answer={status:0};await context.poll();await context.poll();
   assert.equal(nodes.problem.hidden,false);assert.match(nodes.problem.innerText,/连不上电脑/);assert.match(nodes.problem.innerText,/重试/);
   assert.equal(nodes.link.textContent,'连不上电脑');assert.equal(nodes.link.dataset.state,'bad');
   assert.equal(nodes.camera.disabled,false);
