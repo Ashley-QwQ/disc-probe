@@ -34,6 +34,7 @@ import { colourPictureWords } from "./design/editor-rig.mjs";
 import directionArrow from "./design/direction-arrow.json" with {type: "json"};
 import { calibratedBatch, discDisplayKind } from "./batches.mjs";
 import { checkBurn, confirmBurn } from "./burn-preflight.js";
+import { burnDrive } from "./drive-pick.mjs";
 import { GratingPanel, defaultSpans, gratingWords, motionPlace, validRect } from "./design/grating-panel.mjs";
 
 let api, $;
@@ -3490,7 +3491,16 @@ async function toBurn(iso, back, plan = S, done = null) {
   root.dataset.mode = "burn"; $("next").disabled = true; $("next-text").textContent = t.burnLooking; api.nextWhy?.("");
   const burn = await loadModule("./burn.js", import.meta.url);
   const mock = new URLSearchParams(location.search).has("mockburn");
-  // Which drive: the one this project's geometry was measured on (geo-H-…), else the first one listed.
+  // Which drive: the one picked by hand, else the one this project's geometry was measured on (geo-H-…), else the
+  // page's. Not picked by hand and empty: the drive that holds a blank. The burn page can change it (setDrive).
+  const startDrive = async (drives, measured) => {
+    const first = burnDrive(drives, { picked: api.drivePicked?.(), selected: api.selectedDrive?.(), measuredOn: measured });
+    if (!first || !api.preferDrive) return first;
+    api.preferDrive(first.id); await api.findDiscDrive?.({ blank: true });
+    return burnDrive(drives, { picked: true, selected: api.selectedDrive() }) ?? first;
+  };
+  const measuredOn = (state) => { const m = /geo-([A-Z])-/i.exec(iso.geo ?? plan.geo ?? projectGeo(state, plan) ?? ""); return m && `${m[1]}:`; };
+  const cdCommand = async (id) => (await api.backend.request(`/api/burn-command?drive=${encodeURIComponent(id)}&media=cd&iso=${encodeURIComponent(iso.path)}`)).command;
   let drive = { id: "", name: "", speeds: mock ? (plan.media === "cd" ? [4, 8, 16] : [4, 8]) : [] }, problem = "", needSwap = false;
   // a CD on Windows: the core has no CD writer there yet (burner.WindowsDVD); the page says how, and does not try
   const otherOnly = !mock && plan.media === "cd" && api.platform?.() === "win32";
@@ -3498,17 +3508,16 @@ async function toBurn(iso, back, plan = S, done = null) {
   if (otherOnly) {
     // the core's own command for this ISO and drive (burner.imapi_cd_command), shown to copy
     try {
-      const s = await api.backend.request(`/api/state?media=cd`), d = s.drives?.[0];
-      if (d) otherCommand = (await api.backend.request(`/api/burn-command?drive=${encodeURIComponent(d.id)}&media=cd&iso=${encodeURIComponent(iso.path)}`)).command;
+      const s = await api.backend.request(`/api/state?media=cd`), d = await startDrive(s.drives, measuredOn(s));
+      if (d) { drive = { id: d.id, name: driveName(d), speeds: [] }; otherCommand = await cdCommand(d.id); }
     } catch { /* no drive or no backend: said below */ }
     problem = otherCommand ? t.burnCdWindows : t.burnCdWindowsNoDrive;
   }
   else if (!mock) {
     try {
       const s = await (await fetch(`/api/state?media=${plan.media}`)).json();
-      const letter = /geo-([A-Z])-/i.exec(iso.geo ?? plan.geo ?? projectGeo(s, plan) ?? "")?.[1];
-      const d = s.drives?.find((x) => letter && x.id.toUpperCase() === `${letter.toUpperCase()}:`) ?? s.drives?.[0];
-      if (d) drive = { id: d.id, name: d.name && d.name !== d.id ? d.name : d.id, speeds: [] };
+      const d = await startDrive(s.drives, measuredOn(s));
+      if (d) drive = { id: d.id, name: driveName(d), speeds: [] };
       if (!d) problem = t.burnNoDrive;
     } catch { problem = t.exp.noBackend; }
   }
@@ -3519,6 +3528,7 @@ async function toBurn(iso, back, plan = S, done = null) {
     media: plan.media, item: plan.item, iso, drive, back, backText: plan.backText, driveProblem: problem, needSwap, otherOnly, otherCommand,
     preflight: !mock && !otherOnly && !!drive.id,
     discIn: !mock && !otherOnly && !!drive.id,
+    setDrive: otherOnly ? async () => { ctx.otherCommand = await cdCommand(drive.id); } : null,
     swapWords: { open: t.burnTrayOpen, checking: t.burnChecking, put: t.burnPutBlank(plan.item?.mid || plan.item?.name || "") },
     // the disc in the drive is the wrong one: wait (read-only) while it is changed, then look again
     swap: mockSwap ? async (onTray) => {
@@ -3566,6 +3576,7 @@ async function toBurn(iso, back, plan = S, done = null) {
   };
   burn.start(api, ctx);
 }
+const driveName = (d) => d.name && d.name !== d.id ? `${d.id} · ${d.name}` : d.id;
 function burnRequest(plan, iso, drive, {speed, erase} = {}) {
   const expected = plan.item?.mid;
   return {action:'burn', drive:drive.id, media:plan.media, ...(plan.work?.id ? {work:plan.work.id} : {}),

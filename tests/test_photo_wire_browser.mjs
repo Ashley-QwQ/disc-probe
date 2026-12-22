@@ -42,6 +42,7 @@ import {adviceHTML,budgetHTML,cdMeasurementBurnMinutes,cdPhoto,geometryTimeNote,
 import {plannedSkipWords,skippedRadiiWords,skipRadiiRetry} from '/guidance.mjs';
 import {photoCountAdvice,photoReasonWords,adoptionWords,applicationWords,savedBurnWords,sliderWords,reasonOf,isBent,photoPhiWords,seconds as photoSeconds,isUnread,stoppedEarly,stopWords} from '/photowords.mjs';
 import {ringsArgs,ringsHTML} from '/checksafe.mjs';
+import {drivePickHTML} from '/drive-pick.mjs';
 const hasCapability=name=>name==='cd-photo-target'?!!window.cdTargetEnabled:!!window.alignmentEnabled;
 let clockNow=Date.now(); Date.now=()=>clockNow;
 const realTimeout=window.setTimeout.bind(window);

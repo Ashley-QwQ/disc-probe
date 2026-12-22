@@ -935,6 +935,7 @@
       <span id="drivebar-disc"></span>
       <span id="drivebar-geo"></span>
     </span>
+    <select id="drivebar-pick" hidden></select>
   </div>
   <div class="job" id="job" hidden>
     <button class="job-name" id="job-name" type="button" disabled></button>
@@ -1006,7 +1007,12 @@
     return [...batches, {kind:"new", row, name:"", mid:"", s:"new"}];
   }
   let chosenDrive = DATA.drive[0]?.id;
-  let driveByHand = false;           // a drive picked on the shelf's drive stop: the page no longer moves it
+  let driveByHand = false;           // a drive picked by the person: the page no longer moves it
+  let showingDrive = false;          // a page turned to the drive stop by itself: not a pick
+  try {                              // a pick lasts through a reload
+    const picked = sessionStorage.getItem("dp-drive");
+    if (picked && DATA.drive.some(d => d.id === picked)) { chosenDrive = picked; driveByHand = true; }
+  } catch {}
   if (!backend.mock) document.documentElement.dataset.live = "true";
   const COLS = ["dvd", "cd", "bd", "drive"];
   const ROWPOS = [0, 1, 2, 2.66];      // how many rows back each stop stands (the burner is past BD)
@@ -1037,6 +1043,7 @@
       sectors: "空白盘扇区数", left: "这一桶还剩", last: "上次标定", usedDrive: "标定用的光驱",
       leftVal: (l, o) => `${l} / ${o} 张`, rw: "可擦写", sep: "、",
       driveStates: { blank: "空白可刻", recorded: "已刻录", inserted: "已插入", open: "托盘开着", empty: "没有盘", unknown: "盘状态未知", missing: "未发现光驱" },
+      pickDrive: "选择光驱",
       nextOpen: "下一步：打开作品", nextCal: "下一步：开始标定", nextMeasureImported: "用 DP 实测这批（可选）", nextDrive: "下一步：认一下光驱里的盘", nextNew: "下一步：标定新盘",
       newName: "标定新盘", newState: ["没列出来的盘", "放入光盘，认盘后刻测量盘。"],
       reading: "正在读光驱里的盘……", foundKnown: (d) => `光驱里是 ${d}，已经在架子上。`, foundNew: (k) => `光驱里是一种没列出来的 ${k}，可以标定它。`, driveNone: "光驱里没有盘。",
@@ -1063,6 +1070,7 @@
       sectors: "Blank disc sectors", left: "Left in this spindle", last: "Last calibrated", usedDrive: "Calibrated on",
       leftVal: (l, o) => `${l} / ${o}`, rw: "rewritable", sep: ", ",
       driveStates: { blank: "Blank", recorded: "Recorded", inserted: "Disc inserted", open: "Tray open", empty: "No disc", unknown: "Disc status unknown", missing: "No drives found" },
+      pickDrive: "Choose a drive",
       nextOpen: "Next: open a work", nextCal: "Next: calibrate", nextMeasureImported: "Measure this batch with DP (optional)", nextDrive: "Next: identify the disc in the drive", nextNew: "Next: calibrate a new disc",
       newName: "Calibrate a new disc", newState: ["A disc that isn't listed", "Insert the disc to identify it, then burn a measurement disc."],
       reading: "Reading the disc in the drive…", foundKnown: (d) => `The drive holds ${d}; it's already on the shelf.`, foundNew: (k) => `The drive holds a ${k} that isn't listed; you can calibrate it.`, driveNone: "The drive is empty.",
@@ -1577,7 +1585,8 @@
     const list = DATA[col];
     idx = ((idx % list.length) + list.length) % list.length;
     const item = list[idx];
-    if (item.kind === "drive" && item.id) { chosenDrive = item.id; driveByHand = true; }
+    if (item.kind !== "drive") showingDrive = false;
+    else if (item.id && !(showingDrive && item.id === chosenDrive)) { chosenDrive = item.id; driveByHand = true; showingDrive = false; }
     const switched = paintedCol !== col || (paintedItem?.id || paintedItem) !== (item.id || item);
     const animate = prepareCopyMotion(dir, initial, item);
     paintRack(item);
@@ -1857,11 +1866,10 @@
   const batchOf = (disc) => api.catalogue(disc?.media).find(x => sameMaker(x.mid, disc.mid));
   const discName = (disc) => disc.blank === false && /^DVD-ROM\b/i.test(disc.kind)
     ? discDisplayKind(disc, lang) : batchOf(disc)?.name ?? [String(disc.kind ?? "").split(" ")[0], disc.mid].filter(Boolean).join(" ");
-  function paintDriveLine() {
-    globalThis.dispatchEvent?.(new Event("dp-drive-state"));
+  function driveReadings() {
     const t = T();
     const demo = backend.mock ? DATA.drive[0] : null;
-    const readings = (demo ? [{
+    return (demo ? [{
       id: "H:", name: demo.name, disc: { present: trayDisc, blank: true, tray: trayOpen ? "open" : "empty" },
     }] : backendState?.drives ?? []).map(({ id, name, disc }) => {
       let state = "unknown";
@@ -1871,9 +1879,24 @@
       // "Recorded" is on the line above already, so a finalized DVD is only "DVD" here
       const media = disc?.present ? (demo ? demo.trayDisc : state === "recorded" && /^DVD-ROM\b/i.test(disc.kind) ? "DVD" : t.brand(discName(disc))) : "";
       const model = name !== id ? name : "";
-      return { id, state, detail: [id, media || model].filter(Boolean).join(" · "),
+      return { id, name: [id, model].filter(Boolean).join(" · "), state, detail: [id, media || model].filter(Boolean).join(" · "),
         summary: [id, model, t.driveStates[state], media].filter(Boolean).join(" · ") };
     });
+  }
+  function useDrive(id) {
+    chosenDrive = id;
+    if (col === "drive") idx = Math.max(0, DATA.drive.findIndex(d => d.id === id));
+  }
+  // The person's own pick, from any page's drive list.
+  function pickDrive(id) {
+    if (!DATA.drive.some(d => d.id === id)) return;
+    useDrive(id); driveByHand = true;
+    try { sessionStorage.setItem("dp-drive", id); } catch {}
+    paintDriveLine();
+  }
+  function paintDriveLine() {
+    globalThis.dispatchEvent?.(new Event("dp-drive-state"));
+    const t = T(), readings = driveReadings();
     const active = readings.find(({ id }) => id === api.selectedDrive()) ?? readings[0];
     const bar = $("drivebar");
     bar.dataset.state = active?.state ?? "missing";
@@ -1881,6 +1904,13 @@
     $("drivebar-disc").textContent = active?.detail ?? "";
     bar.title = readings.map(({ summary }) => summary).join("\n") || t.driveStates.missing;
     bar.setAttribute("aria-label", bar.title);
+    const pick = $("drivebar-pick"), key = JSON.stringify([lang, readings, active?.id]);
+    pick.hidden = readings.length < 2;
+    if (pick.dataset.key !== key) {
+      pick.dataset.key = key;
+      pick.replaceChildren(...readings.map(({ id, summary }) => new Option(summary, id, false, id === active?.id)));
+      pick.setAttribute("aria-label", t.pickDrive);
+    }
   }
   async function readDisc(drive = api.selectedDrive()) {
     if (backend.mock) {
@@ -1911,11 +1941,17 @@
     if (!drive || driveBusy(drive)) return;
     return canMoveDrive() ? findDiscDrive() : readDisc(drive).catch(() => {});
   }
-  // With several drives the disc may be in any of them. Until one is picked on the drive stop, the chosen
+  $("drivebar-pick").addEventListener("change", (e) => {
+    pickDrive(e.target.value);
+    readDisc().catch(() => {});
+    if (!root.dataset.mode && col === "drive") render(1, true);
+  });
+  // With several drives the disc may be in any of them. Until one is picked by hand, the chosen
   // drive is read first; only when it is read as empty are the other idle drives read, in order, and the
   // first holding a disc becomes the chosen one. A drive that is busy or could not be read is kept.
-  const canMoveDrive = () => !backend.mock && !driveByHand && col !== "drive" && (backendState?.drives?.length ?? 0) > 1;
-  async function findDiscDrive() {
+  const canMoveDrive = () => !backend.mock && !driveByHand && (backendState?.drives?.length ?? 0) > 1;
+  // blank: a burn is next, so only a drive holding a blank disc is worth moving to.
+  async function findDiscDrive({ blank = false } = {}) {
     const current = api.selectedDrive();
     if (!canMoveDrive() || !current || driveBusy(current)) return;
     const here = await readDisc(current).catch(() => undefined);
@@ -1924,7 +1960,7 @@
     for (const id of backendState.drives.map(d => d.id).filter(id => id !== current && !driveBusy(id))) {
       const disc = await readDisc(id).catch(() => undefined);
       if (!still()) return;
-      if (disc?.present) { chosenDrive = id; paintDriveLine(); return; }
+      if (disc?.present && (!blank || disc.blank === true)) { useDrive(id); paintDriveLine(); return; }
     }
   }
   const activeCalibration = () => backendState?.jobs?.find(j => j.action === "calibrate" && j.exit === null);
@@ -1952,7 +1988,7 @@
     T: () => T(), lang: () => lang, get reduce() { return reduce; }, meta, cam, art, burnerLayer, $,
     setTray(...a) { wakeScene(); return setTray(...a); }, tray: () => ({ open: trayOpen, disc: trayDisc }),
     current: () => ({ col, idx, item: DATA[col][idx] }),
-    focusDrive() { wakeScene(); col = "drive"; idx = Math.max(0, DATA.drive.findIndex(d => d.id === chosenDrive)); render(1); },
+    focusDrive() { wakeScene(); col = "drive"; idx = Math.max(0, DATA.drive.findIndex(d => d.id === chosenDrive)); showingDrive = !driveByHand; render(1); },
     goTo(c, i) { wakeScene(); col = c; idx = i; render(-1); loadSolid(c).then(() => { if (c === col) paintRack(DATA[col][idx]); }); },
     refresh() { render(1, true); },
     locate(item) {
@@ -1960,6 +1996,9 @@
       return ["dvd", 0];
     },
     readDisc, driveDisc, discName, refreshLobbyDisc, findDiscDrive,
+    drives: driveReadings, pickDrive, drivePicked: () => driveByHand,
+    // the drive a page starts on by itself (the one a measurement came from); a pick by hand wins
+    preferDrive(id) { if (!driveByHand && DATA.drive.some(d => d.id === id)) { useDrive(id); paintDriveLine(); } },
     updateDriveDisc(drive, disc) {
       const entry = backendState?.drives?.find(d => d.id === drive);
       if (entry) { entry.disc = disc; paintDriveLine(); }

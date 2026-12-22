@@ -888,7 +888,7 @@ def test_home_refreshes_completed_writes_including_replayed_jobs():
     if not node:
         pytest.skip("Node is needed to execute the home page JavaScript")
     home = (ROOT / "discprobe/web/home/index.html").read_text(encoding="utf-8")
-    functions = home[home.index("  function paintDriveLine() {"):home.index("  const api = {", home.index("  function paintDriveLine() {"))]
+    functions = home[home.index("  function driveReadings() {"):home.index("  const api = {", home.index("  function driveReadings() {"))]
     refresh = home[home.index("  const refreshedDiscs = new Set();"):home.index("  let serviceBusy = true, quitting = false;")]
     # The refresh must run before the mode guard (calibration owns the screen while attached).
     handler_start = home.index("  const stopLobbyEvents = backend.mock ? null : backend.events(async event => {")
@@ -898,11 +898,13 @@ def test_home_refreshes_completed_writes_including_replayed_jobs():
 import assert from 'node:assert/strict';
 (async () => {
   const bar = {dataset: {}, setAttribute() {}}, state = {}, detail = {};
-  const elements = {'drivebar': bar, 'drivebar-state': state, 'drivebar-disc': detail};
+  const pick = {dataset: {}, setAttribute() {}, addEventListener() {}, replaceChildren(...options) { this.options = options; }};
+  const Option = class { constructor(text, value, _, selected) { Object.assign(this, {text, value, selected}); } };
+  const elements = {'drivebar': bar, 'drivebar-state': state, 'drivebar-disc': detail, 'drivebar-pick': pick};
   const $ = id => elements[id] ?? {};
   const discName = () => 'DVD-R';
   const T = () => ({brand: name => name, driveStates: {blank:'Blank', recorded:'Recorded', unknown:'Disc status unknown'}});
-  const api = {selectedDrive: () => 'H:'};
+  const api = {selectedDrive: () => 'H:'}, lang = 'en';
   const root = {dataset: {mode: 'calibrate'}};
   const pendingReads = new Map(), failedReads = new Set();
   // the slices also set up page listeners; outside a browser they are inert
@@ -937,6 +939,8 @@ import assert from 'node:assert/strict';
       assert.equal(state.textContent, 'Blank');
       assert.equal(detail.textContent, 'H: · DVD-R');
       if (action !== 'info') assert.equal(bar.title, 'H: · Blank · DVD-R\nI: · Recorded · DVD-R');
+      assert.equal(pick.hidden, false);
+      assert.deepEqual(pick.options.map(o => [o.value, o.selected]), [['H:', true], ['I:', false]]);
     }
   }
   active = {id: 'read-failed', action: 'burn', exit: 1, drive: 'I:'};

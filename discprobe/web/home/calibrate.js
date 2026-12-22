@@ -18,6 +18,7 @@ import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, sa
 import { hasCapability } from "./handshake.mjs";
 import { ringsArgs, ringsHTML } from "./checksafe.mjs";
 import { cutaway } from "./drive-scene.js";
+import { drivePickHTML } from "./drive-pick.mjs";
 import { floorLog } from "./floor-log.js";
 import { stage } from "./calstage.js";
 import * as loadDisc from "./loaddisc.js";
@@ -253,17 +254,19 @@ async function burnCheckDisc() {
     const iso = await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);
     iso.target = true; iso.geo = geo; iso.cleanup = made?.iso_cleanup;
     const burnPage = await loadModule("./burn.js", import.meta.url);
-    const id = api.selectedDrive(), drive = { id, name: id, speeds: [] };
+    const id = api.selectedDrive(), drive = { id, name: api.drives?.().find((d) => d.id === id)?.name ?? id, speeds: [] };
     const otherOnly = cd && api.platform?.() === "win32";
     const otherCommand = otherOnly ? (await api.backend.request(
       `/api/burn-command?drive=${encodeURIComponent(id || '')}&media=cd&iso=${encodeURIComponent(iso.path)}`)).command : null;
+    const setDrive = otherOnly ? async () => { ctx.otherCommand = (await api.backend.request(
+      `/api/burn-command?drive=${encodeURIComponent(drive.id)}&media=cd&iso=${encodeURIComponent(iso.path)}`)).command; } : null;
     if (flow !== f) return;                      // the page was left meanwhile: the file is made, nothing is burned
-    const request = (speed, erase) => ({ action: "burn", drive: id, media, args: { iso: iso.path, ...(speed ? { speed } : {}), ...(erase ? { erase: true } : {}) } });
+    const request = (speed, erase) => ({ action: "burn", drive: drive.id, media, args: { iso: iso.path, ...(speed ? { speed } : {}), ...(erase ? { erase: true } : {}) } });
     const opener = returnTo, result = { done: true, id: f.savedId, batch: f.savedBatch };
     const finish = () => f.starterCheck ? backToMeasurement(f, 'check_not_completed', opener) : opener ? void opener(result) : api.toLobby?.();
     const item = f.item;
     const ctx = { media, item: { name: f.savedBatch?.name ?? f.detected?.mid ?? "" }, iso, drive, preflight: !otherOnly,
-      otherOnly, otherCommand,
+      otherOnly, otherCommand, setDrive,
       ...(otherOnly ? {
         otherNote: () => liveText('换一张同批空白盘，在终端运行下面的命令。写完再拍照。',
           'Insert another blank from the same batch. Run this command in Terminal and wait for the burn to finish before taking photos.'),
@@ -293,7 +296,7 @@ async function burnCheckDisc() {
       },
       async photograph() {
         burnPage.leave();
-        const burnCheck = otherOnly ? {result:'completed', burner:id, burn_path:'IMAPI', burn_mode:'mode2form1; physical interleave unknown'} : iso.burnResult ?? null;
+        const burnCheck = otherOnly ? {result:'completed', burner:drive.id, burn_path:'IMAPI', burn_mode:'mode2form1; physical interleave unknown'} : iso.burnResult ?? null;
         photograph(api, { item: cd ? f.savedBatch ?? item : item, media, geo, capacitySectors:f.blankSectors, burnCheck,
           starterCheck: f.starterCheck, fromWork: f.fromWork,
           returnTo: f.starterCheck ? opener : opener ? outcome => opener(cd && outcome.done ? outcome : result) : null });
@@ -1441,6 +1444,11 @@ function realError(error) {
   showInterior(false);
   paint();
 }
+// Which drive this page uses, while it can still be changed (more than one connected).
+const drivePicker = (disabled = false) => {
+  const pick = drivePickHTML(api.drives?.(), api.selectedDrive?.(), { id: 'cal-drive', label: liveText('光驱', 'Drive'), disabled: disabled || !!flow.job });
+  return pick && `<label class="name-field">${liveText('光驱', 'Drive')}${pick}</label>`;
+};
 function realPaint() {
   if (!flow || !isCal()) return;
   const esc = api.backend.escapeHTML, phase = flow.realPhase;
@@ -1470,6 +1478,7 @@ function realPaint() {
       disabled = true;
     }
     if (flow.starterFailure) html = note('warn', [esc(flow.starterFailure), '']);
+    html = drivePicker() + html;
   } else if (phase === "capacityBlank") {
     title = liveText('读取空白盘容量', 'Read blank disc capacity');
     text = liveText('放入同批空白盘再检测。只读，不开托盘。', 'Insert a blank from this batch. The check is read-only and leaves the tray closed.');
@@ -1556,6 +1565,7 @@ function realPaint() {
       if(mismatch)text=message;
       hold=true; disabled=mismatch&&!flow.batchConfirmed;
     }
+    html=drivePicker(!!flow.burnInspecting)+html;
   } else if (["timing", "geo", "random", "saving", "burning", "erasing", "checking"].includes(phase)) {
     title = {erasing:liveText('正在擦除光盘','Erasing the disc'),timing:T().timing, geo:T().geo, random:T().generate, saving:liveText('正在保存预设', 'Saving preset'), burning:{verify:liveText('正在抽查回读','Checking the burn'), finish:liveText('正在封盘','Finishing the disc')}[burnPart()] ?? T().burning,
       checking:liveText('正在检查刻好的盘', 'Checking the burned disc')}[phase];
@@ -1782,6 +1792,12 @@ function realPaint() {
   $("real-erase")?.addEventListener('click',()=>{flow.eraseRequested=true;flow.measureConfirmed=false;realNext();});
   $("real-burn-erase")?.addEventListener('click',()=>{flow.eraseRequested=true;refreshBurnInspection();});
   $("real-burn-recheck")?.addEventListener('click',()=>{flow.eraseRequested=false;refreshBurnInspection();});
+  $("cal-drive")?.addEventListener('change', e => {
+    api.pickDrive(e.target.value); flow.error = null;
+    if (flow.realPhase === 'burn') { flow.eraseRequested = false; flow.burnSpeed = undefined; refreshBurnInspection(); }
+    else paint();
+    $("cal-drive")?.focus();
+  });
   $("real-burn-speed")?.addEventListener('change', e => { flow.burnSpeed = Number(e.target.value) || undefined; });
   $("measurement-batch-confirm")?.addEventListener('change',e=>{
     flow.batchConfirmed=e.target.checked;paint();$("measurement-batch-confirm")?.focus();

@@ -33,6 +33,7 @@ from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import api, burn_gate, disc_identity, guide, i18n, image_output, import_data, iso_recipes, job_io, mmc, webui_catalog
+from .drive_names import DriveNames
 from .drive_lock import DriveBusy, drive_locks, require_available
 from .web_instance import DEFAULT_PORT, _task_text
 from .webui_connlog import ConnectionLog, redact as _redact_path
@@ -929,7 +930,8 @@ class Backend:
         self.out = local_path(self.root, out)
         self.runner = runner
         # Only enumerate device names here; the disc in a drive is read when the page asks (read_disc).
-        self.drive_provider = drive_provider or (lambda: [dict(id=d, name=d, disc=None) for d in guide.optical_drives()])
+        names = DriveNames()
+        self.drive_provider = drive_provider or (lambda: names(guide.optical_drives()))
         self.lock = threading.RLock()
         self.template_lock = threading.Lock()
         self.jobs = {}

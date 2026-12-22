@@ -2,6 +2,7 @@ import {loadModule} from "./kit/load-module.mjs";
 import {explain, showNotice} from './kit/errors.mjs';
 // Operate: inspect a saved burn. Opening this page never sends a drive command.
 import { checkBurn, confirmBurn } from './burn-preflight.js';
+import { burnDrive } from './drive-pick.mjs';
 import { afterBurn, troubleChecks, cdPhoto } from './guidance.mjs';
 import { burnChecklist } from './checkburn.js';
 import { colourShootGuide, mountColourShootStyles } from './design/colour-shoot-guide.mjs';
@@ -189,7 +190,8 @@ async function checkDisc() {
   const output=`iso/check-${Date.now()}.iso`;
   const made=await api.backend.job({action:'checkdisc',media:'dvd',args:{geo,output,...ringsArgs('dvd')}});
   const iso=await api.backend.request(`/api/iso?path=${encodeURIComponent(output)}`);iso.target=true;iso.geo=geo;iso.cleanup=made?.iso_cleanup;
-  const drive={id:r.drive,name:r.drive,speeds:[]};
+  const from=burnDrive(api.drives?.(),{picked:api.drivePicked?.(),selected:api.selectedDrive?.(),measuredOn:r.drive})??{id:r.drive,name:r.drive};
+  const drive={id:from.id,name:from.name,speeds:[]};
   const request=(speed,erase)=>({action:'burn',drive:drive.id,media:'dvd',
     args:{iso:iso.path,...(speed?{speed}:{}),...(erase?{erase:true}:{})}});
   const ctx={media:'dvd',item:{name:current.name},iso,drive,preflight:true,

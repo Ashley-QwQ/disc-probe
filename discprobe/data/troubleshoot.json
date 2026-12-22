@@ -47,7 +47,7 @@
     "steps": {"zh": ["重新打开服务打印的地址，查看已有刻录任务和结果；也可用 webui status 确认服务和活动任务。让光驱保持连接，等写入结束。"], "en": ["Reopen the printed service address and check the existing burn task and result. You can also use webui status to check the service and active tasks. Keep the drive connected until the write finishes."]},
     "commands": ["python -m discprobe webui status"],
     "manual": {"zh": "README.md#图形界面", "en": "README.en.md#graphical-interface"},
-    "sources": [{"path": "discprobe/web/home/burn.js", "line": 52, "keyword": "Burning; the page can be closed"}, {"path": "discprobe/web/home/burn.js", "line": 52, "keyword": "Keep the drive connected"}, {"path": "discprobe/web/home/api.js", "line": 56, "keyword": "A job already running"}, {"path": "README.en.md", "line": 87, "keyword": "Desktop jobs continue"}]
+    "sources": [{"path": "discprobe/web/home/burn.js", "line": 53, "keyword": "Burning; the page can be closed"}, {"path": "discprobe/web/home/burn.js", "line": 53, "keyword": "Keep the drive connected"}, {"path": "discprobe/web/home/api.js", "line": 56, "keyword": "A job already running"}, {"path": "README.en.md", "line": 87, "keyword": "Desktop jobs continue"}]
   },
   {
     "id": "burn-erase-media",
@@ -57,7 +57,7 @@
     "steps": {"zh": ["核对盘上的类型标记。如果是 RW 盘，把盘放好后重新检查光驱里的盘，确认它被识别成可擦写。"], "en": ["Check the media marking. For an RW disc, insert it and recheck the disc in the drive to confirm it is detected as rewritable."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/disc_identity.py", "line": 101, "keyword": "if erasing and identity[\"rewritable\"] is not True:"}, {"path": "README.en.md", "line": 175, "keyword": "only RW discs can"}, {"path": "discprobe/web/home/burn.js", "line": 52, "keyword": "Check the disc in the drive again"}]
+    "sources": [{"path": "discprobe/disc_identity.py", "line": 101, "keyword": "if erasing and identity[\"rewritable\"] is not True:"}, {"path": "README.en.md", "line": 175, "keyword": "only RW discs can"}, {"path": "discprobe/web/home/burn.js", "line": 53, "keyword": "Check the disc in the drive again"}]
   },
   {
     "id": "burn-interrupted",
@@ -67,7 +67,7 @@
     "steps": {"zh": ["先看刻录记录，区分“还没有开始刻”和已经写入后失败。若光驱掉线，检查连接。确认已部分写入时，按盘种换同批空白盘或擦除可擦写盘。"], "en": ["Check the burn result to tell whether writing never started or failed after it began. Check the connection if the drive disconnected. If it was partly written, use a blank from the same batch or erase the rewritable disc."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/web/home/burn.js", "line": 48, "keyword": "还没有开始刻，盘没有动过"}, {"path": "discprobe/web/home/burn.js", "line": 48, "keyword": "请检查光驱连接"}, {"path": "discprobe/web/home/burn-stop.js", "line": 77, "keyword": "erase this rewritable disc before burning again"}, {"path": "discprobe/web/home/burn-stop.js", "line": 82, "keyword": "blank disc from the same batch"}]
+    "sources": [{"path": "discprobe/web/home/burn.js", "line": 49, "keyword": "还没有开始刻，盘没有动过"}, {"path": "discprobe/web/home/burn.js", "line": 49, "keyword": "请检查光驱连接"}, {"path": "discprobe/web/home/burn-stop.js", "line": 77, "keyword": "erase this rewritable disc before burning again"}, {"path": "discprobe/web/home/burn-stop.js", "line": 82, "keyword": "blank disc from the same batch"}]
   },
   {
     "id": "burn-iso-mount",
@@ -1137,7 +1137,7 @@
     "steps": {"zh": ["用 info 确认盘种，网页引导选择相同类型。命令行对 CD 指定 --media cd，对 BD 指定 --media bd。照片校准支持 DVD 检查盘和数据 CD 标靶盘。"], "en": ["Use info to identify the disc and select the same family in the guide. Use --media cd or --media bd as appropriate in the CLI. Photo calibration supports DVD check discs and data CD targets."]},
     "commands": ["python -m discprobe info --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#准备", "en": "docs/MANUAL.en.md#preparation"},
-    "sources": [{"path": "README.en.md", "line": 165, "keyword": "disc type (CD/DVD/BD)"}, {"path": "README.en.md", "line": 429, "keyword": "CD and DVD"}, {"path": "README.en.md", "line": 466, "keyword": "--media bd"}, {"path": "discprobe/webui.py", "line": 230, "keyword": "The check disc supports DVD and data CD only"}, {"path": "discprobe/__main__.py", "line": 221, "keyword": "but the command has DVD settings"}]
+    "sources": [{"path": "README.en.md", "line": 165, "keyword": "disc type (CD/DVD/BD)"}, {"path": "README.en.md", "line": 429, "keyword": "CD and DVD"}, {"path": "README.en.md", "line": 466, "keyword": "--media bd"}, {"path": "discprobe/webui.py", "line": 231, "keyword": "The check disc supports DVD and data CD only"}, {"path": "discprobe/__main__.py", "line": 221, "keyword": "but the command has DVD settings"}]
   },
   {
     "id": "web-double-click",
@@ -1167,7 +1167,7 @@
     "steps": {"zh": ["在运行服务的电脑上打开它打印的本机地址。"], "en": ["Open the printed loopback address on the computer running the server."]},
     "commands": ["python -m discprobe webui --local-only"],
     "manual": {"zh": "README.md#图形界面", "en": "README.en.md#graphical-interface"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2283, "keyword": "localhost:"}, {"path": "discprobe/webui.py", "line": 2521, "keyword": "invalid Host"}, {"path": "README.en.md", "line": 88, "keyword": "keep the service on this computer"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2285, "keyword": "localhost:"}, {"path": "discprobe/webui.py", "line": 2523, "keyword": "invalid Host"}, {"path": "README.en.md", "line": 88, "keyword": "keep the service on this computer"}]
   },
   {
     "id": "web-multiple-windows",
@@ -1217,7 +1217,7 @@
     "steps": {"zh": ["使用一个可用的端口，例如手册示例的 8765，打开服务打印的地址。"], "en": ["Use an available port, such as 8765 from the installation guide, and open the address printed by the server."]},
     "commands": ["python -m discprobe webui --port 8765"],
     "manual": {"zh": "README.md#图形界面", "en": "README.en.md#graphical-interface"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2198, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 2199, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 3108, "keyword": "preferred HTTP port"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2200, "keyword": "0 <= port <= 65535"}, {"path": "discprobe/webui.py", "line": 2201, "keyword": "invalid port"}, {"path": "discprobe/__main__.py", "line": 3108, "keyword": "preferred HTTP port"}]
   },
   {
     "id": "web-startup-error",
@@ -1237,7 +1237,7 @@
     "steps": {"zh": ["用 webui status 查看正在进行的任务和光驱锁。等任务结束后，再点退出或运行 webui stop。"], "en": ["Use webui status to see active tasks and drive locks, wait for the tasks to finish, then use Quit or run webui stop."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui stop"],
     "manual": {"zh": "README.md#图形界面", "en": "README.en.md#graphical-interface"},
-    "sources": [{"path": "discprobe/webui.py", "line": 2149, "keyword": "Cannot force stop while disc writes are active or possible"}, {"path": "discprobe/webui.py", "line": 2153, "keyword": "Wait for the current tasks to finish"}, {"path": "discprobe/web_instance.py", "line": 285, "keyword": "\"/api/quit\""}, {"path": "README.en.md", "line": 87, "keyword": "use Quit in the lobby"}]
+    "sources": [{"path": "discprobe/webui.py", "line": 2151, "keyword": "Cannot force stop while disc writes are active or possible"}, {"path": "discprobe/webui.py", "line": 2155, "keyword": "Wait for the current tasks to finish"}, {"path": "discprobe/web_instance.py", "line": 285, "keyword": "\"/api/quit\""}, {"path": "README.en.md", "line": 87, "keyword": "use Quit in the lobby"}]
   },
   {
     "id": "windows-spti",

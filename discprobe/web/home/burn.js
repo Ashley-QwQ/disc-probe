@@ -28,6 +28,7 @@ import { discProfileKind } from './batches.mjs';
  */
 import { afterBurn } from "./guidance.mjs";
 import { cutaway, flyer } from "./drive-scene.js";
+import { drivePickHTML } from "./drive-pick.mjs";
 const sfx = await loadModule("./sfx.js", import.meta.url, {quiet: true});
 // A check disc just burned here goes to its photos, whichever page it was burned from: Next says so and does so.
 const photosNext=()=>task?.status==='success'&&!ctx.otherOnly&&!!ctx.iso?.target&&!!ctx.photograph;
@@ -44,11 +45,11 @@ function burnFailed(r) {
 const root = document.documentElement;
 const STR = {
   zh: {
-    title:'刻录光盘', intro:'核对文件和光盘。刻录不能撤销。', disc:'光盘', file:'刻录文件', speed:'刻录速度', speedUnknown:'放进空白盘后读出', checkEight:'检查盘建议 8×', recheckClosed:'再读一次光驱里的盘', estimate:'预计用时', unknown:'暂时无法估算', drive:'光驱', sectors:'扇区',
+    title:'刻录光盘', intro:'核对文件和光盘。刻录不能撤销。', disc:'光盘', file:'刻录文件', speed:'刻录速度', speedUnknown:'放进空白盘后读出', checkEight:'建议', recheckClosed:'再读一次光驱里的盘', estimate:'预计用时', unknown:'暂时无法估算', drive:'光驱', sectors:'扇区',
     consent:'我确认是空白盘。滑动后关托盘并写入。', warning:'刻录时别移动光驱。', hold:'滑动确认刻录', holding:'继续按住…', ready:'等待确认', writing:'正在刻录光盘', running:'请让光驱保持连接，等到写入完成。', elapsed:'已用时', remaining:'剩余时间', cancel:'取消刻录', cancelWarn:'取消会让光盘只写入一部分，这张盘将无法再用。', confirmCancel:'确认取消刻录', keep:'继续刻录', stopping:'正在停止写入…', done:'写入完成', doneNote:'写入完成。最多抽查 96 块，图案请在灯下看。', read:'下一步：读回光盘', photo:'拍摄光盘', failed:'这次没有刻好', notStarted:'还没有开始刻，盘没有动过', failedNote:'请检查光驱连接，换空白盘再确认刻录。', cancelled:'刻录已取消', cancelledNote:'已写入部分内容，请换空白盘重试。', retry:'准备另一张空白盘', other:'用别的软件刻录', copy:'复制文件路径', copied:'已复制文件路径', copyFail:'无法自动复制，请选中路径后复制。', back:'返回预览', mini:'查看刻录进度', missing:'先准备刻录文件和光驱', missingNote:'返回预览生成刻录文件，再选择可用的光驱和速度。', details:'查看文件详情', waiting:'等待光驱报告进度', percent:'完成', swapping:'换一张空白盘', finish:'完成，回到桌面', recheck:'重新检查光驱里的盘', whyConsent:'先勾选上面的确认', whySwap:'先换一张这批的空白盘', whyMissing:'先准备刻录文件和光驱', whyBurning:'正在刻，可以关掉网页', whyAgain:'先换盘或重新检查，再刻', copyCommand:'复制刻录命令', copiedCommand:'已复制刻录命令', otherCommandTitle:'刻录命令', otherOnly:'用刻录命令刻这张 CD', swapStopped:'等了一阵，没看到换盘。放好这批的空白盘、推上托盘，再点“重新检查光驱里的盘”。',
   },
   en: {
-    title:'Burn the disc', intro:'Check the file and disc. Burning can’t be undone.', disc:'Disc', file:'Burn file', speedUnknown:'Read once a blank is in', checkEight:'8× suggested for a check disc', recheckClosed:'Read the disc in the drive again', speed:'Write speed', estimate:'Estimated time', unknown:'Not enough information yet', drive:'Drive', sectors:'sectors',
+    title:'Burn the disc', intro:'Check the file and disc. Burning can’t be undone.', disc:'Disc', file:'Burn file', speedUnknown:'Read once a blank is in', checkEight:'suggested', recheckClosed:'Read the disc in the drive again', speed:'Write speed', estimate:'Estimated time', unknown:'Not enough information yet', drive:'Drive', sectors:'sectors',
     consent:'The disc is blank. Sliding closes the tray and starts writing.', warning:'Keep the drive still while burning.', hold:'Slide to burn', holding:'Keep holding…', ready:'Waiting for confirmation', writing:'Burning the disc', running:'Keep the drive connected until writing is complete.', elapsed:'Elapsed', remaining:'Remaining', cancel:'Cancel burning', cancelWarn:'Cancelling leaves the disc partly written and unusable.', confirmCancel:'Confirm cancellation', keep:'Continue burning', stopping:'Stopping the write…', done:'Written', doneNote:'Write complete. Up to 96 blocks are sampled. Check the picture under a light.', read:'Next: read back the disc', photo:'Photograph the disc', failed:'The write did not finish', notStarted:'Nothing was written; the disc is untouched', failedNote:'Check the drive connection, insert a fresh blank and confirm again.', cancelled:'Burning cancelled', cancelledNote:'Disc partly written. Retry with a fresh blank.', retry:'Prepare another blank disc', other:'Burn with another program', copy:'Copy file path', copied:'File path copied', copyFail:'Automatic copy is unavailable. Select and copy the path.', back:'Back to preview', mini:'View burn progress', missing:'Prepare a burn file and drive first', missingNote:'Go back to preview to make the burn file, then choose an available drive and speed.', details:'View file details', waiting:'Waiting for progress from the drive', percent:'complete', swapping:'Change the disc', finish:'Done: back to the desk', recheck:'Check the disc in the drive again', whyConsent:'Tick the confirmation above first', whySwap:'Put in a blank from this batch first', whyMissing:'Prepare the burn file and drive first', whyBurning:'Burning; the page can be closed', whyAgain:'Change the disc or check again first', copyCommand:'Copy the burn command', copiedCommand:'Burn command copied', otherCommandTitle:'Burn command', otherOnly:'Burn this CD with a command', swapStopped:'No disc change was seen for a while. Put a blank from this batch in, close the tray, then press Check the disc in the drive again.',
   }
 };
@@ -113,6 +114,10 @@ function facts() {
   const cleared=cleanupWords(ctx.iso?.cleanup,api.lang());if(cleared)add(api.lang()==='en'?'Older images':'旧镜像',cleared);
   if(Number.isFinite(ctx.iso?.sectors))add(api.lang()==='en'?'Sectors':'扇区数',ctx.iso.sectors.toLocaleString(api.lang()),'burn-data');
   add(t.drive,ctx.drive?.name||'—');
+  // several drives: pick here, until writing starts
+  const pick=!api.backend?.mock&&ctx.drive?.id&&(!task||task.status==='failed'||task.status==='cancelled')&&
+    drivePickHTML(api.drives?.(),ctx.drive.id,{label:t.drive,disabled:!!ctx.checkPending});
+  if(pick){const dd=list.lastElementChild;dd.innerHTML=pick;dd.firstElementChild.onchange=e=>changeDrive(e.target.value);}
   add(t.estimate,valid()?time(ctx.iso.bytes / ((ctx.media==='cd'?176400:ctx.media==='bd'?4500000:1385000)*speed)+90):t.unknown,'burn-data');
   if(Number.isFinite(ctx.iso?.bytes)&&Number.isFinite(ctx.iso?.sectors)) {const dd=el('dd','burn-file-details'),d=el('details'),s=el('summary','',t.details);d.append(s,el('p','burn-data',`${(ctx.iso.bytes/1048576).toLocaleString(api.lang(),{maximumFractionDigits:1})} MiB · ${ctx.iso.path}`));dd.append(d);list.append(dd);}
 }
@@ -184,7 +189,7 @@ function paint() {
   W.page.dataset.state=status;W.page.classList.toggle('burn-reduce',!!api.reduce);q('.burn-speed').hidden=!ready||!!ctx.otherOnly||!!blocked;
   W.consent.closest('label').hidden=!ready||!hasInput;q('.burn-warning').hidden=!ready||!hasInput;
   q('.warn-sign').classList.toggle('on', ['failed','cancelled'].includes(status));
-  W.select.disabled=active; q('[data-a="cancel"]').hidden=!active||q('[data-a="cancel"]').getAttribute('aria-expanded')==='true';q('[data-a="cancel"]').disabled=!!task?.stopping;q('[data-a="retry"]').hidden=!['failed','cancelled'].includes(status)||!!task?.notStarted;q('[data-a="recheck"]').hidden=!((status==='failed'&&task?.notStarted)||(!hasInput&&!task&&!swapping&&ctx.recheck&&ctx.drive?.id));q('[data-a="photo"]').hidden=status!=='success'||!ctx.photograph;
+  W.select.disabled=active; {const pick=q('.drive-pick');if(pick)pick.disabled=active||!!ctx.checkPending;} q('[data-a="cancel"]').hidden=!active||q('[data-a="cancel"]').getAttribute('aria-expanded')==='true';q('[data-a="cancel"]').disabled=!!task?.stopping;q('[data-a="retry"]').hidden=!['failed','cancelled'].includes(status)||!!task?.notStarted;q('[data-a="recheck"]').hidden=!((status==='failed'&&task?.notStarted)||(!hasInput&&!task&&!swapping&&ctx.recheck&&ctx.drive?.id));q('[data-a="photo"]').hidden=status!=='success'||!ctx.photograph;
   if (ctx.photographSaved && hasCapability('photo-burn-recovery') && !task) {
     q('[data-a="photo"]').hidden = false;
     q('[data-a="photo"]').textContent = savedBurnWords.entry[lang];
@@ -287,10 +292,10 @@ function fillSpeeds(){
   if(!speeds.length){speed=undefined;W.select.replaceChildren(el('option','',T().speedUnknown));W.select.disabled=true;return;}
   W.select.disabled=false;
   if(!speeds.includes(speed))speed=ctx.media==='cd'?speeds[0]:speeds.reduce((best,s)=>Math.abs(s-8)<Math.abs(best-8)?s:best,speeds[0]);
-  // a DVD check disc: 8× is said next to the speed it is (issue #54: 16× did not finish on a PIONEER DVR-S21 with
-  // RITEKF1, 8× did; a GH70N wrote textures unreadably at 4×). The choice stays the person's.
-  const check=ctx.media==='dvd'&&!!ctx.iso?.target;
-  W.select.replaceChildren(...speeds.map(s=>{const o=el('option','',check&&Math.round(s)===8?`${X(s)} · ${T().checkEight}`:X(s));o.value=s;return o;}));W.select.value=speed;
+  // a DVD: 8× is said next to the speed it is (issue #54: 16× did not finish on a PIONEER DVR-S21 with
+  // RITEKF1, 8× did; a GH70N wrote textures unreadably at 4×; PR #57: another drive stopped at 16× and 24×, not at low speed). The choice stays the person's.
+  const suggest=ctx.media==='dvd';
+  W.select.replaceChildren(...speeds.map(s=>{const o=el('option','',suggest&&Math.round(s)===8?`${X(s)} · ${T().checkEight}`:X(s));o.value=s;return o;}));W.select.value=speed;
 }
 // The disc in the drive is not a blank of this batch. As on the calibration page: it rises out of the tray
 // and goes; the page waits, read-only, while the person opens the drive, changes the disc and closes it
@@ -396,6 +401,21 @@ function toast(message) {
   clearTimeout(toastTimer);
   if (errorToast(W.toast,message,api.lang(),()=>W.toast.classList.remove('on')))
     toastTimer=setTimeout(()=>W.toast.classList.remove('on'),2600);
+}
+// The burn goes to another drive: nothing known about the old one's disc carries over, and the new one is checked.
+async function changeDrive(id) {
+  const current=ctx, d=api.drives().find(x=>x.id===id);
+  if(!d||current.checkPending||task?.status==='burning'||id===current.drive.id)return;
+  api.pickDrive(id);
+  await stopSwap(current);
+  if(!visible||ctx!==current)return;
+  Object.assign(current.drive,{id,name:d.name,speeds:[],rewritable:false,eraseRequired:false});
+  Object.assign(current,{driveProblem:'',needSwap:false,burnDisc:null,burnGate:null,discIn:false});
+  task=null;speed=undefined;W.consent.checked=false;W.batchConsent.checked=false;closeStop();
+  try{await current.setDrive?.();}catch(error){toast(explainBurnFailure(error,api.lang()));}
+  if(!visible||ctx!==current)return;
+  if(current.preflight)await recheckBurn();else words();
+  W.q('.drive-pick')?.focus();
 }
 async function recheckBurn(quiet = false) {
   const current=ctx;
