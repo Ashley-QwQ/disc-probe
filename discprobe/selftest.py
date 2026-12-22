@@ -160,6 +160,16 @@ def _harmonics(c: Checker):
     c.check(fit is not None and abs(fit.period_s - period) < 2e-6,
             f"fundamental found among harmonics: {fit.period_s * 1e3:.5f} ms")
     c.check(fit is not None and 30 < fit.residual_std_s * 1e6 < 80, f"jitter {fit.residual_std_s * 1e6:.1f} us")
+    # Slow spindles: the strongest peak can be a harmonic far above the 12th (#20).
+    for period, jitter in ((0.080, 0.0), (0.125, 0.0), (0.080, 20e-6), (0.125, 20e-6)):
+        rng, turns = random.Random(3), []
+        for _ in range(50):
+            turns.append((turns[-1] if turns else 0) + rng.randint(3, 17))
+        fit = analysis.estimate_period([round((n * period + rng.gauss(0, jitter)) * 1e9) for n in turns])
+        targets = [round((n + 2 + 17 / 360) * period * 1e9) for n in turns]
+        phase = analysis.robust_circular_mean(analysis.phase_offsets(fit, targets))["mean_deg"]
+        c.check(abs(fit.period_s - period) < 2e-6 and abs(phase - 17) < 0.2,
+                f"{period * 1e3:.0f} ms turn, {jitter * 1e6:.0f} us jitter: {fit.period_s * 1e3:.5f} ms, phase {phase:.2f} deg")
 
 
 def _phase_tail(c: Checker):

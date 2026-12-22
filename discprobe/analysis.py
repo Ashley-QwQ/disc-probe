@@ -129,6 +129,14 @@ def estimate_period(times_ns: list[int], t_min_s: float = 0.003, t_max_s: float 
         if len(keep) < 4:
             keep = list(range(len(t)))
             break
+    if not prior_s:
+        # The divisors above stop at 12. Revolution numbers that all share a larger factor mean the
+        # fit still counts a harmonic as one turn.
+        ns = [round((t[i] - t0) / period) for i in keep]
+        common = math.gcd(*(n - ns[0] for n in ns))
+        turns = max((d for d in range(1, int(t_max_s / period) + 1) if common and common % d == 0), default=1)
+        t0 += ns[0] % turns * period
+        period *= turns
     kept = set(keep)
     residuals = [res[i] if i in kept else None for i in range(len(t))]
     used = [r for r in residuals if r is not None]
