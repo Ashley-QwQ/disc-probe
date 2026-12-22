@@ -273,7 +273,7 @@ async function verifySkippedRadii() {
     await click('#next');
     await until(() => evaluate(media === 'cd' ? 'document.querySelector("#cal h2")?.textContent === "预设已保存"'
       : 'document.querySelector("#cal h2")?.textContent === "Preset saved"'), 'next step accepts skipped result');
-    if (media === 'dvd') assert.equal(await evaluate('document.querySelector("#next-text").textContent'), 'Burn the check disc');
+    if (media === 'dvd') assert.match(await evaluate('document.querySelector("#next-text").textContent'), /^(Make the picture and burn it|Burn the check disc)$/);
     started.length = 0;
     await load('skip-' + media, lang);
     await evaluate('document.querySelector("#cal .cal-details").open = true');

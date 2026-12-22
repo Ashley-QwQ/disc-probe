@@ -12,7 +12,8 @@ for (const lang of ['zh','en']) {
   for (const media of ['cd','dvd']) {
     const budget = budgetHTML(media,lang);
     assert.ok(budget.includes(calibrationBudget(media)[lang]));
-    assert.match(budget, lang === 'zh' ? /同批空白盘约 3 张.*第 4 张/ : /3 blanks from one batch.*4 if/);
+    assert.match(budget, media === 'dvd' ? (lang === 'zh' ? /4 张同批空白盘.*只用 2 张/ : /4 blanks from one batch.*you use 2/)
+      : lang === 'zh' ? /同批空白盘约 3 张.*第 4 张/ : /3 blanks from one batch.*4 if/);
     assert.doesNotMatch(budget, /至少 ?[23] 张|at least [23] blanks|<li>|README|分钟|minutes/i);
   }
   assert.match(budgetHTML('dvd',lang), lang === 'zh' ? /约 1 小时/ : /about an hour/);

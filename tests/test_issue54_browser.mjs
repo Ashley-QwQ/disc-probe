@@ -161,6 +161,9 @@ async function photos() {
   return {read,saved,state:refresh()};
 }
 async function burnThenPhoto() {
+  // a measured DVD goes on to the picture; the check disc is asked for on the same page
+  await wait(q('#cal-want-check')+' || '+next('刻检查盘'),'saved page');
+  await ev(q('#cal-want-check')+'?.click()');
   await wait(next('刻检查盘'),'offer the check disc');
   await click('#next');
   await wait(mode('burn')+' && '+q('#burn-speed')+'?.value==="8"','check burn and speed');

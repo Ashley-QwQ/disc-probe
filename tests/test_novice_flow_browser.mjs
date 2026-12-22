@@ -168,13 +168,14 @@ try {
   await click('#next');
   await until(`${sel('#cal h2')}?.textContent === '预设已保存'`, 'measurement saved');
   await capture('06-saved');
-  await check('photo stays pending on the saved measurement', async () => {
+  await check('a saved DVD measurement asks for photos only when needed', async () => {
     assert.equal(await evaluate(`${sel('#cal-ruler .step:last-child')}.dataset.s`), 'next');
-    assert.match(await text('#cal-ruler .step:last-child'), /待拍/);
+    assert.match(await text('#cal-ruler .step:last-child'), /需要时/);
   });
   await check('continue restores the named work and its saved batch', async () => {
-    assert.match(await text('#cal-continue-work'), /用刚标定的这批盘继续做图/);
-    await click('#cal-continue-work');
+    assert.match(await text('#next-text'), /继续做图，刻成品/);
+    assert.match(await text('#cal-want-check'), /刻检查盘/);
+    await click('#next');
     await mode('newplan');
     await until(`${sel('#np-batch')}?.value === ${JSON.stringify(calibration.result.disc.mid)}`, 'saved batch is preselected');
     assert.equal(await evaluate(`${sel('.np-name')}.value`), '我的测量作品');

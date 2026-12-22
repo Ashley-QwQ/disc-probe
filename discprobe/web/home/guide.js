@@ -1,5 +1,5 @@
 import {loadModule} from "./kit/load-module.mjs";
-// The start guide: one sheet with two views. The first shows the three discs a first picture takes and which
+// The start guide: one sheet with two views. The first shows the discs a first picture takes and which
 // of them this computer already has results for; the other is what to check when no picture shows.
 // Opened from the lobby and the settings menu; the second view also from the burn review and error messages.
 // Nothing here starts a job, a burn or a measurement.
@@ -13,14 +13,14 @@ import { explain, showError } from "./kit/errors.mjs";
 const SEEN = "dp-guide-seen";
 const STR = {
   zh: {
-    close: "关闭引导", back: "返回三步引导", offer: "第一次刻图？", open: "看看怎么刻", settingsRow: "新手引导", settingsOpen: "打开引导",
+    close: "关闭引导", back: "返回引导", offer: "第一次刻图？", open: "看看怎么刻", settingsRow: "新手引导", settingsOpen: "打开引导",
     reading: "正在读取进度…", done: "已完成", now: "现在做这一步", trouble: "刻完后看不到图？", why: "什么时候才要再刻一张？",
     look: { label: "关灯后，把手电放在眼睛旁边，照向约一米外的光盘，让盘面稍微倾斜，避开反光，再慢慢转动光盘，直到看见图案。",
       distance: "离眼睛约一米", torch: "手电放在眼睛旁边", glare: "稍微倾斜，避开反光", turn: "慢慢转动光盘" },
     searchH: "查找解决办法", search: "粘贴报错信息，或者写下你遇到的问题。这里只查软件自带的帮助内容，可能找不到答案。", go: "搜索帮助",
   },
   en: {
-    close: "Close guide", back: "Back to the three steps", offer: "New to disc art?", open: "See how it works", settingsRow: "Start guide", settingsOpen: "Open the guide",
+    close: "Close guide", back: "Back to the guide", offer: "New to disc art?", open: "See how it works", settingsRow: "Start guide", settingsOpen: "Open the guide",
     reading: "Reading your progress…", done: "Done", now: "Up next", trouble: "Can’t see the picture after burning?", why: "When do I need another disc?",
     look: { label: "With the lights off, shine a torch from beside your eye onto the shiny side of a disc about a metre away, tilt the disc to avoid glare and slowly turn it until the picture appears.",
       distance: "About 1 m away", torch: "Light by your eye", glare: "Tilt to cut glare", turn: "Turn disc slowly" },
@@ -59,6 +59,8 @@ async function readState() {
   if (view === "steps") paintSteps();
 }
 function paintSteps() {
+  // another kind of disc went in since the sheet was drawn: its steps come in another order
+  if ($(".sg-plan").dataset.disc !== progress.media) { const held = sheet.contains(document.activeElement); renderSteps(); if (held) $("#sg-title").focus(); return; }
   const t = T(), { steps, stop, next } = progress;
   for (const s of steps) {
     const li = $(`[data-step=${s.id}]`), mark = li.querySelector(".sg-mark");
@@ -67,7 +69,8 @@ function paintSteps() {
     mark.textContent = s.done ? t.done : s.now ? t.now : "";
     li.querySelector(".sg-body").textContent = L(s.problem ?? s.body);       // what went wrong replaces what to do first
   }
-  $(".sg-need").textContent = L(firstDisc.need(progress.media));
+  const check = $("[data-act=check]");
+  if (check) check.hidden = !(progress.batch && steps[0].done);
   $(".sg-stop").textContent = stop ? L(stop) : "";
   const go = $("[data-act=go]");
   go.disabled = false; go.textContent = L(next.label); go.dataset.kind = next.kind;
@@ -99,7 +102,8 @@ function build() {
     else if (a === "trouble") { fromSteps = true; show("trouble"); }
     else if (a === "steps") show("steps");
     else if (a === "dis") importPreset(b);
-    else if (a === "go") go(b);
+    else if (a === "go") go(b.dataset.kind, b);
+    else if (a === "check") go("check");
   });
   sheet.addEventListener("submit", searchTrouble);
   addEventListener("dp-lang", () => { if (sheet && !sheet.hidden) render(); paintOffer(); });
@@ -110,14 +114,14 @@ function render() {
   if (view === "steps") renderSteps(); else renderTrouble();
 }
 function renderSteps() {
-  const t = T(), english = api.lang() === "en";
+  const t = T(), english = api.lang() === "en", media = progress?.media ?? discMedia();
   const doc = (href, label) => `<a class="sg-link" href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>`;
-  sheet.innerHTML = `${bar(L(firstDisc.title))}
-  <div class="sg-scroll"><div class="sg-plan">
-    <div class="sg-lead"><p class="sg-why">${esc(L(firstDisc.why))}</p><p class="sg-need">${esc(L(firstDisc.need("dvd")))}</p><p>${esc(L(firstDisc.after))}</p></div>
-    <ol class="sg-discs">${threeDiscs().steps.map((s, i) => `<li data-step="${s.id}">${stepArt[s.id](api.lang())}
-      <div><h3><span class="sg-no" aria-hidden="true">${i + 1}</span>${esc(L(s.title))}<span class="sg-mark"></span></h3>
-      <p class="sg-time">${esc(L(s.time))}</p><p class="sg-body">${esc(L(s.body))}</p></div></li>`).join("")}</ol>
+  sheet.innerHTML = `${bar(L(firstDisc.title(media)))}
+  <div class="sg-scroll"><div class="sg-plan" data-disc="${media}">
+    <div class="sg-lead"><p class="sg-why">${esc(L(firstDisc.why(media)))}</p><p class="sg-need">${esc(L(firstDisc.need(media)))}</p><p>${esc(L(firstDisc.after))}</p></div>
+    <ol class="sg-discs">${threeDiscs({}, media).steps.map((s, i) => `<li data-step="${s.id}">${stepArt[s.id](api.lang())}
+      <div><h3>${s.optional ? "" : `<span class="sg-no" aria-hidden="true">${i + 1}</span>`}${esc(L(s.title))}<span class="sg-mark"></span></h3>
+      <p class="sg-time">${esc(L(s.time))}</p><p class="sg-body">${esc(L(s.body))}</p>${s.optional ? `<button type="button" class="sg-link" data-act="check" hidden>${esc(L(s.go))}</button>` : ""}</div></li>`).join("")}</ol>
     <nav class="sg-more"><button type="button" class="sg-link" data-act="trouble">${esc(t.trouble)}</button>
       ${doc(firstDiscURL(english), firstDiscLabel(english))}${doc(learnURL(english), learnLabel(english))}
       <button type="button" class="sg-link" data-act="dis">${esc(L(disShortcut.button))}</button><span class="sg-miss" role="status"></span></nav>
@@ -183,8 +187,7 @@ async function importPreset(btn) {
   const m = await loadModule("./presetio.js", import.meta.url).catch(() => null);
   if (!m?.open(btn)) $(".sg-miss").textContent = L(disShortcut.missing);
 }
-async function go(button) {
-  const { kind } = button.dataset;
+async function go(kind, button) {
   if (kind === "refresh") { button.disabled = true; readState(); return; }
   const { batch, media } = progress;
   close();

@@ -1142,7 +1142,7 @@ $$
 | 路径 | 自动 CD $L$ | 自动 DVD $L$ | 明确手动 DVD $L$ |
 |---|---|---|---|
 | 原生 `image` → `image_photo_l` → `shifted_u` | 应用 | 应用 | 应用 |
-| `disexport` → `photo_shift(..., dvd_manual=True)` | 按信道帧应用 | 以 `not_cd` 拒绝 | 经 `shifted_u` 应用 |
+| `disexport` → `photo_shift(..., dvd_manual=True)` | 按信道帧应用 | 以 `not_cd` 拒绝；1.0.2 起经 `shifted_u` 应用 | 经 `shifted_u` 应用 |
 | `checkdisc`（DVD、数据 CD、BD） | 不另加 | 不另加 | 不另加 |
 | `rings --geo` | 应用 | 应用 | 应用 |
 
@@ -1406,7 +1406,7 @@ $$
 | 现象 | 代码层原因 / 限制 | 用户可做什么 | 出处 |
 |---|---|---|---|
 | 照片结果存在但 image 不应用 | run/哈希/光驱/reader/刻录/盘号或共识失败，判定带 reason。 | 检查 photo_l.reason 及原证据，为当前确切 run/路径重建证据；不要只复制 L 到其他 run。 | [photo.py · photo_l · L214–264](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/photo.py#L214-L264) |
-| 自动 DVD 照片 L 进入 image 却未进入 DIS | photo_shift 将非 CD 自动通过判定改为 not_cd。 | 自动结果使用原生 image；或明确记录有依据的手动 DVD 值，并在有记录时检查 source.photo_shift。 | [photo.py · photo_shift · L736–741](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/photo.py#L736-L741)<br>[disexport.py · export · L137–179](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/disexport.py#L137-L179) |
+| 自动 DVD 照片 L 进入 image 却未进入 DIS | photo_shift 将非 CD 自动通过判定改为 not_cd。1.0.2 起已修复，DIS 预设会带上这个 L。 | 更新到 1.0.2 后重新导出。旧版本中，自动结果使用原生 image；或明确记录有依据的手动 DVD 值，并在有记录时检查 source.photo_shift。 | [photo.py · photo_shift · L736–741](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/photo.py#L736-L741)<br>[disexport.py · export · L137–179](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/disexport.py#L137-L179) |
 | invalid_saved_photo_L / different_run | 冻结摘要/政策/L 不符，旁车格式损坏，或当前几何绑定改变。 | 旧证据与旧输出一同保留；新分析几何使用新输出名并检查新判定。 | [photo.py · image_photo_l · L762–774](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/photo.py#L762-L774)<br>[photo.py · photo_l · L185–213](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/photo.py#L185-L213) |
 | 照片 L 使原点越出支持螺旋 | u²−vd/pi 非有限或≤0；单位/符号错误或足够大偏移可导致。 | 核查 mm、CD 帧、信道位、介质和证据；实现拒绝而不截断。 | [photo.py · shifted_u · L744–759](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/photo.py#L744-L759) |
 | image 拒绝 CD 音轨拟合 | 数据写入器与 DIS 音轨几何地址原点不同。 | 原生 ISO 选择数据盘几何；音轨拟合走 disexport。 | [__main__.py · _refuse_audio_fit · L505–511](https://github.com/Ashley-QwQ/disc-probe/blob/7f722468044ccbe462acd64a2011c535396a7e6e/discprobe/__main__.py#L505-L511) |

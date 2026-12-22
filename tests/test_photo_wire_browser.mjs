@@ -232,7 +232,7 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
       expectedWalk['phone routes ' + lang] = [true, true];
       for (const media of ['dvd', 'cd']) {
         expectedWalk[media + ' adopted ' + lang] = ['done', lang === 'en' ? 'Done' : '已完成'];
-        for (const label of ['refused', 'no photo']) expectedWalk[media + ' ' + label + ' ' + lang] = ['next', lang === 'en' ? 'Pending' : '待拍'];
+        for (const label of ['refused', 'no photo']) expectedWalk[media + ' ' + label + ' ' + lang] = ['next', media === 'cd' ? (lang === 'en' ? 'Pending' : '待拍') : lang === 'en' ? 'if needed' : '需要时'];
       }
     }
     assert.deepEqual(walkProof, expectedWalk, 'walkthrough regressions in the production page');
@@ -474,9 +474,16 @@ test('photo flow in Chromium: paper, keys, polling, verdicts, upload and fallbac
         await writeFile(join(resolve(process.env.PHOTO_ALIGN_SHOTS),`manual-${width}-${theme}-${lang}.png`),Buffer.from(shot.data,'base64'));
       }
     }
-    // A DVD measurement saved without photos: the check disc is the default next step; "not now" still leaves.
+    // A DVD measurement saved without photos. With a batch to go on with, the picture comes first and the check disc
+    // is one click away; with none, the check disc is the next step and "not now" still leaves.
     const reopen=`document.documentElement.dataset.mode='cal';document.querySelector('#cal').hidden=false;`;
     const savedDvd=reopen+`wire.init({verdict:'good'});Object.assign(wire.state(),{savedPhotoShift:{written:false,reason:'no_photo'},savedPath:'presets/x.json'});wire.phase('saved');`;
+    await run(savedDvd+`Object.assign(wire.state(),{savedBatch:{id:'b',mid:'OTHER'}});wire.phase('saved');`);
+    assert.equal(await run(`return document.querySelector('#next-text').textContent;`),'继续做图，刻成品');
+    assert.equal(await run(`return !!document.querySelector('#cal [data-check-safe]')||!!document.querySelector('#cal-check-later');`),false);
+    await run(`document.querySelector('#cal-want-check').click();`);
+    assert.equal(await run(`return document.querySelector('#next-text').textContent;`),'刻检查盘');
+    assert.ok(await run(`return !!document.querySelector('#cal [data-check-safe]')&&!!document.querySelector('#cal-continue-work');`));
     await run(savedDvd);
     assert.equal(await run(`return document.querySelector('#next-text').textContent;`),'刻检查盘');
     assert.ok((await run(`return document.querySelector('#cal-check-later').textContent;`)).startsWith('先不刻'));

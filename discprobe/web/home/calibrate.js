@@ -224,6 +224,10 @@ function checkDiscOffered() {
   return flow?.realPhase === "saved" && (flow.detected?.media === "dvd" || cdTargetSupported())
     && !flow.photoOnly && !!flow.geo?.path && !savedPhotoConfirmed(flow);
 }
+// A measured DVD goes on to the picture; the check disc is for one that comes out bent. Whoever asked for the
+// check disc (checkDiscForBatch, or the button on the saved page) gets that step instead.
+const pictureFirst = () => checkDiscOffered() && flow.detected?.media === "dvd" && !flow.wantCheck && !flow.checkMaking
+  && !flow.checkError && !!(flow.savedBatch || (returnTo && flow.fromWork));
 // leave the saved page: back to the new-plan form with the new batch in it, else the lobby
 function savedDone() {
   if (returnTo) { leave(); return; }
@@ -364,7 +368,7 @@ export function checkDiscForBatch(homeApi, item, back = null) {
   flow.detected = {media:item.row, mid:item.mid, capacity_sectors:item.capacity_sectors};
   flow.geo = {path:item.geo};
   flow.savedPath = item.preset || item.geo;
-  flow.savedId = item.id; flow.savedBatch = item;
+  flow.savedId = item.id; flow.savedBatch = item; flow.wantCheck = true;
   return open();
 }
 
@@ -1588,7 +1592,7 @@ function realPaint() {
         `<div><dt>${liveText("意思", "Means")}</dt><dd>${esc(measurementRecovery(flow)[api.lang()])}</dd></div>`) +
       `<div><dt>${liveText("对你的图", "For the picture")}</dt><dd>${FOR[zh]}</dd></div>` +
       (recovery.id === "save" && flow.detected.media === "dvd" && !flow.photoResult
-        ? `<div><dt>${liveText("现在", "Now")}</dt><dd class="act">${liveText("保存测量，再刻检查盘拍照", "Save, then burn and photograph a check disc")}</dd></div>` : "") + `</dl></div>`;
+        ? `<div><dt>${liveText("现在", "Now")}</dt><dd class="act">${liveText("保存测量，然后就能刻图", "Save, then burn your picture")}</dd></div>` : "") + `</dl></div>`;
     if (recovery.id === 'skip') html += `<p>${esc(skipRadiiRetry(part.measurement.can_resume)[api.lang()])} ${esc(plannedSkipWords(recovery.bands)[api.lang()])}</p>`;
     if (part?.measurement?.skipped_mm?.length) html += `<p>${esc(skippedRadiiWords(part.measurement.skipped_mm)[api.lang()])}</p>`;
     // the measurement disc's own read-back after it was burned here: a bad sample is said, never hidden
@@ -1648,10 +1652,13 @@ function realPaint() {
     if (flow.photoResult && !flow.savedPhotoShift?.origin?.startsWith('manual-')) html += photoStamp(flow.photoResult, flow.savedPhotoShift || {});
     const later = returnLabel?.() ?? (returnTo ? liveText('回到刚才那一步', 'Back to where you were') : liveText('回到大厅', 'Return to lobby'));
     // issue #54: the way on is the picture with this batch, not "back", which from the library meant the library
-    const onward = !checkDiscOffered() && (flow.savedBatch || (returnTo && flow.fromWork));
+    const onward = pictureFirst() || !checkDiscOffered() && (flow.savedBatch || (returnTo && flow.fromWork));
     button = onward ? liveText('继续做图，刻成品', 'Make the picture and burn it') : later;
+    if (pictureFirst()) html += `<p>${liveText('这批盘可以刻图了。图歪了，再刻检查盘，拍照校正。', 'This batch is ready for your picture. If the picture comes out bent, burn a check disc and photograph it.')}</p>
+      <button type="button" class="pc-text-button" id="cal-want-check">${liveText('刻检查盘', 'Burn the check disc')}</button>`;
     if (onward) html += `<button type="button" class="pc-text-button" id="cal-saved-back">${esc(later)}</button>`;
-    if (checkDiscOffered() && cdTargetSupported()) {
+    if (onward) { /* the way on is the picture */ }
+    else if (checkDiscOffered() && cdTargetSupported()) {
       html += `<p>${liveText(`换一张同批空白盘刻标靶盘，再拍照校正位置。${photoCountAdvice.zh}`,
         `Burn the target on another blank from the same batch. Photograph it to correct alignment. ${photoCountAdvice.en}`)}</p>` +
         (flow.checkError ? note('error', [esc(flow.checkError), '']) : '') +
@@ -1672,7 +1679,7 @@ function realPaint() {
       button = liveText('刻检查盘', 'Burn the check disc');
       if (flow.checkMaking) disabled = true;
     }
-    if (flow.savedBatch && !flow.checkMaking && checkDiscOffered()) html += `<button type="button" class="pc-text-button" id="cal-continue-work">${liveText('用刚标定的这批盘继续做图', 'Continue with this calibrated batch')}</button>`;
+    if (flow.savedBatch && !flow.checkMaking && checkDiscOffered() && !onward) html += `<button type="button" class="pc-text-button" id="cal-continue-work">${liveText('用刚标定的这批盘继续做图', 'Continue with this calibrated batch')}</button>`;
   }
   if (phase === 'starterCheck') {
     title = liveText('刻检查盘', 'Burn the check disc');
@@ -1814,6 +1821,7 @@ function realPaint() {
   });
   $("cal-check-later")?.addEventListener("click", () => savedDone());
   $("cal-saved-back")?.addEventListener("click", () => savedDone());
+  $("cal-want-check")?.addEventListener("click", () => { flow.wantCheck = true; paint(); });
   $("cal-continue-work")?.addEventListener("click", continueWithBatch);
   $("cal-cd-photo")?.addEventListener("click", () => photograph(api, {item:flow.savedBatch ?? flow.item, media:'cd', geo:flow.geo.path, returnTo}));
   $("cal-check-photo")?.addEventListener("click", () => {
@@ -2772,7 +2780,7 @@ function paintRuler() {
       let length = r[lang][1];
       if (r.key === 'disc' && cd) length = liveText(`约 ${cdMeasurementBurnMinutes} 分`, `~${cdMeasurementBurnMinutes} min`);
       if (r.dashed && state === "done") length = liveText("已完成", "Done");
-      if (r.dashed && state === "next" && at >= i) length = liveText("待拍", "Pending");
+      if (r.dashed && state === "next" && at >= i && cd) length = liveText("待拍", "Pending");
       return `<div class="step" data-s="${state}" ${r.dashed ? "data-dashed" : ""} style="flex:${r.min / total}" ${state === "now" ? 'aria-current="step"' : ""}${r.key === "geo" ? ` title="${geometryTimeNote[lang]}"` : ""}>` +
         `<span class="name">${state === "done" ? '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.6L10 3.5"/></svg>' : ""}${r[lang][0]}</span>` +
         `<span class="line"><i style="width:0%"></i></span><span class="len">${length}</span></div>`;
@@ -3163,7 +3171,7 @@ async function realNext() {
       else await photoUI?.page?.use();
     }
     else if (phase === "saved") {
-      if (checkDiscOffered()) { await burnCheckDisc(); return; }
+      if (checkDiscOffered() && !pictureFirst()) { await burnCheckDisc(); return; }
       if (flow.savedBatch || (returnTo && flow.fromWork)) { continueWithBatch(); return; }
       savedDone(); return;
     }

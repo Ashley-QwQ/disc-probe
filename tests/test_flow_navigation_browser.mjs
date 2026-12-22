@@ -94,10 +94,10 @@ try {
     await until('!document.querySelector(".startguide [data-act=go]").disabled');
     assert.deepEqual(await evaluate(`(() => {
       const scroll = document.querySelector('.sg-scroll');
-      return {steps:document.querySelectorAll('.sg-discs > li').length, pictures:document.querySelectorAll('.sg-discs svg').length,
+      return {steps:document.querySelectorAll('.sg-discs > li').length, offered:document.querySelector('.startguide [data-act=check]').getClientRects().length, pictures:document.querySelectorAll('.sg-discs svg').length,
         done:document.querySelectorAll('.sg-discs [data-status=done]').length, fits:scroll.scrollHeight <= scroll.clientHeight,
         small:[...document.querySelectorAll('.startguide :is(h2,h3,p,a,button,span)')].some(n => parseFloat(getComputedStyle(n).fontSize) < 16)};
-    })()`), {steps:3, pictures:4, done:0, fits:true, small:false}, lang);
+    })()`), {steps:3, offered:0, pictures:4, done:0, fits:true, small:false}, lang);
     for (const theme of ['light','dark']) {
       await evaluate(`document.documentElement.dataset.theme = '${theme}'`);
       const fetchLink = (node) => evaluate(`(async () => {
@@ -144,10 +144,12 @@ try {
   await open(home.replace('?mock', ''), '!!document.querySelector("#lobby-guide button")');
   assert.equal(await evaluate('!!document.querySelector("#lobby-guide span")'), false);            // "First time here?" is said once
   await evaluate('document.querySelector("#lobby-guide button").click()');
-  await until('document.querySelector(".startguide [data-act=go]")?.dataset.kind === "check"');
-  assert.deepEqual(await evaluate('[...document.querySelectorAll(".sg-discs > li")].map(li => li.dataset.status)'), ['done','now','']);
+  await until('document.querySelector(".startguide [data-act=go]")?.dataset.kind === "picture"');
+  await until('getComputedStyle(document.querySelector(".startguide")).position === "fixed" && document.querySelector(".startguide [data-act=check]").getClientRects().length === 1');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".sg-discs > li")].map(li => [li.dataset.step, li.dataset.status])'), [['measure','done'],['picture','now'],['check','']]);
+  assert.equal(await evaluate('(() => {const s = document.querySelector(".sg-scroll");return s.scrollHeight <= s.clientHeight;})()'), true);
   await shot('guide-measured');
-  await evaluate('document.querySelector(".startguide [data-act=go]").click()');
+  await evaluate('document.querySelector(".startguide [data-act=check]").click()');
   await until('document.documentElement.dataset.mode==="cal" && /刻检查盘|Burn the check disc/.test(document.getElementById("next-text").textContent)');
   await shot('guide-check-disc');
   const lobbyAgain = 'location.hash==="#/lobby" && !document.documentElement.dataset.mode && !!document.querySelector(".lobby")?.getClientRects().length';

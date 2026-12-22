@@ -257,10 +257,8 @@ export const cdMeasurementBurnMinutes = 11;
 export const geometryTimeNote = pair('轨距不均时，测量会久一些。', 'Uneven track pitch takes longer to measure.');
 export function calibrationBudget(media) {
   if (media === 'bd') return pair('BD 仍在试验中，耗盘和总用时未知。', 'BD is experimental. Disc count and total time are unknown.');
-  return pair('同批空白盘约 3 张，偏差大时用第 4 张。' +
-    (media === 'cd' ? '' : '约 1 小时。'),
-    'Plan for 3 blanks from one batch, or 4 if alignment is far off.' +
-    (media === 'cd' ? '' : ' Set aside about an hour.'));
+  if (media === 'dvd') return pair('备 4 张同批空白盘。顺利的话只用 2 张，约 1 小时。', 'Have 4 blanks from one batch ready. If all goes well you use 2, in about an hour.');
+  return pair('同批空白盘约 3 张，偏差大时用第 4 张。', 'Plan for 3 blanks from one batch, or 4 if alignment is far off.');
 }
 export function budgetHTML(media, lang) {
   return `<section class="cal-budget">${calibrationBudget(media)[lang]}</section>`;
@@ -304,14 +302,19 @@ export function jobFailureText(lines = []) {
 
 // ---------------------------------------------------------------- the start guide (guide.js)
 // What a newcomer has to know before the first disc: why not burn the picture straight away, what to have
-// ready, and what each of the three discs is for. How light makes the picture is in learn/, one link away.
+// ready, and what each disc is for. How light makes the picture is in learn/, one link away.
+// A measured DVD goes straight to the picture; its check disc is for a picture that comes out bent. A CD has an
+// offset that timing cannot see, so its check disc always comes first.
 export const firstDisc = {
-  title: pair('第一次刻图，通常要用三张光盘', 'Your first picture usually takes three discs'),
-  why: pair('同一种盘，每批都有肉眼看不出的差别。直接刻，图会扭得认不出来。先用一张盘测量，再用一张检查图案的位置。偏得多就得再查一次，第四张才刻你的图。', 'Every batch of discs is slightly different, so a picture burned straight away comes out too distorted to recognise. The first disc is for measuring, the second for checking, and the third gets your picture.'),
+  title: media => media === 'dvd' ? pair('第一次刻图，最少用两张光盘', 'Your first picture takes as few as two discs')
+    : pair('第一次刻图，通常要用三张光盘', 'Your first picture usually takes three discs'),
+  why: media => media === 'dvd'
+    ? pair('同一种盘，每批都有肉眼看不出的差别。直接刻，图会扭得认不出来。所以先刻一张盘，让光驱自己测量，不用拍照。下一张就刻你的图。', 'Every batch of discs is slightly different, so a picture burned straight away comes out unrecognisable. The drive measures the first disc by itself, no photos needed. The next one gets your picture.')
+    : pair('同一种盘，每批都有肉眼看不出的差别。直接刻，图会扭得认不出来。先用一张盘测量，再用一张检查图案的位置。偏得多就得再查一次，第四张才刻你的图。', 'Every batch of discs is slightly different, so a picture burned straight away comes out too distorted to recognise. The first disc is for measuring, the second for checking, and the third gets your picture.'),
   need: media => media === 'bd'
     ? pair('用蓝光盘刻图需要蓝光刻录机、手机和同一盒的空白蓝光盘。这项功能还在试验中，需要几张盘还不确定。第一次建议用 DVD。', 'We recommend DVDs for your first picture. Blu-ray support is experimental, so we don’t know how many discs you’ll need. To try it, you’ll need a Blu-ray burner, a phone and blank Blu-ray discs from the same pack.')
     : media === 'cd' ? pair('准备一台能刻录 CD 的光驱、一部手机和同一盒里的四张空白 CD-R。留一张备用。刻过的盘不能擦除。', 'You’ll need a CD burner, a phone and four blank CD-R discs from the same pack. The fourth is a spare.')
-    : pair('准备一台能刻录 DVD 的光驱、一部手机和同一盒里的四张空白 DVD-R 或 DVD+R。留一张备用。刻过的盘不能擦除。', 'You’ll need a DVD burner, a phone and four blank DVD-R or DVD+R discs from the same pack. The fourth is a spare.'),
+    : pair('准备一台能刻录 DVD 的光驱和同一盒里的四张空白 DVD-R 或 DVD+R。顺利的话只用两张。图歪了，才用到另外两张和手机。刻过的盘不能擦除。', 'You’ll need a DVD burner and four blank DVD-R or DVD+R discs from the same pack. Two are enough if all goes well. The rest, and a phone, are for fixing a bent picture.'),
   after: pair('以后用同一批光盘，就能直接刻图，不用再量。', 'After that, discs from the same batch go straight to your picture.')};
 const firstDiscSteps = [
   {id: 'measure', title: pair('测量盘', 'Measurement disc'), time: pair('约 20 到 45 分钟', 'About 20 to 45 minutes'),
@@ -323,19 +326,22 @@ const firstDiscSteps = [
   {id: 'picture', title: pair('你的图', 'Your picture'), time: pair('刻录约 15 分钟', 'About 15 minutes'),
     body: pair('选一张图刻在光盘发亮的那面。平时只能看到彩虹色的反光。关灯，把手电放在眼睛旁照着光盘。慢慢转动光盘，角度对了就能看见图。', 'Burn any picture onto the shiny side. To see it, turn off the lights, shine a torch from beside your eye and turn the disc slowly.'),
     go: pair('选图并刻录', 'Choose a picture to burn')}];
+const bentCheck = {...firstDiscSteps[1], optional: true, title: pair('图歪了？再刻检查盘', 'Picture bent? Check disc'),
+  body: pair('软件会刻一个测试图案。用手机拍两三张照片，传到电脑，软件会算出偏了多少。重新刻图时自动纠正。没拍好就重拍，不用重刻。', 'Burn a test pattern and take two or three phone photos of it. Your next burn is then corrected. If a photo fails, retake it; the disc is still good.')};
+const discSteps = media => media === 'dvd' ? [firstDiscSteps[0], firstDiscSteps[2], bentCheck] : firstDiscSteps;
 // The three discs with what `journey` knows about each: done, now, or a problem in the calibration page's
 // own words. `photographed` is whether the saved batch holds usable photos of a check disc. A disc the program
 // cannot see (an unphotographed check disc, a burned picture) is never marked done.
-export function threeDiscs(state = {}, media, {photographed = false} = {}) {
+export function threeDiscs(state = {}, media = 'dvd', {photographed = false} = {}) {
   const g = journey(state, {media}), row = Object.fromEntries(g.rows.map(r => [r.id, r]));
   const done = id => row[id]?.status === 'done';
   // a usable geometry is enough: it may be imported, or its disc image cleaned up since
   const measured = done('geo'), checked = measured && photographed;
-  // No Blu-ray check disc on the page, so none is asked for.
-  const now = g.offline ? null : !measured ? 'measure' : checked || done('picture') || media === 'bd' ? 'picture' : 'check';
+  // Only a CD has to be checked before its picture.
+  const now = g.offline ? null : !measured ? 'measure' : checked || done('picture') || media !== 'cd' ? 'picture' : 'check';
   const problem = measured ? null : ['timing', 'geo'].map(id => row[id]).find(r => r?.status === 'problem');
   return {
-    steps: firstDiscSteps.map(s => ({...s, now: s.id === now, done: s.id === 'measure' ? measured : s.id === 'check' && checked,
+    steps: discSteps(media).map(s => ({...s, now: s.id === now, done: s.id === 'measure' ? measured : s.id === 'check' && checked,
       problem: s.id === 'measure' && problem ? problem.unknown : null})),
     // what stands in the way before any disc
     stop: g.offline ? pair('软件后台没有响应，暂时读不到进度。请稍后再试。', 'The background service isn’t responding, so the app can’t load your progress. Try again in a moment.') : done('ready') ? null : row.ready.unknown,
@@ -390,7 +396,7 @@ export function journey(state = {}, {media} = {}) {
   add('check', 'unknown', '第 2 张：检查盘', 'Disc 2: check disc',
     pair('这一步程序读不到进度。', 'The program cannot read progress for this step.'),
     cd ? pair('CD 还缺一个沿轨常数，要靠检查盘的照片读出来；没有它，径向线可能扭。', 'A CD still needs an along-track constant, read from photos of the check disc. Without it, radial lines may twist.')
-      : pair('偏了多少，要刻检查盘、拍照才知道。DVD 也可以先做图，但图歪了就没有依据判断原因。', 'How far off it is is not known until you burn a check disc and photograph it. A DVD can go ahead and make the picture, but if it comes out off you will have nothing to tell why.'),
+      : pair('偏了多少，要刻检查盘、拍照才知道。DVD 可以先刻图，图歪了再查。', 'How far off it is is not known until you burn a check disc and photograph it. A DVD can go straight to the picture; check it if the picture comes out bent.'),
     {kind: 'newwork', label: pair('去标定，拍照检查', 'Calibrate and photograph')}, {optional: !cd && !bd, human: true});
   const pic = steps.picture_iso || {};
   add('picture', pic.done ? 'done' : 'todo', '做出第一张成品的文件', 'Make the file for the first picture',
@@ -422,7 +428,7 @@ export const troubleChecks = [
     body: pair('“写入”和“关盘”都成功，只有零星几个坏块，就不用管。', 'If Written and Closed both succeeded and only a few bad blocks are scattered about, the burn is fine.'),
     reburn: pair('写入或关盘失败，或者坏块很多，就要重刻，因为盘上的数据有错。换一张空白盘，再换个刻录速度。', 'Burn again if writing or closing failed, or there are many bad blocks, because the data on the disc is wrong. Use a fresh blank and a different speed.')},
   {id: 'geo', title: pair('看得见图，但线条扭曲或断开？', 'Picture visible, but lines warped or broken?'),
-    body: pair('先核对是不是同一批盘、同一台光驱。都没换过，就给检查盘拍照，让软件校正位置。', 'Check that the batch and the drive are the same as when you measured. If they are, photograph the check disc so the app can correct the position.'),
+    body: pair('先核对是不是同一批盘、同一台光驱。都没换过，就刻一张检查盘，拍照让软件校正位置。', 'Check that the batch and the drive are the same as when you measured. If they are, burn a check disc and photograph it so the app can correct the position.'),
     reburn: pair('拍照校正后还是扭曲，再刻一张网格盘找原因：网格也弯，是测量不准；网格是直的，是原图的问题。', 'Still warped after that? Burn a grid disc to find out why. If the grid bends too, the measurement is off. If it is straight, the problem is in the picture.')},
 ];
 export const troubleNote = pair('先别急着再刻一张，按顺序查这三项。', 'Hold off on burning another disc. Check these three in order.');

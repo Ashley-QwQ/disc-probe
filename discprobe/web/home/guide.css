@@ -32,7 +32,7 @@
 .sg-pic text { fill: var(--ink-2); font: 600 22px var(--font); }
 .sg-pic rect { fill: color-mix(in srgb, var(--copper) 22%, transparent); stroke: var(--copper); }
 
-/* the three discs, top to bottom; the last is the picture, and larger */
+/* the discs, top to bottom; the picture is larger */
 .sg-plan { display: grid; grid-template: "lead discs" 1fr "more discs" auto / minmax(250px, 320px) minmax(0, 1fr); gap: 24px clamp(32px, 4.5vw, 100px); min-height: 100%; }
 .sg-lead { grid-area: lead; display: grid; align-content: start; gap: 16px; padding-top: 16px; }
 .sg-why { font-size: 18px; }
@@ -40,9 +40,9 @@
 .sg-discs li { display: grid; grid-template-columns: clamp(300px, 34vw, 560px) minmax(0, 36em); align-items: center; gap: clamp(24px, 3vw, 44px); }
 .sg-discs .ga { width: 100%; height: clamp(124px, 17.2vh, 210px); }
 .sg-discs .sg-pair .ga { height: clamp(136px, 19vh, 240px); }
-.sg-discs li:last-child .ga { height: clamp(164px, 22.8vh, 290px); }
+.sg-discs [data-step=picture] .ga { height: clamp(164px, 22.8vh, 290px); }
 .sg-discs h3 { display: flex; align-items: baseline; gap: 12px; }
-.sg-discs li:last-child h3 { font-size: 26px; }
+.sg-discs [data-step=picture] h3 { font-size: 26px; }
 .sg-no { font-size: 30px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
 .sg-time { color: var(--ink-2); }
 .sg-mark { margin-left: 4px; font: 600 16px var(--font); color: var(--ink-2); }
@@ -50,6 +50,7 @@
 .sg-discs li[data-status="problem"] .sg-body { color: var(--copper-text); }
 .sg-more { grid-area: more; display: flex; flex-direction: column; align-items: flex-start; }
 .sg-link { display: inline-block; padding: 5px 0; background: none; border: 0; font: 400 16px / 1.6 var(--font); color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+.sg-link[hidden] { display: none; }
 .sg-link:hover:not(:disabled) { color: var(--copper-text); }
 .sg-link:disabled { color: var(--ink-2); text-decoration: none; cursor: default; }
 .sg-miss { color: var(--warn-text); }

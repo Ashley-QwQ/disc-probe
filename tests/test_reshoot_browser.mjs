@@ -211,7 +211,9 @@ async function blankCapacityScenario(reopen) {
     transcript += `Run ${geo.path}: blank ${sectors}, recorded ${disc.sectors}, ${record.capacity_source}\n`;
     await pageHas('!!document.querySelector("#left-input") && !document.getElementById("next").disabled', 'measurement result is ready');
     await js('document.getElementById("next").click()');
-    await pageHas('!!document.querySelector("#cal-check-later")', 'measurement saved');
+    await pageHas('!!document.querySelector("#cal-want-check")', 'measurement saved');
+    await js('document.querySelector("#cal-want-check").click()');
+    await pageHas('!!document.querySelector("#cal-check-later")', 'check disc offered');
     // The random image is no longer needed. Keep only the check-disc image in the Lab.
     rmSync(join(lab, calibration.args.iso));
     await command(lab, 'tray', 1);

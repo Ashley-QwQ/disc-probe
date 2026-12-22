@@ -204,7 +204,7 @@ try {
     check(`15 starter run ${lang}`, (await evaluate('previewRequests')).join(','), /^run-one,starter-one$/);
     await work('mono');
     await until(() => evaluate(`!!${$('.pv-checkdisc h3')}`), 'unchecked status appeared');
-    check(`15 unchecked ${lang}`, await text('.pv-checkdisc h3'), en ? /Burn a check disc first/ : /先刻一张检查盘/);
+    check(`15 unchecked ${lang}`, await text('.pv-checkdisc h3'), en ? /Picture bent\? Burn a check disc/ : /图歪了？刻一张检查盘/);
     check(`13 monochrome ${lang}`, await text(previewRight), en ? /Two tones with dithering for greys/ : /深浅两色，抖动模拟灰度/);
     // the photos' angle correction: offered for this measurement, unticked; ticking it is kept for the burn file
     check(`phi offered ${lang}`, await text('.pv-phi'), en ? /^Use the angle correction from the photos \(optional\)$/ : /^用照片读出的角度修正（可选）$/);
