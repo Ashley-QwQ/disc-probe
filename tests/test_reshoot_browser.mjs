@@ -252,14 +252,15 @@ async function blankCapacityScenario(reopen) {
     assert.equal(exports.at(-1)?.args.sectors, sectors, 'the export uses the measured blank capacity');
     assert.equal(exports.at(-1)?.exit, 0);
     const shift = exports.at(-1).result.photo_shift;
-    // The core accepts the automatic DVD photo evidence for images. DIS export
-    // reports not_cd after that check because its frame adapter is for CD.
-    assert.equal(shift.reason, 'not_cd', JSON.stringify(shift));
+    // An accepted DVD photo offset goes into the preset's inner radius, in mm (CD presets carry channel frames).
+    assert.equal(shift.written, true, JSON.stringify(shift));
+    assert.ok(Number.isFinite(photo.offset_mm) && Math.abs(shift.L_mm - photo.offset_mm) < 1e-9, `${shift.L_mm} / ${photo.offset_mm}`);
+    assert.equal('frames' in shift, false);
     const preset = JSON.parse(readFileSync(join(lab, exports.at(-1).result.path), 'utf8'));
     assert.equal(preset.preset.totalSectors, sectors);
     assert.equal(photo.disc_id, discId, 'the photographs keep the check-disc number');
     assert.deepEqual(await js('window.reshootErrors'), []);
-    transcript += `Saved with ${sectors} sectors. Photo export decision: ${shift.reason}.\n`;
+    transcript += `Saved with ${sectors} sectors. Photo offset in the preset: ${shift.L_mm} mm.\n`;
     console.log(`Blank capacity ${reopen ? 'after reload' : 'on the same page'}: saved ${sectors} sectors after accepting the photos.`);
   } catch (error) {
     transcript += '\n' + error.stack + '\n' + (server?.output() || '');
