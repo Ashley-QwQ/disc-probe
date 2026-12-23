@@ -86,7 +86,7 @@ const flush=async()=>{for(let i=0;i<20;i++) await Promise.resolve();};
   const photo = {verdict:'unsure', status:'too_few_votes'};
   assert.match(photowords.photoReasonWords(photo).zh, /条纹太少/);
   assert.match(photowords.photoReasonWords({...photo, reject_stage:'geometry'}).zh, /没认出圆环/);
-  assert.match(photowords.photoStage({...photo, reject_stage:'geometry'}).why.en, /move back/);
+  assert.match(photowords.photoStage({...photo, reject_stage:'geometry'}).why.en, /flash spot sits near the disc edge/);
   assert.match(photowords.photoStage({...photo, status:'poor_angle_coverage', reject_stage:'visibility'}).why.zh, /四分之一圈/);
   assert.match(photowords.photoStage({...photo, status:'poor_radius_coverage', reject_stage:'visibility'}).why.en, /too dark/);
   assert.match(photowords.photoStage({...photo, reject_stage:'votes'}).why.en, /Too little readable colour/);

@@ -183,3 +183,20 @@ def test_starter_is_an_explicit_read_only_web_action(tmp_path):
     assert burn_gate.batch_problem('RITEKF1', 'RITEKF1') is None
     with pytest.raises(webui.APIError):
         webui.command({**payload, 'media':'cd'}, tmp_path, [{'id':'H:'}])
+
+
+def test_starter_check_disc_carries_the_whole_code_without_an_arrow(tmp_path, monkeypatch):
+    # An arrow at 12 o'clock covered part of the two outer code rings; the code already shows how the disc is turned.
+    from discprobe import checkdisc, imagedisc
+
+    path, _ = setup_check(tmp_path)
+    burned = []
+
+    def write_iso(output, design, *args, **kwargs):
+        burned.append(design)
+        raise ValueError('stop before writing')
+
+    monkeypatch.setattr(imagedisc, 'write_iso', write_iso)
+    with pytest.raises(SystemExit, match='stop before writing'):
+        cli.main(['checkdisc', '--geo', str(path), '--output', str(tmp_path / 'check.iso')])
+    np.testing.assert_array_equal(burned[0], checkdisc.build_design())

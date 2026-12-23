@@ -71,9 +71,10 @@ def build_design() -> np.ndarray:
 
 
 def _pn_target(annulus, textures):
-    """The reader's PN code at the same 20 um cell centres as the recorded trial, inside `annulus`, with the
-    12 o'clock arrow; label 0 and 1 are textures[0] and textures[1], the arrow's MIX texture is appended."""
-    from . import gratingcard, imagedisc, pcal
+    """The reader's PN code at the same 20 um cell centres as the recorded trial, inside `annulus`; label 0 and 1
+    are textures[0] and textures[1]. No 12 o'clock arrow: the code itself tells the reader how the disc is turned,
+    and an arrow would cover part of the two outer code rings."""
+    from . import imagedisc, pcal
 
     target = pcal.design_burn()
     axis = (np.arange(imagedisc.SIZE) + .5) * imagedisc.CELL_MM - imagedisc.HALF_MM
@@ -83,11 +84,7 @@ def _pn_target(annulus, textures):
         x, y = axis[None, :], -axis[row:row + 256, None]
         r = np.hypot(x, y)
         labels[row:row + len(y)] = (target.value(r, np.arctan2(y, x)) > .5) & (r >= lo) & (r <= hi)
-    textures = list(textures)
-    # The CARDB arrow (r=43.51–52.77 mm) fits inside the measured annulus.
-    # Its distinct MIX texture replaces the PN code only inside the arrow.
-    gratingcard.add_arrow(labels, textures, annulus)
-    return target, labels, textures
+    return target, labels, list(textures)
 
 
 def build_cd_design():
@@ -210,7 +207,7 @@ def bd_start_psn(setup, spare):
 
 
 def run_bd(args):
-    """The CD photo target on a Blu-ray: same PN code, rings and arrow, every byte where the LDC puts it."""
+    """The CD photo target on a Blu-ray: same PN code and rings, every byte where the LDC puts it."""
     from . import coverage, guide, image_output, imagedisc, job_io, tiledisc, ui
     from .works_link import check_work, image_completed
 
@@ -358,11 +355,6 @@ def run(args):
     if not trial and (correction := _run_correction(fit, path)):
         extras['correction'], meta['correction'] = correction
     if trial:
-        from PIL import ImageDraw
-        from .pcal_assist import arrow_polygon
-        mask = Image.new('1', design.shape[::-1])
-        ImageDraw.Draw(mask).polygon([(x / .02 + 2999.5, 2999.5 - y / .02) for x, y in arrow_polygon()], fill=1)
-        design[np.asarray(mask)] = 9
         extras['correction'] = starter.correction(document)
         meta.update(starter_check=starter.target(path.resolve(), document, trial_sha), calibration_mid=document['mid'])
     print('Experimental photo check disc; textures chosen for RITEKF1 DVD-R, unverified on other batches.')

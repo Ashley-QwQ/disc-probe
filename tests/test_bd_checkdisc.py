@@ -33,8 +33,13 @@ def test_geometry_from_either_fit():
 def test_target_is_the_cd_target_with_bd_textures():
     target, labels, textures = checkdisc.build_bd_design()
     _, cd_labels, cd_textures = checkdisc.build_cd_design()
-    assert textures[:2] == ['AA', '44'] and textures[2] == cd_textures[2]
-    np.testing.assert_array_equal(labels, cd_labels)        # same annulus, PN code and arrow
+    assert textures == ['AA', '44'] and cd_textures == ['AA', '0D']
+    np.testing.assert_array_equal(labels, cd_labels)        # same annulus and PN code
+    # Nothing but the code: an arrow would cover part of the two outer code rings (a user's photo, 2026-12-22).
+    axis = (np.arange(6000) + .5) * .02 - 60
+    x, y = axis[2700:3300][None, :], -axis[200:900][:, None]          # 12 o'clock, r 42-56 mm
+    r = np.hypot(x, y)
+    np.testing.assert_array_equal(labels[200:900, 2700:3300], target.value(r, np.arctan2(y, x)) > .5)
 
 
 @pytest.mark.parametrize('profile, extra, error', [

@@ -751,8 +751,8 @@ calibration. Choose **Already burned a target disc? Take photos** to use an
 existing target. To generate the same CD target from the command line, run
 `python -m discprobe checkdisc --media cd --geo RUN --output iso/cd-target.iso`.
 The seven PN rings and spokes use the measured span from 26.2 to 57.2 mm.
-The 12 o’clock arrow on the data side follows the recorded trial at radii of
-about 43.5–52.8 mm, within the writable area. The ISO and its `.toc` use Mode 2
+The target has no 12 o’clock arrow, since the code itself shows how the disc is
+turned. The ISO and its `.toc` use Mode 2
 Form 1. After burning, run `photo --media cd --run RUN --photos one.jpg two.jpg
 three.jpg` with the actual `--disc-id`, `--burner`, `--burn-path` and `--burn-mode`.
 

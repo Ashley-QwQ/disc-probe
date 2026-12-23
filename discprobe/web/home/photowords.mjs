@@ -69,8 +69,8 @@ export const photoReasons = {
 };
 const unknownReason = photo => ({act: pair('重拍', 'Retake'),
   why: pair(photo.reason || '读不准这张照片。转一下盘再拍一张。', photo.reason || 'This photo could not be read reliably. Turn the disc and take another.')});
-const ringsRetake = {act: pair('正对一点', 'Face the disc more directly'),
-  why: pair('这张没认出圆环。正对一点、离远一点重拍。', 'The rings could not be found. Face the disc more directly and move back a little, then retake.')};
+const ringsRetake = {act: pair('减少反光', 'Cut the glare'),
+  why: pair('这张没认出圆环。擦净镜头，调暗室内灯，斜一点让闪光点靠近盘边，再重拍。', 'The rings could not be read. Wipe the lens, dim the room, and tilt until the flash spot sits near the disc edge. Then retake.')};
 const angleRetake = {act: pair('转一下盘', 'Turn the disc'),
   why: pair('只有半边清楚。转四分之一圈或换个光照方向再拍。', 'Only one side is clear. Turn the disc a quarter turn or move the light and retake.')};
 const radiusRetake = {act: pair('补内外圈', 'Cover inner and outer rings'),
