@@ -187,7 +187,8 @@ def export(geo_summary: str, total_sectors: int, correction_path: str | None, ou
     if fit["max_angle_diff_deg"] > MAX_EXPORT_DIFF_DEG:
         raise ValueError(f"the preset misses the measured map by {fit['max_angle_diff_deg']:.1f} deg over "
                          f"{r_lo}-{r_hi} mm (outer radius came out {fit['outerRadiusMm']:.3f} mm); "
-                         f"check --sectors and the fit range. No preset written.")
+                         f"check --sectors and the fit range. If they are right, this disc bends more than a DiscImageStudio "
+                         "preset can follow; make the picture in disc-probe instead. No preset written.")
     if fit["full_angle_diff_deg"] > MAX_EXPORT_DIFF_DEG:
         # Outside the fitted range the preset's cubic pitch and the correction (held constant there) part ways.
         way = ("export without --correction, or measure a wider range" if corr else "measure a wider range")

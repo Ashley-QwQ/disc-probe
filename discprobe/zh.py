@@ -1373,8 +1373,8 @@ TEXT = {
         "DiscImageStudio 预设列表里显示的名称（默认是盘型加上“drive-timing calibration”）；蓝光导出不加 --install 时，文件名也按它来取",
     "Timing cannot see the CD along-track constant and none was given, so radial lines may come out twisted. Measure it on a burned disc, then use --along-track-frames.":
         "计时测不到 CD 的沿轨常数，而你也没有提供，所以径向线可能会扭曲。请在刻好的盘上测出它，再用 --along-track-frames。",
-    "the preset misses the measured map by {a} deg over {b}-{c} mm (outer radius came out {d} mm); check --sectors and the fit range. No preset written.":
-        "预设与实测角度差了 {a}°（{b}-{c} mm 范围内，外半径算出来是 {d} mm）；请检查 --sectors 和拟合范围。没有写入预设。",
+    "the preset misses the measured map by {a} deg over {b}-{c} mm (outer radius came out {d} mm); check --sectors and the fit range. If they are right, this disc bends more than a DiscImageStudio preset can follow; make the picture in disc-probe instead. No preset written.":
+        "预设与实测角度差了 {a}°（{b}-{c} mm 范围内，外半径算出来是 {d} mm）；请检查 --sectors 和拟合范围。如果都没错，就是这张盘弯得太厉害，DiscImageStudio 预设跟不上，请直接用 disc-probe 出图。没有写入预设。",
     "CD output already exists: {p}; choose a new filename": "CD 输出文件已存在：{p}；请换一个文件名",
     "CD image needs {a} sectors, got {b}": "CD 镜像需要 {a} 个扇区，实际是 {b}",
     "The disc ends before {a} mm: the image stops at {b} sectors, and the picture's outermost ring is left out.":
