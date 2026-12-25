@@ -33,12 +33,18 @@ if os.environ.get('READ_FAULT_LBA'):
     answers=lab.answers();answers['faults']=[dict(kind='read_error',id='read-back',params=dict(lba=[first,end]))]
     (root/'answers.json').write_text(json.dumps(answers),encoding='utf-8')
 iso=root/'iso/stop.iso';iso.parent.mkdir(exist_ok=True)
-iso.touch()
-if sys.platform=='win32':
+ready_iso=os.environ.get('LAB_ISO')  # a real random-data image, to measure the disc for real
+if ready_iso:
+    os.link(ready_iso,iso)
+else:
+    iso.touch()
+if sys.platform=='win32' and not ready_iso:
     subprocess.run(['fsutil','sparse','setflag',str(iso)],check=True,capture_output=True)
-with iso.open('r+b') as stream:
+with iso.open('rb' if ready_iso else 'r+b') as stream:
     size=524288*2048  # Sparse timing fixture, not a measurement image.
-    if sys.platform=='win32':
+    if ready_iso:
+        pass
+    elif sys.platform=='win32':
         # CRT truncate fills the extension with allocated zeros, even on a sparse file.
         import ctypes
         from ctypes import wintypes
@@ -61,4 +67,4 @@ env=dict(os.environ,TEMP=str(root.parent),TMP=str(root.parent),DISCPROBE_HOME=st
 # The practice process installs Disc Lab's virtual drive provider.
 env.pop("DISC_PROBE_NO_DRIVES", None)
 raise SystemExit(subprocess.call([sys.executable,'-X','utf8','-B','-m','disclab','practice',
-    '--media',media,'--burn-time','0.3','--lab',str(root),'--port',str(port)],cwd=ROOT,env=env))
+    '--media',media,'--burn-time',os.environ.get('LAB_BURN_TIME','0.3'),'--lab',str(root),'--port',str(port)],cwd=ROOT,env=env))

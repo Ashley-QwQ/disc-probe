@@ -22,7 +22,8 @@ export const keepDiscForReview = gate => ['close_failed', 'read_back_failed'].in
 
 // The sampled read-back after a burn, when it did not check out: what happened and what to do, in plain words.
 // Speeds, block counts and LBAs belong under Details; "" when the sample checked out or was skipped.
-export function readBackText(v, lang) {
+// `measurable`: a measurement disc that can be measured around those spots (guidance.measureAround).
+export function readBackText(v, lang, {measurable = false} = {}) {
   if (!v || v.status === 'skipped' || (v.status === 'completed' && !v.differing && !v.unreadable && !v.untested)) return '';
   const total = v.sampled_blocks ?? (v.ok + v.differing + v.unreadable + v.untested);
   const radii = (v.failures || []).map(f => f.radius_mm).filter(Number.isFinite);
@@ -35,6 +36,14 @@ export function readBackText(v, lang) {
       `After burning, ${total} spots were read back and ${v.differing} did not match what was written` +
       `${where ? `, around ${where} from the centre` : ''}. Read this disc again first. If they still differ, ` +
       'burn another disc, at a different speed if you can.');
+  if (v.unreadable && measurable)
+    return pickLanguage(lang,
+      `刻完抽查了 ${total} 处，有 ${v.unreadable} 处读不出来${where ? `（离圆心约 ${where}）` : ''}。其余都对，数据已经写上去了。` +
+      '可以先用这张盘测，测量会绕开读不出的地方；也可以再读一次试试。测不成，再换一张盘、换个刻录速度重刻。',
+      `After burning, ${total} spots were read back and ${v.unreadable} could not be read` +
+      `${where ? `, around ${where} from the centre` : ''}. Everything that was read matched, so the data is on the disc. ` +
+      'You can measure with this disc: measuring goes around the spots that do not read. Or read it again first. ' +
+      'Burn another disc, at a different speed, only if measuring fails.');
   if (v.unreadable)
     return pickLanguage(lang,
       `刻完抽查了 ${total} 处，有 ${v.unreadable} 处读不出来${where ? `（离圆心约 ${where}）` : ''}。读出来的都对，数据已经写上去了，` +

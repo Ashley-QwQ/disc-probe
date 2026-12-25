@@ -13,7 +13,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
 import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, geometryTimeNote, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
-import { plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
+import { measureAround, plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds, isUnread, stoppedEarly, stopWords } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
 import { ringsArgs, ringsHTML } from "./checksafe.mjs";
@@ -1730,10 +1730,12 @@ function realPaint() {
     title=rereadable?liveText('刻录检查未通过','Burn check failed')
       :liveText(flow.cancelledByUser?.phase==='burn'?'刻录已停止':'刻录没有完成',flow.cancelledByUser?.phase==='burn'?'Burn stopped':'Burn did not finish');
     const lang=api.lang(), gate=flow.burnFailureGate;
-    text=(rereadable&&readBackText(flow.burnCheck.verification,lang))||measurementGateText(gate && {...gate,detail:null},lang)||burnStop;
+    const around=rereadable&&measurableBurn();
+    text=(rereadable&&readBackText(flow.burnCheck.verification,lang,{measurable:!!around}))||measurementGateText(gate && {...gate,detail:null},lang)||burnStop;
     html=(keepDiscForReview(flow.burnFailureGate) ? checkMeasurementDisc() : `<p>${liveText(
       '换盘或擦除后，可选这张盘支持的较低刻速。',
       'After swapping or erasing, try a lower speed supported by this disc.')}</p>`);
+    if(around)html=`<button id="real-measure-around" class="placed" type="button">${liveText('先用这张盘测','Measure with this disc')}</button>`+html;
     const reason=flow.burnCheck?.reason || flow.error || (gate && {burnGate:gate});
     if (reason) html += detailHTML(explainBurnFailure(reason,lang,{started:true,readBack:rereadable}),lang);
     html += diagnosticOptions();
@@ -1847,6 +1849,7 @@ function realPaint() {
     }});
   });
   $("real-remeasure")?.addEventListener("click", () => retryMeasurement());
+  $("real-measure-around")?.addEventListener("click", () => measureThisDisc());
   $("real-skip-radii")?.addEventListener("click", () => retryCoverage(reviewAction().bands));
   $("real-resume-radii")?.addEventListener("click", () => retryCoverage());
   $("real-suggested-speed")?.addEventListener("click", e => retryMeasurement(e.target.dataset.speed));
@@ -3049,14 +3052,31 @@ async function retryMeasurement(speed = null) {
 // A measurement disc that was written but whose sample did not read back: read the same sample again
 // (burner.reread). When it reads now the burn counts and measuring goes on; otherwise the card shows this read.
 const rereadableBurn = () => !flow.cancelledByUser && flow.burnCheck?.rereadable === true && !!flow.iso;
+// Only a few spots did not read back: this disc can be measured as it is, going around them.
+const measurableBurn = () => rereadableBurn() && ['dvd', 'cd'].includes(flow.detected?.media) && hasCapability('geo-skip-bands')
+  ? measureAround(flow.burnCheck.verification, flow.blankSectors ? Math.floor(flow.blankSectors * .98) : undefined) : null;
+// The burn is behind us: go on as with a measurement disc that was already in the drive.
+function burnedDiscReady(f) {
+  f.burnFailureGate = null; f.burnInterrupted = false; f.burnStarted = false; f.cancelledByUser = null;
+  f.eraseRequested = false; f.detected = { ...f.detected, blank: false }; f.measureConfirmed = true; f.realPhase = "prepare";
+}
+async function measureThisDisc() {
+  const around = !flow.job && measurableBurn();
+  if (!around) return;
+  flow.error = null; flow.burnCheck = null;
+  burnedDiscReady(flow);
+  try {
+    await realCalibrate(around.bands.length ? {skip_unreadable:true, avoid_mm:around.bands.map(([a, b]) => `${a}-${b}`)} : {});
+    paint();
+  } catch (error) { realError(error); }
+}
 async function rereadDisc() {
   const f = flow, before = f.burnCheck;
   try { await realJob("reread", { iso: f.iso }); }
   catch (error) { if (flow === f && f.burnCheck === before) throw error; }
   if (flow !== f) return;
   if (f.burnCheck?.result !== "completed") { paint(); return; }
-  f.burnFailureGate = null; f.burnInterrupted = false; f.burnStarted = false; f.cancelledByUser = null;
-  f.eraseRequested = false; f.detected = { ...f.detected, blank: false }; f.measureConfirmed = true; f.realPhase = "prepare";
+  burnedDiscReady(f);
   await realNext();
 }
 async function realNext() {

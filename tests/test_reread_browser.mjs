@@ -1,5 +1,6 @@
 // A measurement disc whose check after burning failed is read again and measured, without another burn
-// (incription, 2026-11-28). Real HTTP, real Disc Lab practice and shipped UI; output stays in TEMP.
+// (incription, 2026-11-28). With --around (test_measure_around_browser.mjs) it is measured as it is, going around
+// the unreadable spots; LAB_ISO names a full random-data image to follow that to its result. Real HTTP, real Disc Lab practice and shipped UI; output stays in TEMP.
 import {devToolsPortFile, launchBrowser, removeProfile, selectBrowser, stopBrowser} from './browser.mjs';
 import assert from 'node:assert/strict';
 import {tmpdir} from 'node:os';
@@ -7,6 +8,7 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'n
 import {join, resolve} from 'node:path';
 import {spawn, spawnSync} from 'node:child_process';
 
+const around=process.argv.includes('--around');
 const base=process.env.REREAD_TEST_ROOT??join(tmpdir(),'discprobe-reread');mkdirSync(base,{recursive:true});
 const dir=mkdtempSync(join(base,'browser-')),lab=join(dir,'lab'),shots=join(base,'shots');mkdirSync(shots,{recursive:true});
 const edge=selectBrowser({legacy: ['PASTWORKS_TEST_BROWSER']});
@@ -24,7 +26,7 @@ try{
   const fixture=resolve('tests/burn_cancel_lab_fixture.py');
   // the read-back samples about every 5,500 sectors of this 524,288-sector image: two of them fall in here
   server=spawn(process.env.PYTHON??'python',['-X','utf8','-B',fixture,lab],{windowsHide:true,stdio:['ignore','pipe','pipe'],
-    env:{...process.env,TEMP:base,TMP:base,READ_FAULT_LBA:'200000-210000'}});
+    env:{...process.env,TEMP:base,TMP:base,READ_FAULT_LBA:process.env.READ_FAULT_LBA??'200000-210000'}});
   server.stdout.on('data',b=>output+=b);server.stderr.on('data',b=>output+=b);
   let ready;for(let i=0;i<300&&!ready;i++){try{ready=JSON.parse(readFileSync(join(lab,'ready.json'),'utf8'));}catch{}if(!ready)await delay(100);}assert.ok(ready,output);
   origin=`http://127.0.0.1:${ready.port}`;
@@ -54,6 +56,37 @@ try{
   await check(`/could not be read, around [0-9.–]+ mm from the centre\\. Everything that was read matched/.test(document.querySelector('#cal').textContent)`,'says what happened in plain words');
   for(const theme of ['paper','dark']){await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);await shot('reread-offer-'+theme);}
 
+  await check(`document.querySelector('#real-measure-around')?.textContent==='Measure with this disc'`,'measuring with this disc is offered beside it');
+  await check(`(()=>{const r=document.querySelector('#real-measure-around').getBoundingClientRect();return r.top>0&&r.bottom<=innerHeight})()`,'the offer is on screen without scrolling');
+  if(around){
+    // the same at the smallest window, in Chinese
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+    await click('#lang');
+    await until(`document.querySelector('#real-measure-around')?.textContent==='先用这张盘测'`,'the offer in Chinese');
+    await check(`(()=>{const r=document.querySelector('#real-measure-around').getBoundingClientRect();return r.top>0&&r.bottom<=innerHeight})()`,'the offer is on screen at 1280 by 720');
+    await shot('around-offer-zh-720');
+    await click('#lang');
+    await until(`document.querySelector('#real-measure-around')?.textContent==='Measure with this disc'`,'back to English');
+    const before=(await request('/api/state')).jobs.length;
+    await click('#real-measure-around');
+    let measure;for(let i=0;i<600&&!measure;i++){measure=(await request('/api/state')).jobs.slice(before).find(j=>j.action==='calibrate');if(!measure)await delay(100);}
+    assert.ok(measure,'measuring started: '+JSON.stringify(await evaluate('document.body.innerText.slice(-1500)')));
+    assert.equal((await request('/api/state')).jobs.slice(before).some(j=>j.action==='reread'),false);
+    const job=await request('/api/jobs/'+measure.id),args=job.args||{};
+    assert.ok(!('iso' in args),'measuring does not burn again: '+JSON.stringify(args));
+    assert.equal(args.skip_unreadable,true);assert.ok(args.avoid_mm.length>=1);
+    for(const f of failed.verification.failures)assert.ok(args.avoid_mm.some(b=>{const [a,z]=b.split('-').map(Number);return a<f.radius_mm&&f.radius_mm<z;}),'goes around '+f.radius_mm+' mm: '+JSON.stringify(args.avoid_mm));
+    checks.push('measuring starts without burning, going around the unreadable spots');
+    if(process.env.LAB_ISO){
+      const done=await finished(measure.id);
+      assert.equal(done.exit,0,JSON.stringify(done.events.findLast(e=>e.type==='error')));
+      await until(`document.querySelector('.cal-stamp b')?.textContent==='Usable'`,'the result is usable');
+      await check(`/Skipped radii: /.test(document.querySelector('#cal').textContent)`,'the result says which radii were skipped');
+      await shot('around-result');
+    }else{await request('/api/jobs/'+measure.id+'/cancel',{});await finished(measure.id);}
+    await check(`bcErrors.length===0`,'no browser errors');
+    console.log(JSON.stringify({passed:checks.length,checks,dir,shots},null,2));
+  }else{
   // the spots read now: the burn counts and measuring goes on, with no second burn
   const answers=JSON.parse(readFileSync(join(lab,'answers.json'),'utf8'));answers.faults=[];
   writeFileSync(join(lab,'answers.json'),JSON.stringify(answers));
@@ -82,6 +115,7 @@ try{
   await check(`bcErrors.length===0`,'no browser errors');
   writeFileSync(join(dir,'checks.json'),JSON.stringify(checks,null,2));
   console.log(JSON.stringify({passed:checks.length,dir,shots},null,2));
+  }
 }finally{
   writeFileSync(join(dir,'practice.log'),output);writeFileSync(join(dir,'checks.json'),JSON.stringify(checks,null,2));
   await stopBrowser(browser,socket);

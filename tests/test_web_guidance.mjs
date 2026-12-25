@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {measurementRecovery, calibrationBudget, cdPhoto, afterBurn, budgetHTML, jobFailureText, recoveryAction, recoveryCommands, remeasure, stopReason, skipRadiiBands, skipRadiiLabel} from '../discprobe/web/home/guidance.mjs';
+import {test} from 'node:test';
+import {measureAround, measurementRecovery, calibrationBudget, cdPhoto, afterBurn, budgetHTML, jobFailureText, recoveryAction, recoveryCommands, remeasure, stopReason, skipRadiiBands, skipRadiiLabel} from '../discprobe/web/home/guidance.mjs';
 for (const lang of ['zh','en']) {
   const verdicts = ['good','usable','too_noisy','drive_changed','narrow_span','stopped_early','unknown'];
   for (const verdict of verdicts) {
@@ -123,3 +124,16 @@ assert.equal(jobFailureText(['已停止：读取超时', '诊断包：x.zip', '�
 assert.equal(jobFailureText(['Stopped: no advice follows']), 'Stopped: no advice follows');
 assert.equal(jobFailureText(['first', 'only the last line']), 'only the last line');
 assert.equal(jobFailureText([]), '');
+
+test('a measurement disc with a few unreadable spots can be measured around them; other failures cannot', () => {
+  const spot = (radius_mm, lba) => ({lba, radius_mm, kind:'unreadable'});
+  const check = (failures, more = {}) => ({status:'completed', ok:96 - failures.length, differing:0, unreadable:failures.length, untested:0, failures, ...more});
+  const total = 2252512;
+  assert.deepEqual(measureAround(check([spot(40.1, 960000), spot(52.2, 1800000)]), total), {bands:[[39.5, 40.7], [51.6, 52.8]]});
+  // neighbouring spots share one band; the very start and end need none
+  assert.equal(measureAround(check([spot(40.1, 960000), spot(40.5, 985000)]), total).bands.length, 1);
+  assert.deepEqual(measureAround(check([spot(24.05, 100), spot(57.4, 2252000)]), total), {bands:[]});
+  for (const v of [undefined, check([]), check([spot(40, 960000)], {differing:1}), check([spot(40, 960000)], {untested:3}),
+    check([spot(40, 960000)], {status:'cancelled'}), check([{lba:1}]), check([1, 2, 3, 4, 5, 6].map(i => spot(30 + i * 3, i * 200000)))])
+    assert.equal(measureAround(v, total), null);
+});

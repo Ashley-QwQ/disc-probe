@@ -26,6 +26,19 @@ export function skipRadiiBands({missing_mm = [], span_mm: span, skipped_mm} = {}
   return merged.some(([a, b]) => b - a > 5.1 + 1e-9) ? [] : merged;
 }
 
+// A measurement disc whose check after burning found a few spots that do not read back, and nothing wrong with the
+// rest: it can still be measured, going around those spots (Mistyk, 2026-12-25). null when burning again is right.
+// Spots at the very start or end of the recording need no band: measuring stays inside them, and the core refuses
+// a band that reaches past the recorded area.
+export const MAX_SKIPPED_SPOTS = 5;
+export function measureAround(v, sectors) {
+  if (v?.status !== 'completed' || v.differing || v.untested || !(v.unreadable > 0 && v.unreadable <= MAX_SKIPPED_SPOTS)
+      || !(v.ok > 0) || v.failures?.length !== v.unreadable || !v.failures.every(f => Number.isFinite(f.radius_mm))) return null;
+  const inside = f => sectors > 0 && Number.isFinite(f.lba) ? f.lba > sectors * .02 && f.lba < sectors * .97
+    : f.radius_mm > 24.7 && f.radius_mm < 56.6;
+  return {bands: skipRadiiBands({missing_mm: v.failures.filter(inside).map(f => [f.radius_mm - .05, f.radius_mm + .05])})};
+}
+
 const formatBands = bands => bands.map(([a, b]) => `${a.toFixed(1)}–${b.toFixed(1)} mm`).join(' · ');
 export function skippedRadiiWords(bands) {
   const radii = formatBands(bands);
