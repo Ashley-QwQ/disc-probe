@@ -395,7 +395,7 @@ class TimingProbe:
         elif self.media == "cd" and self.family != "cd":
             raise NoReadableDisc("--media cd was given, but the disc in the drive is not a CD. Leave out --media cd, or put a CD in the drive.")
         elif self.media == "cd" and audio:
-            raise NoReadableDisc("this CD holds music (an audio track), and only data CDs can be measured. Burn the random-data CD from the same batch (python -m discprobe random --media cd) and measure that.")
+            raise NoReadableDisc("this CD is an audio track, and timing only reads data CDs. If DiscImageStudio burned it, skip timing and measure it directly: python -m discprobe geo --media cd. Otherwise burn the random-data CD from the same batch (python -m discprobe random --media cd) and measure that.")
         elif self.media == "cd" and self.read_method == "readcd":
             raise NoReadableDisc("a data CD is measured with ordinary data reads; leave out --read-method readcd.")
         if self.last_lba is None and tracks and tracks[-1]["track"] == 0xAA:

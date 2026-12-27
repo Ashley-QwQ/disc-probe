@@ -768,7 +768,7 @@ python tools/geo_polyfit.py results/geo-H-... --write-correction correction.json
 python -m discprobe image --media cd --geo <summary.json> --correction correction.json --along-track-frames <帧数> --output iso/cd-grid.iso
 ```
 
-定好常数后，这个数也可以传给 `disexport --along-track-frames`，直接导出预设。不传时输出会提醒径向线可能是扭的。CD 预设已经有人实刻过：moodyos 不做精细标定，轮廓和原图一致；FanJZSS 用 `--along-track-frames -100` 导出，和 DIS 精细标定只差约 2 帧。两者都是用户反馈，详情见 [README 的表](../README.md#有实践报告的光驱)。
+定好常数后，这个数也可以传给 `disexport --along-track-frames`，直接导出预设。不传时输出会提醒径向线可能是扭的。CD 预设已经有人实刻过：moodyos 不做精细标定，轮廓和原图一致；FanJZSS 用 `--along-track-frames -100` 导出，和 DIS 精细标定只差约 2 帧；lh321325 的光驱上，数据盘和 DIS 音轨盘两种测法相差约 −109 帧。这些都是用户反馈，详情见 [README 的表](../README.md#有实践报告的光驱)。
 
 **另一条路：直接测 DiscImageStudio 刻的音轨盘。**DiscImageStudio 可以把图刻成一条音轨（CD-DA）。`geo --media cd` 在这种盘上改用 READ CD，每次计时读之前先读远处的一个扇区挤掉缓存（不够时自动加到 2、4 个，再不行才退回数据盘用的 1024 扇区挤缓存）。原点用 DiscImageStudio 自己的：第 k 扇区在刻进去的音轨字节流里结束于第 2352(k+1) 字节。所以测出来的就是这种盘该填的内外半径，`summary.json` 里的 `dis_equivalent` 按盘上的扇区数直接给出，数据盘路径上的 108 帧读尾和 206 帧沿轨道常数都用不到。
 

@@ -716,8 +716,8 @@ TEXT = {
         "到了 {m} 分钟的时间上限（--max-minutes）后停止；读取比预期慢很多",
     "--media cd was given, but the disc in the drive is not a CD. Leave out --media cd, or put a CD in the drive.":
         "指定了 --media cd，但光驱里的不是 CD。去掉 --media cd，或者放一张 CD 进去。",
-    "this CD holds music (an audio track), and only data CDs can be measured. Burn the random-data CD from the same batch (python -m discprobe random --media cd) and measure that.":
-        "这张 CD 是音乐盘（音轨），只能测数据 CD。用同一批盘刻一张随机数据 CD（python -m discprobe random --media cd），测那张。",
+    "this CD is an audio track, and timing only reads data CDs. If DiscImageStudio burned it, skip timing and measure it directly: python -m discprobe geo --media cd. Otherwise burn the random-data CD from the same batch (python -m discprobe random --media cd) and measure that.":
+        "这张 CD 是音轨，timing 只能读数据 CD。如果它是 DiscImageStudio 刻的，跳过 timing，直接测：python -m discprobe geo --media cd。不是的话，用同一批盘刻一张随机数据 CD（python -m discprobe random --media cd），测那张。",
     "a data CD is measured with ordinary data reads; leave out --read-method readcd.":
         "数据 CD 用普通的数据读取来测；去掉 --read-method readcd。",
     "no readable recorded area; burn a test disc first (blank media has nothing to read)":
