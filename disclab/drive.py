@@ -551,6 +551,9 @@ class LabRecorder:
             if interrupted or fail_close:
                 burns[disc]["failure"] = dict(behaviour, intended_sectors=intended_sectors, written_sectors=sectors)
             self.lab.event(state, "burn", disc=disc, drive=self.drive, iso=str(path), sectors=sectors, speed_x=speed)
+            # A laptop drive after growisofs: the tray springs open and only a person can push it back in.
+            if state["drives"][self.drive].get("opens_after_burn"):
+                state["drives"][self.drive]["open"] = True
         # Keep what was written, independent of the ISO file (which may be deleted to save space).
         if truth["family"] == "dvd" and not user_cancelled:
             extract_map(self.lab, disc)

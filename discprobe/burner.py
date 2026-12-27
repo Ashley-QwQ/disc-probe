@@ -23,6 +23,7 @@ import threading
 import time
 
 from . import burn_gate, disc_identity, discid, discstamp, i18n, image_output, mmc, ui
+from .scsi import DATA_NONE
 
 
 class BurnError(ValueError):
@@ -520,6 +521,77 @@ def sample_lbas(sectors, samples=96):
     return [16 * (i * (blocks - 1) // max(1, count - 1)) for i in range(count)]
 
 
+TRAY_SETTLE_S = 10      # a drive that pulls its tray in by itself needs no one
+TRAY_WAIT_S = 600       # for the person to come back and push it in
+LOADING_WAIT_S = 120
+_wait_clock, _wait_sleep = time.monotonic, time.sleep
+TRAY_WORDS = {
+    "open": "The tray is open. Push the tray back in with the disc in it; the check goes on by itself.",
+    "empty": "The drive finds no disc. Seat the disc and close the tray; the check goes on by itself.",
+}
+
+
+@locked_drive("verify")
+def wait_for_disc(drive, cancel, *, device_factory=None, clock=None, sleep=None, record=None):
+    """Wait, read-only, until the drive has its disc again after a write. None: go on and read.
+
+    growisofs and IMAPI open the tray when they finish, and a laptop or slim drive cannot pull it back in: every
+    read then fails although the disc is fine (Mistyk, 2026-12-26). 'open' or 'empty': no disc came back in time,
+    or the wait was stopped. Any other answer is left to the reads themselves."""
+    clock, sleep = clock or _wait_clock, sleep or _wait_sleep
+    if device_factory is None:
+        from .device import Device
+        device_factory = Device
+    started = clock()
+    asked = loading = None
+    def ended(how):
+        if asked and record is not None:
+            record("tray_wait", ended=how, waited_s=round(clock() - started, 1))
+    try:
+        with device_factory(drive) as dev:
+            while True:
+                answer = dev.execute(mmc.test_unit_ready(), 0, DATA_NONE)
+                state = mmc.tray_state(answer.sense, answer.ok)
+                now = clock()
+                if state in ("ready", "unknown"):
+                    if asked:
+                        ui.event("tray", state=state)
+                    ended(state)
+                    return None
+                if state in TRAY_WORDS:
+                    loading = None
+                    if state != asked and now - started >= TRAY_SETTLE_S:
+                        asked = state
+                        ui.event("tray", state=state)
+                        print(i18n.tr(TRAY_WORDS[state]), flush=True)
+                    if cancel.is_set() or now - started >= TRAY_WAIT_S:
+                        ended("cancelled" if cancel.is_set() else "timeout")
+                        return state
+                else:                                        # loading, or the drive announcing a new disc
+                    if asked and asked != "loading":
+                        asked = "loading"
+                        ui.event("tray", state="loading")
+                    loading = now if loading is None else loading
+                    if cancel.is_set() or now - loading >= LOADING_WAIT_S:
+                        ended(state)
+                        return None
+                sleep(.5)
+    except (OSError, ValueError):            # the read-back opens the drive itself and says what is wrong
+        return None
+
+
+def not_read_back(lbas, state, cancelled=False):
+    """The read-back of a disc that never came back into the drive: nothing was tested, nothing failed."""
+    return dict(status="cancelled" if cancelled else "unavailable", sampled_blocks=len(lbas), ok=0, differing=0,
+                unreadable=0, failures=[], radius_model="nominal", untested=len(lbas), not_ready=state,
+                error=mmc.TRAY_OPEN if state == "open" else mmc.NO_DISC)
+
+
+def verification_lbas(source, sectors):
+    lbas = sample_lbas(sectors)
+    return sorted(set(lbas) | source.verification_lbas()) if isinstance(source, discid.PatchImage) else lbas
+
+
 @locked_drive("verify")
 def verify_image(drive, image, media, cancel, *, device_factory=None, start_lba=0):
     """Compare user bytes via allowlisted READ(10), without application retries."""
@@ -529,9 +601,7 @@ def verify_image(drive, image, media, cancel, *, device_factory=None, start_lba=
         from .device import Device
         device_factory = Device
     sectors = image.stat().st_size // 2048
-    lbas = sample_lbas(sectors)
-    if isinstance(image, discid.PatchImage):
-        lbas = sorted(set(lbas) | image.verification_lbas())
+    lbas = verification_lbas(image, sectors)
     summary = dict(status="completed", sampled_blocks=len(lbas), ok=0, differing=0,
                    unreadable=0, failures=[], radius_model="nominal", untested=0)
     def failure(lba, kind, error):
@@ -549,6 +619,11 @@ def verify_image(drive, image, media, cancel, *, device_factory=None, start_lba=
                 expected = source.read(count * 2048)
                 try:
                     response = dev.execute(mmc.read10(start_lba + lba, count), data_len=count * 2048, timeout_s=10)
+                    state = "ready" if response.ok else mmc.tray_state(response.sense, False)
+                    if state in TRAY_WORDS:                  # the disc is out, not unreadable
+                        summary.update(status="unavailable", error=mmc.not_ready(response.sense), not_ready=state,
+                                       untested=len(lbas) - index)
+                        break
                     if not response.ok:
                         raise OSError(f"status {response.status}; sense {response.sense}")
                     if len(response.data) != len(expected):
@@ -807,12 +882,15 @@ def _reread_locked(drive, image, media, *, cancel, verifier):
     print("Reading the same sample from this disc again; drive retries may take time...", flush=True)
     ui.event("verify_progress", fraction=0, lba=None)
     start = dict(start_lba=last.get("first_lba") or 0) if last.get("append") else {}
+    cancel = cancel or threading.Event()
+    _, record = _burn_log(drive, image, media)
     try:
-        verification = (verifier or verify_image)(drive, source, media, cancel or threading.Event(), **start)
+        away = None if verifier else wait_for_disc(drive, cancel, record=record)
+        verification = (not_read_back(verification_lbas(source, source.stat().st_size // 2048), away, cancel.is_set())
+                        if away else (verifier or verify_image)(drive, source, media, cancel, **start))
     except OSError as exc:
         raise BurnError(f"Could not read the disc: {exc}") from exc
     _verification_lines(verification)
-    _, record = _burn_log(drive, image, media)
     kept = {key: last[key] for key in ("requested_speed_x", "selected_speed_x", "actual_speed_x", "elapsed_s",
                                        "keep_open", "append", "first_lba", "disc_state", "stamp") if key in last}
     if identity:
@@ -826,7 +904,8 @@ def _reread_locked(drive, image, media, *, cancel, verifier):
     reason = ("Read-back failed again: "
               f"{verification.get('differing', 0)} differing / {verification.get('unreadable', 0)} unreadable / "
               f"{verification.get('untested', 0)} untested blocks ({verification['status']}). "
-              "Burn another disc, at a different speed if you can.")
+              + (verification["error"] if verification.get("not_ready") else
+                 "Burn another disc, at a different speed if you can."))
     record("burn_result", result="failed", reason=reason, reread_of=last.get("time"), verification=verification,
            verified=False, rereadable=True, pending_provenance=last["pending_provenance"], log_path=str(log), **kept)
     raise BurnError(reason, gate=burn_gate.write_problem(reason, read_back=True))
@@ -1009,7 +1088,10 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
           f"{str(actual) + 'x' if actual else 'speed not reported'}.", flush=True)
     verification = dict(status="skipped")
     from .recorded import burn_state
+    away = None if no_verify or verifier else wait_for_disc(drive, cancel, record=record)
     try:
+        if away:
+            raise OSError(mmc.TRAY_OPEN if away == "open" else mmc.NO_DISC)
         state = (state_checker or burn_state)(drive, size // 2048, keep_open=keep_open,
                                              start_lba=expect_start or 0)
     except (OSError, ValueError) as exc:
@@ -1027,12 +1109,11 @@ def _burn_locked(drive, image, *, media, speed, recorder, cancel, no_verify, ver
                   "Reading back up to 96 evenly spaced 16-sector blocks; drive retries may take time...", flush=True)
         ui.event("verify_progress", fraction=0, lba=None)
         try:
-            verification = (verifier or verify_image)(drive, source, media, cancel,
-                **(dict(start_lba=expect_start) if append else {}))
+            verification = (not_read_back(verification_lbas(source, size // 2048), away, cancel.is_set())
+                if away else (verifier or verify_image)(drive, source, media, cancel,
+                **(dict(start_lba=expect_start) if append else {})))
         except OSError as exc:
-            expected_lbas = set(sample_lbas(size // 2048))
-            if isinstance(source, discid.PatchImage):
-                expected_lbas.update(source.verification_lbas())
+            expected_lbas = verification_lbas(source, size // 2048)
             verification = dict(status="unavailable", sampled_blocks=len(expected_lbas),
                                 ok=0, differing=0, unreadable=0, failures=[],
                                 untested=len(expected_lbas), error=str(exc))

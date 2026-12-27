@@ -27,6 +27,17 @@ export function readBackText(v, lang, {measurable = false} = {}) {
   if (!v || v.status === 'skipped' || (v.status === 'completed' && !v.differing && !v.unreadable && !v.untested)) return '';
   const total = v.sampled_blocks ?? (v.ok + v.differing + v.unreadable + v.untested);
   const radii = (v.failures || []).map(f => f.radius_mm).filter(Number.isFinite);
+  if (v.not_ready)
+    return pickLanguage(lang,
+      '盘已经刻完，但检查时盘不在光驱里。盘留在托盘上，把托盘推到底，等灯不闪了，再读一次这张盘。',
+      'The disc is written, but it was not in the drive for the check. Push the tray all the way in with the disc on it, ' +
+      'wait for the light to stop flashing, then read this disc again.');
+  if (v.unreadable && v.unreadable === total)
+    return pickLanguage(lang,
+      `刻完抽查了 ${total} 处，一处都读不出来。先看托盘有没有关好，等灯不闪了，再读一次这张盘。` +
+      '还是全读不出，就换一张盘、换个刻录速度重刻。',
+      `After burning, none of the ${total} spots checked could be read. Make sure the tray is closed, wait for the light ` +
+      'to stop flashing, then read this disc again. If still nothing reads, burn another disc at a different speed.');
   const near = Math.min(...radii), far = Math.max(...radii), mm = r => r.toFixed(1);
   const where = !radii.length ? '' : mm(near) === mm(far) ? `${mm(near)} mm` : `${mm(near)}–${mm(far)} mm`;
   if (v.differing)
@@ -56,6 +67,18 @@ export function readBackText(v, lang, {measurable = false} = {}) {
     `刻完的抽查没有做完：${total} 处里有 ${v.untested || total} 处没读到。先重新读一次这张盘，再决定要不要重刻。`,
     `The check after burning did not finish: ${v.untested || total} of ${total} spots were not read. ` +
     'Re-read this disc before deciding whether to burn another.');
+}
+
+// The drive opened its tray after the write (laptop drives cannot pull it back in): what to do, while the core waits.
+export function trayWords(state, lang) {
+  if (state === 'loading') return {title: pickLanguage(lang, '正在读入这张盘', 'Loading the disc'),
+    text: pickLanguage(lang, '读入后自动抽查。', 'A spot check follows automatically.')};
+  return state === 'empty'
+    ? {title: pickLanguage(lang, '光驱没认到盘', 'The drive finds no disc'),
+      text: pickLanguage(lang, '把盘放正，关上托盘，会自动接着检查。', 'Seat the disc and close the tray. The check goes on by itself.')}
+    : {title: pickLanguage(lang, '把托盘推回去', 'Push the tray back in'),
+      text: pickLanguage(lang, '已经刻完了。盘留在托盘上，推到底，会自动接着检查。',
+        'The write is done. Leave the disc on the tray and push it all the way in. The check goes on by itself.')};
 }
 
 export function discText(disc, lang) {

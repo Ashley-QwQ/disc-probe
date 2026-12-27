@@ -280,6 +280,12 @@ A catalogue entry's `calibration_issue` also carries `completion_status` and
 `correction_validation` when the newest measurement's angle correction did not
 pass, so a GUI can name that reason beside the measurement still in use.
 
+After a write, a burn, calibrate or reread job may now send `tray` events (added in API 1.19)
+with `state` `open`, `empty`, `loading`, `ready` or `unknown` while it waits for
+the disc to come back into the drive; it then goes on to `verify_progress`. A
+`verification` that never got the disc back has status `unavailable` (or
+`cancelled`), every spot under `untested` and `not_ready` `open` or `empty`.
+
 Proposed policy: retain working adapters for the previous MAJOR for at least
 six months after the new major's first stable release. Publish its retirement
 date with that release. List only majors with actual working adapters in

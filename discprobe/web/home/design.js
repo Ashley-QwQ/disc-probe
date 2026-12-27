@@ -3633,6 +3633,9 @@ function realBurn(plan, iso, drive, onProgress, { speed, erase=false, confirmed 
       es.addEventListener("burn_speed", (e) => {
         const d = mine(e); if (d) onProgress({ speedReport: d });
       });
+      es.addEventListener("tray", (e) => {
+        const d = mine(e); if (d) onProgress({ tray: d.state });
+      });
       es.addEventListener("verify_progress", (e) => {
         const d = mine(e); if (d) onProgress({ verifying: true });
       });

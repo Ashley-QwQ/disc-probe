@@ -2,7 +2,7 @@ import {loadModule} from "./kit/load-module.mjs";
 import {errorToast, showError, showNotice} from './kit/errors.mjs';
 import { nextConfirm } from "./kit/nextconfirm.js";
 import { expandBurnStop, closeBurnStop, stopWords, interruptedBurn } from './burn-stop.js';
-import { checkingText, discText, explainBurnFailure, gateText, keepDiscForReview, otherBatchConsent, readBackText } from './burn-preflight.js';
+import { checkingText, discText, explainBurnFailure, gateText, keepDiscForReview, otherBatchConsent, readBackText, trayWords } from './burn-preflight.js';
 import { hasCapability } from './handshake.mjs';
 import { cleanupWords } from './iso-recipes.mjs';
 import { photoCountAdvice, savedBurnWords } from './photowords.mjs';
@@ -198,7 +198,8 @@ function paint() {
   if(ctx.preflight&&ready)q('[data-a="recheck"]').hidden=!!ctx.checking;
   if(reviewDisc&&ctx.recheck){q('[data-a="retry"]').hidden=true;q('[data-a="recheck"]').hidden=false;}
   // written, but the sample after it did not read back: the same disc can be read again (burner.reread)
-  q('[data-a="reread"]').hidden=!(status==='failed'&&task?.burnResult?.rereadable===true&&ctx.drive?.id&&ctx.iso?.path);
+  const checkStopped=status==='cancelled'&&task?.cancelPhase==='read-back';   // the write itself went through
+  q('[data-a="reread"]').hidden=!((status==='failed'||checkStopped)&&task?.burnResult?.rereadable===true&&ctx.drive?.id&&ctx.iso?.path);
   q('[data-a="reread"]').textContent=lang==='en'?'Read this disc again':'再读一次这张盘';
   q('.burn-timing').hidden=!active;const times=q('.burn-timing').children;times[0].textContent=`${t.elapsed} ${time(task?.elapsed)}`;times[1].textContent=`${t.remaining} ${time(task?.remaining)}`;
   const key=ctx.otherOnly?'otherOnly':!hasInput?((swapping||ctx.needSwap)?'swapping':'missing'):status==='success'?'done':status==='ready'?'ready':status==='burning'?'writing':status;
@@ -209,12 +210,18 @@ function paint() {
   if(active&&task?.erasing){q('.burn-result h2').textContent=api.lang()==='en'?'Erasing the disc':'正在擦除光盘';q('.burn-result p').textContent=api.lang()==='en'?'The disc contents are being cleared. Keep the drive connected. Stopping waits for the drive to finish; inspect and erase again before burning.':'正在清掉盘上的内容，请保持光驱连接。停止后需等待光驱收尾，重新检测并擦除后才能刻录。';}
   if(active&&task?.verifying)q('.burn-result p').textContent=task.rereading?(api.lang()==='en'?'Rechecking the same spots. This may take a moment…':'正在复查同一批位置，请稍候…')
     :api.lang()==='en'?'Write complete. Checking samples on the disc…':'写入完成，正在抽查盘上数据…';
-  if(active&&task?.verifying){
+  const trayWait=active&&task?.tray?trayWords(task.tray,lang):null;
+  if(trayWait){q('.burn-result h2').textContent=trayWait.title;q('.burn-result p').textContent=trayWait.text;}
+  if(active&&(task?.verifying||task?.tray)){
     q('[data-a="cancel"]').textContent=api.lang()==='en'?'Stop read-back':'停止回读';
   }
   if(status==='cancelled'&&task?.userStopped&&task.cancelPhase==='erase')q('.burn-result p').textContent=api.lang()==='en'?'Erasing stopped. Disc state is uncertain; inspect and erase again before burning.':'擦除已停止，盘的状态未知。重新检测并擦除后才能刻录。';
-  else if(status==='cancelled'&&task?.userStopped&&!task.verifying)
+  else if(status==='cancelled'&&task?.userStopped&&!task.verifying&&!task.tray)
     q('.burn-result p').textContent=interruptedBurn({rewritable:ctx.drive?.rewritable,cancelledByUser:{phase:'burn',fraction:task.progress}},api.lang());
+  if(checkStopped){
+    q('.burn-result h2').textContent=lang==='en'?'Check stopped':'检查已停止';
+    q('.burn-result p').textContent=readBackText(task.burnResult?.verification,lang);
+  }
   const report=task?.burnResult||task?.speedReport;
   const numbers=q('.burn-numbers');numbers.hidden=true;
   if(report){
@@ -230,7 +237,7 @@ function paint() {
       else {
         // what happened and what to do comes first, in plain words; speeds, block counts and places under Details
         const plain=readBackText(v,api.lang());
-        if(plain)q('.burn-result h2').textContent=en?'Burn check failed':'刻录检查未通过';
+        if(plain)q('.burn-result h2').textContent=v.not_ready?(en?'Check not finished':'还没检查完'):en?'Burn check failed':'刻录检查未通过';
         if (plain) showNotice(q('.burn-result p'), failure ? {...failure, text:plain} : plain, lang);
         else if (!failure) q('.burn-result p').textContent='';
         numbers.hidden=!plain;
@@ -239,7 +246,7 @@ function paint() {
           (en?'Only a sample was checked, not the whole disc. ':'只抽查了一部分，不是整盘验证。')+
           (v.failures||[]).map(f=>`LBA ${f.lba} (~${f.radius_mm.toFixed(2)} mm, ${en?'nominal':'标称'})`).join('; ');
       }
-    }else if(active)q('.burn-result p').textContent+=' '+speedNote;
+    }else if(active&&!trayWait)q('.burn-result p').textContent+=' '+speedNote;
   }
   // four separate answers once the write is done: written, closed, read back, looks right (never one "done")
   let checks=q('.burn-checks');if(!checks){checks=el('dl','burn-checks');q('.burn-result').after(checks);}
@@ -283,6 +290,7 @@ function paint() {
     lang:api.lang(), label:t.hold, done:beginBurn});
   if(ready&&blocked)W.next.hidden=true;
 }
+const trayAway=state=>['open','empty','loading'].includes(state)?state:null;
 // the drive scene: the home page's drive flipped, a disc that drops in, the cutaway while it burns
 function sceneOf(){return scene??={cut:cutaway(api,{mirrored:false,textLeft:()=>W.q('.burn-panel').getBoundingClientRect().left}),fly:flyer(api,{mirrored:false})};}
 function waitForDisc(){api.setTray(true,false,undefined,true);setTimeout(()=>{if(visible&&!task)sceneOf().fly.hover(ctx.item?.name||'');},900);}
@@ -372,6 +380,7 @@ async function beginBurn() {
       }
       if(p.burnResult)current.burnResult=p.burnResult;
       if(p.speedReport)current.speedReport=p.speedReport;
+      if(p.tray!==undefined){current.tray=trayAway(p.tray);closeStop();}
       if(p.verifying&&!current.verifying){current.verifying=true;closeStop();sfx.step(1);}
       if(Number.isFinite(p.progress))current.progress=Math.max(current.progress,Math.min(1,p.progress));
       current.elapsed=p.elapsed;current.remaining=p.remaining;
@@ -482,12 +491,12 @@ async function action(a) {
     const current=task;
     const stop=async()=>{
       if(task!==current||current.status!=='burning'||current.stopping)return;
-      current.cancelPhase=current.erasing?'erase':current.verifying?'read-back':'burn';current.stopping=true;paint();
+      current.cancelPhase=current.erasing?'erase':current.verifying||current.tray?'read-back':'burn';current.stopping=true;paint();
       try{await current.handle.cancel();current.userStopped=true;}
       catch(error){current.stopping=false;toast(explainBurnFailure(error,api.lang(),{started:true}));}paint();
     };
-    if(current.verifying||current.erasing)await stop();
-    else expandBurnStop(W.q('[data-a="cancel"]'),{lang:api.lang(),rewritable:!!ctx.drive?.rewritable,valid:()=>task===current&&current.status==='burning'&&!current.verifying&&!current.stopping,done:stop});
+    if(current.verifying||current.tray||current.erasing)await stop();
+    else expandBurnStop(W.q('[data-a="cancel"]'),{lang:api.lang(),rewritable:!!ctx.drive?.rewritable,valid:()=>task===current&&current.status==='burning'&&!current.verifying&&!current.tray&&!current.stopping,done:stop});
   }
   if(ctx.preflight&&(a==='recheck'||a==='retry')){
     task=null;ctx.drive.eraseRequired=false;closeStop();await recheckBurn();return;
@@ -497,14 +506,15 @@ async function action(a) {
   if(a==='recheck'){task=null;W.consent.checked=false;ctx.driveProblem='';words();
     if(ctx.recheck){try{swapping={};ctx.driveProblem=ctx.swapWords?.checking||'';paint();await ctx.recheck();}catch(e){ctx.driveProblem=explainBurnFailure(e,api.lang());}finally{swapping=null;}
       if(!visible)return;fillSpeeds();words();if(ctx.needSwap)swapFlow();}else waitForDisc();}
-  if(a==='reread'&&task?.status==='failed'&&task.burnResult?.rereadable){
-    const current={...task,status:'burning',verifying:true,rereading:true,stopping:false,userStopped:false,progress:0,error:null,errorInfo:null};
+  if(a==='reread'&&['failed','cancelled'].includes(task?.status)&&task.burnResult?.rereadable){
+    const current={...task,status:'burning',verifying:true,rereading:true,tray:null,stopping:false,userStopped:false,cancelPhase:null,progress:0,error:null,errorInfo:null};
     task=current;closeStop();paint();
     let result,reason;
     current.handle={cancel(){return current.jobId?api.backend.cancel(current.jobId):undefined;}};
     try{
       await api.backend.job({action:'reread',drive:ctx.drive.id,media:ctx.media||'dvd',args:{iso:ctx.iso.path}},e=>{
         if(e.type==='started')current.jobId=e.job;
+        if(e.type==='tray'&&task===current){current.tray=trayAway(e.state);paint();}
         if(e.type==='burn_result')result=e;
         if(e.type==='error')reason=e.message;
       });

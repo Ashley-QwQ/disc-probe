@@ -32,6 +32,9 @@ if os.environ.get('READ_FAULT_LBA'):
     first,end=(int(v) for v in os.environ['READ_FAULT_LBA'].split('-'))
     answers=lab.answers();answers['faults']=[dict(kind='read_error',id='read-back',params=dict(lba=[first,end]))]
     (root/'answers.json').write_text(json.dumps(answers),encoding='utf-8')
+if os.environ.get('LAB_OPENS_AFTER_BURN'):  # a laptop drive: the tray stays out until the test closes it
+    with lab.locked_state() as state:
+        state['drives']['X:']['opens_after_burn']=True
 iso=root/'iso/stop.iso';iso.parent.mkdir(exist_ok=True)
 ready_iso=os.environ.get('LAB_ISO')  # a real random-data image, to measure the disc for real
 if ready_iso:

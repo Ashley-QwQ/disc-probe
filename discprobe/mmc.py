@@ -133,6 +133,18 @@ def not_ready(sense) -> str | None:
     return LOADING if text.startswith("2/04/") else None
 
 
+def tray_state(sense, ok: bool) -> str:
+    """What TEST UNIT READY says about the tray: ready, open, empty (closed, no disc), loading, changed."""
+    if ok:
+        return "ready"
+    text = str(sense or "")
+    if text.startswith("2/3A/"):
+        return "open" if text[5:] == "02" else "empty"
+    if text.startswith("6/28/"):
+        return "changed"
+    return "loading" if text.startswith("2/04/") else "unknown"
+
+
 def disc_gone(sense) -> str | None:
     """Why a run can't go on after this answer to a read: the disc left or was changed. Seen on a GH70N: 2/3A/02."""
     text = str(sense or "")

@@ -8,7 +8,7 @@ import re
 
 from .version import __version__
 
-API_VERSION = "1.18"
+API_VERSION = "1.19"
 SUPPORTED_OLDER_API_MAJORS = ()  # No earlier public API major exists yet.
 CAPABILITIES = (
     "state", "drives-info", "jobs-events", "timing", "geo", "image-design",

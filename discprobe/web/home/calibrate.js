@@ -3,7 +3,7 @@ import {detailHTML, errorHTML, explain, showError, showNotice} from './kit/error
 import { isActionEnter } from "./kit/shared.js";
 import { expandBurnStop, closeBurnStop, paintStopButton, shortDiscWords, interruptedBurn } from './burn-stop.js';
 import { calibratedBatch, discDisplayKind, discProfileKind, localDay, sameMaker } from "./batches.mjs";
-import { checkBurn, confirmBurn, checkingText, discText, explainBurnFailure, keepDiscForReview, measurementGateText, readBackText, recheckText } from './burn-preflight.js';
+import { checkBurn, confirmBurn, checkingText, discText, explainBurnFailure, keepDiscForReview, measurementGateText, readBackText, recheckText, trayWords } from './burn-preflight.js';
 import { nextConfirm } from "./kit/nextconfirm.js";
 import { ringButton } from "./kit/ringbutton.js";
 import { flipNumber, flipValue } from "./kit/flipnum.js";
@@ -847,17 +847,17 @@ export const hasJob = () => !!flow?.job;
 function burnPart() {
   const job = flow?.job;
   if (!job || flow.realPhase !== 'burning') return null;
-  return job.verifying ? 'verify' : (job.p ?? 0) >= 0.999 ? 'finish' : 'write';
+  return job.tray ? 'tray' : job.verifying ? 'verify' : (job.p ?? 0) >= 0.999 ? 'finish' : 'write';
 }
-const burnPartWords = part => part === 'verify' ? liveText('抽查回读', 'Checking the burn')
+const burnPartWords = part => part === 'tray' ? trayWords(flow.job.tray, api.lang()).title : part === 'verify' ? liveText('抽查回读', 'Checking the burn')
   : part === 'finish' ? liveText('封盘', 'Finishing the disc') : null;
 function isWriting(job) {
-  return api.backend.mock ? job.kind === "burn" : flow.realPhase === "burning" && !job.verifying;
+  return api.backend.mock ? job.kind === "burn" : flow.realPhase === "burning" && !job.verifying && !job.tray;
 }
 // the task bar's label is kept as a key (flow.jobWord) so a language switch rewrites it here
 function paintJob() {
   if (flow?.job && flow.jobWord) $("job-name").textContent = flow.jobWord === 'erase' ? liveText('擦除光盘','Erasing')
-    : (flow.jobWord === 'burn' && burnPartWords(burnPart())) || stepWords(flow.jobWord);
+    : (['burn', 'reread'].includes(flow.jobWord) && burnPartWords(burnPart())) || stepWords(flow.jobWord);
   const job = flow?.job, active = !!job;
   $("job").hidden = !active;
   const name = $("job-name");
@@ -876,7 +876,7 @@ function cancelJob(confirmed = false) {
   const burning=isWriting(current);
   // click listeners pass an Event, so only the slider's literal true can authorize a write stop.
   if(burning && confirmed!==true){
-    expandBurnStop($("job-cancel"),{lang:api.lang(),rewritable:!!flow.detected?.rewritable,valid:()=>flow?.job===current && (api.backend.mock||flow.realPhase==='burning') && !current.verifying,
+    expandBurnStop($("job-cancel"),{lang:api.lang(),rewritable:!!flow.detected?.rewritable,valid:()=>flow?.job===current && (api.backend.mock||flow.realPhase==='burning') && !current.verifying && !current.tray,
       done:()=>cancelJob(true)});return;
   }
   if (!api.backend.mock) { if (current.id && !current.stopping) {
@@ -1378,7 +1378,7 @@ function burnRetryOptions(report) {
 }
 
 function measuringButton(phase) {
-  return { burning: {verify: liveText("核对中", "Checking"), finish: liveText("封盘中", "Finishing")}[burnPart()] ?? liveText("刻录中", "Burning"), random: liveText("生成中", "Making"),
+  return { burning: {tray: liveText("等托盘关好", "Waiting for the tray"), verify: liveText("核对中", "Checking"), finish: liveText("封盘中", "Finishing")}[burnPart()] ?? liveText("刻录中", "Burning"), random: liveText("生成中", "Making"),
     saving: liveText("保存中", "Saving"), erasing: liveText("擦除中", "Erasing") }[phase]
     ?? liveText("测量中", "Measuring");
 }
@@ -1567,14 +1567,14 @@ function realPaint() {
     }
     html=drivePicker(!!flow.burnInspecting)+html;
   } else if (["timing", "geo", "random", "saving", "burning", "erasing", "checking"].includes(phase)) {
-    title = {erasing:liveText('正在擦除光盘','Erasing the disc'),timing:T().timing, geo:T().geo, random:T().generate, saving:liveText('正在保存预设', 'Saving preset'), burning:{verify:liveText('正在抽查回读','Checking the burn'), finish:liveText('正在封盘','Finishing the disc')}[burnPart()] ?? T().burning,
+    title = {erasing:liveText('正在擦除光盘','Erasing the disc'),timing:T().timing, geo:T().geo, random:T().generate, saving:liveText('正在保存预设', 'Saving preset'), burning:{tray:burnPart()==='tray'&&trayWords(flow.job.tray,api.lang()).title,verify:liveText('正在抽查回读','Checking the burn'), finish:liveText('正在封盘','Finishing the disc')}[burnPart()] ?? T().burning,
       checking:liveText('正在检查刻好的盘', 'Checking the burned disc')}[phase];
     // the core's stage words, in the page's language where they are known ("rung 4/22")
     const rung = /^rung (\d+)\/(\d+)$/.exec(flow.stage || "");
     // Only stages the page can say in its own language. The core's stage names ("imapi-4", "reading check points")
     // are for logs: untranslated, and meaningless to a person.
     const stage = rung ? liveText(`第 ${rung[1]} 处，共 ${rung[2]} 处。`, `Place ${rung[1]} of ${rung[2]}. `) : "";
-    text = stage + (phase === 'burning' ? ({verify: liveText('抽查约需 1 分钟。', 'The spot check takes about a minute.'),
+    text = stage + (phase === 'burning' ? ({tray: burnPart() === 'tray' && trayWords(flow.job.tray, api.lang()).text, verify: liveText('抽查约需 1 分钟。', 'The spot check takes about a minute.'),
       finish: liveText('封盘后自动抽查。', 'A spot check follows automatically.')}[burnPart()]
       ?? liveText('刻录时别移动光驱。', 'Keep the drive still while burning.')) : '');
     disabled = true;
@@ -1726,8 +1726,9 @@ function realPaint() {
   const burnStop=!flow.job && interruptedBurn(flow,api.lang(),{includeReason:false});
   if(burnStop){
     // written, but the sample after it did not read back: say so plainly, and offer to read the same disc again
-    const rereadable=!flow.cancelledByUser&&flow.burnCheck?.rereadable===true&&!!flow.iso;
-    title=rereadable?liveText('刻录检查未通过','Burn check failed')
+    const rereadable=rereadableBurn();
+    title=rereadable&&flow.burnCheck.verification?.not_ready?liveText('还没检查完','Check not finished')
+      :rereadable?liveText('刻录检查未通过','Burn check failed')
       :liveText(flow.cancelledByUser?.phase==='burn'?'刻录已停止':'刻录没有完成',flow.cancelledByUser?.phase==='burn'?'Burn stopped':'Burn did not finish');
     const lang=api.lang(), gate=flow.burnFailureGate;
     const around=rereadable&&measurableBurn();
@@ -2877,7 +2878,7 @@ const stepEta = (name, flow) => name === "geo" ? (flow.repairingCoverage ? 120 :
 // reading, then fills when the answer comes. A bar that filled over a guessed time would look like a measurement.
 async function realJob(action, args = {}, extra = {}, following = null) {
   const f = flow;
-  const current = {kind:action, id:following, p:0}; f.job = current;
+  const current = {kind:action, id:following, p:0, verifying:action === 'reread'}; f.job = current;
   current.clock = countdown(seconds => { if (flow === f && f.job === current) jobTime(current, seconds); });
   jobTime(current, null);
   current.clock.estimate(stepEta(action, f));
@@ -2927,6 +2928,11 @@ async function realJob(action, args = {}, extra = {}, following = null) {
       }
       if (event.type === "burn_result") { f.burnCheck = event; if(event.result==='completed')f.burnStarted=false; }
       if (event.type === "cancelled" && event.by==='user') f.cancelledByUser=event;
+      if (event.type === "tray" && f.realPhase === "burning") {
+        // the drive opened its tray after the write; the core waits for the disc and then checks it
+        current.tray = ["open", "empty", "loading"].includes(event.state) ? event.state : null;
+        current.clock.clear();closeBurnStop($("job-cancel"));paint();paintJob();
+      }
       if (event.type === "verify_progress" && !current.verifying) {current.verifying=true;current.clock.clear();closeBurnStop($("job-cancel"));paint();paintJob();}
       if (event.type === "started") {
         current.id = event.job;
@@ -3051,7 +3057,7 @@ async function retryMeasurement(speed = null) {
 
 // A measurement disc that was written but whose sample did not read back: read the same sample again
 // (burner.reread). When it reads now the burn counts and measuring goes on; otherwise the card shows this read.
-const rereadableBurn = () => !flow.cancelledByUser && flow.burnCheck?.rereadable === true && !!flow.iso;
+const rereadableBurn = () => (flow.cancelledByUser?.phase ?? 'read-back') === 'read-back' && flow.burnCheck?.rereadable === true && !!flow.iso;
 // Only a few spots did not read back: this disc can be measured as it is, going around them.
 const measurableBurn = () => rereadableBurn() && ['dvd', 'cd'].includes(flow.detected?.media) && hasCapability('geo-skip-bands')
   ? measureAround(flow.burnCheck.verification, flow.blankSectors ? Math.floor(flow.blankSectors * .98) : undefined) : null;
@@ -3071,9 +3077,11 @@ async function measureThisDisc() {
   } catch (error) { realError(error); }
 }
 async function rereadDisc() {
-  const f = flow, before = f.burnCheck;
+  const f = flow, before = f.burnCheck, phase = f.realPhase;
+  f.realPhase = "burning";                  // the same step again: its check, and the tray if it is out
   try { await realJob("reread", { iso: f.iso }); }
-  catch (error) { if (flow === f && f.burnCheck === before) throw error; }
+  catch (error) { if (flow === f && f.burnCheck === before) { f.realPhase = phase; throw error; } }
+  if (f.realPhase === "burning") f.realPhase = phase;
   if (flow !== f) return;
   if (f.burnCheck?.result !== "completed") { paint(); return; }
   burnedDiscReady(f);

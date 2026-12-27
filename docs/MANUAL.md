@@ -732,7 +732,7 @@ python -m discprobe random --media cd --output iso/cd-random.iso
 powershell -ExecutionPolicy Bypass -File tools/burn_imapi.ps1 -Drive H: -Iso iso/cd-random.iso -Speed 8 -Burn -Reload
 ```
 
-刻录时光驱不报进度，脚本每 30 秒打印一行已用时间和按写入速度估的剩余时间。刻完托盘会弹出，`-Reload` 只是再把它收回来，不会提前打开托盘；超薄光驱要自己推回去。托盘开着时跑 `timing` 只会报托盘开着。
+刻录时光驱不报进度，脚本每 30 秒打印一行已用时间和按写入速度估的剩余时间。刻完托盘会弹出，`-Reload` 只是再把它收回来，不会提前打开托盘；超薄光驱要自己推回去。用 `burn` 或网页刻时，托盘没回去会提示你推回去，最多等 10 分钟，推好后自动接着抽查；错过了就用 `reread` 再读一次。托盘开着时跑 `timing` 只会报托盘开着。
 
 **测量。**先刻随机数据盘，再计时。要用低转速：GH70N 在 `--speed 2822`（3226 rpm）下，49.8 mm 以外的完成时刻会晚约 0.2 ms，`--speed 1411`（约 2080 rpm）下没有这个现象。
 

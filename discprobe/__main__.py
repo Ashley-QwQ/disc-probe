@@ -643,22 +643,10 @@ def cmd_disc(args):
     inq = (report.get("inquiry") or {}).get("parsed") or {}
     ready = "sense" not in tur and "error" not in tur
     # A nonzero TUR response carries both an error description and the tray's sense code.
-    out = dict(tray=tray_state(tur.get("sense"), ready),
+    out = dict(tray=mmc.tray_state(tur.get("sense"), ready),
                drive=f"{inq.get('vendor', '')} {inq.get('product', '')}".strip() or None,
                disc=webui_catalog.disc_report(report) if ready else None)
     print(json.dumps(out, ensure_ascii=False))
-
-
-def tray_state(sense, ok: bool) -> str:
-    """What TEST UNIT READY says about the tray: ready, open, empty (closed, no disc), loading, changed."""
-    if ok:
-        return "ready"
-    text = str(sense or "")
-    if text.startswith("2/3A/"):
-        return "open" if text[5:] == "02" else "empty"
-    if text.startswith("6/28/"):
-        return "changed"
-    return "loading" if text.startswith("2/04/") else "unknown"
 
 
 @_locked_read("swap")
@@ -673,7 +661,7 @@ def cmd_swap(args):
     try:
         while time.monotonic() < deadline:
             res = dev.execute(mmc.test_unit_ready(), 0, DATA_NONE)
-            state = tray_state(res.sense, res.ok)
+            state = mmc.tray_state(res.sense, res.ok)
             if state != seen:
                 ui.event("tray", state=state)
                 print({"ready": "Disc ready", "open": "Tray open", "empty": "Tray closed, no disc",

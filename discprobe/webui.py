@@ -2034,7 +2034,7 @@ class Backend:
                 job.read()
                 if job.cancellation is None:
                     step = next((e.get('name') for e in reversed(job.history) if e['type'] == 'step'), job.action)
-                    verifying = any(e['type'] == 'verify_progress' for e in job.history)
+                    verifying = any(e['type'] in ('tray', 'verify_progress') for e in job.history)
                     phase = 'read-back' if verifying else step
                     erase_start = next((i for i,e in enumerate(job.history) if e['type']=='erase_started'), None)
                     if erase_start is not None and not any(e['type']=='erase_result' for e in job.history[erase_start:]):

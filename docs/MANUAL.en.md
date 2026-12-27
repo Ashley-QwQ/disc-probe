@@ -873,7 +873,7 @@ python -m discprobe random --media cd --output iso/cd-random.iso
 powershell -ExecutionPolicy Bypass -File tools/burn_imapi.ps1 -Drive H: -Iso iso/cd-random.iso -Speed 8 -Burn -Reload
 ```
 
-The drive does not report progress during burning, so the script prints a line every 30 seconds with the elapsed time and the remaining time estimated from the write speed. The tray opens after the burn; `-Reload` only pulls it back in and does not open it first. On a slim drive, push it back in yourself. Running `timing` with the tray open only reports that it is open.
+The drive does not report progress during burning, so the script prints a line every 30 seconds with the elapsed time and the remaining time estimated from the write speed. The tray opens after the burn; `-Reload` only pulls it back in and does not open it first. On a slim drive, push it back in yourself. After `burn` or a burn from the page, disc-probe asks for the tray, waits up to 10 minutes and then goes on with its check; if you miss it, read the disc again with `reread`. Running `timing` with the tray open only reports that it is open.
 
 **Measuring.** Burn a random-data disc first, then run timing. Use a low rotation speed: on the GH70N at `--speed 2822` (3226 rpm), reads complete about 0.2 ms late beyond 49.8 mm; this does not happen at `--speed 1411` (about 2080 rpm).
 

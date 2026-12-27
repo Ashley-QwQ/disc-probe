@@ -305,6 +305,8 @@ TEXT = {
     "explicit NWA for offline construction": "离线生成时显式指定 NWA",
     "absolute DVD capacity in sectors": "DVD 总容量（绝对扇区数）",
     "Reading back up to 96 evenly spaced 16-sector blocks plus the identity block; drive retries may take time...": "正在回读最多 96 个均匀分布的 16 扇区块，并额外检查身份记录所在块；光驱重试可能需要一些时间……",
+    "The tray is open. Push the tray back in with the disc in it; the check goes on by itself.": "托盘开着。盘留在托盘上，把托盘推回去，会自动接着检查。",
+    "The drive finds no disc. Seat the disc and close the tray; the check goes on by itself.": "光驱没认到盘。把盘放正，关上托盘，会自动接着检查。",
     "Reading back up to 96 evenly spaced 16-sector blocks; drive retries may take time...": "正在回读最多 96 个均匀分布的 16 扇区块；光驱重试可能需要一些时间……",
     "Burn finished: data written, read-back sample OK. This checks the data, not what the disc looks like.": "刻录完成：数据已写入，抽样回读通过。这只检查了数据，盘面看起来对不对还没检查。",
     "Burn finished: data written; read-back skipped, so neither the data nor the look of the disc has been checked.": "刻录完成：数据已写入；跳过了回读，数据和盘面都还没检查。",

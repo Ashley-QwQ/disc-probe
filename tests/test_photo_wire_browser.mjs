@@ -31,7 +31,7 @@ const moduleSource=`import {nextConfirm} from '/kit/nextconfirm.js';
 import {loadModule} from '/kit/load-module.mjs';
 import {discDisplayKind, discProfileKind} from '/batches.mjs';
 import {expandBurnStop,closeBurnStop,paintStopButton,shortDiscWords,interruptedBurn} from '/burn-stop.js';
-import {checkBurn,confirmBurn,checkingText,discText,explainBurnFailure,keepDiscForReview,measurementGateText,readBackText,recheckText} from '/burn-preflight.js';
+import {checkBurn,confirmBurn,checkingText,discText,explainBurnFailure,keepDiscForReview,measurementGateText,readBackText,recheckText,trayWords} from '/burn-preflight.js';
 import {detailHTML,errorHTML,explain,showError,showNotice} from '/kit/errors.mjs';
 import {ringButton} from '/kit/ringbutton.js';
 import {flipNumber,flipValue} from '/kit/flipnum.js';
