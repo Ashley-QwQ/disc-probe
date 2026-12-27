@@ -165,6 +165,14 @@ class Result:
                 and (_correction_error(self.fit.get('correction_validation', {}), float('inf')) <= BAD_SIGMA_DEG
                      or self.fit.get("chi2_per_dof", 0) <= MAX_LATEST_CHI2))
 
+    def noisy_correction(self) -> bool:
+        """Measured to the end, but the repeat reads behind its angle correction disagree too much to use it.
+        Such a run was called "stopped early" (Mistyk, 2026-12-26: a laptop drive, two whole runs in a row)."""
+        error = _correction_error(self.fit.get('correction_validation') or {})
+        return (self.kind == "geo" and not self.is_clv and "u" in self.fit and not self.stopped
+                and self.fit.get("completion_status", "target_reached") == "target_reached"
+                and self.rungs() >= MIN_RUNGS and error is not None and error > BAD_SIGMA_DEG)
+
     @property
     def sigma(self) -> float | None:
         """How well this run knows the angles across what it measured, in degrees. Smaller is better."""
@@ -189,7 +197,7 @@ class Result:
         if self.is_clv and self.media == "cd":
             return "experimental"
         if not self.geo_complete():
-            return "stopped early"
+            return "too noisy" if self.noisy_correction() else "stopped early"
         if self.is_clv:
             return "good" if (self.fit.get("r2") or 0) >= 0.9999 else "usable"
         if self.drive_changed():
@@ -220,7 +228,7 @@ class Result:
                         f"pitch {f.get('pitch_um', 0):.4f} um{state}")
             if "u" not in f:
                 return "stopped before the first fit"
-            state = "" if self.geo_complete() else "  (stopped early)"
+            state = "" if self.geo_complete() else "  (too noisy)" if self.noisy_correction() else "  (stopped early)"
             if f.get('skipped_mm'):
                 state += f"  ({len(f['skipped_mm'])} skipped radius bands)"
             span = f.get("measured_span_mm") or ["?", "?"]
@@ -892,6 +900,13 @@ def after_geo(args, res: dict, out: str) -> list[str]:
         return _state_lines(res, lines, [])
     if res.get('correction_file'):
         s = res['correction_validation']
+        error = _correction_error(s)
+        if (error is not None and error > BAD_SIGMA_DEG and res["chi2_per_dof"] > MAX_LATEST_CHI2
+                and res.get('completion_status', 'target_reached') == 'target_reached' and not getattr(args, "sim", None)):
+            other = _other_speed(args)
+            return _state_lines(res, [f"Verdict: {_noisy(error)}", f"For a cleaner run, try {_speed_word(args)} or another drive:",
+                                      f"  {PROG} geo {_carry_geo(args)} --speed {other}" if other else
+                                      "Every speed on the list has been tried. No untried speed remains; try another drive."], [])
         correction = ' --correction ' + short(os.path.join(out, res['correction_file']))
         if 'ladder_cv_rms_deg' in s:
             lines = ["The angle correction uses the original measurements and checks at new positions."]

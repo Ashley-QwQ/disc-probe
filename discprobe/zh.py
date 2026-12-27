@@ -1088,6 +1088,8 @@ TEXT = {
     "Put the same disc in the original drive and continue the measurement:": "把同一张盘放回原光驱，然后继续测量：",
     "{n} rungs, rms {r} deg, chi2/dof {c}, {s} mm  (stopped early)": "{n} 个测量点，残差 {r}°，拟合误差比 {c}，{s} mm（提前停止）",
     "{n} rungs, rms {r} deg, chi2/dof {c}, {s} mm": "{n} 个测量点，残差 {r}°，拟合误差比 {c}，{s} mm",
+    "(stopped early)": "（提前停止）",
+    "(too noisy)": "（噪声太大）",
     "stopped before the rotation test": "在转速测试前停止",
     "{m}, jitter {a}-{b} deg  (stopped early)": "{m}，抖动 {a}-{b}°（提前停止）",
     "{m}, jitter {a}-{b} deg": "{m}，抖动 {a}-{b}°",

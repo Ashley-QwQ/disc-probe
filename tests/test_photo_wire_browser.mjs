@@ -38,7 +38,7 @@ import {flipNumber,flipValue} from '/kit/flipnum.js';
 import {countdown,countdownText} from '/kit/countdown.mjs';
 import {photoPage} from '/photocal.js';
 import {curveEditor} from '/curve-edit.js';
-import {adviceHTML,budgetHTML,cdMeasurementBurnMinutes,cdPhoto,geometryTimeNote,jobFailureText,measurementRecovery,recoveryKind,recoveryAction,recoveryCommands,remeasure,stopReason,photoSaveWords} from '/guidance.mjs';
+import {adviceHTML,budgetHTML,cdMeasurementBurnMinutes,cdPhoto,geometryTimeNote,jobFailureText,measurementRecovery,measurementNumbers,recoveryKind,recoveryAction,recoveryCommands,remeasure,stopReason,photoSaveWords} from '/guidance.mjs';
 import {measureAround,plannedSkipWords,skippedRadiiWords,skipRadiiRetry} from '/guidance.mjs';
 import {photoCountAdvice,photoReasonWords,adoptionWords,applicationWords,savedBurnWords,sliderWords,reasonOf,isBent,photoPhiWords,seconds as photoSeconds,isUnread,stoppedEarly,stopWords} from '/photowords.mjs';
 import {ringsArgs,ringsHTML} from '/checksafe.mjs';

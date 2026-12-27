@@ -137,3 +137,14 @@ test('a measurement disc with a few unreadable spots can be measured around them
     check([spot(40, 960000)], {status:'cancelled'}), check([{lba:1}]), check([1, 2, 3, 4, 5, 6].map(i => spot(30 + i * 3, i * 200000)))])
     assert.equal(measureAround(v, total), null);
 });
+
+// A whole run whose repeat reads disagree (Mistyk, 2026-12-26): called noisy, and the help request carries the figures.
+{
+  const {measurementNumbers, recoveryKind: kindOf} = await import('../discprobe/web/home/guidance.mjs');
+  const geo = {path:'results/geo-sr0-20261227-013505', verdict:'too_noisy', measurement:{completion_status:'target_reached', points:Array(64).fill({}),
+    span_mm:[24.49, 57.25], missing_mm:[], retry_kind:'geo', correction_validation:{repeat_cv_rms_deg:.7512, independent_rms_deg:.66, independent_checks:17}}};
+  assert.equal(kindOf({geo}), 'too_noisy');
+  assert.match(measurementRecovery({geo}).en, /too noisy/);
+  assert.equal(measurementNumbers(geo), 'verdict=too_noisy, status=target_reached, points=64, span_mm=24.49-57.25, repeat_cv_deg=0.751, check_rms_deg=0.66, checks=17');
+  assert.equal(measurementNumbers(undefined), null);
+}

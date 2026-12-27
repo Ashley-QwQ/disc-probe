@@ -12,7 +12,7 @@ import { countdown, countdownText } from "./kit/countdown.mjs";
 // becomes the step panel, the bar shows the job, the back button takes the top-left corner.
 // Live jobs use the local API. Simulated readings and timers are limited to ?mock / ?demo=N.
 
-import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, geometryTimeNote, jobFailureText, measurementRecovery, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
+import { adviceHTML, budgetHTML, cdMeasurementBurnMinutes, cdPhoto, geometryTimeNote, jobFailureText, measurementRecovery, measurementNumbers, recoveryKind, recoveryAction, recoveryCommands, remeasure, stopReason, photoSaveWords } from "./guidance.mjs";
 import { measureAround, plannedSkipWords, skippedRadiiWords, skipRadiiRetry } from "./guidance.mjs";
 import { photoCountAdvice, photoReasonWords, adoptionWords, applicationWords, savedBurnWords, sliderWords, reasonOf, isBent, photoPhiWords, seconds as photoSeconds, isUnread, stoppedEarly, stopWords } from "./photowords.mjs";
 import { hasCapability } from "./handshake.mjs";
@@ -1343,6 +1343,7 @@ function diagnosticWords() {
   return [
     liveText('我在用 disc-probe 标定测量盘，想请帮忙排查。', 'I am calibrating a measurement disc with disc-probe and would like help.'),
     reason,
+    measurementNumbers(part),
     command && liveText(`执行过的命令：${command}`, `Command run: ${command}`),
     details?.log_path && liveText(`任务日志：${details.log_path}`, `Job log: ${details.log_path}`),
     part?.path && liveText(`测量记录：${part.path}`, `Measurement record: ${part.path}`),

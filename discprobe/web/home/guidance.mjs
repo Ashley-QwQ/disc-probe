@@ -142,6 +142,17 @@ export function olderInUse({geo, newer, can_resume}, {inLibrary = false} = {}) {
   return pair(`最近一次测量${last ? `（${last}）` : ''}的角度修正没通过，现在用的是之前那次${old ? `（${old}）` : ''}，刻出来可能会弯。${inLibrary ? '' : can_resume ? '先去盘库接着测。' : '先去盘库重测。'}`,
     `The angle correction of the latest measurement${last ? ` (${last})` : ''} did not pass. The one before it${old ? ` (${old})` : ''} is in use, and the picture may come out bent.${inLibrary ? '' : can_resume ? ' Continue measuring from the disc library first.' : ' Measure again from the disc library first.'}`);
 }
+// The figures behind the verdict, for a help request: without them nobody can tell noise from a run that broke off
+// (Mistyk, 2026-12-26). Plain names from summary.json, the same in both languages.
+export function measurementNumbers(part) {
+  const m = part?.measurement;
+  if (!m) return null;
+  const v = m.correction_validation || {}, n = x => Number.isFinite(x) ? +x.toFixed(3) : null;
+  const figures = {verdict: part.verdict, status: m.completion_status, points: m.points?.length, span_mm: m.span_mm?.join('-'), missing_mm: m.missing_mm?.length ? JSON.stringify(m.missing_mm) : null,
+    sigma_deg: n(m.sigma_deg), repeat_cv_deg: n(v.repeat_cv_rms_deg ?? v.ladder_cv_rms_deg), check_rms_deg: n(v.independent_rms_deg),
+    checks: v.independent_checks, limit: v.probe_limit, rotation: m.rotation, jitter_deg: m.jitter_deg?.length ? m.jitter_deg.map(n).join('/') : null};
+  return Object.entries(figures).filter(([, x]) => x != null && x !== '').map(([k, x]) => `${k}=${x}`).join(', ');
+}
 // Body copy never contains terminal syntax. Actions are resolved from the same verdict.
 export function recoveryKind(result = {}) {
   const part = result.geo || result.timing || result;
