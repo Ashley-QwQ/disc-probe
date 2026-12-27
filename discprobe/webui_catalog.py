@@ -121,6 +121,11 @@ def disc_report(report):
     disc.update(mmc.rewritable(cfg.get('current_profile'), parsed('disc_information').get('erasable')))
     disc['capacity_source'] = capacity[1] if capacity else None
     disc['drive_name'] = f"{inquiry.get('vendor', '')} {inquiry.get('product', '')}".strip() or None
+    if closed is False and blank is False and (parsed('disc_information').get('last_track_last_session') or 1) == 1:
+        from .recorded import track_end
+        end = track_end(parsed('track_1'))
+        if end and end > 1:     # an address of 0 is a drive that did not fill the field in
+            disc['recorded_sectors'] = end
     from .measurement_disc import short_recording
     issue = short_recording(disc)
     if issue:

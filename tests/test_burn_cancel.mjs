@@ -9,6 +9,11 @@ test('a finalized 576-sector disc is rejected, with a blank-disc recovery in bot
     assert.match(shortDiscWords(disc,lang),/576.*1 MB/);
     assert.match(shortDiscWords(disc,lang),lang==='zh'?/不能用来测.*空白盘/:/cannot be used for measurement.*blank disc/);
     assert.equal(shortDiscWords({...disc,closed:false},lang),null);
+    // a burn that stopped partway leaves the disc open; READ CAPACITY may give the whole medium
+    const open={closed:false,blank:false,sectors:2297888,capacity_sectors:2297888};
+    assert.match(shortDiscWords({...open,recorded_sectors:288},lang),/288.*1 MB/);
+    assert.equal(shortDiscWords({...open,recorded_sectors:2295104},lang),null);
+    assert.equal(shortDiscWords({...open,closed:null,recorded_sectors:288},lang),null);
     assert.equal(shortDiscWords({...disc,sectors:2295104},lang),null);
   }
 });

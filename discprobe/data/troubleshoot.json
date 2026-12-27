@@ -37,7 +37,7 @@
     "steps": {"zh": ["空盘用 info 查容量；计时用已有的可读数据盘。没有可用数据盘时才生成并刻一张随机数据盘。"], "en": ["Use info on the blank to get capacity. Use a readable data disc for timing. Make and burn a random-data disc if no usable one is available."]},
     "commands": ["python -m discprobe info --drive <drive>", "python -m discprobe random --output iso/random.iso"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 436, "keyword": "blank media has nothing to read"}, {"path": "discprobe/guide.py", "line": 825, "keyword": "no existing data disc is available"}, {"path": "discprobe/guide.py", "line": 1478, "keyword": "available sector count"}, {"path": "discprobe/zh.py", "line": 796, "keyword": "这张盘上没有数据"}, {"path": "discprobe/guide.py", "line": 732, "keyword": "nothing is recorded on this blank"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 436, "keyword": "blank media has nothing to read"}, {"path": "discprobe/guide.py", "line": 825, "keyword": "no existing data disc is available"}, {"path": "discprobe/guide.py", "line": 1478, "keyword": "available sector count"}, {"path": "discprobe/zh.py", "line": 803, "keyword": "这张盘上没有数据"}, {"path": "discprobe/guide.py", "line": 732, "keyword": "nothing is recorded on this blank"}]
   },
   {
     "id": "burn-browser-closed",
@@ -67,7 +67,7 @@
     "steps": {"zh": ["先看刻录记录，区分“还没有开始刻”和已经写入后失败。若光驱掉线，检查连接。确认已部分写入时，按盘种换同批空白盘或擦除可擦写盘。"], "en": ["Check the burn result to tell whether writing never started or failed after it began. Check the connection if the drive disconnected. If it was partly written, use a blank from the same batch or erase the rewritable disc."]},
     "commands": [],
     "manual": {"zh": "docs/MANUAL.md#手动使用", "en": "docs/MANUAL.en.md#using-it-by-hand"},
-    "sources": [{"path": "discprobe/web/home/burn.js", "line": 49, "keyword": "还没有开始刻，盘没有动过"}, {"path": "discprobe/web/home/burn.js", "line": 49, "keyword": "请检查光驱连接"}, {"path": "discprobe/web/home/burn-stop.js", "line": 77, "keyword": "erase this rewritable disc before burning again"}, {"path": "discprobe/web/home/burn-stop.js", "line": 82, "keyword": "blank disc from the same batch"}]
+    "sources": [{"path": "discprobe/web/home/burn.js", "line": 49, "keyword": "还没有开始刻，盘没有动过"}, {"path": "discprobe/web/home/burn.js", "line": 49, "keyword": "请检查光驱连接"}, {"path": "discprobe/web/home/burn-stop.js", "line": 78, "keyword": "erase this rewritable disc before burning again"}, {"path": "discprobe/web/home/burn-stop.js", "line": 83, "keyword": "blank disc from the same batch"}]
   },
   {
     "id": "burn-iso-mount",
@@ -137,7 +137,7 @@
     "steps": {"zh": ["把设计移出内侧文件系统区域，半径 26 mm 以内留背景。"], "en": ["Move the design away from the file system area and leave the inner 26 mm radius as background."]},
     "commands": ["python -m discprobe edit my_picture.png"],
     "manual": {"zh": "docs/MANUAL.md#cd-r纹理计时与刻图", "en": "docs/MANUAL.en.md#cd-r-textures-timing-and-burning-pictures"},
-    "sources": [{"path": "discprobe/zh.py", "line": 801, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 1035, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 941, "keyword": "inside a radius of 26 mm"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 808, "keyword": "半径 26 mm 以内留空"}, {"path": "discprobe/guide.py", "line": 1035, "keyword": "edit my_picture.png"}, {"path": "docs/MANUAL.en.md", "line": 941, "keyword": "inside a radius of 26 mm"}]
   },
   {
     "id": "cd-speed-after-clv",
@@ -1047,7 +1047,7 @@
     "steps": {"zh": ["先用同一张盘比较 FUA 或挤缓存，再试不同读速。区分真实旋转后再拟合几何。"], "en": ["Reuse the disc and compare FUA or cache eviction, or try another read speed. Wait until you can distinguish real rotation before fitting geometry."]},
     "commands": ["python -m discprobe timing --drive <drive>"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 62, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 301, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 703, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 704, "keyword": "Windows timer tick"}]
+    "sources": [{"path": "discprobe/timing.py", "line": 792, "keyword": "cache/false period"}, {"path": "discprobe/timing.py", "line": 801, "keyword": "cache/host timer period"}, {"path": "discprobe/diagnostics.py", "line": 62, "keyword": "Do not fit geometry"}, {"path": "docs/MANUAL.en.md", "line": 301, "keyword": "This selects the strategy"}, {"path": "discprobe/zh.py", "line": 710, "keyword": "一次绕过缓存"}, {"path": "discprobe/zh.py", "line": 711, "keyword": "Windows timer tick"}]
   },
   {
     "id": "timing-clv",
@@ -1097,7 +1097,7 @@
     "steps": {"zh": ["查看 timing 的读速和周期，试固定的读速后重测。"], "en": ["Check the speed and periods reported by timing. Repeat with a fixed read speed."]},
     "commands": ["python -m discprobe timing --drive <drive> --speed 4x"],
     "manual": {"zh": "docs/MANUAL.md#timing-做三个实验", "en": "docs/MANUAL.en.md#the-three-experiments-in-timing"},
-    "sources": [{"path": "discprobe/zh.py", "line": 677, "keyword": "Spindle did not reach a steady speed"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "the speed may be changing"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "check the rotation speed"}]
+    "sources": [{"path": "discprobe/zh.py", "line": 684, "keyword": "Spindle did not reach a steady speed"}, {"path": "discprobe/timing.py", "line": 821, "keyword": "the speed may be changing"}, {"path": "docs/MANUAL.en.md", "line": 195, "keyword": "check the rotation speed"}]
   },
   {
     "id": "timing-timeout",
@@ -1187,7 +1187,7 @@
     "steps": {"zh": ["先用 webui status 查看服务。若未运行，用完整包启动器，或在源码目录运行 webui --open。打开这次打印的地址，并保持服务的终端窗口打开。"], "en": ["Check webui status first. If the service is stopped, use the full-package launcher or run webui --open from the source checkout. Open the newly printed address and leave the service console open."]},
     "commands": ["python -m discprobe webui status", "python -m discprobe webui --open"],
     "manual": {"zh": "README.md#图形界面", "en": "README.en.md#graphical-interface"},
-    "sources": [{"path": "README.en.md", "line": 87, "keyword": "closing its console stops the service"}, {"path": "discprobe/web_instance.py", "line": 265, "keyword": "Service is not running"}, {"path": "discprobe/web/home/kit/errors.mjs", "line": 211, "keyword": "Start the local webui service"}]
+    "sources": [{"path": "README.en.md", "line": 87, "keyword": "closing its console stops the service"}, {"path": "discprobe/web_instance.py", "line": 265, "keyword": "Service is not running"}, {"path": "discprobe/web/home/kit/errors.mjs", "line": 217, "keyword": "Start the local webui service"}]
   },
   {
     "id": "web-phone-lan",

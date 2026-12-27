@@ -112,6 +112,11 @@ def check(report, read=None, *, audio=False, recorded_end=False):
             result['end_read'] = dict(lba=probe_end - 1, error=str(exc))
     if reasons:
         result['status'] = 'mismatch'
+        limit = physical[0] * .01 if physical else 4096
+        if disc.get('disc_status') == 'incomplete' and end is not None and end <= limit:
+            result['warnings'] = ['Capacity mismatch: ' + '; '.join(reasons) + f'. The disc is not closed and only its first {end} '
+                                  'sectors were recorded: burning probably stopped partway. Burn the disc again; it cannot be measured.']
+            return result
         result['warnings'] = ['Capacity mismatch: ' + '; '.join(reasons) +
                               '. Re-read this same disc after closing other drive software, or try another drive; do not measure geometry until the recorded length agrees.']
     return result

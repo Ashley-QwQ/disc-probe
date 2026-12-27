@@ -1,15 +1,21 @@
 """Read-only suitability checks for a full random-data measurement disc."""
 
 
+def recorded_length(disc):
+    return {True: disc.get('sectors'), False: disc.get('recorded_sectors')}.get(disc.get('closed'))
+
+
 def short_recording(disc, expected=None):
-    """Only diagnose a finalized, known nonblank disc, far below a full image.
+    """Only diagnose a known nonblank disc, far below a full image.
 
     With no capacity evidence, restrict the fallback to at most 4096 sectors.
-    An open session or an unknown length is not evidence of an interrupted burn.
+    A burn that stopped partway usually leaves the disc open. READ CAPACITY can then describe the whole
+    medium, so an open disc is judged by its track's recorded end (recorded_sectors) alone.
+    An unknown length is not evidence of an interrupted burn.
     """
-    sectors = disc.get('sectors')
+    sectors = recorded_length(disc)
     capacity = expected or disc.get('capacity_sectors')
-    if disc.get('closed') is not True or disc.get('blank') is not False:
+    if disc.get('blank') is not False:
         return None
     if type(sectors) is not int or sectors <= 0:
         return None

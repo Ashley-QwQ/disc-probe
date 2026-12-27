@@ -56,8 +56,9 @@ export function paintStopButton(button, burning, lang, erasing=false) {
   if (button.textContent !== text) button.textContent=text;
 }
 export function shortDiscWords(disc, lang='zh') {
-  const n=disc?.sectors, capacity=disc?.capacity_sectors;
-  if(disc?.closed!==true||disc?.blank!==false||!Number.isInteger(n)||n<=0||n>(Number.isInteger(capacity)&&capacity>0?capacity*.01:4096))return null;
+  // an open disc (a burn that stopped partway) is judged by its track's recorded end, as in measurement_disc.py
+  const n=disc?.closed===true?disc.sectors:disc?.closed===false?disc.recorded_sectors:null, capacity=disc?.capacity_sectors;
+  if(disc?.blank!==false||!Number.isInteger(n)||n<=0||n>(Number.isInteger(capacity)&&capacity>0?capacity*.01:4096))return null;
   const mb=Math.round(n*2048/1048576);
   if(disc.rewritable)return lang==='en'?`This disc has only the beginning recorded (${n} sectors, about ${mb} MB). Burning probably stopped partway; it cannot be used for measurement. Erase this rewritable disc and burn again.`
     :`这张盘只刻了开头一点（${n} 扇区，约 ${mb} MB），多半是刻录中途停了，不能用来测。擦除这张可擦写盘后重新刻。`;

@@ -254,10 +254,10 @@ def _run(args) -> None:
         if expected_mid and (disc.get("mid") or "").casefold() != expected_mid.casefold():
             raise Stopped(f"the disc's maker code is {disc.get('mid')}, not {expected_mid}")
         found["disc"] = disc
-        from .measurement_disc import short_recording
+        from .measurement_disc import recorded_length, short_recording
         issue = short_recording(disc, capacity)
         if issue:
-            ui.event('measurement_disc_rejected', reason='short_recording', sectors=disc['sectors'])
+            ui.event('measurement_disc_rejected', reason='short_recording', sectors=recorded_length(disc))
             raise Stopped(issue)
         if capacity is None and positive_sectors(disc.get('capacity_sectors')):
             capacity, capacity_source = disc['capacity_sectors'], disc.get('capacity_source')

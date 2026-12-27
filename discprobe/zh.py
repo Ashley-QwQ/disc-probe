@@ -96,6 +96,13 @@ TEXT = {
     'Erase did not finish. Disc state is uncertain; inspect it and erase again before burning.': '擦除没有完成，盘的状态未知。请重新检测并擦除，再开始刻录。',
     'Erase completed. The disc can be recorded again. Quick erase is not secure data removal.': '擦除完成，可以重新刻录。快速擦除不是安全销毁数据。',
     'Erase was stopped; disc state is uncertain. Inspect it and erase again before burning.': '擦除已停止，盘的状态未知。请重新检测并擦除，再开始刻录。',
+    'Capacity mismatch: {why}. The disc is not closed and only its first {n} sectors were recorded: burning probably stopped partway. Burn the disc again; it cannot be measured.':
+        '盘的长度对不上：{why}。这张盘没封口，只刻了开头 {n} 个扇区，多半是刻录中途停了。请重新刻一张，这张不能用来测。',
+    'Capacity mismatch: {why}. Re-read this same disc after closing other drive software, or try another drive; do not measure geometry until the recorded length agrees.':
+        '盘的长度对不上：{why}。关掉其他用光驱的软件，再读一次这张盘，或换台光驱；长度对上之前先别测。',
+    'reported end LBA {n} is out of range ({s})': '光驱报的末尾扇区 {n} 读不到（{s}）',
+    'READ CAPACITY says {a} sectors, track recorded end says {b}': '整盘容量报 {a} 个扇区，轨道记录报 {b} 个',
+    'READ CAPACITY says {a} sectors, TOC lead-out says {b}': '整盘容量报 {a} 个扇区，目录报 {b} 个',
     'This disc has only the beginning recorded ({sectors} sectors, about {mb} MB). Burning probably stopped partway; it cannot be used for measurement. Erase this rewritable disc and burn again.':
         '这张盘只刻了开头一点（{sectors} 扇区，约 {mb} MB），多半是刻录中途停了，不能用来测。擦除这张可擦写盘后重新刻。',
     'This disc has only the beginning recorded ({sectors} sectors, about {mb} MB). Burning probably stopped partway; it cannot be used for measurement. Replace it with a blank disc and burn again.':
