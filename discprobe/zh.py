@@ -805,6 +805,10 @@ TEXT = {
     "Next, try another speed. Some drives never leave one, and the rotation test will show that:": "下一步，换个速度试试。有些光驱只有一个速度，转速测试会显示出来：",
     "Verdict: rotation is CAV, but no jitter was measured.": "结论：转速恒定，但没有测到抖动。",
     "Verdict: CAV with {s} jitter. This drive looks usable.": "结论：转速恒定，抖动 {s}。这台光驱看起来可以用。",
+    "Verdict: do not measure at this speed. Rotation is CAV with {s} jitter, but {n} of {m} places gave no steady angle when the reads jumped back and forth. The drive may be changing speed on the jumps.":
+        "结论：别用这个速度测。转速恒定，抖动 {s}，但来回跳着读时，{m} 处里有 {n} 处的角度散开了，可能是光驱一跳就变速。",
+    "Verdict: do not measure at this speed. Rotation is CAV, but {n} of {m} places gave no steady angle when the reads jumped back and forth. The drive may be changing speed on the jumps.":
+        "结论：别用这个速度测。转速恒定，但来回跳着读时，{m} 处里有 {n} 处的角度散开了，可能是光驱一跳就变速。",
     "Verdict: CAV, but {s} jitter is noisy. Another speed may help:": "结论：转速恒定，但抖动 {s} 偏大。换个速度可能好一些：",
     "Verdict: CAV, but {s} jitter is too high: drives reported at this level stopped early or gave a wrong geometry. Try another speed or another drive:":
         "结论：转速恒定，但抖动 {s} 太大：报告过这个水平的光驱都中途停下或测错了。换个速度或换台光驱：",

@@ -305,7 +305,7 @@ INQUIRY、GET CONFIGURATION（当前 profile 和功能列表）、READ DISC INFO
 - `cache.strategy`：`fua` 或 `plain` 最好；`evict` 也能用，但更慢、噪声更大。
 - `period.rotation.mode`：必须是 `CAV`，相位法才有意义。如果是 CLV，先用 `--speed` 换一个速度档再测。`--cav` 设置的是 SET CD SPEED 的 Rotational Control 位，但 MMC 把这一位定义为写入时的转速控制，所以它对读取有没有作用，只能看周期测试的结果。
 - 每区的 `jitter_deg`：单次测量的角度噪声，直接决定精度。估算方法：平均 n 次后误差约为 `jitter_deg / sqrt(n)`。
-- `phase.targets[].phase.sem_deg`：每个目标相位的不确定度。模拟中真实误差的离散比它大约多 10–20%，可以当作略偏乐观的估计。这些相位是对 360° 取模的，要拿去解缠和拟合 r0/b、p/b，还需要下一步的分析（另写）。
+- `phase.targets[].phase.sem_deg`：每个目标相位的不确定度。模拟中真实误差的离散比它大约多 10–20%，可以当作略偏乐观的估计。这些相位是对 360° 取模的，要拿去解缠和拟合 r0/b、p/b，还需要下一步的分析（另写）。`std_deg` 超过 30° 或参考点没有稳定周期时，`timing` 会提醒别用这个速度：有的光驱停在一处读很稳，一跳读就变速，抖动看不出来。
 - `timing` 遇到连续读取错误会提前停止并说明原因；周期测试判定不是 CAV 时跳过相位测试（`--force` 可强制继续）；总时长默认不超过 15 分钟（`--max-minutes`）。
 - `info` 里 Page 2A 的 "rotation CLV" 说的是**写入**时的转速控制，不代表读取方式，要看 `timing` 的周期测试。
 - 每次计时读之前的随机等待（`--host-delay-ms`，默认 25 ms）应当**长于一圈**。转速低于 2400 rpm 时一圈就超过 25 ms，要调大，比如 30–40 ms。

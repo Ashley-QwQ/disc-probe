@@ -257,6 +257,28 @@ def _jitter(summary: dict) -> list[float]:
     return [z["jitter_deg"] for z in zones if z.get("jitter_deg") is not None]
 
 
+def unsteady_places(summary: dict) -> tuple[int, int]:
+    """How many of timing's far places gave no steady angle, and how many were tried.
+
+    Some drives change speed when the reads jump between two places, which the jitter at one spot cannot show
+    (a Slimtype DS8A3S at 3x: 0.4 deg at each spot, 80 deg between two). These are the limits geo drops a point
+    at, except that the reference period may drift 1 %. Places whose reads failed say nothing about the speed."""
+    from .geo import MAX_PHASE_STD_DEG, MEASURE_COHERENCE
+    phase, period = summary.get("phase") or {}, summary.get("period") or {}
+    if (period.get("rotation") or {}).get("mode") != "CAV":
+        return 0, 0
+    turns = sorted(z["period_ms"] for z in period.get("zones") or [] if z.get("period_ms"))
+    turn = turns[len(turns) // 2] if turns else None
+    targets = [t for t in phase.get("targets") or [] if t.get("error") != "not enough usable reads"]
+    bad = 0
+    for t in targets:
+        ref, spread = t.get("ref") or {}, (t.get("phase") or {}).get("std_deg")
+        ref_turn = ref.get("period_ms")
+        bad += bool(spread is None or spread > MAX_PHASE_STD_DEG or ref.get("coherence", 1) < MEASURE_COHERENCE
+                    or turn and ref_turn and abs(ref_turn / turn - 1) > 0.01)
+    return bad, len(targets)
+
+
 def scan(out: str = "results") -> list[Result]:
     """Result folders, newest first. Names containing `blind` are held-out data and stay unread."""
     found = []
@@ -764,6 +786,14 @@ def after_timing(args, summary: dict) -> list[str]:
     worst = max(jitter) if jitter else None
     span = f"{min(jitter):.2f}-{worst:.2f} deg" if jitter else ""
     lines = list(simulated)
+    unsteady, places = unsteady_places(summary)
+    if unsteady:
+        return lines + [
+            f"Verdict: do not measure at this speed. Rotation is CAV{f' with {span} jitter' if span else ''}, but {unsteady} of {places} "
+            "places gave no steady angle when the reads jumped back and forth. The drive may be changing speed on "
+            "the jumps.",
+            *(["Next, try an untried speed (kB/s):", f"  {PROG} timing {carry} --speed {other}"] if other else
+              ["Every speed on the list has been tried. No untried speed remains; try another drive."])]
     if worst is None:
         lines.append("Verdict: rotation is CAV, but no jitter was measured.")
     elif worst <= GOOD_JITTER_DEG:
@@ -1266,7 +1296,7 @@ def result_verdict(run, media="dvd"):
     if run.rotation() != ("CLV" if media == "bd" else "CAV"):
         return "too_noisy"
     jitter = _jitter(run.summary)
-    return "good" if jitter and max(jitter) <= GOOD_JITTER_DEG else "usable"
+    return "good" if jitter and max(jitter) <= GOOD_JITTER_DEG and not unsteady_places(run.summary)[0] else "usable"
 
 
 def blank_info(results, media):

@@ -465,7 +465,7 @@ def measurement_retry(run, args, points, coverage, timing_advice):
         kind = 'slow'
     elif run.kind == 'timing' and rotation != 'CAV':
         kind = 'rotation' if rotation and rotation != 'unknown' else 'unknown'
-    elif run.kind == 'timing' and jitter and max(jitter) > guide.GOOD_JITTER_DEG:
+    elif run.kind == 'timing' and (jitter and max(jitter) > guide.GOOD_JITTER_DEG or guide.unsteady_places(run.summary)[0]):
         kind = 'noisy'
     elif run.kind == 'geo' and (run.stopped or guide.result_verdict(run, run.media) not in ('good', 'usable')):
         kind = 'coverage' if coverage.get('missing_mm') else 'geo'
